@@ -48,13 +48,19 @@ function resolveDbPath(): string {
   const homedir = os.homedir();
   if (process.platform === 'win32') {
     const appData = process.env.APPDATA || path.join(homedir, 'AppData', 'Roaming');
+    candidates.push(path.join(appData, 'Shiraj Agent', 'shiraj agent', 'aionui.db'));
+    candidates.push(path.join(appData, 'shiraj agent', 'shiraj agent', 'aionui.db'));
     candidates.push(path.join(appData, 'AionUi', 'aionui', 'aionui.db'));
     candidates.push(path.join(appData, 'AionUi-Dev', 'aionui', 'aionui.db'));
   } else if (process.platform === 'darwin') {
+    candidates.push(path.join(homedir, 'Library', 'Application Support', 'Shiraj Agent', 'shiraj agent', 'aionui.db'));
+    candidates.push(path.join(homedir, 'Library', 'Application Support', 'shiraj agent', 'shiraj agent', 'aionui.db'));
     candidates.push(path.join(homedir, 'Library', 'Application Support', 'AionUi', 'aionui', 'aionui.db'));
     candidates.push(path.join(homedir, 'Library', 'Application Support', 'AionUi-Dev', 'aionui', 'aionui.db'));
   } else {
     const configHome = process.env.XDG_CONFIG_HOME || path.join(homedir, '.config');
+    candidates.push(path.join(configHome, 'Shiraj Agent', 'shiraj agent', 'aionui.db'));
+    candidates.push(path.join(configHome, 'shiraj agent', 'shiraj agent', 'aionui.db'));
     candidates.push(path.join(configHome, 'AionUi', 'aionui', 'aionui.db'));
     candidates.push(path.join(configHome, 'AionUi-Dev', 'aionui', 'aionui.db'));
   }

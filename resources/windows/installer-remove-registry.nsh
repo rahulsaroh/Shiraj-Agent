@@ -58,12 +58,23 @@
       } \
       return $$false \
     } \
+    $$preserveUserData = ($$path -ieq [System.IO.Path]::GetFullPath('$INSTDIR')); \
+    $$preserveNames = @('data', 'data-2', 'data-location.json', '.portable', 'portable'); \
+    function Test-PreservedPath($$itemPath) { \
+      if (-not $$preserveUserData) { return $$false }; \
+      $$rel = $$itemPath.Substring($$path.Length).TrimStart('\'); \
+      if (-not $$rel) { return $$false }; \
+      $$top = ($$rel -split '[\\/]', 2)[0]; \
+      foreach ($$name in $$preserveNames) { if ($$top -ieq $$name) { return $$true } }; \
+      return $$false \
+    } \
     try { \
       if (-not (Test-Path -LiteralPath $$path)) { Write-InstallerLog ('remove-longpath result=0 instDir=' + $$path); exit 0 } \
       $$failed = New-Object System.Collections.Generic.List[string]; \
-      foreach ($$file in @(Get-ChildItem -LiteralPath $$path -Force -Recurse -File -ErrorAction SilentlyContinue | Sort-Object FullName -Descending)) { if (-not (Remove-WithRetries $$file.FullName $$false)) { $$failed.Add($$file.FullName) } } \
-      foreach ($$dir in @(Get-ChildItem -LiteralPath $$path -Force -Recurse -Directory -ErrorAction SilentlyContinue | Sort-Object FullName -Descending)) { if (-not (Remove-WithRetries $$dir.FullName $$true)) { $$failed.Add($$dir.FullName) } } \
-      if (-not (Remove-WithRetries $$path $$true)) { $$failed.Add($$path) } \
+      $$keptUserData = $$false; \
+      foreach ($$file in @(Get-ChildItem -LiteralPath $$path -Force -Recurse -File -ErrorAction SilentlyContinue | Sort-Object FullName -Descending)) { if (Test-PreservedPath $$file.FullName) { $$keptUserData = $$true; continue }; if (-not (Remove-WithRetries $$file.FullName $$false)) { $$failed.Add($$file.FullName) } } \
+      foreach ($$dir in @(Get-ChildItem -LiteralPath $$path -Force -Recurse -Directory -ErrorAction SilentlyContinue | Sort-Object FullName -Descending)) { if (Test-PreservedPath $$dir.FullName) { $$keptUserData = $$true; continue }; if (-not (Remove-WithRetries $$dir.FullName $$true)) { $$failed.Add($$dir.FullName) } } \
+      if ($$keptUserData) { Write-InstallerLog ('event=remove-preserved-userdata root=' + $$path) } else { if (-not (Remove-WithRetries $$path $$true)) { $$failed.Add($$path) } } \
       Write-InstallerLog ('event=remove-resilient-summary failedCount=' + $$failed.Count + ' root=' + $$path); \
       if ($$failed.Count -gt 0) { Set-Content -LiteralPath $$firstFailedFile -Encoding UTF8 -NoNewline -Value $$failed[0]; exit $$failed.Count } \
       Write-InstallerLog ('remove-longpath result=0 instDir=' + $$path); \
@@ -149,6 +160,30 @@
       !insertmacro AIONUI_LOG_EVENT "remove-atomic result=0 staging=$AionUiAtomicStagingDir"
       StrCpy $AionUiAtomicRemoveSucceeded "1"
       StrCpy $AionUiRemoveResidueRoot "$AionUiAtomicStagingDir"
+      ; Preserve any portable user data or location markers from the previous install before cleaning staging
+      ${If} ${FileExists} "$AionUiAtomicStagingDir\data\*.*"
+      ${OrIf} ${FileExists} "$AionUiAtomicStagingDir\data-2\*.*"
+      ${OrIf} ${FileExists} "$AionUiAtomicStagingDir\data-location.json"
+      ${OrIf} ${FileExists} "$AionUiAtomicStagingDir\.portable"
+      ${OrIf} ${FileExists} "$AionUiAtomicStagingDir\portable"
+        CreateDirectory "$INSTDIR"
+        ${If} ${FileExists} "$AionUiAtomicStagingDir\data\*.*"
+          Rename "$AionUiAtomicStagingDir\data" "$INSTDIR\data"
+        ${EndIf}
+        ${If} ${FileExists} "$AionUiAtomicStagingDir\data-2\*.*"
+          Rename "$AionUiAtomicStagingDir\data-2" "$INSTDIR\data-2"
+        ${EndIf}
+        ${If} ${FileExists} "$AionUiAtomicStagingDir\data-location.json"
+          Rename "$AionUiAtomicStagingDir\data-location.json" "$INSTDIR\data-location.json"
+        ${EndIf}
+        ${If} ${FileExists} "$AionUiAtomicStagingDir\.portable"
+          Rename "$AionUiAtomicStagingDir\.portable" "$INSTDIR\.portable"
+        ${EndIf}
+        ${If} ${FileExists} "$AionUiAtomicStagingDir\portable"
+          Rename "$AionUiAtomicStagingDir\portable" "$INSTDIR\portable"
+        ${EndIf}
+        !insertmacro AIONUI_LOG_EVENT "event=preserve-userdata-on-update instDir=$INSTDIR"
+      ${EndIf}
     ${endif}
   ${endif}
 

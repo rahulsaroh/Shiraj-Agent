@@ -127,6 +127,7 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
+  deleteAppDataOnUninstall: false
   artifactName: ${productName}-${version}-${os}-${arch}.${ext}
   differentialPackage: false
 

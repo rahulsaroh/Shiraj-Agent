@@ -5,7 +5,7 @@
  */
 
 import type { IDirOrFile } from '@/common/adapter/ipcBridge';
-import { getPlatformServices } from '@/common/platform';
+import { DATA_SUBDIR_NAME, getPlatformServices } from '@/common/platform';
 import { getEnvAwareName } from '@/common/config/appEnv';
 import { existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from 'fs';
 import fs from 'fs/promises';
@@ -29,7 +29,7 @@ const getElectronPathOrFallback = (name: 'temp' | 'home' | 'userData'): string =
 
 export const getTempPath = () => {
   const rootPath = getElectronPathOrFallback('temp');
-  return path.join(rootPath, 'aionui');
+  return path.join(rootPath, DATA_SUBDIR_NAME);
 };
 
 /**
@@ -97,7 +97,7 @@ const ensureCliSafeSymlink = (targetPath: string, symlinkName: string): string =
  */
 export const getDataPath = (): string => {
   const rootPath = getElectronPathOrFallback('userData');
-  const dataPath = path.join(rootPath, 'aionui');
+  const dataPath = path.join(rootPath, DATA_SUBDIR_NAME);
   // Codex validates writable roots lexically and rejects a symlinked root.
   // Packaged AionUI therefore passes the real Application Support path to the
   // backend; dev keeps the historical CLI-safe symlink isolation.

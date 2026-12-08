@@ -100,6 +100,7 @@ export {
   clearStoredCustomDataDir,
   configurePortableUserData,
   DATA_LOCATION_FILE,
+  DATA_SUBDIR_NAME,
   getDefaultUserDataDir,
   getPortableUserDataDir,
   getStoredCustomDataDir,

@@ -12,6 +12,8 @@ let configuredUserDataDir: string | null = null;
 
 const PORTABLE_MARKER_FILE = 'portable-location.json';
 export const DATA_LOCATION_FILE = 'data-location.json';
+export const DATA_SUBDIR_NAME = 'shiraj agent';
+const LEGACY_DATA_SUBDIR_NAME = 'aionui';
 
 type PortableMarker = {
   lastDataDir: string;
@@ -229,7 +231,7 @@ export function isPortableMode(appRoot?: string): boolean {
  */
 export function getDefaultUserDataDir(): string {
   const isMultiInstance = process.env.AIONUI_MULTI_INSTANCE === '1';
-  const appName = isMultiInstance ? 'AionUi-2' : 'AionUi';
+  const appName = isMultiInstance ? 'shiraj agent-2' : 'shiraj agent';
   if (process.platform === 'win32') {
     const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
     return path.join(appData, appName);
@@ -425,7 +427,7 @@ export function migrateLegacyUserDataIfNeeded(
   app: { getPath?: (name: 'userData') => string },
   targetDataDir: string
 ): void {
-  const targetDb = path.join(targetDataDir, 'aionui', 'aionui-backend.db');
+  const targetDb = path.join(targetDataDir, DATA_SUBDIR_NAME, 'aionui-backend.db');
   const targetStat = fs.existsSync(targetDb) ? fs.statSync(targetDb) : null;
 
   const candidates: string[] = [];
@@ -449,15 +451,19 @@ export function migrateLegacyUserDataIfNeeded(
   }
 
   let sourceDir: string | null = null;
+  let sourceSubDirName: string = DATA_SUBDIR_NAME;
   let sourceDbStat: fs.Stats | null = null;
   for (const c of candidates) {
     if (path.resolve(c) === path.resolve(targetDataDir)) continue;
-    const dbCandidate = path.join(c, 'aionui', 'aionui-backend.db');
-    if (fs.existsSync(dbCandidate)) {
-      const stat = fs.statSync(dbCandidate);
-      if (!sourceDir || (sourceDbStat && stat.size > sourceDbStat.size)) {
-        sourceDir = c;
-        sourceDbStat = stat;
+    for (const subDir of [DATA_SUBDIR_NAME, LEGACY_DATA_SUBDIR_NAME]) {
+      const dbCandidate = path.join(c, subDir, 'aionui-backend.db');
+      if (fs.existsSync(dbCandidate)) {
+        const stat = fs.statSync(dbCandidate);
+        if (!sourceDir || (sourceDbStat && stat.size > sourceDbStat.size)) {
+          sourceDir = c;
+          sourceSubDirName = subDir;
+          sourceDbStat = stat;
+        }
       }
     }
   }
@@ -477,9 +483,9 @@ export function migrateLegacyUserDataIfNeeded(
 
   console.log(`[AionUi:Portable] Migrating existing user data from ${sourceDir} to ${targetDataDir}...`);
   try {
-    // Only copy relevant AionUi data: the database directory, config, and auth/settings/browser files
+    // Only copy relevant app data: the database directory, config, and auth/settings/browser files
     const ESSENTIAL_ITEMS = [
-      'aionui',
+      sourceSubDirName,
       'config',
       'auth.enc',
       'analytics.json',
@@ -491,7 +497,8 @@ export function migrateLegacyUserDataIfNeeded(
     ];
     for (const item of ESSENTIAL_ITEMS) {
       const srcItem = path.join(sourceDir, item);
-      const destItem = path.join(targetDataDir, item);
+      const destName = item === sourceSubDirName ? DATA_SUBDIR_NAME : item;
+      const destItem = path.join(targetDataDir, destName);
       if (!fs.existsSync(srcItem)) continue;
       if (fs.statSync(srcItem).isDirectory()) {
         copyDirectoryContentsSync(srcItem, destItem);
@@ -515,7 +522,9 @@ function detectLegacyDirFromDb(dbPath: string): string | null {
     const db = new Database(dbPath, { readonly: true });
     try {
       const row = db
-        .prepare("SELECT resource_uri FROM folders WHERE resource_uri LIKE 'file:///%aionui/conversations%' LIMIT 1")
+        .prepare(
+          "SELECT resource_uri FROM folders WHERE resource_uri LIKE 'file:///%shiraj%20agent/conversations%' OR resource_uri LIKE 'file:///%shiraj agent/conversations%' OR resource_uri LIKE 'file:///%aionui/conversations%' LIMIT 1"
+        )
         .get() as { resource_uri?: string } | undefined;
       if (row?.resource_uri) {
         const match = row.resource_uri.match(/^file:\/\/\/(.+?)\/conversations/i);
@@ -537,8 +546,8 @@ function detectLegacyDirFromDb(dbPath: string): string | null {
  */
 export function rebasePortableDatabase(targetDataDir: string): void {
   const markerPath = path.join(targetDataDir, PORTABLE_MARKER_FILE);
-  const currentAionuiDir = path.join(targetDataDir, 'aionui');
-  const dbPath = path.join(currentAionuiDir, 'aionui-backend.db');
+  const currentDataDir = path.join(targetDataDir, DATA_SUBDIR_NAME);
+  const dbPath = path.join(currentDataDir, 'aionui-backend.db');
 
   if (!fs.existsSync(dbPath)) return;
 
@@ -557,15 +566,15 @@ export function rebasePortableDatabase(targetDataDir: string): void {
     lastDataDir = detectLegacyDirFromDb(dbPath);
   }
 
-  if (lastDataDir && path.resolve(lastDataDir) !== path.resolve(currentAionuiDir)) {
-    console.log(`[AionUi:Portable] Rebasing database paths from "${lastDataDir}" to "${currentAionuiDir}"...`);
+  if (lastDataDir && path.resolve(lastDataDir) !== path.resolve(currentDataDir)) {
+    console.log(`[AionUi:Portable] Rebasing database paths from "${lastDataDir}" to "${currentDataDir}"...`);
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const Database = require('better-sqlite3');
       const db = new Database(dbPath);
       try {
         const oldNorm = path.normalize(lastDataDir);
-        const newNorm = path.normalize(currentAionuiDir);
+        const newNorm = path.normalize(currentDataDir);
 
         const oldUriPart = oldNorm.replace(/\\/g, '/');
         const newUriPart = newNorm.replace(/\\/g, '/');
@@ -607,7 +616,7 @@ export function rebasePortableDatabase(targetDataDir: string): void {
   }
 
   try {
-    const markerData: PortableMarker = { lastDataDir: currentAionuiDir };
+    const markerData: PortableMarker = { lastDataDir: currentDataDir };
     fs.writeFileSync(markerPath, JSON.stringify(markerData, null, 2), 'utf8');
   } catch {
     // ignore
@@ -628,7 +637,7 @@ export function scanAndPrepareDataDir(targetDataDir: string): void {
     }
   }
 
-  const aionuiDir = path.join(targetDataDir, 'aionui');
+  const dataSubDir = path.join(targetDataDir, DATA_SUBDIR_NAME);
   const configDir = path.join(targetDataDir, 'config');
   const logsDir = path.join(targetDataDir, 'logs');
   const crashDir = path.join(targetDataDir, 'crashDumps');
@@ -637,7 +646,7 @@ export function scanAndPrepareDataDir(targetDataDir: string): void {
   const knowledgeReposDir = path.join(targetDataDir, 'knowledge-repos');
 
   try {
-    if (!fs.existsSync(aionuiDir)) fs.mkdirSync(aionuiDir, { recursive: true });
+    if (!fs.existsSync(dataSubDir)) fs.mkdirSync(dataSubDir, { recursive: true });
     if (!fs.existsSync(configDir)) fs.mkdirSync(configDir, { recursive: true });
     if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
     if (!fs.existsSync(crashDir)) fs.mkdirSync(crashDir, { recursive: true });
@@ -648,7 +657,7 @@ export function scanAndPrepareDataDir(targetDataDir: string): void {
     console.warn(`[AionUi] Failed to ensure subdirectories in ${targetDataDir}:`, err);
   }
 
-  const targetDb = path.join(aionuiDir, 'aionui-backend.db');
+  const targetDb = path.join(dataSubDir, 'aionui-backend.db');
   const hasValidTargetDb = fs.existsSync(targetDb) && fs.statSync(targetDb).size > 0;
 
   if (!hasValidTargetDb) {
@@ -716,7 +725,7 @@ export function scanAndPrepareDataDir(targetDataDir: string): void {
   // Ensure portable-location.json is up to date
   try {
     const markerPath = path.join(targetDataDir, PORTABLE_MARKER_FILE);
-    const markerData: PortableMarker = { lastDataDir: aionuiDir };
+    const markerData: PortableMarker = { lastDataDir: dataSubDir };
     fs.writeFileSync(markerPath, JSON.stringify(markerData, null, 2), 'utf8');
   } catch {
     // ignore

@@ -13,7 +13,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { ipcBridge } from '@/common';
-import { getUserDataDir, scanAndPrepareDataDir, setStoredCustomDataDir } from '@/common/platform';
+import { DATA_SUBDIR_NAME, getUserDataDir, scanAndPrepareDataDir, setStoredCustomDataDir } from '@/common/platform';
 import { createSkillFileService } from '@process/services/skills';
 import { getSystemDir, ProcessEnv } from '@process/utils/initStorage';
 import { copyDirectoryRecursively, getConfigPath, getDataPath, resolveCliSafePath } from '@process/utils';
@@ -113,8 +113,8 @@ export function initApplicationBridgeCore(): void {
         await fs.promises.mkdir(safeDataDir, { recursive: true });
       }
 
-      // Check if target directory already contains an AionUi database
-      const targetDb = path.join(safeDataDir, 'aionui', 'aionui-backend.db');
+      // Check if target directory already contains an existing database
+      const targetDb = path.join(safeDataDir, DATA_SUBDIR_NAME, 'aionui-backend.db');
       const rootDb = path.join(safeDataDir, 'aionui-backend.db');
       const hasExistingDb =
         (fs.existsSync(targetDb) && fs.statSync(targetDb).size > 0) ||
@@ -127,7 +127,7 @@ export function initApplicationBridgeCore(): void {
       if (!hasExistingDb) {
         const currentData = getDataPath();
         const currentConfig = getConfigPath();
-        const safeWork = path.join(safeDataDir, 'aionui');
+        const safeWork = path.join(safeDataDir, DATA_SUBDIR_NAME);
         const safeConf = path.join(safeDataDir, 'config');
         if (fs.existsSync(currentData) && path.resolve(currentData) !== path.resolve(safeWork)) {
           await copyDirectoryRecursively(currentData, safeWork);
@@ -173,7 +173,7 @@ export function initApplicationBridgeCore(): void {
       // Persist the custom data directory setting so Electron uses it on every startup
       setStoredCustomDataDir(safeDataDir);
 
-      const safeWorkDir = path.join(safeDataDir, 'aionui');
+      const safeWorkDir = path.join(safeDataDir, DATA_SUBDIR_NAME);
       const safeCacheDir = path.join(safeDataDir, 'config');
       const safeLogDir = path.join(safeDataDir, 'logs');
 

@@ -289,14 +289,14 @@ describe('userDataPath (Portable storage)', () => {
 
       scanAndPrepareDataDir(targetDir);
 
-      expect(fs.existsSync(path.join(targetDir, 'aionui'))).toBe(true);
+      expect(fs.existsSync(path.join(targetDir, 'shiraj agent'))).toBe(true);
       expect(fs.existsSync(path.join(targetDir, 'config'))).toBe(true);
       expect(fs.existsSync(path.join(targetDir, 'logs'))).toBe(true);
       expect(fs.existsSync(path.join(targetDir, 'crashDumps'))).toBe(true);
       expect(fs.readFileSync(path.join(targetDir, 'user-note.txt'), 'utf8')).toBe('do not delete');
     });
 
-    it('locates database at root and copies to aionui/ without deleting source', () => {
+    it('locates database at root and copies to shiraj agent/ without deleting source', () => {
       const targetDir = path.join(tempTestDir, 'target-with-root-db');
       fs.mkdirSync(targetDir, { recursive: true });
       const rootDb = path.join(targetDir, 'aionui-backend.db');
@@ -304,7 +304,7 @@ describe('userDataPath (Portable storage)', () => {
 
       scanAndPrepareDataDir(targetDir);
 
-      const nestedDb = path.join(targetDir, 'aionui', 'aionui-backend.db');
+      const nestedDb = path.join(targetDir, 'shiraj agent', 'aionui-backend.db');
       expect(fs.existsSync(nestedDb)).toBe(true);
       expect(fs.readFileSync(nestedDb, 'utf8')).toBe('sqlite-dummy-content');
       // Root DB must NOT be deleted
@@ -319,10 +319,32 @@ describe('userDataPath (Portable storage)', () => {
 
       scanAndPrepareDataDir(targetDir);
 
-      const targetDb = path.join(targetDir, 'aionui', 'aionui-backend.db');
+      const targetDb = path.join(targetDir, 'shiraj agent', 'aionui-backend.db');
       expect(fs.existsSync(targetDb)).toBe(true);
       expect(fs.readFileSync(targetDb, 'utf8')).toBe('backup-db-content');
       // Backup must NOT be deleted
+      expect(fs.existsSync(path.join(backupDir, 'aionui-backend.db'))).toBe(true);
+    });
+
+    it('preserves existing database and files without modifying or deleting them on re-scan', () => {
+      const targetDir = path.join(tempTestDir, 'target-existing-data');
+      const dataSubDir = path.join(targetDir, 'shiraj agent');
+      const configDir = path.join(targetDir, 'config');
+      fs.mkdirSync(dataSubDir, { recursive: true });
+      fs.mkdirSync(configDir, { recursive: true });
+
+      const existingDb = path.join(dataSubDir, 'aionui-backend.db');
+      const existingConfig = path.join(configDir, 'settings.json');
+      const backupDir = path.join(targetDir, 'aionui-backup-20260101');
+      fs.mkdirSync(backupDir, { recursive: true });
+      fs.writeFileSync(path.join(backupDir, 'aionui-backend.db'), 'older-backup-db');
+      fs.writeFileSync(existingDb, 'current-user-db-content');
+      fs.writeFileSync(existingConfig, '{"theme":"dark"}');
+
+      scanAndPrepareDataDir(targetDir);
+
+      expect(fs.readFileSync(existingDb, 'utf8')).toBe('current-user-db-content');
+      expect(fs.readFileSync(existingConfig, 'utf8')).toBe('{"theme":"dark"}');
       expect(fs.existsSync(path.join(backupDir, 'aionui-backend.db'))).toBe(true);
     });
   });
