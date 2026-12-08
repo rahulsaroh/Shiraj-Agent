@@ -1,0 +1,811 @@
+.header {
+  flex-shrink: 0;
+  background: var(--color-bg-2);
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+/* Organization workspace surfaces follow the active theme's emerald palette. */
+.workspaceShell,
+.sidebar,
+.slot,
+.header {
+  --org-base: var(--bg-1, var(--color-bg-1));
+  --org-panel: color-mix(in srgb, var(--bg-2, var(--color-bg-2)) 75%, var(--color-bg-1));
+  --org-raised: color-mix(in srgb, var(--org-panel) 85%, var(--text-primary));
+  --org-line: color-mix(in srgb, var(--text-secondary) 22%, transparent);
+  --org-accent: var(--primary);
+  --org-muted: var(--text-secondary, var(--color-text-2));
+  color: var(--text-primary, var(--color-text-1));
+}
+.workspaceShell {
+  container: org-team-chat / inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--org-base);
+  padding: 0 12px 12px;
+  box-sizing: border-box;
+}
+.columns {
+  gap: 12px;
+  padding: 12px 0 0;
+  box-sizing: border-box;
+}
+.column {
+  border: none !important;
+  padding-bottom: 8px;
+  box-sizing: border-box;
+}
+.slot {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--org-line);
+  border-radius: 14px;
+  background: linear-gradient(155deg, var(--org-panel), var(--org-base) 65%);
+  box-shadow:
+    0 10px 28px color-mix(in srgb, var(--org-base) 65%, transparent),
+    inset 0 1px var(--org-line);
+  box-sizing: border-box;
+}
+.slot::before,
+.slot::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  width: 160%;
+  height: 170px;
+  inset-inline-start: -25%;
+  bottom: 80px;
+  border-radius: 50%;
+  transform: rotate(-20deg);
+  border-top: 1px solid color-mix(in srgb, var(--org-accent) 18%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--org-accent) 8%, transparent), transparent 75%);
+}
+.slot::after {
+  bottom: 60px;
+  transform: rotate(16deg);
+  opacity: 0.45;
+}
+.messages {
+  position: relative;
+  overscroll-behavior: contain;
+}
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 220px;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+.emptyState > div:first-child {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  color: var(--org-accent);
+  border: 1px solid color-mix(in srgb, var(--org-accent) 50%, transparent);
+  background: radial-gradient(circle at top, color-mix(in srgb, var(--org-accent) 20%, transparent), transparent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--org-accent) 7%, transparent);
+}
+.emptyState > h4 {
+  margin: 10px 0 14px;
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+.emptyDescription {
+  color: var(--org-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.emptyDescription p {
+  font-size: inherit;
+  line-height: inherit;
+  margin: 0;
+}
+.slotOptions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  max-width: 260px;
+}
+.slotOptions > :first-child {
+  max-width: 100%;
+}
+.slotOptions :global(.arco-btn) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.inputRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--org-line);
+  border-radius: 10px;
+  padding: 5px;
+  background: linear-gradient(var(--org-raised), var(--org-panel));
+}
+.inputRow :global(.arco-textarea-wrapper),
+.inputRow :global(.arco-textarea) {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--text-primary);
+}
+.composerToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 4px 4px;
+  min-width: 0;
+}
+.inputActions {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.inputActions > :first-child {
+  background: linear-gradient(
+    color-mix(in srgb, var(--org-accent) 80%, var(--org-panel)),
+    color-mix(in srgb, var(--org-accent) 45%, var(--org-panel))
+  );
+  border: 1px solid color-mix(in srgb, var(--org-accent) 65%, transparent);
+  color: var(--text-primary);
+}
+.inputActions > :first-child:disabled {
+  opacity: 0.4;
+}
+.inputRow:focus-within {
+  border-color: var(--org-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--org-accent) 12%, transparent);
+}
+.replyViewport {
+  box-sizing: border-box;
+  max-height: min(calc(10 * 1.65 * 13px + 22px), 50dvh);
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 4px;
+}
+.replyViewport:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.reply {
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-primary, var(--color-text-1));
+  overflow-wrap: anywhere;
+}
+.reply > :first-child {
+  margin-top: 0;
+}
+.reply > :last-child {
+  margin-bottom: 0;
+}
+.reply p,
+.reply ul,
+.reply ol {
+  margin: 12px 0;
+}
+.reply h1,
+.reply h2,
+.reply h3,
+.reply h4 {
+  font-weight: 650;
+  line-height: 1.4;
+  margin: 20px 0 12px;
+}
+.reply h1,
+.reply h2 {
+  font-size: 18px;
+}
+.reply h3,
+.reply h4 {
+  font-size: 15px;
+}
+.reply ul,
+.reply ol {
+  padding-inline-start: 20px;
+}
+.reply li {
+  margin: 8px 0;
+}
+.reply li::marker {
+  color: var(--primary);
+}
+.reply ul > :global(.task-list-item)::marker {
+  content: '';
+}
+.reply a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.reply table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.reply th,
+.reply td {
+  padding: 10px;
+  border-bottom: 1px solid var(--org-line, var(--color-border-2));
+  text-align: start;
+  vertical-align: top;
+  min-width: 90px;
+}
+.reply th {
+  background: var(--org-raised, var(--color-fill-2));
+  font-weight: 600;
+}
+.reply pre {
+  padding: 12px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--org-base, var(--color-fill-2));
+}
+.reply code {
+  font-size: 0.92em;
+  background: var(--org-raised, var(--color-fill-2));
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.reply pre code {
+  background: transparent;
+  padding: 0;
+}
+.reply blockquote {
+  border-inline-start: 2px solid var(--primary);
+  margin-inline: 0;
+  padding-inline-start: 12px;
+  color: var(--text-secondary);
+}
+.sidebar {
+  padding: 4px 0;
+  box-sizing: border-box;
+  background: transparent;
+}
+.sidebar :global(.arco-input-wrapper),
+.sidebar :global(.arco-input) {
+  border-radius: 9px;
+  background: var(--org-panel);
+  color: var(--text-primary);
+}
+.sidebar :global(.arco-btn) {
+  border-radius: 8px;
+}
+.sidebar :global(.custom-scrollbar) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--org-line) transparent;
+}
+.sidebar [aria-expanded] {
+  border-radius: 6px;
+}
+
+.toolbar,
+.navigation,
+.actions,
+.teamInfo,
+.teamTitle,
+.viewToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+}
+
+.teamInfo {
+  flex: 1 1 220px;
+}
+.teamText {
+  min-width: 0;
+}
+.teamTitle {
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+.teamTitle > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.teamIcon,
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--color-text-2);
+  background: var(--color-fill-2);
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+}
+.teamIcon {
+  width: 36px;
+  height: 36px;
+}
+.workspace {
+  display: flex !important;
+  align-items: center;
+  gap: 4px;
+  padding: 0 !important;
+  max-width: 100%;
+  color: var(--color-text-3) !important;
+}
+.workspace > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.actions {
+  flex-wrap: wrap;
+}
+.viewToggle {
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--color-fill-2);
+}
+.viewToggle :global(.arco-btn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 7px;
+  color: var(--color-text-2);
+}
+.viewToggle [aria-pressed='true'] {
+  background: var(--color-bg-2);
+  color: var(--primary);
+  box-shadow: 0 1px 4px var(--color-fill-3);
+}
+.navigation {
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-border-1);
+}
+.rosterTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+.tabs {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.member {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  max-width: 300px;
+}
+.member:hover {
+  background: var(--color-fill-2);
+}
+.selected {
+  background: var(--color-fill-2);
+  border-color: var(--primary);
+}
+.memberSelect {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  height: auto !important;
+  min-height: 44px;
+  padding: 6px 10px !important;
+  min-width: 0;
+  text-align: start;
+  color: var(--color-text-1) !important;
+  border-radius: 9px;
+}
+.memberText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  line-height: 1.4;
+}
+.memberName {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.memberRole {
+  color: var(--color-text-3);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tabs .memberRole {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edit {
+  flex-shrink: 0;
+  margin-inline-end: 5px;
+  color: var(--color-text-3) !important;
+}
+.roster {
+  width: 100%;
+}
+
+.rosterPopup {
+  width: min(384px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px) !important;
+}
+
+.roster,
+.roster * {
+  box-sizing: border-box;
+}
+.rosterTitle {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 6px 12px;
+  font-weight: 600;
+  color: var(--color-text-2);
+  border-bottom: 1px solid var(--color-border-2);
+}
+.rosterList {
+  max-height: min(440px, 60vh);
+  overflow-y: auto;
+  padding-top: 6px;
+}
+.rosterMember {
+  max-width: none;
+  width: 100%;
+  margin-block: 4px;
+}
+.rosterMember .memberSelect {
+  flex: 1;
+}
+
+.slotHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-border-2);
+  background: var(--color-bg-2);
+}
+.slotIdentity {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.slotName {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.slotName > span:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-1);
+}
+.slotName :global(.arco-tag) {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.4;
+  padding: 3px 6px;
+}
+.slotControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.slotControls > :first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+.composer {
+  padding: 12px;
+  border-top: 1px solid var(--color-border-2);
+  background: var(--color-bg-2);
+  flex-shrink: 0;
+}
+.composer :global(.arco-textarea-wrapper) {
+  flex: 1;
+  min-width: 0;
+}
+.composer .composerInput {
+  display: block;
+  width: 100%;
+  min-height: min(80px, 24dvh);
+  max-height: max(80px, 40dvh);
+  padding: 10px 12px;
+  font-size: 16px;
+  line-height: 1.5;
+  field-sizing: content;
+  resize: vertical;
+}
+.composer .composerInput::placeholder {
+  color: var(--text-secondary);
+}
+.directShell {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.scrollSurface,
+.rosterList {
+  scrollbar-width: auto;
+  scrollbar-color: var(--color-fill-4) transparent;
+}
+.scrollSurface::-webkit-scrollbar,
+.rosterList::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.scrollSurface::-webkit-scrollbar-track,
+.rosterList::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollSurface::-webkit-scrollbar-thumb,
+.rosterList::-webkit-scrollbar-thumb {
+  background: var(--color-fill-4);
+  border-radius: 8px;
+  border: 2px solid var(--color-bg-1);
+}
+.scrollSurface::-webkit-scrollbar-thumb:hover,
+.rosterList::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-3);
+}
+.scrollSurface::-webkit-scrollbar-button,
+.rosterList::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.scrollSurface::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@container org-team-chat (max-width: 600px) {
+  .toolbar {
+    padding: 10px;
+  }
+  .navigation {
+    gap: 4px;
+    padding: 6px;
+  }
+  .rosterTrigger {
+    max-width: 145px;
+  }
+}
+
+/* Compact identity and controls, with overflow actions available on demand. */
+.header {
+  background: transparent;
+  border-color: var(--org-line);
+}
+.teamIcon,
+.avatar {
+  color: var(--org-accent);
+  background: color-mix(in srgb, var(--org-accent) 10%, var(--org-panel));
+  border: 1px solid color-mix(in srgb, var(--org-accent) 20%, transparent);
+}
+.teamIcon {
+  border-radius: 11px;
+  box-shadow: inset 0 1px color-mix(in srgb, var(--org-accent) 20%, transparent);
+}
+.actions :global(.arco-btn),
+.rosterTrigger {
+  background: linear-gradient(var(--org-raised), var(--org-panel));
+  border: 1px solid var(--org-line);
+  color: var(--text-primary);
+  border-radius: 9px;
+}
+.viewToggle {
+  background: var(--org-panel);
+  border: 1px solid var(--org-line);
+}
+.viewToggle [aria-pressed='true'] {
+  border-color: var(--org-accent);
+  background: color-mix(in srgb, var(--org-accent) 10%, var(--org-panel));
+  color: var(--text-primary);
+}
+.selected {
+  background: linear-gradient(var(--org-raised), var(--org-panel));
+  border-color: var(--org-muted);
+  box-shadow: inset 0 1px var(--org-line);
+}
+.memberSelect {
+  color: var(--text-primary) !important;
+}
+.memberRole {
+  color: var(--org-muted);
+}
+.slotHeader {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 12px;
+  min-height: 54px;
+  box-sizing: border-box;
+  background: linear-gradient(var(--org-raised), var(--org-panel));
+  border-color: var(--org-line);
+}
+.slotIdentity {
+  flex: 1;
+  align-items: center;
+}
+.slotName {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.slotName > span:first-child {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.slotControls {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  gap: 2px;
+}
+.slotControls :global(.arco-btn) {
+  color: var(--org-muted) !important;
+}
+.composer {
+  background: transparent;
+  border: none;
+  padding: 12px;
+}
+.composer::before {
+  content: '';
+  display: block;
+  height: 1px;
+  background: var(--org-line);
+  margin-bottom: 14px;
+}
+.messageBubble {
+  background: linear-gradient(var(--org-panel), var(--org-base)) !important;
+  border-color: var(--org-line) !important;
+  border-radius: 12px;
+  padding: 16px;
+}
+.assistantRow > :first-child {
+  display: none;
+}
+.assistantRow > :last-child {
+  width: 100%;
+}
+.scrollSurface {
+  scrollbar-width: thin;
+  scrollbar-color: var(--org-line, var(--color-fill-4)) transparent;
+}
+
+@container org-team-chat (min-width: 1040px) {
+  .header {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) minmax(300px, 2fr) auto;
+    align-items: center;
+    gap: 16px;
+    min-height: 72px;
+    padding: 10px 4px;
+  }
+  .toolbar {
+    display: contents;
+  }
+  .teamInfo {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .navigation {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0;
+    border: none;
+  }
+  .actions {
+    grid-column: 3;
+    grid-row: 1;
+    flex-wrap: nowrap;
+  }
+  .tabs .memberRole {
+    max-width: 140px;
+    font-size: 9px;
+  }
+  .tabs .memberSelect {
+    min-height: 36px;
+    padding: 4px 8px !important;
+  }
+  .tabs .memberText {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .tabs .member {
+    max-width: 420px;
+  }
+  .tabs .memberName {
+    white-space: nowrap;
+  }
+  .tabs .memberRole {
+    padding: 3px 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--org-accent) 12%, transparent);
+    color: var(--org-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot *,
+  .header * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
+
+.reply .fileLink {
+  display: inline;
+  padding: 0;
+  height: auto;
+  color: var(--primary);
+  white-space: normal;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.reply .fileLink code {
+  color: inherit;
+}

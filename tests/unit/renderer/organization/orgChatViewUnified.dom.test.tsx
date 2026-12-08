@@ -1,0 +1,840 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { createAsyncEventQueue } from '@/common/utils';
+import type { AgentTurnEvent } from '@/renderer/pages/organization/utils/agentTurn';
+import { TASK_BREAKDOWN_MARKER } from '@/common/chat/slash/antigravityCommands';
+import type {
+  OrgAgentMember,
+  OrgConversation,
+  OrgCreatedEntityRef,
+  OrgDepartmentNode,
+  OrgHierarchy,
+  OrgProject,
+  OrgTeamNode,
+} from '@/types/organization';
+
+const { runAgentTurnMock } = vi.hoisted(() => ({ runAgentTurnMock: vi.fn() }));
+
+let storeState: Record<string, unknown>;
+
+vi.mock('@/renderer/pages/organization/store/useOrgStore', () => ({
+  useOrgStore: () => storeState,
+  getOrgStoreSnapshot: () => storeState,
+}));
+
+vi.mock('@/renderer/pages/organization/utils/agentTurn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/renderer/pages/organization/utils/agentTurn')>();
+  return { ...actual, runAgentTurn: runAgentTurnMock };
+});
+
+vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
+  useModelProviderList: () => ({
+    providers: [{ id: 'p1' }],
+    getAvailableModels: () => ['model-lead'],
+    formatModelLabel: (_provider: unknown, model: string) => model,
+  }),
+}));
+
+vi.mock('@/renderer/pages/organization/components/OrgModelSelector', () => ({
+  OrgModelSelector: ({
+    currentModel,
+    onSelectModel,
+  }: {
+    currentModel?: { modelName?: string; modelId?: string };
+    onSelectModel?: (m: any) => void;
+  }) => (
+    <span
+      data-testid='org-model-selector'
+      onClick={() => onSelectModel?.({ providerId: 'openai', modelId: 'gpt-4o', modelName: 'GPT-4o' })}
+    >
+      {currentModel?.modelName || currentModel?.modelId || 'No model'}
+    </span>
+  ),
+}));
+
+vi.mock('@/renderer/pages/organization/components/OrgMasterFolderModal', () => ({
+  OrgMasterFolderModal: () => null,
+}));
+
+vi.mock('@arco-design/web-react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@arco-design/web-react')>();
+  return {
+    ...actual,
+    Message: {
+      success: vi.fn(),
+      error: vi.fn(),
+      info: vi.fn(),
+      warning: vi.fn(),
+      useMessage: () => [{ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }, null],
+    },
+  };
+});
+
+const { openFolderWithMock, convUpdateMock } = vi.hoisted(() => ({
+  openFolderWithMock: vi.fn(async () => undefined),
+  convUpdateMock: vi.fn(async () => true),
+}));
+
+vi.mock('@/common', () => ({
+  ipcBridge: {
+    shell: { openFolderWith: { invoke: openFolderWithMock } },
+    org: { saveData: vi.fn(async () => undefined), loadData: vi.fn(async () => null) },
+    conversation: {
+      stop: { invoke: vi.fn(async () => undefined) },
+      update: { invoke: convUpdateMock },
+    },
+  },
+}));
+
+import { OrgChatView } from '@/renderer/pages/organization/components/OrgChatView';
+import { OrgMessageContent } from '@/renderer/pages/organization/components/teamChat/OrgMessageContent';
+import { PasteService } from '@/renderer/services/PasteService';
+
+const makeHierarchy = (): OrgHierarchy => ({
+  rootCeo: {
+    id: 'root-ceo',
+    name: 'Root',
+    parentId: null,
+    status: 'idle',
+    lastActiveAt: 1,
+    workspacePath: '/root',
+    ceoAgent: {
+      id: 'agent-root-ceo',
+      canonicalAgentId: 'canonical-root-ceo',
+      name: 'CEO',
+      title: 'CEO',
+      role: 'ceo',
+      assignedTeamIds: [],
+      status: 'idle',
+      lastActiveAt: 1,
+      model: { providerId: 'p1', modelId: 'model-ceo', modelName: 'CEO Model' },
+    },
+  },
+  departments: [
+    {
+      id: 'dept-1',
+      name: 'Engineering',
+      parentDepartmentId: 'root-ceo',
+      workspacePath: '/dept-eng',
+      status: 'idle',
+      lastActiveAt: 1,
+      linkedProjects: [],
+      departmentCeoAgent: {
+        id: 'agent-dept-head',
+        canonicalAgentId: 'canon-dept-head',
+        name: 'Dept Head',
+        title: 'Department Head',
+        role: 'department_head',
+        assignedTeamIds: [],
+        status: 'idle',
+        lastActiveAt: 1,
+      },
+      teams: [
+        {
+          id: 'team-1',
+          departmentId: 'dept-1',
+          name: 'Core Team',
+          status: 'idle',
+          lastActiveAt: 1,
+          workspacePath: '/team-core',
+          teamLeadAgent: {
+            id: 'agent-lead',
+            canonicalAgentId: 'canon-lead',
+            name: 'Lead',
+            title: 'Team Lead',
+            role: 'team_lead',
+            assignedTeamIds: ['team-1'],
+            status: 'idle',
+            lastActiveAt: 1,
+            model: { providerId: 'p1', modelId: 'model-lead', modelName: 'Lead Model' },
+          },
+          specialistMembers: [],
+        },
+      ],
+    },
+  ],
+  lastUpdated: 1,
+});
+
+const makeProject = (): OrgProject => ({
+  id: 'proj-1',
+  name: 'Project One',
+  departmentId: 'dept-1',
+  teamIds: [],
+  status: 'active',
+  workspacePath: '/proj-one',
+  path: '/proj-one',
+});
+
+const makeConversation = (messages: OrgConversation['messages'] = []): OrgConversation => ({
+  id: 'conv-proj-1',
+  title: 'Project One - Chat',
+  type: 'team_execution',
+  projectId: 'proj-1',
+  departmentId: 'dept-1',
+  teamId: 'team-1',
+  sourceNodeId: 'team-1',
+  targetNodeId: 'team-1',
+  targetAgentId: 'agent-lead',
+  targetRole: 'team_lead',
+  targetAgentName: 'Lead',
+  timestamp: 1,
+  summary: '',
+  messages,
+});
+
+const makeAgent = (id: string, name: string, role: string, extra: Partial<OrgAgentMember> = {}): OrgAgentMember => ({
+  id,
+  canonicalAgentId: `canon-${id}`,
+  name,
+  title: name,
+  role,
+  assignedTeamIds: [],
+  lastActiveAt: 1,
+  status: 'idle',
+  ...extra,
+});
+
+const makeCeoConversation = (messages: OrgConversation['messages'] = []): OrgConversation => ({
+  id: 'conv-ceo-1',
+  title: 'CEO chat',
+  type: 'ceo_directive',
+  sourceNodeId: 'root-ceo',
+  targetNodeId: 'root-ceo',
+  timestamp: 1,
+  summary: '',
+  messages,
+});
+
+const renderView = () =>
+  render(
+    <MemoryRouter>
+      <OrgChatView />
+    </MemoryRouter>
+  );
+
+const sendPrompt = async (text: string) => {
+  fireEvent.change(screen.getByPlaceholderText(/^(Tell your Root CEO|Message |Direct Root CEO)/i), {
+    target: { value: text },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+};
+
+describe('OrgChatView unified agent turn', () => {
+  beforeEach(() => {
+    runAgentTurnMock.mockReset();
+    openFolderWithMock.mockClear();
+    runAgentTurnMock.mockImplementation(() => ({
+      events: (async function* () {
+        yield { type: 'text-delta', data: { text: 'Project reply' } };
+        yield { type: 'done', data: { finalSynthesis: 'Project reply' } };
+      })(),
+      cancel: vi.fn(),
+    }));
+
+    storeState = {
+      hierarchy: makeHierarchy(),
+      projects: [makeProject()],
+      conversations: [makeConversation()],
+      selectedConversationId: 'conv-proj-1',
+      setSelectedConversationId: vi.fn(),
+      setOrgViewMode: vi.fn(),
+      setSelectedDepartment: vi.fn(),
+      setSelectedTeam: vi.fn(),
+      setSelectedProject: vi.fn(),
+      addOrgConversation: vi.fn(),
+      addDepartment: vi.fn(),
+      addSubTeam: vi.fn(),
+      addOrgProject: vi.fn(),
+      addTeamMember: vi.fn(),
+      updateNodeStatus: vi.fn(),
+      updateAgentModel: vi.fn(),
+      updateRootCeo: vi.fn(),
+      openChatError: null,
+      clearOpenChatError: vi.fn(),
+    };
+  });
+
+  it('keeps the project header, chat creation and permissions available when the project has a roster', async () => {
+    storeState.projects = [{ ...makeProject(), name: 'Lead', memberIds: ['agent-lead', 'agent-specialist'] }];
+    storeState.members = [makeAgent('agent-specialist', 'Architect', 'specialist')];
+    const setAutoApprovePermissions = vi.fn();
+    storeState.setAutoApprovePermissions = setAutoApprovePermissions;
+    renderView();
+
+    expect(screen.getByRole('heading', { name: 'Lead' })).toBeInTheDocument();
+    expect(screen.getByText('Lead')).toBe(screen.getByRole('heading', { name: 'Lead' }));
+    expect(screen.getByRole('button', { name: 'History' })).toBeInTheDocument();
+    expect(screen.queryByText(/All Teammates/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Parallel')).not.toBeInTheDocument();
+
+    const permissions = screen.getByTitle('Auto-approve agent tool permissions');
+    expect(permissions).toHaveTextContent('Permission');
+    fireEvent.click(permissions);
+    fireEvent.click(await screen.findByText('Read-only tools only'));
+    expect(setAutoApprovePermissions).toHaveBeenCalledWith('read_only');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Project Chat' }));
+    expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ id: expect.stringMatching(/^conv-proj-proj-1-/), projectId: 'proj-1', messages: [] })
+    );
+    expect(storeState.setSelectedConversationId).toHaveBeenCalledWith(expect.stringMatching(/^conv-proj-proj-1-/));
+  });
+
+  it('sends a project-head thread through runAgentTurn with the project workspace', async () => {
+    renderView();
+    await sendPrompt('hello project');
+
+    await waitFor(() => expect(runAgentTurnMock).toHaveBeenCalledTimes(1));
+    const options = runAgentTurnMock.mock.calls[0][0];
+    expect(options.threadId).toBe('conv-proj-1');
+    expect(options.target).toEqual({ type: 'project_head', id: 'proj-1' });
+    expect(options.agent.id).toBe('agent-lead');
+    expect(options.workspacePath).toBe('/proj-one');
+    expect(options.isCeo).toBe(false);
+    expect(options.userText).toBe('hello project');
+    expect(options.systemContext).toContain('[Org Agent Context]');
+    expect(options.systemContext).toContain('Project One');
+  });
+
+  it('shows the target agent, its model, the working folder and the idle status in the header', () => {
+    renderView();
+    expect(screen.getByText('Lead')).toBeInTheDocument();
+    expect(screen.getByText('Team Lead')).toBeInTheDocument();
+    expect(screen.getByTestId('org-model-selector')).toHaveTextContent('Lead Model');
+    expect(screen.getByText('/proj-one')).toBeInTheDocument();
+    expect(screen.getByLabelText('Status: Idle')).toBeInTheDocument();
+  });
+
+  it('opens the working folder in the OS file manager through the folder-open IPC', async () => {
+    renderView();
+    fireEvent.click(screen.getByLabelText('Open working folder'));
+    await waitFor(() =>
+      expect(openFolderWithMock).toHaveBeenCalledWith({ folder_path: '/proj-one', tool: 'explorer' })
+    );
+  });
+
+  it('stops a non-CEO thread through the agent turn cancel handle', async () => {
+    let cancelled = false;
+    const stream = createAsyncEventQueue<AgentTurnEvent>();
+    runAgentTurnMock.mockImplementation(() => ({
+      events: stream.iterate(),
+      cancel: () => {
+        cancelled = true;
+        stream.close();
+        return Promise.resolve();
+      },
+    }));
+
+    // A prior message keeps the live execution indicator mounted.
+    storeState = {
+      ...storeState,
+      conversations: [makeConversation([{ id: 'm0', sender: 'Lead', role: 'assistant', content: 'hi', timestamp: 1 }])],
+    };
+
+    renderView();
+    await sendPrompt('long task');
+
+    const stopButtons = await screen.findAllByText('Stop');
+    fireEvent.click(stopButtons[0]);
+
+    await waitFor(() => expect(cancelled).toBe(true));
+    await waitFor(() => expect(screen.queryByText('Stop')).toBeNull());
+  });
+
+  it('restores the Root CEO stream after leaving the chat and keeps it scoped to that conversation', async () => {
+    const ceo = makeCeoConversation();
+    const other = { ...makeCeoConversation(), id: 'other-ceo-chat' };
+    const stream = createAsyncEventQueue<AgentTurnEvent>();
+    runAgentTurnMock.mockImplementation(() => ({ events: stream.iterate(), cancel: vi.fn() }));
+    storeState = {
+      ...storeState,
+      selectedConversationId: ceo.id,
+      conversations: [ceo, other],
+      addOrgConversation: vi.fn((conversation: OrgConversation) => {
+        storeState.conversations = [conversation, other];
+      }),
+    };
+
+    const chat = renderView();
+    await sendPrompt('Check the project');
+    stream.push({ type: 'text-delta', data: { text: 'Checking the workspace.' } });
+    await screen.findByText('Checking the workspace.');
+    chat.unmount();
+
+    storeState.selectedConversationId = other.id;
+    const otherChat = renderView();
+    expect(screen.queryByText('Checking the workspace.')).toBeNull();
+    await act(async () => {
+      stream.push({ type: 'step', data: { text: 'Reviewing permissions' } });
+      stream.push({ type: 'text-delta', data: { text: ' Reviewing the files.' } });
+    });
+    otherChat.unmount();
+
+    storeState.selectedConversationId = ceo.id;
+    renderView();
+    const reply = screen.getByRole('region', { name: 'Reply' });
+    expect(within(reply).getByText('Checking the workspace. Reviewing the files.')).toBeTruthy();
+    expect(screen.getByText('Delegating...')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Used tools' }));
+    expect(within(reply).getByText('Reviewing permissions')).toBeTruthy();
+
+    await act(async () => {
+      stream.push({ type: 'done', data: { finalSynthesis: 'Review complete.' } });
+      stream.close();
+    });
+    expect(screen.queryByText('Delegating...')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Reply' })).getByText('Review complete.')).toBeTruthy();
+  });
+
+  it('follows streamed output inside the reply and pauses while the reader scrolls up', () => {
+    let resize = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    try {
+      render(<OrgMessageContent content={'Line\n\n'.repeat(120)} scrollable streaming />);
+      const reply = screen.getByRole('region', { name: 'Reply' });
+      let height = 800;
+      let position = 0;
+      Object.defineProperties(reply, {
+        scrollHeight: { get: () => height },
+        clientHeight: { value: 300 },
+        scrollTop: {
+          get: () => position,
+          set: (value: number) => (position = Math.max(0, Math.min(value, height - 300))),
+        },
+      });
+      resize();
+      expect(reply.scrollTop).toBe(500);
+
+      reply.scrollTop = 100;
+      fireEvent.scroll(reply);
+      height = 900;
+      resize();
+      expect(reply.scrollTop).toBe(100);
+
+      reply.scrollTop = 600;
+      fireEvent.scroll(reply);
+      height = 1000;
+      resize();
+      expect(reply.scrollTop).toBe(700);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(['reference.png', 'brief.pdf'])('sends a pasted %s to the Root CEO even without typed text', async (name) => {
+    const path = `/uploads/${name}`;
+    const file = new File(['sample'], name);
+    const paste = vi
+      .spyOn(PasteService, 'handlePaste')
+      .mockImplementation(async (_event, _extensions, onFilesAdded) => {
+        onFilesAdded([{ name, path, size: file.size, type: file.type, lastModified: file.lastModified }]);
+        return true;
+      });
+    try {
+      storeState = { ...storeState, conversations: [makeCeoConversation()], selectedConversationId: 'conv-ceo-1' };
+      renderView();
+      fireEvent.paste(screen.getByPlaceholderText(/^Tell your Root CEO/), { clipboardData: { files: [file] } });
+      await screen.findByText(name);
+      const send = screen.getByRole('button', { name: 'Send' });
+      await waitFor(() => expect(send).toBeEnabled());
+      fireEvent.click(send);
+      await waitFor(() =>
+        expect(runAgentTurnMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            isCeo: true,
+            files: [{ kind: 'upload', path }],
+          })
+        )
+      );
+    } finally {
+      paste.mockRestore();
+    }
+  });
+
+  it('keeps startup notices under Used tools in an existing reply', () => {
+    render(
+      <OrgMessageContent
+        scrollable
+        content={
+          '[Starting agent Root CEO (model: hydrogen-low)...] [Warning: Linked assistant "canonical-root-ceo" not found or disabled. Falling back to default selection.]\nActual reply.'
+        }
+      />
+    );
+    const reply = screen.getByRole('region', { name: 'Reply' });
+    expect(within(reply).getByText('Actual reply.')).toBeTruthy();
+    expect(within(reply).queryByText(/Falling back/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Used tools' }));
+    expect(within(reply).getByText(/Falling back/)).toBeTruthy();
+  });
+
+  it('retries a failed non-CEO turn with the last user message', async () => {
+    runAgentTurnMock
+      .mockImplementationOnce(() => ({
+        events: (async function* () {
+          yield { type: 'error', data: { error: 'boom' } };
+        })(),
+        cancel: vi.fn(),
+      }))
+      .mockImplementationOnce(() => ({
+        events: (async function* () {
+          yield { type: 'done', data: { finalSynthesis: 'recovered' } };
+        })(),
+        cancel: vi.fn(),
+      }));
+
+    const conversation = makeConversation([
+      { id: 'u1', sender: 'User', role: 'user', content: 'hello again', timestamp: 1 },
+    ]);
+    storeState = { ...storeState, conversations: [conversation] };
+
+    renderView();
+    await sendPrompt('hello again');
+
+    const retryButton = await screen.findByText('Retry');
+    fireEvent.click(retryButton);
+
+    await waitFor(() => expect(runAgentTurnMock).toHaveBeenCalledTimes(2));
+    expect(runAgentTurnMock.mock.calls[1][0].userText).toBe('hello again');
+  });
+
+  it('applies CEO created entities exactly once and renders the Created card with select links', async () => {
+    const createdDepartment: OrgDepartmentNode = {
+      id: 'dept-new',
+      name: 'Research',
+      parentDepartmentId: 'root-ceo',
+      workspacePath: '/research',
+      status: 'idle',
+      lastActiveAt: 1,
+      linkedProjects: [],
+      departmentCeoAgent: makeAgent('agent-research-head', 'Research Head', 'department_head'),
+      teams: [],
+    };
+    const createdTeam: OrgTeamNode = {
+      id: 'team-new',
+      departmentId: 'dept-new',
+      name: 'AI Lab',
+      teamLeadAgent: makeAgent('agent-ai-lead', 'AI Lead', 'team_lead'),
+      hrCoordinatorAgent: makeAgent('agent-ai-hr', 'AI HR', 'hr_coordinator'),
+      specialistMembers: [makeAgent('agent-ai-eng', 'AI Engineer', 'specialist')],
+      lastActiveAt: 1,
+      status: 'idle',
+      workspacePath: '/ai-lab',
+    };
+    const createdProject: OrgProject = {
+      id: 'proj-new',
+      name: 'Project New',
+      departmentId: 'dept-new',
+      teamIds: ['team-new'],
+      status: 'active',
+      workspacePath: '/proj-new',
+      path: '/proj-new',
+    };
+    const createdMember = makeAgent('agent-ai-eng', 'AI Engineer', 'specialist');
+    const createdEntities = {
+      departments: [createdDepartment],
+      teams: [{ departmentId: 'dept-new', team: createdTeam }],
+      projects: [createdProject],
+      members: [{ teamId: 'team-new', member: createdMember }],
+    };
+
+    runAgentTurnMock.mockImplementation(() => ({
+      events: (async function* () {
+        yield { type: 'created-entities', data: { createdEntities } };
+        yield { type: 'done', data: { finalSynthesis: 'created everything' } };
+      })(),
+      cancel: vi.fn(),
+    }));
+
+    storeState = {
+      ...storeState,
+      conversations: [makeCeoConversation()],
+      selectedConversationId: 'conv-ceo-1',
+    };
+
+    renderView();
+    await sendPrompt('create Research');
+
+    await waitFor(() => expect(storeState.addOrgConversation).toHaveBeenCalled());
+    const options = runAgentTurnMock.mock.calls[0][0];
+    expect(options.target).toEqual({ type: 'ceo', id: 'agent-root-ceo' });
+    expect(options.isCeo).toBe(true);
+
+    expect(storeState.addDepartment).toHaveBeenCalledTimes(1);
+    expect(storeState.addDepartment).toHaveBeenCalledWith(createdDepartment);
+    expect(storeState.addSubTeam).toHaveBeenCalledTimes(1);
+    expect(storeState.addSubTeam).toHaveBeenCalledWith('dept-new', createdTeam);
+    expect(storeState.addOrgProject).toHaveBeenCalledTimes(1);
+    expect(storeState.addOrgProject).toHaveBeenCalledWith(createdProject);
+    expect(storeState.addTeamMember).toHaveBeenCalledTimes(1);
+    expect(storeState.addTeamMember).toHaveBeenCalledWith('team-new', createdMember);
+
+    const addOrgConversationMock = storeState.addOrgConversation as ReturnType<typeof vi.fn>;
+    const finalConversation = addOrgConversationMock.mock.calls.at(-1)?.[0] as OrgConversation;
+    const createdMessage = finalConversation.messages.find((m) => m.createdEntities && m.createdEntities.length > 0);
+    expect(createdMessage?.content).toContain('Created:');
+    const createdRefs = createdMessage?.createdEntities as OrgCreatedEntityRef[];
+    expect(createdRefs.map((r) => r.name)).toEqual(['Research', 'AI Lab', 'Project New', 'AI Engineer']);
+
+    // Render the final conversation so the card and its links are visible.
+    cleanup();
+    storeState = {
+      ...storeState,
+      conversations: [finalConversation],
+      selectedConversationId: finalConversation.id,
+    };
+    renderView();
+
+    expect(screen.getAllByText(/Created:/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Research/ }));
+    expect(storeState.setSelectedDepartment).toHaveBeenCalledWith('dept-new');
+    expect(storeState.setOrgViewMode).toHaveBeenCalledWith('canvas');
+  });
+
+  it('renders legacy ceo-role replies the same way as assistant replies', () => {
+    storeState = {
+      ...storeState,
+      conversations: [
+        makeCeoConversation([
+          { id: 'a1', sender: 'CEO', role: 'ceo', content: 'legacy ceo reply', timestamp: 1 },
+          { id: 'a2', sender: 'CEO', role: 'assistant', content: 'new assistant reply', timestamp: 2 },
+        ]),
+      ],
+      selectedConversationId: 'conv-ceo-1',
+    };
+
+    renderView();
+
+    const legacy = screen.getByText('legacy ceo reply');
+    const assistant = screen.getByText('new assistant reply');
+    expect(legacy).toBeInTheDocument();
+    expect(assistant).toBeInTheDocument();
+    expect(legacy.className).toBe(assistant.className);
+    expect(screen.getAllByText('CEO').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('👑').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('updates model on backend conversation when changed, or resets backendConversationId if update fails', async () => {
+    convUpdateMock.mockResolvedValue(true as any);
+
+    storeState = {
+      ...storeState,
+      conversations: [
+        {
+          ...makeCeoConversation([]),
+          backendConversationId: 'backend-conv-999',
+        },
+      ],
+      selectedConversationId: 'conv-ceo-1',
+    };
+
+    renderView();
+
+    const selector = screen.getByTestId('org-model-selector');
+    fireEvent.click(selector);
+
+    expect(storeState.updateAgentModel).toHaveBeenCalledWith('agent-root-ceo', {
+      providerId: 'openai',
+      modelId: 'gpt-4o',
+      modelName: 'GPT-4o',
+    });
+    expect(convUpdateMock).toHaveBeenCalledWith({
+      id: 'backend-conv-999',
+      updates: {
+        model: {
+          id: 'openai',
+          use_model: 'gpt-4o',
+        },
+      },
+    });
+
+    // Test failure clears backendConversationId
+    await waitFor(() => expect(selector).not.toBeDisabled());
+    convUpdateMock.mockResolvedValue(false as any);
+    fireEvent.click(selector);
+
+    await waitFor(() => {
+      expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'conv-ceo-1',
+          backendConversationId: undefined,
+        })
+      );
+    });
+  });
+
+  it('captures streamed tool activity, renders Antigravity file edit summary, and strips task breakdown markers', async () => {
+    const toolMsgs = [
+      {
+        id: 't1',
+        msg_id: 'm-tool',
+        conversation_id: 'conv-ceo-1',
+        type: 'tool_group' as const,
+        created_at: 1000,
+        content: [
+          {
+            call_id: 'call-edit-1',
+            name: 'EditFile',
+            description: 'Edit navigation.ts',
+            status: 'Success' as const,
+            renderOutputAsMarkdown: false,
+            result_display: {
+              file_name: 'src/navigation.ts',
+              file_diff: '--- a/src/navigation.ts\n+++ b/src/navigation.ts\n@@ -1 +1,3 @@\n keep\n+added1\n+added2\n',
+            },
+          },
+        ],
+      },
+    ];
+
+    runAgentTurnMock.mockImplementation(() => ({
+      events: (async function* () {
+        yield { type: 'tool-activity', data: { toolMessages: toolMsgs } };
+        yield { type: 'text-delta', data: { text: 'All mini tasks finished.' } };
+        yield {
+          type: 'done',
+          data: {
+            finalSynthesis: 'All mini tasks finished.',
+            toolMessages: toolMsgs,
+            durationMs: 180000,
+          },
+        };
+      })(),
+      cancel: vi.fn(),
+    }));
+
+    storeState = {
+      ...storeState,
+      conversations: [
+        makeCeoConversation([
+          {
+            id: 'u1',
+            sender: 'User',
+            role: 'user',
+            content: `Clean prompt\n\n${TASK_BREAKDOWN_MARKER}\nBreak this down.`,
+            timestamp: 1,
+          },
+          {
+            id: 'a1',
+            sender: 'CEO',
+            role: 'assistant',
+            content: 'Previous edits complete',
+            timestamp: 2,
+            toolMessages: toolMsgs as any,
+            durationMs: 180000,
+          },
+        ]),
+      ],
+      selectedConversationId: 'conv-ceo-1',
+    };
+
+    renderView();
+
+    expect(screen.getByText('Clean prompt')).toBeInTheDocument();
+    expect(screen.queryByText(TASK_BREAKDOWN_MARKER)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('activity-summary')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Used tools' }));
+    expect(screen.getByTestId('activity-summary')).toBeInTheDocument();
+    expect(screen.getByText('navigation.ts')).toBeInTheDocument();
+    expect(screen.getByText('+2')).toBeInTheDocument();
+
+    await sendPrompt('Run next task');
+
+    await waitFor(() => {
+      expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: expect.arrayContaining([
+            expect.objectContaining({
+              role: 'assistant',
+              content: 'All mini tasks finished.',
+              toolMessages: toolMsgs,
+              durationMs: 180000,
+            }),
+          ]),
+        })
+      );
+    });
+  });
+
+  it('routes department_head chat with department workspace, discovery suggestion, and preserves departmentId on New Message', async () => {
+    const deptConv: OrgConversation = {
+      id: 'conv-dept-1',
+      title: 'New chat',
+      type: 'agent_direct',
+      departmentId: 'dept-1',
+      sourceNodeId: 'dept-1',
+      targetNodeId: 'dept-1',
+      targetAgentId: 'agent-dept-head',
+      targetRole: 'department_head',
+      targetAgentName: 'Dept Head',
+      timestamp: 1,
+      summary: '',
+      messages: [],
+    };
+
+    storeState = {
+      ...storeState,
+      projects: [],
+      conversations: [deptConv],
+      selectedConversationId: 'conv-dept-1',
+    };
+
+    renderView();
+
+    const discoverySuggestion = screen.getByText(
+      'Search for all projects under this department folder and add them automatically'
+    );
+    expect(discoverySuggestion).toBeInTheDocument();
+
+    fireEvent.click(discoverySuggestion);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => {
+      expect(runAgentTurnMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          target: { type: 'department_head', id: 'dept-1' },
+          workspacePath: '/dept-eng',
+          systemContext: expect.stringContaining('create_project'),
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'conv-dept-1',
+          departmentId: 'dept-1',
+          targetNodeId: 'dept-1',
+        })
+      );
+    });
+
+    // Clicking "New Message" must keep departmentId and targetNodeId: 'dept-1'
+    fireEvent.click(screen.getByRole('button', { name: 'New Message' }));
+    expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        targetNodeId: 'dept-1',
+        targetAgentId: 'agent-dept-head',
+      })
+    );
+  });
+});

@@ -1,0 +1,849 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import path from 'node:path';
+import fs from 'node:fs';
+import { getDataPath } from '@process/utils';
+import type { ISqliteDriver } from '@process/services/database/drivers/ISqliteDriver';
+import type {
+  OrgHierarchy,
+  OrgProject,
+  OrgAgentMember,
+  OrgDepartmentNode,
+  OrgCronJob,
+  OrgConversation,
+  OrgStorageBundle,
+  RootCEO,
+  OrgExecutionEngine,
+} from '@/types/organization';
+
+export const MAX_STORAGE_VALUE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export const ORG_EXTERNAL_STORAGE_WHITELIST = [
+  'active_scope',
+  'root_ceo',
+  'cron_jobs',
+  'conversations',
+  'initialized',
+  'aionui:active-scope',
+];
+
+/**
+ * Validates whether a storage key is whitelisted.
+ * Allowed keys are strictly 'aionui:active-scope', 'aionui:org-*', and internal org persistence keys.
+ * External callers (via IPC) are never permitted to write or read reserved keys like 'master_root'.
+ */
+export function isValidOrgStorageKey(key: unknown, allowInternal = false): boolean {
+  if (typeof key !== 'string' || !key || key.length > 256) {
+    return false;
+  }
+  if (
+    key === 'master_root' ||
+    key === 'master_root_configured' ||
+    key === 'department_folder_grants' ||
+    key === 'remote_access_grants' ||
+    key === 'remote_pairing_codes' ||
+    key === 'remote_session_tokens' ||
+    key === 'remote_usage_ledger' ||
+    key.startsWith('department_move:')
+  ) {
+    return allowInternal === true;
+  }
+  if (key === 'aionui:active-scope' || key.startsWith('aionui:org-')) {
+    return true;
+  }
+  return ORG_EXTERNAL_STORAGE_WHITELIST.includes(key);
+}
+
+/**
+ * Validates member shape.
+ */
+export function validateMemberShape(m: any): boolean {
+  if (!m || typeof m !== 'object') return false;
+  if (typeof m.id !== 'string' || !m.id || m.id.length > 128) return false;
+  if (typeof m.name !== 'string' || !m.name || m.name.length > 256) return false;
+  if (typeof m.role !== 'string' || !m.role || m.role.length > 256) return false;
+  if (m.systemPrompt !== undefined && (typeof m.systemPrompt !== 'string' || m.systemPrompt.length > 50000))
+    return false;
+  if (m.executionEngine !== undefined && !['settings', 'codex', 'claude', 'aionrs'].includes(m.executionEngine))
+    return false;
+  if (m.model !== undefined && m.model !== null) {
+    if (typeof m.model !== 'object') return false;
+    if (m.model.modelId !== undefined && typeof m.model.modelId !== 'string') return false;
+    if (m.model.providerId !== undefined && typeof m.model.providerId !== 'string') return false;
+    if (
+      m.model.executionEngine !== undefined &&
+      !['settings', 'codex', 'claude', 'aionrs'].includes(m.model.executionEngine)
+    )
+      return false;
+  }
+  return true;
+}
+
+/**
+ * Validates project shape.
+ */
+export function validateProjectShape(p: any): boolean {
+  if (!p || typeof p !== 'object') return false;
+  if (typeof p.id !== 'string' || !p.id || p.id.length > 128) return false;
+  if (typeof p.name !== 'string' || !p.name || p.name.length > 256) return false;
+  if (typeof p.departmentId !== 'string' || !p.departmentId || p.departmentId.length > 128) return false;
+  if (p.workspacePath !== null && p.workspacePath !== undefined && typeof p.workspacePath !== 'string') return false;
+  if (
+    p.workspacePaths !== undefined &&
+    (!Array.isArray(p.workspacePaths) ||
+      p.workspacePaths.length > 20 ||
+      !p.workspacePaths.every((item: unknown) => typeof item === 'string' && item.length <= 4096))
+  )
+    return false;
+  if (p.approvalPolicy !== undefined && !['read_only', 'auto_edit', 'full_auto'].includes(p.approvalPolicy))
+    return false;
+  if (
+    p.allowlist !== undefined &&
+    (!Array.isArray(p.allowlist) ||
+      p.allowlist.length > 20 ||
+      !p.allowlist.every((item: unknown) => typeof item === 'string' && item.length <= 4096))
+  )
+    return false;
+  if (
+    p.memberSources !== undefined &&
+    (typeof p.memberSources !== 'object' ||
+      Array.isArray(p.memberSources) ||
+      Object.keys(p.memberSources).length > 1000 ||
+      !Object.entries(p.memberSources).every(
+        ([memberId, source]) =>
+          memberId.length <= 128 &&
+          typeof source === 'object' &&
+          source !== null &&
+          (!('direct' in source) || typeof source.direct === 'boolean') &&
+          (!('teamIds' in source) ||
+            (Array.isArray(source.teamIds) &&
+              source.teamIds.length <= 100 &&
+              source.teamIds.every((id: unknown) => typeof id === 'string' && id.length <= 128)))
+      ))
+  )
+    return false;
+  return true;
+}
+
+function serializeProjectContext(project: OrgProject): string | null {
+  const context = {
+    ...project.context,
+    ...(project.workspacePaths?.length ? { workspacePaths: project.workspacePaths } : {}),
+    ...(project.approvalPolicy ? { approvalPolicy: project.approvalPolicy } : {}),
+    ...(project.allowlist?.length ? { allowlist: project.allowlist } : {}),
+    ...(project.memberSources ? { memberSources: project.memberSources } : {}),
+    ...(project.backendTeamId ? { backendTeamId: project.backendTeamId } : {}),
+    ...(project.leadAssistantId ? { leadAssistantId: project.leadAssistantId } : {}),
+    ...(project.model ? { model: project.model } : {}),
+  };
+  return Object.keys(context).length > 0 ? JSON.stringify(context) : null;
+}
+
+/**
+ * Validates full bundle shape.
+ */
+export function validateBundleShape(bundle: any): boolean {
+  if (!bundle || typeof bundle !== 'object') return false;
+  if (!bundle.hierarchy || typeof bundle.hierarchy !== 'object') return false;
+  if (!bundle.hierarchy.rootCeo || typeof bundle.hierarchy.rootCeo !== 'object') return false;
+  if (!Array.isArray(bundle.hierarchy.departments) || bundle.hierarchy.departments.length > 100) return false;
+  if (
+    bundle.members &&
+    (!Array.isArray(bundle.members) || bundle.members.length > 1000 || !bundle.members.every(validateMemberShape))
+  )
+    return false;
+  if (
+    bundle.projects &&
+    (!Array.isArray(bundle.projects) || bundle.projects.length > 500 || !bundle.projects.every(validateProjectShape))
+  )
+    return false;
+  if (bundle.cronJobs && (!Array.isArray(bundle.cronJobs) || bundle.cronJobs.length > 200)) return false;
+  if (bundle.conversations && (!Array.isArray(bundle.conversations) || bundle.conversations.length > 1000))
+    return false;
+  return true;
+}
+
+export class OrgStorageService {
+  private static instance: OrgStorageService | null = null;
+  private driver: ISqliteDriver | null = null;
+
+  constructor(customDriver?: ISqliteDriver) {
+    if (customDriver) {
+      this.driver = customDriver;
+    }
+  }
+
+  public static hasInstance(): boolean {
+    return OrgStorageService.instance !== null;
+  }
+
+  public static getInstance(): OrgStorageService {
+    if (!OrgStorageService.instance) {
+      OrgStorageService.instance = new OrgStorageService();
+    }
+    return OrgStorageService.instance;
+  }
+
+  public static setInstance(instance: OrgStorageService | null): void {
+    OrgStorageService.instance = instance;
+  }
+
+  private async getDriver(): Promise<ISqliteDriver> {
+    if (this.driver) {
+      return this.driver;
+    }
+    try {
+      const { BetterSqlite3Driver } = await import('@process/services/database/drivers/BetterSqlite3Driver');
+      const dbPath = path.join(getDataPath(), 'aionui.db');
+      this.driver = new BetterSqlite3Driver(dbPath);
+      const { initSchema } = await import('@process/services/database/schema');
+      initSchema(this.driver);
+      return this.driver;
+    } catch (err) {
+      console.error('[OrgStorageService] Failed to initialize BetterSqlite3Driver:', err);
+      throw err;
+    }
+  }
+
+  public async saveData(key: string, value: string, allowInternal = false): Promise<boolean> {
+    if (!isValidOrgStorageKey(key, allowInternal)) {
+      console.error(`[OrgStorageService] Rejected unwhitelisted storage key: "${key}"`);
+      return false;
+    }
+    if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > MAX_STORAGE_VALUE_BYTES) {
+      console.error(`[OrgStorageService] Value size exceeds 10 MB limit for key: "${key}"`);
+      return false;
+    }
+
+    const db = await this.getDriver();
+    const now = Date.now();
+    try {
+      db.prepare(
+        `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+      ).run(key, value, now);
+      return true;
+    } catch (err) {
+      console.error(`[OrgStorageService] Failed to save key "${key}":`, err);
+      return false;
+    }
+  }
+
+  public async loadData(key: string, allowInternal = false): Promise<string | null> {
+    if (!isValidOrgStorageKey(key, allowInternal)) {
+      console.error(`[OrgStorageService] Rejected unwhitelisted storage key: "${key}"`);
+      return null;
+    }
+
+    const db = await this.getDriver();
+    try {
+      const row = db.prepare('SELECT value FROM org_state WHERE key = ?').get(key) as { value: string } | undefined;
+      return row ? row.value : null;
+    } catch (err) {
+      console.error(`[OrgStorageService] Failed to load key "${key}":`, err);
+      return null;
+    }
+  }
+
+  public async getMembers(): Promise<OrgAgentMember[]> {
+    const db = await this.getDriver();
+    try {
+      const rows = db
+        .prepare('SELECT id, name, role, system_prompt, model, skills FROM org_members ORDER BY name ASC')
+        .all() as Array<{
+        id: string;
+        name: string;
+        role: string;
+        system_prompt: string | null;
+        model: string | null;
+        skills: string | null;
+      }>;
+
+      return rows.map(
+        (r): OrgAgentMember => ({
+          id: r.id,
+          canonicalAgentId: r.id,
+          name: r.name,
+          role: r.role,
+          systemPrompt: r.system_prompt || undefined,
+          model: r.model ? JSON.parse(r.model) : undefined,
+          skills: r.skills ? JSON.parse(r.skills) : [],
+          assignedTeamIds: [] as string[],
+          lastActiveAt: null as number | null,
+          status: 'idle',
+          executionEngine: (r.model ? JSON.parse(r.model).executionEngine : undefined) as
+            | OrgExecutionEngine
+            | undefined,
+        })
+      );
+    } catch (err) {
+      console.error('[OrgStorageService] getMembers failed:', err);
+      return [];
+    }
+  }
+
+  public async saveMember(member: OrgAgentMember): Promise<boolean> {
+    const db = await this.getDriver();
+    const now = Date.now();
+    try {
+      db.prepare(
+        `INSERT INTO org_members (id, name, role, system_prompt, model, skills, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           role = excluded.role,
+           system_prompt = excluded.system_prompt,
+           model = excluded.model,
+           skills = excluded.skills,
+           updated_at = excluded.updated_at`
+      ).run(
+        member.id,
+        member.name,
+        member.role,
+        member.systemPrompt || null,
+        member.model || member.executionEngine
+          ? JSON.stringify({
+              ...member.model,
+              executionEngine: member.executionEngine,
+            })
+          : null,
+        member.skills ? JSON.stringify(member.skills) : JSON.stringify([]),
+        now,
+        now
+      );
+      return true;
+    } catch (err) {
+      console.error('[OrgStorageService] saveMember failed:', err);
+      return false;
+    }
+  }
+
+  public async saveMembers(members: OrgAgentMember[]): Promise<boolean> {
+    if (!Array.isArray(members) || members.length > 1000 || !members.every(validateMemberShape)) {
+      console.error('[OrgStorageService] Invalid members payload shape');
+      return false;
+    }
+    const db = await this.getDriver();
+    const now = Date.now();
+    try {
+      const stmt = db.prepare(
+        `INSERT INTO org_members (id, name, role, system_prompt, model, skills, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           role = excluded.role,
+           system_prompt = excluded.system_prompt,
+           model = excluded.model,
+           skills = excluded.skills,
+           updated_at = excluded.updated_at`
+      );
+      db.transaction(() => {
+        for (const m of members) {
+          stmt.run(
+            m.id,
+            m.name,
+            m.role,
+            m.systemPrompt || null,
+            m.model ? JSON.stringify(m.model) : null,
+            m.skills ? JSON.stringify(m.skills) : JSON.stringify([]),
+            now,
+            now
+          );
+        }
+      })();
+      return true;
+    } catch (err) {
+      console.error('[OrgStorageService] saveMembers failed:', err);
+      return false;
+    }
+  }
+
+  public async deleteMember(id: string): Promise<boolean> {
+    const db = await this.getDriver();
+    try {
+      db.prepare('DELETE FROM org_members WHERE id = ?').run(id);
+      return true;
+    } catch (err) {
+      console.error('[OrgStorageService] deleteMember failed:', err);
+      return false;
+    }
+  }
+
+  public async getProjects(mode?: 'workplace' | 'organization'): Promise<OrgProject[]> {
+    const db = await this.getDriver();
+    try {
+      let query =
+        'SELECT id, name, department_id, workspace_path, member_ids, team_ids, goal, description, status, context, mode, updated_at FROM org_projects';
+      const params: unknown[] = [];
+      if (mode) {
+        // Projects created before mode-scoped storage have a NULL mode. Keep
+        // those legacy rows visible in Organization mode, matching the mode
+        // fallback applied while mapping rows below.
+        query += mode === 'organization' ? ' WHERE mode = ? OR mode IS NULL' : ' WHERE mode = ?';
+        params.push(mode);
+      }
+      query += ' ORDER BY name ASC';
+
+      const rows = db.prepare(query).all(...params) as Array<{
+        id: string;
+        name: string;
+        department_id: string;
+        workspace_path: string | null;
+        member_ids: string | null;
+        team_ids: string | null;
+        goal: string | null;
+        description: string | null;
+        status: string | null;
+        context: string | null;
+        mode: string | null;
+        updated_at?: number;
+      }>;
+
+      return rows.map((r): OrgProject => {
+        const context = r.context
+          ? (JSON.parse(r.context) as OrgProject['context'] & {
+              backendTeamId?: string;
+              leadAssistantId?: string;
+              model?: OrgProject['model'];
+            })
+          : undefined;
+        let parsedTeamIds: string[] = [];
+        if (r.team_ids) {
+          try {
+            parsedTeamIds = JSON.parse(r.team_ids);
+          } catch {}
+        }
+        return Object.assign(
+          {
+            id: r.id,
+            name: r.name,
+            departmentId: r.department_id,
+            teamIds: parsedTeamIds,
+            memberIds: r.member_ids ? JSON.parse(r.member_ids) : [],
+            goal: r.goal || undefined,
+            description: r.description || undefined,
+            status: (r.status as OrgProject[`status`]) || `active`,
+            context,
+            memberSources: context?.memberSources,
+            workspacePaths: context?.workspacePaths,
+            workspacePath: r.workspace_path || null,
+            approvalPolicy: context?.approvalPolicy,
+            allowlist: context?.allowlist,
+          },
+          context?.backendTeamId ? { backendTeamId: context.backendTeamId } : {},
+          context?.leadAssistantId ? { leadAssistantId: context.leadAssistantId } : {},
+          context?.model ? { model: context.model } : {},
+          { mode: (r.mode as `workplace` | `organization`) || `organization`, updatedAt: r.updated_at }
+        );
+      });
+    } catch (err) {
+      console.error('[OrgStorageService] getProjects failed:', err);
+      return [];
+    }
+  }
+
+  public async saveProject(project: OrgProject): Promise<boolean> {
+    const db = await this.getDriver();
+    const now = project.updatedAt || Date.now();
+    try {
+      db.prepare(
+        `INSERT INTO org_projects (id, name, department_id, workspace_path, member_ids, team_ids, goal, description, status, context, mode, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           department_id = excluded.department_id,
+           workspace_path = excluded.workspace_path,
+           member_ids = excluded.member_ids,
+           team_ids = excluded.team_ids,
+           goal = excluded.goal,
+           description = excluded.description,
+           status = excluded.status,
+           context = excluded.context,
+           mode = excluded.mode,
+           updated_at = excluded.updated_at`
+      ).run(
+        project.id,
+        project.name,
+        project.departmentId,
+        project.workspacePath || null,
+        JSON.stringify(project.memberIds || []),
+        JSON.stringify(project.teamIds || []),
+        project.goal || null,
+        project.description || null,
+        project.status || 'active',
+        serializeProjectContext(project),
+        project.mode || 'organization',
+        project.createdAt || now,
+        now
+      );
+      return true;
+    } catch (err) {
+      console.error('[OrgStorageService] saveProject failed:', err);
+      return false;
+    }
+  }
+
+  public async saveProjects(
+    projects: OrgProject[],
+    mode?: 'workplace' | 'organization',
+    deletedProjectId?: string
+  ): Promise<boolean> {
+    if (!Array.isArray(projects)) {
+      console.error('[OrgStorageService] Invalid projects payload shape: not an array');
+      return false;
+    }
+    const db = await this.getDriver();
+    const now = Date.now();
+    try {
+      const stmt = db.prepare(
+        `INSERT INTO org_projects (id, name, department_id, workspace_path, member_ids, team_ids, goal, description, status, context, mode, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           department_id = excluded.department_id,
+           workspace_path = excluded.workspace_path,
+           member_ids = excluded.member_ids,
+           team_ids = excluded.team_ids,
+           goal = excluded.goal,
+           description = excluded.description,
+           status = excluded.status,
+           context = excluded.context,
+           mode = excluded.mode,
+           updated_at = excluded.updated_at`
+      );
+      db.transaction(() => {
+        if (deletedProjectId && mode) {
+          db.prepare("DELETE FROM org_projects WHERE id = ? AND COALESCE(mode, 'organization') = ?").run(
+            deletedProjectId,
+            mode
+          );
+        }
+        for (const p of projects) {
+          if (!validateProjectShape(p)) {
+            console.warn('[OrgStorageService] Skipping invalid project row:', p);
+            continue;
+          }
+          const itemMode = p.mode || mode || 'organization';
+          stmt.run(
+            p.id,
+            p.name,
+            p.departmentId,
+            p.workspacePath || null,
+            JSON.stringify(p.memberIds || []),
+            JSON.stringify(p.teamIds || []),
+            p.goal || null,
+            p.description || null,
+            p.status || 'active',
+            serializeProjectContext(p),
+            itemMode,
+            p.createdAt || now,
+            p.updatedAt || now
+          );
+        }
+      })();
+      return true;
+    } catch (err) {
+      console.error('[OrgStorageService] saveProjects failed:', err);
+      return false;
+    }
+  }
+
+  public async deleteProject(id: string): Promise<boolean> {
+    const db = await this.getDriver();
+    try {
+      db.prepare('DELETE FROM org_projects WHERE id = ?').run(id);
+      return true;
+    } catch (err) {
+      console.error('[OrgStorageService] deleteProject failed:', err);
+      return false;
+    }
+  }
+
+  public async getDepartments(): Promise<
+    Array<{
+      id: string;
+      name: string;
+      workspacePath: string | null;
+      headAgentId: string | null;
+      parentDepartmentId: string | null;
+      description?: string;
+      icon?: string;
+      color?: string;
+      orderIndex?: number;
+      status?: string;
+    }>
+  > {
+    const db = await this.getDriver();
+    try {
+      const rows = db
+        .prepare(
+          'SELECT id, name, workspace_path, head_agent_id, parent_department_id, description, icon, color, order_index, status FROM org_departments ORDER BY order_index ASC'
+        )
+        .all() as Array<{
+        id: string;
+        name: string;
+        workspace_path: string | null;
+        head_agent_id: string | null;
+        parent_department_id: string | null;
+        description: string | null;
+        icon: string | null;
+        color: string | null;
+        order_index: number | null;
+        status: string | null;
+      }>;
+
+      return rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        workspacePath: r.workspace_path,
+        headAgentId: r.head_agent_id,
+        parentDepartmentId: r.parent_department_id,
+        description: r.description || undefined,
+        icon: r.icon || undefined,
+        color: r.color || undefined,
+        orderIndex: r.order_index ?? undefined,
+        status: r.status || 'idle',
+      }));
+    } catch (err) {
+      console.error('[OrgStorageService] getDepartments failed:', err);
+      return [];
+    }
+  }
+
+  public async getFullBundle(): Promise<OrgStorageBundle | null> {
+    const db = await this.getDriver();
+    try {
+      const rootCeoRaw = await this.loadData('root_ceo');
+      const cronJobsRaw = await this.loadData('cron_jobs');
+      const conversationsRaw = await this.loadData('conversations');
+      const activeScope = (await this.loadData('active_scope')) as OrgStorageBundle['activeScope'];
+
+      const members = await this.getMembers();
+      const projects = await this.getProjects();
+      const deptRows = await this.getDepartments();
+
+      // If nothing is initialized in SQLite, return null
+      if (!rootCeoRaw && members.length === 0 && deptRows.length === 0) {
+        return null;
+      }
+
+      const rootCeo: RootCEO = rootCeoRaw
+        ? JSON.parse(rootCeoRaw)
+        : {
+            id: 'root-ceo',
+            name: 'Global Executive HQ',
+            parentId: null,
+            workspacePath: null,
+            ceoAgent: {
+              id: 'agent-root-ceo',
+              canonicalAgentId: 'canonical-root-ceo',
+              name: 'Global Organization CEO',
+              title: 'Chief Executive Officer',
+              role: 'ceo',
+              assignedTeamIds: [],
+              lastActiveAt: Date.now(),
+              status: 'idle',
+            },
+            status: 'idle',
+            lastActiveAt: Date.now(),
+          };
+
+      const memberMap = new Map<string, OrgAgentMember>();
+      for (const m of members) {
+        memberMap.set(m.id, m);
+      }
+
+      // Reconstruct departments without persisting duplicate rosters
+      const departments: OrgDepartmentNode[] = deptRows.map((d) => {
+        const headAgent = (d.headAgentId && memberMap.get(d.headAgentId)) || {
+          id: `head-${d.id}`,
+          canonicalAgentId: `head-${d.id}`,
+          name: `${d.name} Head`,
+          role: 'department_head',
+          assignedTeamIds: [],
+          lastActiveAt: null,
+          status: 'idle',
+        };
+
+        const deptProjects = projects.filter((p) => p.departmentId === d.id);
+
+        return {
+          id: d.id,
+          name: d.name,
+          workspacePath: d.workspacePath,
+          parentDepartmentId: d.parentDepartmentId,
+          description: d.description,
+          icon: d.icon,
+          color: d.color,
+          order: d.orderIndex,
+          status: (d.status as OrgDepartmentNode['status']) || 'idle',
+          departmentCeoAgent: headAgent,
+          teams: [] as any[],
+          linkedProjects: deptProjects.map((p) => ({
+            id: p.id,
+            name: p.name,
+            path: p.workspacePath || undefined,
+          })),
+          lastActiveAt: null as number | null,
+        };
+      });
+
+      const hierarchy: OrgHierarchy = {
+        rootCeo,
+        departments,
+        lastUpdated: Date.now(),
+      };
+
+      const cronJobs: OrgCronJob[] = cronJobsRaw ? JSON.parse(cronJobsRaw) : [];
+      const conversations: OrgConversation[] = conversationsRaw ? JSON.parse(conversationsRaw) : [];
+
+      return {
+        hierarchy,
+        projects,
+        members,
+        cronJobs,
+        conversations,
+        activeScope: activeScope || 'workplace',
+      };
+    } catch (err) {
+      console.error('[OrgStorageService] getFullBundle failed:', err);
+      return null;
+    }
+  }
+
+  public async saveFullBundle(bundle: OrgStorageBundle): Promise<boolean> {
+    if (!validateBundleShape(bundle)) {
+      console.error('[OrgStorageService] Invalid bundle payload shape');
+      return false;
+    }
+    const db = await this.getDriver();
+    const now = Date.now();
+    try {
+      db.transaction(() => {
+        // 1. Save metadata into org_state
+        const stmtState = db.prepare(
+          `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+        );
+        stmtState.run('root_ceo', JSON.stringify(bundle.hierarchy.rootCeo), now);
+        stmtState.run('aionui:org-hierarchy', JSON.stringify(bundle.hierarchy), now);
+        stmtState.run('aionui:org-members', JSON.stringify(bundle.members), now);
+        stmtState.run('cron_jobs', JSON.stringify(bundle.cronJobs || []), now);
+        if (bundle.conversations) {
+          const conversations = JSON.stringify(bundle.conversations);
+          if (Buffer.byteLength(conversations, 'utf8') > MAX_STORAGE_VALUE_BYTES)
+            throw new Error('Conversation data exceeds the storage limit.');
+          stmtState.run('conversations', conversations, now);
+          stmtState.run('aionui:org-conversations', conversations, now);
+        }
+        if (bundle.activeScope) {
+          stmtState.run('active_scope', bundle.activeScope, now);
+        }
+        stmtState.run('initialized', 'true', now);
+
+        // 2. Save members into org_members
+        const stmtMember = db.prepare(
+          `INSERT INTO org_members (id, name, role, system_prompt, model, skills, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             role = excluded.role,
+             system_prompt = excluded.system_prompt,
+             model = excluded.model,
+             skills = excluded.skills,
+             updated_at = excluded.updated_at`
+        );
+        for (const m of bundle.members || []) {
+          stmtMember.run(
+            m.id,
+            m.name,
+            m.role,
+            m.systemPrompt || null,
+            m.model ? JSON.stringify(m.model) : null,
+            JSON.stringify(m.skills || []),
+            now,
+            now
+          );
+        }
+
+        // 3. Save departments into org_departments (roster is NOT stored)
+        const stmtDept = db.prepare(
+          `INSERT INTO org_departments (id, name, workspace_path, head_agent_id, parent_department_id, description, icon, color, order_index, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             workspace_path = excluded.workspace_path,
+             head_agent_id = excluded.head_agent_id,
+             parent_department_id = excluded.parent_department_id,
+             description = excluded.description,
+             icon = excluded.icon,
+             color = excluded.color,
+             order_index = excluded.order_index,
+             status = excluded.status,
+             updated_at = excluded.updated_at`
+        );
+        for (const d of bundle.hierarchy.departments || []) {
+          stmtDept.run(
+            d.id,
+            d.name,
+            d.workspacePath || null,
+            d.departmentCeoAgent?.id || null,
+            d.parentDepartmentId || null,
+            d.description || null,
+            d.icon || null,
+            d.color || null,
+            d.order ?? null,
+            d.status || 'idle',
+            now,
+            now
+          );
+        }
+
+        // 4. Save projects into org_projects
+        const stmtProj = db.prepare(
+          `INSERT INTO org_projects (id, name, department_id, workspace_path, member_ids, team_ids, goal, description, status, context, mode, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             department_id = excluded.department_id,
+             workspace_path = excluded.workspace_path,
+             member_ids = excluded.member_ids,
+             team_ids = excluded.team_ids,
+             goal = excluded.goal,
+             description = excluded.description,
+             status = excluded.status,
+             context = excluded.context,
+             mode = excluded.mode,
+             updated_at = excluded.updated_at`
+        );
+        for (const p of bundle.projects || []) {
+          stmtProj.run(
+            p.id,
+            p.name,
+            p.departmentId,
+            p.workspacePath || null,
+            JSON.stringify(p.memberIds || []),
+            JSON.stringify(p.teamIds || []),
+            p.goal || null,
+            p.description || null,
+            p.status || 'active',
+            serializeProjectContext(p),
+            p.mode || 'organization',
+            p.createdAt || now,
+            p.updatedAt || now
+          );
+        }
+      })();
+      return true;
+    } catch (err) {
+      console.error('[OrgStorageService] saveFullBundle failed:', err);
+      return false;
+    }
+  }
+}
+
+export const orgStorageService = OrgStorageService.getInstance();

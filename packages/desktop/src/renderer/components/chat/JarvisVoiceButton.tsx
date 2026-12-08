@@ -1,0 +1,339 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import type { VoiceModeState } from '@/common/voice/types';
+import { useJarvisVoice } from '@/renderer/hooks/system/useJarvisVoice';
+import { KOKORO_VOICE_OPTIONS } from '@/renderer/services/voice/KokoroTtsService';
+import { isElectronDesktop } from '@/renderer/utils/platform';
+import { Button, Drawer, Empty, Input, Message, Popover, Select, Switch, Tag, Tooltip } from '@arco-design/web-react';
+import { Delete, PauseOne, SettingTwo, Voice, VolumeNotice } from '@icon-park/react';
+import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+type JarvisVoiceButtonProps = {
+  conversationId?: string;
+  latestAssistantMessage?: { id: string; content: string } | null;
+  onSendPrompt: (prompt: string) => Promise<void | false> | void;
+};
+
+const STATE_COLOR_MAP: Record<VoiceModeState, string> = {
+  idle: 'gray',
+  listening: 'arcoblue',
+  transcribing: 'orange',
+  thinking: 'purple',
+  speaking: 'green',
+  error: 'red',
+};
+
+const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
+  conversationId,
+  latestAssistantMessage,
+  onSendPrompt,
+}) => {
+  const { t } = useTranslation();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [memoryDrawerOpen, setMemoryDrawerOpen] = useState(false);
+
+  const {
+    settings,
+    voiceState,
+    memories,
+    lastTranscript,
+    errorMessage,
+    isSpeaking,
+    isUserSpeaking,
+    toggleVoiceMode,
+    updateSettings,
+    stopSpeaking,
+    deleteMemory,
+    clearMemories,
+  } = useJarvisVoice({
+    conversationId,
+    latestAssistantMessage,
+    onSendPrompt,
+  });
+
+  useEffect(() => {
+    if (errorMessage) {
+      Message.error(`Jarvis Voice: ${errorMessage}`);
+    }
+  }, [errorMessage]);
+
+  if (!isElectronDesktop()) {
+    return null;
+  }
+
+  const stateLabel = t(`conversation.chat.jarvis.state.${voiceState}`, {
+    defaultValue: voiceState,
+  });
+
+  const settingsContent = (
+    <div className='w-72 flex flex-col gap-3 p-1'>
+      <div className='flex items-center justify-between'>
+        <span className='text-sm font-medium text-t-primary'>
+          {t('conversation.chat.jarvis.title', { defaultValue: 'Jarvis Local Voice' })}
+        </span>
+        <Tag color={STATE_COLOR_MAP[voiceState]} size='small'>
+          {stateLabel}
+        </Tag>
+      </div>
+
+      {lastTranscript && (
+        <div className='text-xs text-t-secondary bg-fill-2 rounded px-2 py-1.5 line-clamp-2'>
+          &ldquo;{lastTranscript}&rdquo;
+        </div>
+      )}
+
+      {errorMessage && <div className='text-xs text-danger bg-fill-2 rounded px-2 py-1.5'>{errorMessage}</div>}
+
+      <div className='flex items-center justify-between'>
+        <span className='text-xs text-t-primary'>
+          {t('conversation.chat.jarvis.handsFree', { defaultValue: 'Hands-Free VAD' })}
+        </span>
+        <Switch
+          size='small'
+          checked={settings.handsFree}
+          onChange={(checked) => void updateSettings({ handsFree: checked })}
+        />
+      </div>
+
+      <div className='flex items-center justify-between'>
+        <span className='text-xs text-t-primary'>
+          {t('conversation.chat.jarvis.autoSpeak', { defaultValue: 'Speak Replies (Kokoro)' })}
+        </span>
+        <Switch
+          size='small'
+          checked={settings.autoSpeak}
+          onChange={(checked) => void updateSettings({ autoSpeak: checked })}
+        />
+      </div>
+
+      <div className='flex items-center justify-between'>
+        <span className='text-xs text-t-primary'>
+          {t('conversation.chat.jarvis.bargeIn', { defaultValue: 'Interrupt on Speak' })}
+        </span>
+        <Switch
+          size='small'
+          checked={settings.bargeIn}
+          onChange={(checked) => void updateSettings({ bargeIn: checked })}
+        />
+      </div>
+
+      <div className='flex items-center justify-between'>
+        <span className='text-xs text-t-primary'>
+          {t('conversation.chat.jarvis.adaptiveMemory', { defaultValue: 'Learn & Adapt' })}
+        </span>
+        <Switch
+          size='small'
+          checked={settings.adaptiveMemoryEnabled}
+          onChange={(checked) => void updateSettings({ adaptiveMemoryEnabled: checked })}
+        />
+      </div>
+
+      <div className='flex flex-col gap-1'>
+        <span className='text-xs text-t-secondary'>
+          {t('conversation.chat.jarvis.sttEngineLabel', { defaultValue: 'Speech Recognition' })}
+        </span>
+        <Select
+          size='small'
+          value={settings.sttEngine}
+          onChange={(val) => void updateSettings({ sttEngine: val as 'local' | 'gemini' })}
+          options={[
+            { value: 'local', label: '100% Local (Whisper)' },
+            { value: 'gemini', label: 'Google Gemini Audio (Best Hindi/Hinglish)' },
+          ]}
+        />
+      </div>
+
+      {settings.sttEngine === 'local' ? (
+        <div className='flex flex-col gap-1'>
+          <span className='text-xs text-t-secondary'>
+            {t('conversation.chat.jarvis.whisperModelLabel', { defaultValue: 'Local Model' })}
+          </span>
+          <Select
+            size='small'
+            value={settings.whisperModel}
+            onChange={(val) => void updateSettings({ whisperModel: String(val) })}
+            options={[
+              { value: 'onnx-community/whisper-base', label: 'Whisper Base (Fast)' },
+              { value: 'onnx-community/whisper-small', label: 'Whisper Small (Better Hindi/Hinglish)' },
+            ]}
+          />
+        </div>
+      ) : (
+        <div className='flex flex-col gap-1'>
+          <span className='text-xs text-t-secondary'>
+            {t('conversation.chat.jarvis.geminiKeyLabel', { defaultValue: 'Gemini API Key (optional if env set)' })}
+          </span>
+          <Input.Password
+            size='small'
+            value={settings.geminiApiKey ?? ''}
+            placeholder='AIza...'
+            onChange={(val) => void updateSettings({ geminiApiKey: val })}
+          />
+        </div>
+      )}
+
+      <div className='flex flex-col gap-1'>
+        <span className='text-xs text-t-secondary'>
+          {t('conversation.chat.jarvis.languageLabel', { defaultValue: 'Speech Language' })}
+        </span>
+        <Select
+          size='small'
+          value={settings.language}
+          onChange={(val) => void updateSettings({ language: String(val) })}
+          options={[
+            { value: 'auto', label: 'Auto (Hindi + English)' },
+            { value: 'en', label: 'English' },
+            { value: 'hi', label: 'Hindi (हिन्दी)' },
+          ]}
+        />
+      </div>
+
+      <div className='flex flex-col gap-1'>
+        <span className='text-xs text-t-secondary'>
+          {t('conversation.chat.jarvis.voiceLabel', { defaultValue: 'Voice' })}
+        </span>
+        <Select
+          size='small'
+          value={settings.kokoroVoice}
+          onChange={(val) => void updateSettings({ kokoroVoice: String(val) })}
+          options={KOKORO_VOICE_OPTIONS}
+        />
+      </div>
+
+      <div className='flex items-center justify-between pt-1 border-t border-border-1'>
+        <Button
+          size='mini'
+          type='text'
+          onClick={() => {
+            setSettingsOpen(false);
+            setMemoryDrawerOpen(true);
+          }}
+        >
+          {t('conversation.chat.jarvis.viewMemories', {
+            defaultValue: `Learned Memories (${memories.length})`,
+            count: memories.length,
+          })}
+        </Button>
+
+        {isSpeaking && (
+          <Button size='mini' type='outline' status='warning' icon={<PauseOne size={14} />} onClick={stopSpeaking}>
+            {t('conversation.chat.jarvis.stopSpeaking', { defaultValue: 'Mute' })}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <div className='flex items-center gap-0.5'>
+        <Tooltip
+          content={
+            settings.enabled
+              ? t('conversation.chat.jarvis.disableTooltip', {
+                  defaultValue: `Jarvis Voice: ${stateLabel} (Click to stop)`,
+                  state: stateLabel,
+                })
+              : t('conversation.chat.jarvis.enableTooltip', {
+                  defaultValue: 'Enable Jarvis Local Voice Mode',
+                })
+          }
+        >
+          <Button
+            type={settings.enabled ? 'primary' : 'text'}
+            status={voiceState === 'error' ? 'danger' : undefined}
+            size='small'
+            shape='circle'
+            onClick={() => void toggleVoiceMode()}
+            icon={isSpeaking ? <VolumeNotice size={16} /> : <Voice size={16} />}
+            aria-label={t('conversation.chat.jarvis.title', { defaultValue: 'Jarvis Local Voice' })}
+            data-testid='jarvis-voice-toggle'
+          />
+        </Tooltip>
+
+        {settings.enabled && (
+          <Tag
+            size='small'
+            color={isUserSpeaking ? 'green' : STATE_COLOR_MAP[voiceState]}
+            className='mx-0.5 select-none'
+          >
+            {isUserSpeaking ? t('conversation.chat.jarvis.hearing', { defaultValue: 'Hearing you...' }) : stateLabel}
+          </Tag>
+        )}
+
+        <Popover
+          trigger='click'
+          position='top'
+          popupVisible={settingsOpen}
+          onVisibleChange={setSettingsOpen}
+          content={settingsContent}
+        >
+          <Button
+            type='text'
+            size='mini'
+            shape='circle'
+            icon={<SettingTwo size={14} />}
+            aria-label={t('conversation.chat.jarvis.settingsTooltip', { defaultValue: 'Jarvis Voice Settings' })}
+            data-testid='jarvis-voice-settings'
+          />
+        </Popover>
+      </div>
+
+      <Drawer
+        title={t('conversation.chat.jarvis.memoriesTitle', { defaultValue: 'Jarvis Learned Memories' })}
+        visible={memoryDrawerOpen}
+        onCancel={() => setMemoryDrawerOpen(false)}
+        footer={
+          memories.length > 0 ? (
+            <Button status='danger' size='small' onClick={() => void clearMemories()}>
+              {t('conversation.chat.jarvis.clearMemories', { defaultValue: 'Clear All Memories' })}
+            </Button>
+          ) : null
+        }
+        width={420}
+      >
+        {memories.length === 0 ? (
+          <Empty
+            description={t('conversation.chat.jarvis.noMemories', {
+              defaultValue: 'Talk naturally — Jarvis will remember your preferences and habits here.',
+            })}
+          />
+        ) : (
+          <div className='flex flex-col gap-2'>
+            {memories.map((mem) => (
+              <div
+                key={mem.id}
+                className='flex items-start justify-between gap-2 p-2.5 rounded bg-fill-2 border border-border-1'
+              >
+                <div className='flex flex-col gap-1 min-w-0'>
+                  <div className='flex items-center gap-1.5'>
+                    <Tag size='small' color='arcoblue'>
+                      {mem.category}
+                    </Tag>
+                    <span className='text-xs text-t-secondary'>×{mem.hitCount}</span>
+                  </div>
+                  <span className='text-sm text-t-primary break-words'>{mem.content}</span>
+                </div>
+                <Button
+                  type='text'
+                  size='mini'
+                  status='danger'
+                  icon={<Delete size={14} />}
+                  onClick={() => void deleteMemory(mem.id)}
+                  aria-label={t('common.delete', { defaultValue: 'Delete' })}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </Drawer>
+    </>
+  );
+};
+
+export default JarvisVoiceButton;

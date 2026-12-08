@@ -1,0 +1,69 @@
+/**
+ * @license
+ * Copyright 2025 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React from 'react';
+import classNames from 'classnames';
+import { Button, Tooltip } from '@arco-design/web-react';
+import { useTranslation } from 'react-i18next';
+import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
+import styles from './Sider.module.css';
+
+type FilterKey = 'all' | 'active' | 'dormant' | 'shared';
+
+type FilterOption = {
+  key: FilterKey;
+  label: string;
+  count: number;
+};
+
+type SiderFilterSegmentProps = {
+  activeFilter: FilterKey;
+  onChange: (filter: FilterKey) => void;
+  options: FilterOption[];
+  siderTooltipProps: SiderTooltipProps;
+};
+
+export const SiderFilterSegment: React.FC<SiderFilterSegmentProps> = ({
+  activeFilter,
+  onChange,
+  options,
+  siderTooltipProps,
+}) => {
+  const { t } = useTranslation();
+
+  return (
+    <div
+      className='flex items-center gap-6px w-full select-none flex-wrap'
+      role='group'
+      aria-label={t('team.organization.filterAria', { defaultValue: 'Filter departments, teams, projects' })}
+    >
+      {options.map((opt) => {
+        const isSelected = activeFilter === opt.key;
+        return (
+          <Tooltip key={opt.key} {...siderTooltipProps} content={`${opt.label} (${opt.count})`} position='top'>
+            <Button
+              type='text'
+              size='mini'
+              onClick={() => onChange(opt.key)}
+              className={classNames(
+                '!h-24px !px-10px !py-0 inline-flex items-center justify-center gap-4px text-11px leading-none shrink-0',
+                isSelected ? `${styles.filterPillActive} !font-semibold` : `${styles.filterPill} !font-medium`
+              )}
+              aria-pressed={isSelected}
+            >
+              <span className='capitalize leading-none'>{opt.label}</span>
+              {opt.count > 0 && !isSelected && (
+                <span className='text-10px leading-none opacity-65 tabular-nums'>{opt.count}</span>
+              )}
+            </Button>
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+};
+
+export default React.memo(SiderFilterSegment);

@@ -1,0 +1,517 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import type { OrgHierarchy, OrgProject } from '@/types/organization';
+
+vi.mock('@arco-design/web-react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@arco-design/web-react')>();
+  return {
+    ...actual,
+    Message: {
+      success: vi.fn(),
+      error: vi.fn(),
+      info: vi.fn(),
+      warning: vi.fn(),
+      useMessage: () => [{ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }, null],
+    },
+  };
+});
+
+const { openChatMock } = vi.hoisted(() => ({
+  openChatMock: vi.fn(() => ({ ok: true }) as { ok: boolean; error?: string }),
+}));
+
+let storeState: Record<string, unknown>;
+
+vi.mock('@/renderer/pages/organization/store/useOrgStore', () => ({
+  useOrgStore: () => storeState,
+}));
+
+vi.mock('@/renderer/pages/organization/store/useOrgTelemetryStore', () => ({
+  initTelemetryBridge: vi.fn(),
+}));
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, opts?: Record<string, unknown>) =>
+      String(opts?.defaultValue || key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(opts?.[name] ?? '')),
+  }),
+}));
+
+vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
+  useModelProviderList: () => ({
+    providers: [],
+    getAvailableModels: () => [],
+    formatModelLabel: (model: string) => model,
+  }),
+}));
+
+import OrganizationSiderContent from '@/renderer/components/layout/Sider/OrganizationSiderContent';
+import { OrgChatErrorPanel } from '@/renderer/pages/organization/components/OrgChatView';
+
+const makeHierarchy = (): OrgHierarchy => ({
+  rootCeo: {
+    id: 'root-ceo',
+    name: 'Root',
+    parentId: null,
+    status: 'idle',
+    lastActiveAt: 1,
+    workspacePath: '/root',
+    ceoAgent: {
+      id: 'agent-root-ceo',
+      canonicalAgentId: 'canonical-root-ceo',
+      name: 'CEO',
+      title: 'CEO',
+      role: 'ceo',
+      assignedTeamIds: [],
+      status: 'idle',
+      lastActiveAt: 1,
+    },
+  },
+  departments: [
+    {
+      id: 'dept-1',
+      name: 'Engineering',
+      parentDepartmentId: 'root-ceo',
+      workspacePath: '/dept-eng',
+      status: 'idle',
+      lastActiveAt: 1,
+      linkedProjects: [],
+      departmentCeoAgent: {
+        id: 'agent-dept-head',
+        canonicalAgentId: 'canon-dept-head',
+        name: 'Dept Head',
+        title: 'Department Head',
+        role: 'department_head',
+        assignedTeamIds: [],
+        status: 'idle',
+        lastActiveAt: 1,
+      },
+      pmAgent: {
+        id: 'agent-pm',
+        canonicalAgentId: 'canon-pm',
+        name: 'PM',
+        title: 'PM',
+        role: 'project_manager',
+        assignedTeamIds: [],
+        status: 'idle',
+        lastActiveAt: 1,
+      },
+      teams: [
+        {
+          id: 'team-1',
+          departmentId: 'dept-1',
+          name: 'Core Team',
+          status: 'idle',
+          lastActiveAt: 1,
+          workspacePath: '/team-core',
+          teamLeadAgent: {
+            id: 'agent-lead',
+            canonicalAgentId: 'canon-lead',
+            name: 'Lead',
+            title: 'Team Lead',
+            role: 'team_lead',
+            assignedTeamIds: ['team-1'],
+            status: 'idle',
+            lastActiveAt: 1,
+          },
+          specialistMembers: [
+            {
+              id: 'agent-member',
+              canonicalAgentId: 'canon-member',
+              name: 'Member',
+              title: 'Dev',
+              role: 'specialist',
+              assignedTeamIds: ['team-1'],
+              status: 'idle',
+              lastActiveAt: 1,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  lastUpdated: 1,
+});
+
+const makeProject = (): OrgProject => ({
+  id: 'proj-1',
+  name: 'Project One',
+  departmentId: 'dept-1',
+  teamIds: ['team-1'],
+  status: 'active',
+  workspacePath: '/proj-one',
+  path: '/proj-one',
+});
+
+const renderSider = () =>
+  render(
+    <MemoryRouter>
+      <OrganizationSiderContent collapsed={false} siderTooltipProps={{}} />
+    </MemoryRouter>
+  );
+
+describe('OrganizationSiderContent openChat wiring', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    openChatMock.mockClear();
+    storeState = {
+      hierarchy: makeHierarchy(),
+      projects: [makeProject()],
+      conversations: [],
+      cronJobs: [],
+      nodeStatuses: {},
+      updateNodeStatus: vi.fn(),
+      addOrgConversation: vi.fn(),
+      deleteOrgConversation: vi.fn(),
+      renameOrgConversation: vi.fn(),
+      addDepartment: vi.fn(),
+      updateDepartment: vi.fn(),
+      addSubTeam: vi.fn(),
+      addOrgProject: vi.fn(),
+      addTeamMember: vi.fn(),
+      updateRootCeo: vi.fn(),
+      selectedDepartmentId: 'dept-1',
+      selectedTeamId: 'team-1',
+      selectedProjectId: null,
+      setSelectedDepartment: vi.fn(),
+      setSelectedTeam: vi.fn(),
+      setSelectedProject: vi.fn(),
+      clearOrgSelection: vi.fn(),
+      orgViewMode: 'chat',
+      setOrgViewMode: vi.fn(),
+      selectedConversationId: null,
+      setSelectedConversationId: vi.fn(),
+      openChat: openChatMock,
+      openTeamChat: vi.fn(async () => undefined),
+      activeFilter: 'all',
+      setActiveFilter: vi.fn(),
+    };
+  });
+
+  it('opens the department head chat from the department row', () => {
+    renderSider();
+    fireEvent.click(screen.getByLabelText('Open chat with Engineering'));
+    expect(openChatMock).toHaveBeenCalledWith({ type: 'department_head', id: 'dept-1' });
+  });
+
+  it('starts with department chats and team details collapsed after reopening the department', () => {
+    renderSider();
+    expect(screen.getByLabelText('Expand: Chats')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('team.organization.teammates'));
+    fireEvent.click(screen.getByLabelText('Expand: Core Team'));
+    expect(screen.getByLabelText('Collapse: Core Team')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Collapse', { selector: 'span[aria-expanded]' }));
+    fireEvent.click(screen.getByLabelText('Expand', { selector: 'span[aria-expanded]' }));
+    expect(screen.getByLabelText('Expand: Core Team')).toBeTruthy();
+  });
+
+  it('expands a project to show its chats only', () => {
+    storeState.conversations = [
+      {
+        id: 'project-chat',
+        title: 'Project planning chat',
+        projectId: 'proj-1',
+        type: 'team_execution',
+        timestamp: 1,
+        messages: [{ role: 'user', content: 'Plan the project.' }],
+      },
+    ];
+    renderSider();
+    fireEvent.click(screen.getByLabelText('Projects'));
+    expect(screen.queryByText('Project planning chat')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Expand: Project One'));
+    expect(screen.getByText('Project planning chat')).toBeTruthy();
+    expect(screen.queryByText('Member')).toBeNull();
+  });
+
+  it('opens or starts a new department head chat from the department header and menu', () => {
+    renderSider();
+    fireEvent.click(screen.getByLabelText('Open chat with Engineering'));
+    expect(openChatMock).toHaveBeenCalledWith({ type: 'department_head', id: 'dept-1' });
+
+    openChatMock.mockClear();
+    fireEvent.click(screen.getByLabelText('More actions'));
+    fireEvent.click(screen.getByText('Talk to Department Head'));
+    expect(openChatMock).toHaveBeenCalledWith({ type: 'department_head', id: 'dept-1' });
+
+    openChatMock.mockClear();
+    fireEvent.click(screen.getByLabelText('More actions'));
+    fireEvent.click(screen.getByText('New Chat with Department Head'));
+    expect(openChatMock).toHaveBeenCalledWith({ type: 'department_head', id: 'dept-1', createNew: true });
+  });
+
+  it('shows department head chats inside the expanded department card and selects them on click', () => {
+    storeState.conversations = [
+      {
+        id: 'conv-dept-1',
+        title: 'Q4 Roadmap',
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        sourceNodeId: 'dept-1',
+        targetNodeId: 'dept-1',
+        targetAgentId: 'agent-dept-head',
+        targetRole: 'department_head',
+        messages: [{ id: 'm1', role: 'user', content: 'Plan Q4', timestamp: 1 }],
+        timestamp: 20,
+      },
+    ];
+    renderSider();
+    fireEvent.click(screen.getByLabelText('Expand: Chats'));
+    expect(screen.getByText('Q4 Roadmap')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Q4 Roadmap'));
+    expect(storeState.setSelectedConversationId).toHaveBeenCalledWith('conv-dept-1');
+  });
+
+  it('asks for confirmation before deleting a department chat', () => {
+    storeState.conversations = [
+      {
+        id: 'chat-to-delete',
+        title: 'Old chat',
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        targetNodeId: 'dept-1',
+        messages: [{ id: 'm1', role: 'user', content: 'Hello', timestamp: 1 }],
+        timestamp: 1,
+      },
+    ];
+    renderSider();
+    fireEvent.click(screen.getByLabelText('Expand: Chats'));
+    fireEvent.click(screen.getByLabelText('team.organization.moreActions'));
+    fireEvent.click(screen.getByText('common.delete'));
+    expect(storeState.deleteOrgConversation).not.toHaveBeenCalled();
+    expect(screen.getByText('team.organization.deleteChatConfirm')).toBeInTheDocument();
+  });
+
+  it('opens the project head chat from the project row and selects the project', () => {
+    renderSider();
+    fireEvent.click(screen.getByLabelText('Projects'));
+    fireEvent.click(screen.getByLabelText('Open chat with Project One'));
+    expect(openChatMock).toHaveBeenCalledWith({ type: 'project_head', id: 'proj-1' });
+    expect(storeState.setSelectedProject).toHaveBeenCalledWith('proj-1');
+  });
+
+  it('shows leads first and lets the user reveal and hide their assistants', () => {
+    renderSider();
+    fireEvent.click(screen.getByLabelText('team.organization.teammates'));
+    fireEvent.click(screen.getByLabelText('Expand: Core Team'));
+    expect(screen.getByText('Lead')).toBeInTheDocument();
+    expect(screen.queryByText('Member')).not.toBeInTheDocument();
+    const toggle = screen.getByLabelText('team.organization.memberAssistantsLabel');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByText('Member')).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(screen.queryByText('Member')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Collapse: Core Team')).toBeInTheDocument();
+    expect(storeState.openTeamChat).not.toHaveBeenCalled();
+  });
+
+  it('shows native chats under their team even though messages are stored in the backend', () => {
+    storeState.conversations = ['First task', 'Second task'].map((title, index) => ({
+      id: `chat-${index}`,
+      title,
+      teamId: 'team-1',
+      departmentId: 'dept-1',
+      backendTeamId: `runtime-${index}`,
+      type: 'team_execution',
+      sourceNodeId: 'team-1',
+      targetNodeId: 'team-1',
+      messages: [],
+      timestamp: index + 1,
+    }));
+    renderSider();
+    fireEvent.click(screen.getByLabelText('Expand: Chats'));
+    expect(screen.getByText('First task')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Second task'));
+    expect(storeState.setSelectedConversationId).toHaveBeenCalledWith('chat-1');
+    expect(storeState.setSelectedProject).toHaveBeenCalledWith(null);
+  });
+
+  it('shows the team roster without offering a new direct member chat', () => {
+    renderSider();
+    fireEvent.click(screen.getByLabelText('team.organization.teammates'));
+    fireEvent.click(screen.getByLabelText('Expand: Core Team'));
+    fireEvent.click(screen.getByLabelText('team.organization.memberAssistantsLabel'));
+    fireEvent.click(screen.getByText('Member'));
+    expect(openChatMock).not.toHaveBeenCalled();
+
+    expect(screen.queryByLabelText('New chat with Member')).not.toBeInTheDocument();
+  });
+
+  it('does not open a chat when the expand chevron is clicked', () => {
+    renderSider();
+    fireEvent.click(screen.getByLabelText('team.organization.teammates'));
+    fireEvent.click(screen.getByLabelText('Collapse', { selector: 'span[aria-expanded]' }));
+    expect(openChatMock).not.toHaveBeenCalled();
+  });
+
+  it('shows projects without teammates in the Projects tab and collapses project chats without opening project chat', () => {
+    storeState.conversations = [
+      {
+        id: 'conv-proj-1',
+        title: 'Project Kickoff',
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        projectId: 'proj-1',
+        sourceNodeId: 'proj-1',
+        targetNodeId: 'proj-1',
+        targetAgentId: 'agent-proj-head',
+        targetRole: 'project_head',
+        messages: [{ id: 'm1', role: 'user', content: 'Kickoff', timestamp: 1 }],
+        timestamp: 20,
+      },
+    ];
+
+    renderSider();
+    fireEvent.click(screen.getByLabelText('Projects'));
+    expect(screen.getByText('Project One')).toBeInTheDocument();
+    expect(screen.queryByText('Member')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Expand: Project One'));
+    expect(screen.getByText('Project Kickoff')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Collapse: Project One'));
+    expect(screen.queryByText('Project Kickoff')).not.toBeInTheDocument();
+    expect(openChatMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText('Expand: Project One'));
+    expect(screen.getByText('Project Kickoff')).toBeInTheDocument();
+  });
+
+  it('shows the collapse button on an empty department header', () => {
+    const emptyHierarchy = makeHierarchy();
+    emptyHierarchy.departments[0].teams = [];
+    storeState.hierarchy = emptyHierarchy;
+    storeState.projects = [];
+
+    renderSider();
+    fireEvent.click(screen.getByLabelText('team.organization.teammates'));
+    fireEvent.click(screen.getByLabelText('Collapse', { selector: 'span[aria-expanded]' }));
+    expect(screen.queryByText('No teams in this department yet.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Expand', { selector: 'span[aria-expanded]' }));
+    expect(screen.getByText('No teams in this department yet.')).toBeInTheDocument();
+  });
+
+  it('does not open a chat when the row menu button or its items are clicked', () => {
+    renderSider();
+    fireEvent.click(screen.getByLabelText('More actions'));
+    fireEvent.click(screen.getByText('Edit Department'));
+    expect(openChatMock).not.toHaveBeenCalled();
+  });
+
+  it('switches org view mode to canvas when clicking Organization Canvas in the sidebar', () => {
+    const setOrgViewMode = vi.fn();
+    storeState.setOrgViewMode = setOrgViewMode;
+    renderSider();
+    const canvasBtn = screen.getByText('Organization Canvas');
+    fireEvent.click(canvasBtn);
+    expect(setOrgViewMode).toHaveBeenCalledWith('canvas');
+  });
+
+  it('opens Add Department modal from the inline section header action and creates department with optional folder', async () => {
+    storeState.addDepartment = vi.fn(async () => undefined);
+    renderSider();
+    fireEvent.click(screen.getByText('Add Department'));
+    const nameInput = screen.getByPlaceholderText('Department name');
+    expect(nameInput).toBeInTheDocument();
+    fireEvent.change(nameInput, { target: { value: 'Mobile Studio' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(storeState.addDepartment).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Mobile Studio',
+          departmentCeoAgent: expect.objectContaining({
+            role: 'department_head',
+            name: 'Mobile Studio Head',
+          }),
+        })
+      );
+    });
+  });
+
+  it('clears team selection when clicking the active breadcrumb chip remove button', () => {
+    renderSider();
+    fireEvent.click(screen.getByLabelText('Clear filter'));
+    expect(storeState.setSelectedDepartment).toHaveBeenCalledWith('dept-1');
+  });
+
+  it('shows recent Root CEO chats and displays working/stopped status', () => {
+    storeState.selectedDepartmentId = null;
+    storeState.selectedTeamId = null;
+    storeState.selectedConversationId = 'conv-ceo-2';
+    storeState.workingConversationIds = ['conv-ceo-2'];
+    storeState.conversations = [
+      {
+        id: 'conv-ceo-1',
+        title: 'Older CEO Chat',
+        type: 'ceo_directive',
+        sourceNodeId: 'root-ceo',
+        targetNodeId: 'root-ceo',
+        timestamp: 1000,
+        summary: 'Older task',
+        messages: [{ id: 'm1', sender: 'User', role: 'user', content: 'Older task', timestamp: 1000 }],
+      },
+      {
+        id: 'conv-ceo-2',
+        title: 'Active CEO Chat',
+        type: 'ceo_directive',
+        sourceNodeId: 'root-ceo',
+        targetNodeId: 'root-ceo',
+        timestamp: 2000,
+        summary: 'Current task',
+        messages: [{ id: 'm2', sender: 'User', role: 'user', content: 'Current task', timestamp: 2000 }],
+      },
+    ];
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <OrganizationSiderContent collapsed={false} siderTooltipProps={{}} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Active CEO Chat')).toBeInTheDocument();
+    expect(screen.getByText('Older CEO Chat')).toBeInTheDocument();
+    expect(screen.queryByText(/Show all/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-working-dot-conv-ceo-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-stopped-dot-conv-ceo-2')).not.toBeInTheDocument();
+
+    storeState.workingConversationIds = [];
+    rerender(
+      <MemoryRouter>
+        <OrganizationSiderContent collapsed={false} siderTooltipProps={{}} />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId('chat-working-dot-conv-ceo-2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-stopped-dot-conv-ceo-2')).toBeInTheDocument();
+  });
+});
+
+describe('OrgChatErrorPanel', () => {
+  it('renders the inline error with the store error text', () => {
+    render(<OrgChatErrorPanel error='Agent could not be resolved' onDismiss={vi.fn()} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not open this chat: Agent could not be resolved');
+  });
+
+  it('renders nothing when there is no error', () => {
+    const { container } = render(<OrgChatErrorPanel error={null} onDismiss={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('calls onDismiss when dismissed', () => {
+    const onDismiss = vi.fn();
+    render(<OrgChatErrorPanel error='boom' onDismiss={onDismiss} />);
+    fireEvent.click(screen.getByLabelText('Dismiss'));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+});

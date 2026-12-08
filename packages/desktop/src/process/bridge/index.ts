@@ -1,0 +1,71 @@
+/**
+ * @license
+ * Copyright 2025 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { initApplicationBridge } from './applicationBridge';
+import { initDialogBridge } from './dialogBridge';
+import { initUpdateBridge } from './updateBridge';
+import { initSystemSettingsBridge } from './systemSettingsBridge';
+import { initWindowControlsBridge } from './windowControlsBridge';
+import { initNotificationBridge } from './notificationBridge';
+import { initWebuiBridge } from './webuiBridge';
+import { initThemeBridge } from './themeBridge';
+import { initTailscaleBridge } from './tailscaleBridge';
+import { registerBrowserService } from '../services/browserService';
+import { registerBrowserBridge } from './browserBridge';
+import { registerDesktopControlBridge } from './desktopControlBridge';
+import { registerTeamworkHandlers } from '../services/teamwork/teamworkHandler';
+import { registerTeamScopingHandlers } from '../services/teamwork/teamScopingHandler';
+import { registerKnowledgeRepoBridge } from './knowledgeRepoBridge';
+import { registerGatewayBridge } from './gatewayBridge';
+import { registerOrgBridge } from './orgBridge';
+import { registerPipelineBridge } from './pipelineBridge';
+import { registerHandbookBridge } from './handbookBridge';
+import { registerVoiceBridge } from './voiceBridge';
+import { getGatewayService } from '../services/gateway';
+
+export type BridgeDependencies = Record<string, never>;
+
+export function initAllBridges(_deps: BridgeDependencies = {}): void {
+  initDialogBridge();
+  initApplicationBridge();
+  initWindowControlsBridge();
+  initUpdateBridge();
+  initSystemSettingsBridge();
+  initNotificationBridge();
+  initWebuiBridge();
+  initTailscaleBridge();
+  initThemeBridge();
+  registerBrowserService();
+  registerBrowserBridge();
+  registerDesktopControlBridge();
+  registerTeamworkHandlers();
+  registerTeamScopingHandlers();
+  registerKnowledgeRepoBridge();
+  registerGatewayBridge();
+  registerOrgBridge();
+  registerPipelineBridge();
+  registerHandbookBridge();
+  registerVoiceBridge();
+  void getGatewayService()
+    .start()
+    .catch((err) => {
+      console.error('[Gateway] Failed to start gateway service:', err);
+    });
+}
+
+export {
+  initApplicationBridge,
+  initDialogBridge,
+  initNotificationBridge,
+  initSystemSettingsBridge,
+  initThemeBridge,
+  initTailscaleBridge,
+  initUpdateBridge,
+  initWebuiBridge,
+  initWindowControlsBridge,
+};
+export { registerWindowMaximizeListeners } from './windowControlsBridge';
+export const disposeAllTeamSessions = (): Promise<void> => Promise.resolve();

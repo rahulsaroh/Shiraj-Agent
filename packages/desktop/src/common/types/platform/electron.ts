@@ -1,0 +1,782 @@
+// WebUI 状态接口 / WebUI status interface
+export interface WebUIStatus {
+  running: boolean;
+  port: number;
+  allowRemote: boolean;
+  localUrl: string;
+  networkUrl?: string;
+  lanIP?: string;
+  adminUsername: string;
+  initialPassword?: string;
+}
+
+export interface ElectronBridgeAPI {
+  emit: (name: string, data: unknown) => Promise<unknown> | void;
+  on: (callback: (event: { value: string }) => void) => void;
+  // 获取拖拽文件/目录的绝对路径 / Get absolute path for dragged file/directory
+  getPathForFile?: (file: File) => string;
+  // Native folder picker / 原生文件夹选择器
+  selectDirectory?: (options?: { defaultPath?: string }) => Promise<string[] | undefined>;
+  // Feedback log collection / 收集反馈日志
+  collectFeedbackLogs?: () => Promise<{ filename: string; data: number[] } | null>;
+  // Feedback screenshot capture / 反馈截图
+  captureFeedbackScreenshot?: () => Promise<{ filename: string; data: number[] } | null>;
+  // Forward feedback diagnostics logs to the main process console / 转发反馈诊断日志到主进程控制台
+  logFeedbackEvent?: (payload: { details?: unknown; level: 'info' | 'warn' | 'error'; message: string }) => void;
+  recoverCorruptedDatabase?: () => Promise<void>;
+  // Browser automation commands
+  browserNavigate?: (url: string) => Promise<{ error?: string; success: boolean; url?: string }>;
+  browserClick?: (selector: string) => Promise<{ error?: string; success: boolean }>;
+  browserType?: (selector: string, text: string) => Promise<{ error?: string; success: boolean }>;
+  browserScroll?: (
+    x: number,
+    y: number
+  ) => Promise<{ error?: string; scrollX?: number; scrollY?: number; success: boolean }>;
+  browserScreenshot?: () => Promise<{ data?: string; error?: string; success: boolean }>;
+  browserGetProfiles?: () => Promise<{
+    error?: string;
+    success: boolean;
+    data?: import('../../browser').BrowserProfile[];
+  }>;
+  browserGetActiveProfile?: () => Promise<{
+    error?: string;
+    success: boolean;
+    data?: import('../../browser').BrowserProfile;
+  }>;
+  browserSetActiveProfile?: (
+    id: string
+  ) => Promise<{ error?: string; success: boolean; data?: import('../../browser').BrowserProfile }>;
+  browserCreateProfile?: (
+    input: import('../../browser').CreateProfileInput
+  ) => Promise<{ error?: string; success: boolean; data?: import('../../browser').BrowserProfile }>;
+  browserUpdateProfile?: (
+    input: import('../../browser').UpdateProfileInput
+  ) => Promise<{ error?: string; success: boolean; data?: import('../../browser').BrowserProfile }>;
+  browserDeleteProfile?: (id: string) => Promise<{ error?: string; success: boolean; data?: boolean }>;
+  browserClearProfileData?: (id: string) => Promise<import('../../browser').ClearProfileDataResult>;
+  browserProbeExternalChrome?: (
+    port?: number
+  ) => Promise<{ error?: string; success: boolean; data?: import('../../browser').ExternalChromeStatus }>;
+  browserLaunchExternalChrome?: (
+    config: import('../../browser').ExternalChromeConfig
+  ) => Promise<{ error?: string; success: boolean; data?: import('../../browser').ExternalChromeStatus }>;
+  browserExecuteAction?: (
+    request: import('../../browser').BrowserActionRequest
+  ) => Promise<import('../../browser').ActionResult>;
+  browserGetSnapshot?: (options?: import('../../browser').SnapshotOptions) => Promise<{
+    error?: string;
+    success: boolean;
+    data?: { url: string; title: string; tree: import('../../browser').AccessibilitySnapshotNode[] };
+  }>;
+  browserTakeScreenshot?: (
+    options?: import('../../browser').ScreenshotOptions
+  ) => Promise<{ error?: string; success: boolean; data?: string }>;
+  browserWaitForDownload?: (
+    options?: import('../../browser').DownloadOptions
+  ) => Promise<{ error?: string; success: boolean; data?: import('../../browser').DownloadRecord }>;
+  browserGetDownloads?: () => Promise<{
+    error?: string;
+    success: boolean;
+    data?: import('../../browser').DownloadRecord[];
+  }>;
+  browserGetToolDefinitions?: () => Promise<{
+    error?: string;
+    success: boolean;
+    data?: Array<{ name: string; description: string; parameters: Record<string, unknown> }>;
+  }>;
+  browserCallTool?: (payload: { tool: string; args?: Record<string, unknown>; taskId?: string }) => Promise<{
+    success: boolean;
+    tool: string;
+    data?: unknown;
+    error?: string;
+    failureScreenshot?: string;
+    durationMs: number;
+  }>;
+  browserCancelToolTask?: (taskId: string) => Promise<{ error?: string; success: boolean; data?: boolean }>;
+  browserGetWorkflows?: () => Promise<{
+    error?: string;
+    success: boolean;
+    data?: import('../../browser/workflowTypes').BrowserWorkflowDefinition[];
+  }>;
+  browserExecuteWorkflow?: (payload: {
+    workflowId: string;
+    params?: Record<string, unknown>;
+    profileId?: string;
+  }) => Promise<import('../../browser/workflowTypes').BrowserWorkflowExecutionResult>;
+  browserPostSocial?: (
+    options: import('../../browser/safetyTypes').SocialPostOptions
+  ) => Promise<import('../../browser/safetyTypes').SocialPostResult>;
+  browserRespondSafetyApproval?: (payload: {
+    requestId: string;
+    approved: boolean;
+    rememberChoice?: boolean;
+  }) => Promise<{ error?: string; success: boolean; data?: boolean }>;
+  browserSetSafetyAutoApprove?: (payload: {
+    actionType: import('../../browser/safetyTypes').SafetyActionType;
+    enabled: boolean;
+  }) => Promise<{ error?: string; success: boolean }>;
+  browserGetSafetyAutoApprove?: (
+    actionType: import('../../browser/safetyTypes').SafetyActionType
+  ) => Promise<{ error?: string; success: boolean; data?: boolean }>;
+  browserSetSocialDailyCap?: (cap: number) => Promise<{ error?: string; success: boolean }>;
+  browserGetSocialDailyCap?: () => Promise<{ error?: string; success: boolean; data?: number }>;
+  browserGetSocialDailyCount?: (platform: string) => Promise<{ error?: string; success: boolean; data?: number }>;
+  browserRecordHistory?: (entry: { url: string; title?: string; favicon?: string }) => Promise<{
+    error?: string;
+    success: boolean;
+    data?: unknown;
+  }>;
+  browserGetHistory?: (limit?: number) => Promise<{
+    error?: string;
+    success: boolean;
+    data?: Array<{ id: string; url: string; title: string; favicon?: string; timestamp: number }>;
+  }>;
+  browserClearHistory?: () => Promise<{ error?: string; success: boolean }>;
+  browserDeleteHistoryEntry?: (id: string) => Promise<{ error?: string; success: boolean; data?: boolean }>;
+  browserGetAuditLogs?: (filter?: import('../../browser').BrowserAuditFilter) => Promise<{
+    error?: string;
+    success: boolean;
+    data?: import('../../browser').BrowserAuditEntry[];
+  }>;
+  browserGetAuditRetentionDays?: () => Promise<{ error?: string; success: boolean; data?: number }>;
+  browserSetAuditRetentionDays?: (days: number) => Promise<{ error?: string; success: boolean; data?: number }>;
+  browserClearAuditLogs?: () => Promise<{ error?: string; success: boolean }>;
+  browserRespondSensitiveApproval?: (payload: { id: string; approved: boolean; alwaysAllow?: boolean }) => Promise<{
+    error?: string;
+    success: boolean;
+    data?: boolean;
+  }>;
+  browserMarkSessionHealthy?: (profileId: string) => Promise<{ error?: string; success: boolean }>;
+  browserAssignProfileScope?: (payload: {
+    profileId: string;
+    scopeType: 'project' | 'team';
+    scopeId: string;
+  }) => Promise<{ error?: string; success: boolean; data?: import('../../browser').BrowserProfileAssignment }>;
+  browserUnassignProfileScope?: (payload: {
+    profileId: string;
+    scopeType: 'project' | 'team';
+    scopeId: string;
+  }) => Promise<{ error?: string; success: boolean; data?: boolean }>;
+  browserGetAssignedProfiles?: (payload: {
+    scopeType: 'project' | 'team';
+    scopeId: string;
+  }) => Promise<{ error?: string; success: boolean; data?: string[] }>;
+  onBrowserToolProgress?: (callback: (event: unknown) => void) => () => void;
+  onBrowserSafetyApprovalRequest?: (
+    callback: (request: import('../../browser/safetyTypes').SafetyGateRequest) => void
+  ) => () => void;
+  onBrowserSensitiveApprovalRequest?: (callback: (request: unknown) => void) => () => void;
+  onBrowserReloginNeeded?: (callback: (event: import('../../browser').BrowserSessionHealthEvent) => void) => () => void;
+  // Teamwork Multi-Agent Orchestration APIs
+  teamworkInitiate?: (
+    params: import('../teamwork').InitiateTeamworkRequest
+  ) => Promise<import('../teamwork').InitiateTeamworkResponse>;
+  teamworkSubmitInterview?: (
+    params: import('../teamwork').SubmitInterviewRequest
+  ) => Promise<import('../teamwork').SubmitInterviewResponse>;
+  teamworkConfirmPlan?: (
+    params: import('../teamwork').ConfirmPlanRequest
+  ) => Promise<import('../teamwork').ConfirmPlanResponse>;
+  teamworkAbort?: (
+    params: import('../teamwork').AbortTeamworkRequest
+  ) => Promise<import('../teamwork').AbortTeamworkResponse>;
+  teamworkGetState?: (
+    params: import('../teamwork').GetTeamworkStateRequest
+  ) => Promise<import('../teamwork').GetTeamworkStateResponse>;
+  onTeamworkStatusUpdate?: (callback: (state: import('../teamwork').TeamworkSessionState) => void) => () => void;
+  // Team Scoping & Verification APIs
+  teamInitiateScoping?: (
+    params: import('../teamwork').InitiateTeamScopingParams
+  ) => Promise<import('../teamwork').InitiateTeamScopingResponse>;
+  teamSubmitInterviewAnswers?: (
+    params: import('../teamwork').SubmitTeamInterviewAnswersParams
+  ) => Promise<import('../teamwork').SubmitTeamInterviewAnswersResponse>;
+  teamApprovePlan?: (
+    params: import('../teamwork').ApproveTeamPlanParams
+  ) => Promise<import('../teamwork').ApproveTeamPlanResponse>;
+  teamRejectPlan?: (
+    params: import('../teamwork').RejectTeamPlanParams
+  ) => Promise<import('../teamwork').RejectTeamPlanResponse>;
+  teamCancelScoping?: (
+    params: import('../teamwork').CancelTeamScopingParams
+  ) => Promise<import('../teamwork').CancelTeamScopingResponse>;
+  teamGetScopingState?: (
+    params: import('../teamwork').GetTeamScopingStateParams
+  ) => Promise<import('../teamwork').GetTeamScopingStateResponse>;
+  onTeamScopingStatusChanged?: (
+    callback: (event: import('../teamwork').ITeamScopingStatusChangedEvent) => void
+  ) => () => void;
+  // Knowledge Repos APIs
+  knowledgeRepoList?: () => Promise<import('../knowledgeRepo').KnowledgeRepo[]>;
+  knowledgeRepoGet?: (id: string) => Promise<import('../knowledgeRepo').KnowledgeRepo | undefined>;
+  knowledgeRepoAdd?: (params: {
+    name: string;
+    gitUrl: string;
+    ref?: string;
+    subpath?: string;
+    authToken?: string;
+    workspacePath?: string;
+  }) => Promise<import('../knowledgeRepo').KnowledgeRepo>;
+  knowledgeRepoUpdate?: (id: string) => Promise<import('../knowledgeRepo').KnowledgeRepo>;
+  knowledgeRepoSyncRepo?: (id: string) => Promise<import('../knowledgeRepo').KnowledgeRepo>;
+  knowledgeRepoSyncWorkspace?: (params: {
+    workspacePath: string;
+    teammateKey?: string;
+  }) => Promise<import('../knowledgeRepo').KnowledgeRepo[]>;
+  knowledgeRepoSyncTeammate?: (params: {
+    memberKey: string;
+    workspacePath?: string;
+  }) => Promise<import('../knowledgeRepo').KnowledgeRepo[]>;
+  knowledgeRepoGetCacheDir?: () => Promise<string>;
+  knowledgeRepoSetCacheDir?: (dir: string) => Promise<string>;
+  knowledgeRepoOpenFolder?: () => Promise<boolean>;
+  knowledgeRepoIsCloudSyncPath?: (
+    targetPath?: string
+  ) => Promise<import('@/common/utils/cloudSyncDetector').CloudSyncDetection>;
+  knowledgeRepoRollback?: (id: string) => Promise<import('../knowledgeRepo').KnowledgeRepo>;
+  knowledgeRepoPin?: (params: { id: string; pin: boolean }) => Promise<import('../knowledgeRepo').KnowledgeRepo>;
+  knowledgeRepoSetTrust?: (params: {
+    id: string;
+    trustStatus: import('../knowledgeRepo').KnowledgeRepoTrustStatus;
+  }) => Promise<import('../knowledgeRepo').KnowledgeRepo>;
+  knowledgeRepoRemove?: (params: string | { id: string; workspacePath?: string }) => Promise<void>;
+  knowledgeRepoBuildInstructions?: (params: {
+    memberName: string;
+    rolePrompt?: string;
+    repoIds: string[];
+    whenToUseHint?: string;
+    tokenBudget?: number;
+    conversationId?: string;
+    memberKey?: string;
+    forceFullPlaybook?: boolean;
+  }) => Promise<import('../knowledgeRepo').EffectiveInstructionResult>;
+  knowledgeRepoBuildTeamCapabilityCards?: (
+    members: Array<{
+      slot_id: string;
+      assistant_name: string;
+      knowledgeRepoIds?: string[];
+      whenToUseHint?: string;
+    }>
+  ) => Promise<import('../knowledgeRepo').TeammateCapabilityCard[]>;
+  knowledgeRepoSetTaskRunning?: (params: { repoIds: string[]; isRunning: boolean }) => Promise<void>;
+  knowledgeRepoRunSetup?: (params: {
+    repoId: string;
+    projectId?: string;
+    command: string;
+  }) => Promise<{ success: boolean; output: string }>;
+  knowledgeRepoCheckEnvironment?: (repoId: string) => Promise<Array<{ binary: string; present: boolean }>>;
+  knowledgeRepoProvisionWorkingCopy?: (params: { repoId: string; projectId: string }) => Promise<string>;
+  knowledgeRepoSetEnvVars?: (params: { id: string; envVars: Record<string, string> }) => Promise<void>;
+  knowledgeRepoGetAssignment?: (
+    memberKey: string
+  ) => Promise<import('../knowledgeRepo').KnowledgeAssignment | undefined>;
+  knowledgeRepoSetAssignment?: (params: {
+    memberKey: string;
+    assignment: import('../knowledgeRepo').KnowledgeAssignment;
+    workspacePath?: string;
+  }) => Promise<void>;
+  knowledgeRepoListAssignments?: () => Promise<Record<string, import('../knowledgeRepo').KnowledgeAssignment>>;
+  // Member Handbook APIs
+  memberHandbookGetHandbookDir?: () => Promise<string>;
+  memberHandbookSetHandbookDir?: (dir: string) => Promise<boolean>;
+  memberHandbookOpenFolder?: () => Promise<boolean>;
+  memberHandbookCreate?: (
+    options: import('../team/handbookTypes').HandbookCreateOptions
+  ) => Promise<import('../team/handbookTypes').HandbookDetail>;
+  memberHandbookRead?: (
+    memberKey: string,
+    model?: string
+  ) => Promise<import('../team/handbookTypes').HandbookDetail | null>;
+  memberHandbookUpdate?: (params: {
+    memberKey: string;
+    content: string;
+  }) => Promise<{ success: boolean; fileHash: string }>;
+  memberHandbookRename?: (params: {
+    memberKey: string;
+    newMemberName: string;
+  }) => Promise<{ success: boolean; newFileName: string; newFilePath: string }>;
+  memberHandbookDelete?: (params: { memberKey: string; archive?: boolean }) => Promise<{ success: boolean }>;
+  memberHandbookList?: () => Promise<import('../team/handbookTypes').HandbookDetail[]>;
+  memberHandbookGetStatus?: (params: {
+    memberKey: string;
+    memberName?: string;
+  }) => Promise<import('../team/handbookTypes').HandbookStatus>;
+  memberHandbookRevert?: (params: {
+    memberKey: string;
+    historyId: string;
+  }) => Promise<import('../team/handbookTypes').HandbookDetail>;
+  memberHandbookListHistory?: (memberKey: string) => Promise<import('../team/handbookTypes').HandbookHistoryItem[]>;
+  memberHandbookSetKnowledgeSection?: (params: {
+    memberKey: string;
+    repos: import('../team/handbookTypes').HandbookAssignedRepo[];
+    digest?: string;
+  }) => Promise<{ success: boolean }>;
+  memberHandbookGetInjectedBlock?: (params: {
+    memberKey: string;
+    conversationId?: string;
+    isFirstMessage?: boolean;
+    model?: string;
+  }) => Promise<import('../team/handbookTypes').HandbookInjectionResult | null>;
+  // Gateway & Combos APIs
+  gatewayGetStatus?: () => Promise<{
+    success: boolean;
+    data?: import('../gateway/gatewayTypes').GatewayStatus;
+    error?: string;
+  }>;
+  gatewayGetAccounts?: () => Promise<{
+    success: boolean;
+    data?: import('../gateway/gatewayTypes').GatewayAccount[];
+    error?: string;
+  }>;
+  gatewaySaveAccount?: (
+    account: import('../gateway/gatewayTypes').GatewayAccount
+  ) => Promise<{ success: boolean; error?: string }>;
+  gatewayDeleteAccount?: (id: string) => Promise<{ success: boolean; error?: string }>;
+  gatewayGetCombos?: () => Promise<{
+    success: boolean;
+    data?: import('../gateway/gatewayTypes').GatewayCombo[];
+    error?: string;
+  }>;
+  gatewaySaveCombo?: (
+    combo: import('../gateway/gatewayTypes').GatewayCombo
+  ) => Promise<{ success: boolean; error?: string }>;
+  gatewayDeleteCombo?: (id: string) => Promise<{ success: boolean; error?: string }>;
+  gatewayGetLogs?: (params?: { limit?: number; offset?: number }) => Promise<{
+    success: boolean;
+    data?: { logs: import('../gateway/gatewayTypes').GatewayTelemetryLog[]; total: number };
+    error?: string;
+  }>;
+  gatewayClearLogs?: () => Promise<{ success: boolean; error?: string }>;
+  gatewayResetCooldown?: (accountId: string) => Promise<{ success: boolean; error?: string }>;
+  gatewaySyncBackend?: () => Promise<{ success: boolean; error?: string }>;
+  gatewayGoogleOAuthLogin?: () => Promise<{
+    success: boolean;
+    email?: string;
+    name?: string;
+    accessToken?: string;
+    refreshToken?: string;
+    error?: string;
+  }>;
+  gatewayOpenAIOAuthLogin?: () => Promise<{
+    success: boolean;
+    email?: string;
+    name?: string;
+    accountId?: string;
+    accessToken?: string;
+    refreshToken?: string;
+    expiresAt?: number;
+    error?: string;
+  }>;
+  gatewayClaudeOAuthLogin?: () => Promise<{
+    success: boolean;
+    email?: string;
+    name?: string;
+    accessToken?: string;
+    refreshToken?: string;
+    expiresAt?: number;
+    error?: string;
+  }>;
+  gatewayKiloOAuthLogin?: () => Promise<{
+    success: boolean;
+    email?: string;
+    name?: string;
+    accessToken?: string;
+    models?: string[];
+    error?: string;
+  }>;
+  gatewayCopilotOAuthLogin?: () => Promise<{
+    success: boolean;
+    email?: string;
+    name?: string;
+    userCode?: string;
+    accessToken?: string;
+    refreshToken?: string;
+    expiresAt?: number;
+    models?: string[];
+    error?: string;
+  }>;
+  onGatewayLogAdded?: (callback: (log: import('../gateway/gatewayTypes').GatewayTelemetryLog) => void) => () => void;
+  onGatewayQuotaUpdated?: (callback: (account: import('../gateway/gatewayTypes').GatewayAccount) => void) => () => void;
+  // Org Mode APIs
+  orgPickMasterRoot?: (params?: {
+    defaultPath?: string;
+  }) => Promise<{ success: boolean; masterRoot?: string; error?: string; cancelled?: boolean }>;
+  orgSetMasterRoot?: (params: {
+    masterRoot: string;
+  }) => Promise<{ success: boolean; error?: string; masterRoot?: string }>;
+  orgDepartmentFolder?: (params: OrgDepartmentFolderRequest) => Promise<OrgDepartmentFolderResult>;
+  orgGetMasterRoot?: () => Promise<string | null>;
+  orgAssertWithinScope?: (params: {
+    targetPath: string;
+    allowedRoot?: string;
+  }) => Promise<{ allowed: boolean; reason?: string; resolved: string }>;
+  orgDiscoverProjects?: (params: {
+    folderPath: string;
+    allowedRoot?: string;
+  }) => Promise<Array<{ name: string; path: string; projectType?: string; description?: string }>>;
+  orgSaveData?: (params: { key: string; value: string }) => Promise<boolean>;
+  orgLoadData?: (params: { key: string }) => Promise<string | null>;
+  orgGetFullBundle?: () => Promise<unknown>;
+  orgSaveFullBundle?: (bundle: unknown) => Promise<boolean>;
+  orgGetMembers?: () => Promise<unknown[]>;
+  orgSaveMembers?: (members: unknown[]) => Promise<boolean>;
+  orgGetProjects?: (params?: { mode?: 'workplace' | 'organization' }) => Promise<unknown[]>;
+  orgSaveProjects?: (params: {
+    projects: unknown[];
+    mode?: 'workplace' | 'organization';
+    deletedProjectId?: string;
+  }) => Promise<boolean>;
+  orgScanFolder?: (params: {
+    targetDir: string;
+    allowedWorkspace: string;
+    options?: { depth?: number; maxEntries?: number };
+  }) => Promise<unknown>;
+  orgReadFile?: (params: {
+    targetFilePath: string;
+    allowedWorkspace: string;
+    maxBytes?: number;
+    options?: { approvalToken?: string };
+  }) => Promise<unknown>;
+  orgWriteFile?: (params: { targetFilePath: string; content: string; allowedWorkspace: string }) => Promise<boolean>;
+  orgListDir?: (params: { targetDir: string; allowedWorkspace: string }) => Promise<unknown[]>;
+  orgRunShell?: (params: {
+    command: string;
+    cwd: string;
+    allowedWorkspace: string;
+    options?: { timeoutMs?: number; requiresApproval?: boolean; approvalToken?: string };
+  }) => Promise<unknown>;
+  orgApproveCommand?: (params: {
+    command: string;
+    cwd: string;
+  }) => Promise<{ token: string; command: string; cwd: string; expiresInMs: number }>;
+  orgApproveFileRead?: (params: {
+    targetFilePath: string;
+  }) => Promise<{ token: string; targetFilePath: string; expiresInMs: number }>;
+  orgCheckRiskyCommand?: (params: { command: string }) => Promise<{ isRisky: boolean; reason?: string }>;
+  orgRemoteListGrants?: () => Promise<
+    Array<{
+      id: string;
+      name: string;
+      role: 'viewer' | 'contributor' | 'lead' | 'owner';
+      allowedDepartmentIds: string[];
+      allowedProjectIds: string[];
+      dailyTokenLimit?: number | null;
+      createdAt: number;
+      revokedAt?: number | null;
+      lastSeenAt?: number | null;
+    }>
+  >;
+  orgRemoteCreateGrant?: (params: {
+    name: string;
+    role: 'viewer' | 'contributor' | 'lead' | 'owner';
+    allowedDepartmentIds?: string[];
+    allowedProjectIds?: string[];
+    dailyTokenLimit?: number | null;
+  }) => Promise<{
+    id: string;
+    name: string;
+    role: 'viewer' | 'contributor' | 'lead' | 'owner';
+    allowedDepartmentIds: string[];
+    allowedProjectIds: string[];
+    dailyTokenLimit?: number | null;
+    createdAt: number;
+    revokedAt?: number | null;
+    lastSeenAt?: number | null;
+  }>;
+  orgRemoteUpdateGrant?: (params: { grantId: string; patch: Record<string, unknown> }) => Promise<unknown>;
+  orgRemoteRevokeGrant?: (params: { grantId: string }) => Promise<boolean>;
+  orgRemoteCreatePairingCode?: (params: { grantId: string }) => Promise<{ code: string; expiresAt: number }>;
+  orgRemoteListDailyUsage?: () => Promise<
+    Array<{ dateKey: string; grantId: string; tokensUsed: number; requestsCount: number }>
+  >;
+  orgGetSessionMcpServer?: (params?: {
+    role?: 'ceo' | 'department_head' | 'team_lead' | 'project_head';
+    deptId?: string;
+    teamId?: string;
+    projectId?: string;
+    deptWorkspacePath?: string;
+    approvalPolicy?: string;
+  }) => Promise<any>;
+  orgExecuteTool?: (params: {
+    tool: string;
+    args: Record<string, any>;
+    role?: string;
+    deptId?: string;
+    projectId?: string;
+    deptWorkspacePath?: string;
+  }) => Promise<{ success: boolean; result?: any; error?: string }>;
+  orgSendToolResponse?: (payload: { callId: string; success: boolean; result?: any; error?: string }) => void;
+  onOrgExecuteToolCall?: (
+    callback: (payload: { callId: string; tool: string; args: any; meta: any }) => void
+  ) => () => void;
+  orgTasksList?: (filter?: unknown) => Promise<any>;
+  orgTasksGet?: (id: string) => Promise<any>;
+  orgTasksGetEvents?: (taskId: string) => Promise<any[]>;
+  orgTasksCreate?: (input: unknown) => Promise<any>;
+  orgTasksUpdate?: (input: unknown) => Promise<any>;
+  orgTasksDelete?: (id: string) => Promise<boolean>;
+  orgTasksSyncBackend?: (input: unknown) => Promise<any[]>;
+  orgTasksValidateDeliverables?: (params: unknown) => Promise<any[]>;
+  orgTasksGetReport?: (params: unknown) => Promise<any>;
+  orgGoalsList?: () => Promise<any[]>;
+  orgGoalsCreate?: (input: unknown) => Promise<any>;
+  orgGoalsUpdate?: (input: unknown) => Promise<any>;
+  orgGoalsDelete?: (id: string) => Promise<boolean>;
+  orgMilestonesCreate?: (input: unknown) => Promise<any>;
+  orgMilestonesUpdate?: (input: unknown) => Promise<any>;
+  orgMilestonesDelete?: (id: string) => Promise<boolean>;
+  onOrgLiveStep?: (callback: (payload: { step: string; tool?: string; args?: any }) => void) => () => void;
+  onOrgApprovalRequest?: (
+    callback: (payload: {
+      requestId: string;
+      expiresAt?: number;
+      kind: 'shell' | 'file_write' | 'file_read';
+      projectId: string;
+      reason: string;
+      command?: string;
+      cwd?: string;
+      filePath?: string;
+    }) => void
+  ) => () => void;
+  orgApprovalDecision?: (params: { requestId: string; decision: 'allow' | 'allow_always' | 'deny' }) => void;
+  orgCreateCheckpoint?: (params: {
+    projectId: string;
+    projectFolder: string;
+  }) => Promise<{ success: boolean; checkpointId?: string; error?: string }>;
+  orgUndoCheckpoint?: (params: {
+    projectId: string;
+    projectFolder: string;
+  }) => Promise<{ success: boolean; message?: string; error?: string }>;
+  orgListCheckpoints?: (params: { projectId: string; projectFolder: string }) => Promise<string[]>;
+  orgClearCheckpoints?: (params: { projectId: string; projectFolder: string }) => Promise<number>;
+  orgKillCommand?: (params: { commandId: string }) => Promise<{ success: boolean; error?: string }>;
+  orgListRunningCommands?: (params?: { projectId?: string }) => Promise<
+    Array<{
+      id: string;
+      projectId: string;
+      command: string;
+      cwd: string;
+      startTime: number;
+      pid: number;
+    }>
+  >;
+  orgGetRunningCommand?: (params: { commandId: string }) => Promise<
+    | undefined
+    | {
+        id: string;
+        projectId: string;
+        command: string;
+        cwd: string;
+        startTime: number;
+        pid: number;
+      }
+  >;
+  orgMapAutoApprove?: (params: {
+    level: 'none' | 'read_only' | 'auto_edit' | 'full_auto';
+  }) => Promise<'read_only' | 'auto_edit' | 'full_auto'>;
+  orgGetDirectoryPath?: () => Promise<string>;
+  orgReadDirectory?: () => Promise<{ content: string; path: string } | null>;
+  orgWriteDirectory?: (params: { content: string }) => Promise<{ success: boolean; path?: string; error?: string }>;
+  orgGenerateFinalReport?: (params: {
+    memberId: string;
+    memberName: string;
+    role: string;
+    projectId: string;
+    projectName: string;
+    projectFolder: string;
+    taskDescription: string;
+    startedAt: number;
+    toolExecutions: Array<{
+      tool: string;
+      args: Record<string, any>;
+      success: boolean;
+      error?: string;
+      durationMs?: number;
+      timestamp: number;
+    }>;
+  }) => Promise<{
+    report: import('@/process/services/org/orgReporting').MemberFinalReport | null;
+    markdown: string;
+  }>;
+  // Pipeline & Resumable Publishing APIs
+  pipelineGetRun?: (runId: string) => Promise<import('../pipeline/pipelineTypes').IPipelineRun | null>;
+  pipelineListRuns?: (projectId?: string) => Promise<import('../pipeline/pipelineTypes').IPipelineRun[]>;
+  pipelineResume?: (runId: string, baseDir?: string) => Promise<import('@/process/services/pipeline').ResumeResult>;
+  pipelineRerun?: (runId: string, stepIndex: number) => Promise<import('../pipeline/pipelineTypes').IPipelineRun>;
+  publishApprove?: (
+    idempotencyKey: string,
+    previewPayload?: unknown
+  ) => Promise<import('../pipeline/pipelineTypes').PublishResult>;
+  publishReject?: (
+    idempotencyKey: string,
+    reason?: string
+  ) => Promise<import('../pipeline/pipelineTypes').IPublishRecord>;
+  publishListRecords?: (projectId?: string) => Promise<import('../pipeline/pipelineTypes').IPublishRecord[]>;
+  publishGetRecord?: (idempotencyKey: string) => Promise<import('../pipeline/pipelineTypes').IPublishRecord | null>;
+  // OS-level Desktop Control APIs
+  desktopControlGetStatus?: () => Promise<{
+    success: boolean;
+    data?: import('../../desktopControl').DesktopControlStatus;
+    error?: string;
+  }>;
+  desktopControlUpdateConfig?: (patch: Partial<import('../../desktopControl').DesktopControlConfig>) => Promise<{
+    success: boolean;
+    data?: import('../../desktopControl').DesktopControlStatus;
+    error?: string;
+  }>;
+  desktopControlEmergencyStop?: () => Promise<{
+    success: boolean;
+    data?: import('../../desktopControl').DesktopControlStatus;
+    error?: string;
+  }>;
+  desktopControlResume?: () => Promise<{
+    success: boolean;
+    data?: import('../../desktopControl').DesktopControlStatus;
+    error?: string;
+  }>;
+  desktopControlGetAuditLogs?: (limit?: number) => Promise<{
+    success: boolean;
+    data?: import('../../desktopControl').DesktopAuditEntry[];
+    error?: string;
+  }>;
+  desktopControlClearAuditLogs?: () => Promise<{ success: boolean; error?: string }>;
+  desktopControlCapturePreview?: (displayIndex?: number) => Promise<{
+    success: boolean;
+    data?: import('../../desktopControl').DesktopScreenshotResult;
+    error?: string;
+  }>;
+  desktopControlRespondApproval?: (payload: {
+    id: string;
+    approved: boolean;
+    alwaysAllow?: boolean;
+  }) => Promise<{ success: boolean; data?: boolean; error?: string }>;
+  onDesktopControlStatusChanged?: (
+    callback: (status: import('../../desktopControl').DesktopControlStatus) => void
+  ) => () => void;
+  onDesktopControlEmergencyStopped?: (
+    callback: (event: { source: string; status: import('../../desktopControl').DesktopControlStatus }) => void
+  ) => () => void;
+  onDesktopControlApprovalRequested?: (
+    callback: (request: import('../../desktopControl').DesktopApprovalRequest) => void
+  ) => () => void;
+  // Local Jarvis Voice & Adaptive Memory APIs
+  voiceGetStatus?: () => Promise<
+    import('../../voice/types').VoiceIpcResult<{
+      whisper: import('../../voice/types').VoiceWhisperStatus;
+      settings: import('../../voice/types').VoiceSettings;
+    }>
+  >;
+  voiceGetSettings?: () => Promise<
+    import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceSettings>
+  >;
+  voiceUpdateSettings?: (
+    patch: Partial<import('../../voice/types').VoiceSettings>
+  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceSettings>>;
+  voiceWarmup?: (
+    model?: string
+  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceWhisperStatus>>;
+  voiceTranscribe?: (
+    request: import('../../voice/types').VoiceTranscribeRequest
+  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceTranscribeResult>>;
+  voiceListMemories?: (
+    limit?: number
+  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceMemoryEntry[]>>;
+  voiceAddMemory?: (input: {
+    category: import('../../voice/types').VoiceMemoryCategory;
+    key?: string;
+    content: string;
+    confidence?: number;
+  }) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceMemoryEntry>>;
+  voiceDeleteMemory?: (id: string) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
+  voiceClearMemories?: () => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
+  voiceLearnFromTurn?: (
+    request: import('../../voice/types').VoiceLearnRequest
+  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceMemoryEntry[]>>;
+  voiceBuildPromptContext?: (query: string) => Promise<import('../../voice/types').VoiceIpcResult<string>>;
+  onVoiceDictateTrigger?: (callback: () => void) => () => void;
+}
+
+export type BackendStartupFailureReason =
+  | 'backend_incompatible_runtime'
+  | 'backend_incomplete_installation'
+  | 'backend_package_architecture_mismatch'
+  | 'backend_data_migration_failed'
+  // The local database was created by a newer AionUi version (downgrade).
+  // The data is intact; the fix is updating AionUi, not reinstalling or
+  // inspecting migrations (Sentry ELECTRON-31Z).
+  | 'backend_database_newer_than_app'
+  | 'backend_local_data_repair_failed'
+  | 'backend_recoverable_database_corruption'
+  | 'backend_transient_concurrent_startup'
+  | 'backend_startup_directory_unavailable'
+  // Backend process spawned and was observed listening but /health did not pass
+  // within the timeout, while the process stayed alive (kept pending). Recoverable
+  // "slow startup" — must NOT be surfaced as an "incomplete installation".
+  | 'backend_startup_pending_slow'
+  // Backend process spawned and was observed listening but then exited before
+  // becoming ready (either within the health window or after the pending timeout).
+  // Honest startup failure — surfaced without reinstall/antivirus guidance.
+  | 'backend_startup_exited'
+  // Backend process spawned but never reported its listening port within the
+  // port-report window (stage `listen_timeout`). The process has been killed,
+  // so this is a fatal-but-honest "startup timed out" — never an "incomplete
+  // installation" (Sentry 136646113).
+  | 'backend_startup_port_report_timeout'
+  | 'backend_startup_failed';
+
+export type BackendIncompleteInstallationKind = 'missing_backend_binary' | 'missing_directory_resources';
+export type BackendLocalDataIssueKind = 'agent_metadata_invalid_utf8' | 'assistant_storage_bootstrap_failed';
+export type BackendStartupDirectoryIssueKind = 'missing_or_unavailable_directory' | 'permission_denied';
+
+export interface BackendStartupFailureInfo {
+  incompleteInstallationKind?: BackendIncompleteInstallationKind;
+  localDataIssueKind?: BackendLocalDataIssueKind;
+  startupDirectoryIssueKind?: BackendStartupDirectoryIssueKind;
+  missingBackendBinary?: boolean;
+  missingBundledAioncoreDir?: boolean;
+  missingHubDir?: boolean;
+  missingPetStatesDir?: boolean;
+  missingPwaDir?: boolean;
+  reason: BackendStartupFailureReason;
+  backendBoundaryCode?: string;
+  backendBoundaryStage?: string;
+  runtime?: 'glibc';
+  requiredVersions?: string[];
+  missingResources?: string[];
+  missingRuntimeDir?: boolean;
+  packageArch?: string;
+  deviceArch?: string;
+  expectedDownloadArch?: string;
+  isRosettaTranslated?: boolean;
+  /** Currently installed AionUi version, stamped by the main process when a
+   * startup failure is recorded. Lets dialogs reference the user's version
+   * (e.g. the downgrade dialog: "data needs something newer than vX.Y.Z"). */
+  appVersion?: string;
+}
+
+declare global {
+  interface Window {
+    electronAPI?: ElectronBridgeAPI;
+    __initialLanguage?: string | null;
+    __aionuiE2ETest?: boolean;
+    __backendStartupFailed?: boolean;
+    __backendStartupFailure?: BackendStartupFailureInfo | null;
+    __backendStartupBridge?: {
+      getState: () => BackendStartupFailureInfo | null;
+      subscribe: (callback: (state: BackendStartupFailureInfo | null) => void) => () => void;
+    };
+    __installationIntegrityReportCount?: number;
+    __lastInstallationIntegrityReportMessage?: string;
+  }
+}
+
+export type OrgDepartmentFolderRequest = {
+  folder: string;
+  source?: string;
+  sharedFolders?: string[];
+  moveId?: string;
+};
+
+export type OrgDepartmentFolderResult =
+  | { success: true; folder: string; moved: boolean; recoveryFolder?: string }
+  | { success: false; error?: string; cancelled?: boolean };

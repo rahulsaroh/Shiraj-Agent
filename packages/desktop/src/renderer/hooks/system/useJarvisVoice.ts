@@ -1,0 +1,352 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { ipcBridge } from '@/common';
+import type { VoiceMemoryEntry, VoiceModeState, VoiceSettings } from '@/common/voice/types';
+import { DEFAULT_VOICE_SETTINGS } from '@/common/voice/types';
+import { kokoroTtsService } from '@/renderer/services/voice/KokoroTtsService';
+import { isElectronDesktop } from '@/renderer/utils/platform';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+type VadHandle = {
+  start: () => Promise<void> | void;
+  pause: () => Promise<void> | void;
+  destroy: () => Promise<void> | void;
+};
+
+type UseJarvisVoiceOptions = {
+  conversationId?: string;
+  latestAssistantMessage?: { id: string; content: string } | null;
+  onSendPrompt: (prompt: string) => Promise<void | false> | void;
+};
+
+function extractStreamTextChunk(data: unknown): string {
+  if (typeof data === 'string') {
+    return data;
+  }
+  if (typeof data === 'object' && data !== null && 'content' in data) {
+    const content = (data as { content?: unknown }).content;
+    return typeof content === 'string' ? content : '';
+  }
+  return '';
+}
+
+let cachedVoiceSettings: VoiceSettings = DEFAULT_VOICE_SETTINGS;
+
+export function useJarvisVoice({ conversationId, latestAssistantMessage, onSendPrompt }: UseJarvisVoiceOptions) {
+  const [settings, setSettings] = useState<VoiceSettings>(cachedVoiceSettings);
+  const [voiceState, setVoiceState] = useState<VoiceModeState>('idle');
+  const [memories, setMemories] = useState<VoiceMemoryEntry[]>([]);
+  const [lastTranscript, setLastTranscript] = useState<string>('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isUserSpeaking, setIsUserSpeaking] = useState(false);
+
+  const vadRef = useRef<VadHandle | null>(null);
+  const settingsRef = useRef<VoiceSettings>(settings);
+  settingsRef.current = settings;
+  const onSendPromptRef = useRef(onSendPrompt);
+  onSendPromptRef.current = onSendPrompt;
+
+  // Buffers incomplete sentence text per msg_id for streaming TTS
+  const streamSentenceBufferRef = useRef<Map<string, string>>(new Map());
+  const spokenMessageIdsRef = useRef<Set<string>>(new Set());
+
+  // Speak completed assistant messages in non-responseStream views (e.g., Organization Mode)
+  useEffect(() => {
+    if (!latestAssistantMessage?.id || !latestAssistantMessage.content?.trim()) {
+      return;
+    }
+    if (spokenMessageIdsRef.current.has(latestAssistantMessage.id)) {
+      return;
+    }
+    spokenMessageIdsRef.current.add(latestAssistantMessage.id);
+    if (!settingsRef.current.enabled || !settingsRef.current.autoSpeak) {
+      return;
+    }
+    kokoroTtsService.enqueue(
+      latestAssistantMessage.content,
+      settingsRef.current.kokoroVoice,
+      settingsRef.current.kokoroDtype
+    );
+  }, [latestAssistantMessage?.id, latestAssistantMessage?.content]);
+
+  const refreshMemories = useCallback(async () => {
+    if (!isElectronDesktop() || !window.electronAPI?.voiceListMemories) {
+      return;
+    }
+    const res = await window.electronAPI.voiceListMemories(100);
+    if (res?.success && res.data) {
+      setMemories(res.data);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isElectronDesktop()) {
+      return;
+    }
+    void window.electronAPI?.voiceGetSettings?.().then((res) => {
+      if (res?.success && res.data) {
+        cachedVoiceSettings = res.data;
+        setSettings(res.data);
+      }
+    });
+    void refreshMemories();
+  }, [refreshMemories]);
+
+  useEffect(() => {
+    return kokoroTtsService.onSpeakingChange((speaking) => {
+      setIsSpeaking(speaking);
+      setVoiceState((prev) => {
+        if (speaking) {
+          return 'speaking';
+        }
+        if (prev === 'speaking') {
+          return settingsRef.current.enabled ? 'listening' : 'idle';
+        }
+        return prev;
+      });
+    });
+  }, []);
+
+  // Stream assistant replies into TTS sentence-by-sentence when enabled
+  useEffect(() => {
+    if (!conversationId) {
+      return;
+    }
+
+    const handleStreamMessage = (message: {
+      conversation_id?: string;
+      msg_id?: string;
+      type?: string;
+      position?: string;
+      data?: unknown;
+    }) => {
+      if (message.conversation_id !== conversationId) {
+        return;
+      }
+      if (!settingsRef.current.enabled || !settingsRef.current.autoSpeak) {
+        return;
+      }
+      if (message.position === 'right') {
+        return;
+      }
+
+      const msgId = message.msg_id || 'default';
+
+      if (message.type === 'content' || message.type === 'text') {
+        const chunk = extractStreamTextChunk(message.data);
+        if (!chunk) {
+          return;
+        }
+        const combined = (streamSentenceBufferRef.current.get(msgId) ?? '') + chunk;
+        const lastBoundary = Math.max(
+          combined.lastIndexOf('. '),
+          combined.lastIndexOf('! '),
+          combined.lastIndexOf('? '),
+          combined.lastIndexOf('\n')
+        );
+        if (lastBoundary >= 0) {
+          const speakable = combined.slice(0, lastBoundary + 1);
+          const remainder = combined.slice(lastBoundary + 1);
+          streamSentenceBufferRef.current.set(msgId, remainder);
+          kokoroTtsService.enqueue(speakable, settingsRef.current.kokoroVoice, settingsRef.current.kokoroDtype);
+        } else {
+          streamSentenceBufferRef.current.set(msgId, combined);
+        }
+      } else if (message.type === 'finish') {
+        const trailing = streamSentenceBufferRef.current.get(msgId);
+        streamSentenceBufferRef.current.delete(msgId);
+        if (trailing?.trim()) {
+          kokoroTtsService.enqueue(trailing, settingsRef.current.kokoroVoice, settingsRef.current.kokoroDtype);
+        }
+      }
+    };
+
+    const unsubMain = ipcBridge.conversation.responseStream.on(handleStreamMessage);
+    const unsubAcp = ipcBridge.acpConversation.responseStream.on(handleStreamMessage);
+
+    return () => {
+      unsubMain();
+      unsubAcp();
+      streamSentenceBufferRef.current.clear();
+    };
+  }, [conversationId]);
+
+  const stopVad = useCallback(() => {
+    if (vadRef.current) {
+      try {
+        vadRef.current.pause();
+        vadRef.current.destroy();
+      } catch {
+        // Ignore teardown errors
+      }
+      vadRef.current = null;
+    }
+    kokoroTtsService.stop();
+    setVoiceState('idle');
+  }, []);
+
+  const handleSpeechAudio = useCallback(
+    async (audio: Float32Array) => {
+      if (!window.electronAPI?.voiceTranscribe) {
+        return;
+      }
+
+      setVoiceState('transcribing');
+      setErrorMessage(null);
+
+      try {
+        const res = await window.electronAPI.voiceTranscribe({
+          audio: Array.from(audio),
+          sampleRate: 16000,
+          language: settingsRef.current.language,
+        });
+
+        if (!res?.success || !res.data) {
+          throw new Error(res?.error || 'Transcription failed');
+        }
+
+        const transcript = res.data.text.trim();
+        if (!transcript) {
+          setVoiceState(settingsRef.current.enabled ? 'listening' : 'idle');
+          return;
+        }
+
+        setLastTranscript(transcript);
+        setVoiceState('thinking');
+
+        let finalPrompt = transcript;
+        if (settingsRef.current.adaptiveMemoryEnabled) {
+          if (window.electronAPI.voiceLearnFromTurn) {
+            await window.electronAPI.voiceLearnFromTurn({ userText: transcript });
+            void refreshMemories();
+          }
+          if (window.electronAPI.voiceBuildPromptContext) {
+            const ctxRes = await window.electronAPI.voiceBuildPromptContext(transcript);
+            if (ctxRes?.success && ctxRes.data) {
+              finalPrompt = `${ctxRes.data}\n\n${transcript}`;
+            }
+          }
+        }
+
+        await onSendPromptRef.current(finalPrompt);
+        setVoiceState((prev) => (prev === 'thinking' && settingsRef.current.enabled ? 'listening' : prev));
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setVoiceState('error');
+      }
+    },
+    [refreshMemories]
+  );
+
+  const startVad = useCallback(async () => {
+    if (vadRef.current) {
+      return;
+    }
+    setErrorMessage(null);
+    setVoiceState('listening');
+
+    try {
+      const { WebAudioVad } = await import('@/renderer/services/voice/WebAudioVad');
+      const vad = new WebAudioVad({
+        onSpeechStart: () => {
+          setIsUserSpeaking(true);
+          if (settingsRef.current.bargeIn) {
+            kokoroTtsService.stop();
+          }
+          setVoiceState('listening');
+        },
+        onVADMisfire: () => {
+          setIsUserSpeaking(false);
+        },
+        onSpeechEnd: (audio: Float32Array) => {
+          setIsUserSpeaking(false);
+          void handleSpeechAudio(audio);
+        },
+      });
+      vadRef.current = vad;
+      await vad.start();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[JarvisVoice] Failed to start VAD:', err);
+      setIsUserSpeaking(false);
+      setErrorMessage(msg);
+      setVoiceState('error');
+    }
+  }, [handleSpeechAudio]);
+
+  // Keep VAD lifecycle synced with settings.enabled + handsFree
+  useEffect(() => {
+    if (!isElectronDesktop()) {
+      return;
+    }
+    if (settings.enabled && settings.handsFree) {
+      void startVad();
+    } else {
+      stopVad();
+    }
+    return () => {
+      stopVad();
+    };
+  }, [settings.enabled, settings.handsFree, startVad, stopVad]);
+
+  const updateSettings = useCallback(async (patch: Partial<VoiceSettings>) => {
+    cachedVoiceSettings = { ...cachedVoiceSettings, ...patch };
+    setSettings((prev) => ({ ...prev, ...patch }));
+    if (window.electronAPI?.voiceUpdateSettings) {
+      const res = await window.electronAPI.voiceUpdateSettings(patch);
+      if (res?.success && res.data) {
+        cachedVoiceSettings = res.data;
+        setSettings(res.data);
+      }
+    }
+  }, []);
+
+  const toggleVoiceMode = useCallback(async () => {
+    await updateSettings({ enabled: !settingsRef.current.enabled });
+  }, [updateSettings]);
+
+  const deleteMemory = useCallback(async (id: string) => {
+    if (!window.electronAPI?.voiceDeleteMemory) {
+      return;
+    }
+    const res = await window.electronAPI.voiceDeleteMemory(id);
+    if (res?.success) {
+      setMemories((prev) => prev.filter((m) => m.id !== id));
+    }
+  }, []);
+
+  const clearMemories = useCallback(async () => {
+    if (!window.electronAPI?.voiceClearMemories) {
+      return;
+    }
+    const res = await window.electronAPI.voiceClearMemories();
+    if (res?.success) {
+      setMemories([]);
+    }
+  }, []);
+
+  const stopSpeaking = useCallback(() => {
+    kokoroTtsService.stop();
+  }, []);
+
+  return {
+    settings,
+    voiceState,
+    memories,
+    lastTranscript,
+    errorMessage,
+    isSpeaking,
+    isUserSpeaking,
+    toggleVoiceMode,
+    updateSettings,
+    stopSpeaking,
+    deleteMemory,
+    clearMemories,
+    refreshMemories,
+  };
+}

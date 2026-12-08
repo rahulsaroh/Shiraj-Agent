@@ -1,0 +1,88 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+export type VoiceModeState = 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'error';
+
+export type VoiceMemoryCategory = 'preference' | 'fact' | 'correction' | 'habit';
+
+export type VoiceMemoryEntry = {
+  id: string;
+  category: VoiceMemoryCategory;
+  key: string;
+  content: string;
+  confidence: number;
+  hitCount: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type VoiceSttEngine = 'local' | 'gemini';
+
+export type DictateShortcut = 'Ctrl+Shift+Space' | 'Alt+Space' | 'Ctrl+Shift+D';
+
+export type VoiceSettings = {
+  enabled: boolean;
+  handsFree: boolean;
+  autoSpeak: boolean;
+  bargeIn: boolean;
+  sttEngine: VoiceSttEngine;
+  geminiApiKey?: string;
+  whisperModel: string;
+  kokoroVoice: string;
+  kokoroDtype: 'q8' | 'q4' | 'fp32';
+  language: string;
+  adaptiveMemoryEnabled: boolean;
+  dictateShortcut: DictateShortcut;
+  dictateAutoSend: boolean;
+  dictateGlobalHotkey: boolean;
+  dictateButtonVisible: boolean;
+};
+
+export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
+  enabled: false,
+  handsFree: true,
+  autoSpeak: true,
+  bargeIn: true,
+  sttEngine: 'local',
+  whisperModel: 'onnx-community/whisper-small',
+  kokoroVoice: 'bm_george',
+  kokoroDtype: 'q8',
+  language: 'auto',
+  adaptiveMemoryEnabled: true,
+  dictateShortcut: 'Ctrl+Shift+Space',
+  dictateAutoSend: false,
+  dictateGlobalHotkey: false,
+  dictateButtonVisible: true,
+};
+
+export type VoiceWhisperStatus = {
+  state: 'unloaded' | 'loading' | 'ready' | 'error';
+  model: string;
+  error?: string;
+};
+
+export type VoiceTranscribeRequest = {
+  audio: number[];
+  sampleRate?: number;
+  language?: string;
+};
+
+export type VoiceTranscribeResult = {
+  text: string;
+  durationMs: number;
+  model: string;
+};
+
+export type VoiceLearnRequest = {
+  userText: string;
+  assistantText?: string;
+};
+
+export type VoiceIpcResult<T> = {
+  success: boolean;
+  data?: T;
+  error?: string;
+};
