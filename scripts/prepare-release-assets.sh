@@ -119,7 +119,11 @@ echo "==> Validating required metadata ..."
 
 VERSION="${MOCK_VERSION:-$(node -p "require('./package.json').version")}"
 MISSING=0
-for required in latest.yml latest-mac.yml latest-linux.yml latest-linux-arm64.yml; do
+REQUIRED_METADATA=(latest.yml latest-linux.yml latest-linux-arm64.yml)
+if [ "${SKIP_MACOS:-false}" != "true" ]; then
+  REQUIRED_METADATA+=(latest-mac.yml)
+fi
+for required in "${REQUIRED_METADATA[@]}"; do
   if [ ! -f "$OUTPUT_DIR/$required" ]; then
     echo "::error::Missing required updater metadata: $required"
     MISSING=1
@@ -131,19 +135,21 @@ done
 # ---------------------------------------------------------------------------
 echo "==> Validating desktop release assets ..."
 
-for arch in x64 arm64; do
-  for ext in dmg zip; do
-    asset="AionUi-${VERSION}-mac-${arch}.${ext}"
-    if [ ! -f "$OUTPUT_DIR/$asset" ]; then
-      if [ "$ext" = "zip" ]; then
-        echo "::error::Missing macOS zip artifact: $asset"
-      else
-        echo "::error::Missing macOS DMG artifact: $asset"
+if [ "${SKIP_MACOS:-false}" != "true" ]; then
+  for arch in x64 arm64; do
+    for ext in dmg zip; do
+      asset="AionUi-${VERSION}-mac-${arch}.${ext}"
+      if [ ! -f "$OUTPUT_DIR/$asset" ]; then
+        if [ "$ext" = "zip" ]; then
+          echo "::error::Missing macOS zip artifact: $asset"
+        else
+          echo "::error::Missing macOS DMG artifact: $asset"
+        fi
+        MISSING=1
       fi
-      MISSING=1
-    fi
+    done
   done
-done
+fi
 
 # ---------------------------------------------------------------------------
 # 5c) Hard validation for web-cli release assets
@@ -151,12 +157,13 @@ done
 echo "==> Validating web-cli assets ..."
 
 WEB_PLATFORMS=(
-  "darwin-arm64"
-  "darwin-x86_64"
   "linux-arm64"
   "linux-x86_64"
   "win-x86_64"
 )
+if [ "${SKIP_MACOS:-false}" != "true" ]; then
+  WEB_PLATFORMS+=("darwin-arm64" "darwin-x86_64")
+fi
 
 for plat in "${WEB_PLATFORMS[@]}"; do
   tarball="aionui-web-${VERSION}-${plat}.tar.gz"
