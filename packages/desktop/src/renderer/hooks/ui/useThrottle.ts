@@ -7,7 +7,11 @@ import { useCallback, useEffect, useRef } from 'react';
  * @param delay 节流时间（毫秒）
  * @returns 节流后的函数
  */
-function useThrottle<T extends (...args: any[]) => any>(callback: T, delay: number, deps: React.DependencyList): T {
+function useThrottle<T extends (...args: never[]) => unknown>(
+  callback: T,
+  delay: number,
+  deps: React.DependencyList
+): T {
   const lastExecTime = useRef<number>(0);
   const timeoutId = useRef<NodeJS.Timeout | null>(null);
 

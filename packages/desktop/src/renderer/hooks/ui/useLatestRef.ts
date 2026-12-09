@@ -54,13 +54,13 @@ export function useLatestRef<T>(value: T) {
  * @param fn - 需要保持最新引用的函数 / The function to keep latest reference
  * @returns 稳定的函数包装器 / A stable function wrapper
  */
-export function useLatestCallback<T extends (...args: any[]) => any>(fn: T): T {
+export function useLatestCallback<T extends (...args: never[]) => unknown>(fn: T): T {
   const ref = useLatestRef(fn);
 
   // 返回一个稳定的函数引用（空依赖数组）
   // Return a stable function reference (empty dependency array)
   return useCallback(
-    ((...args: any[]) => {
+    ((...args: Parameters<T>) => {
       return ref.current(...args);
     }) as T,
     [] // 依赖数组为空，确保函数引用永远稳定 / Empty deps to ensure stable reference

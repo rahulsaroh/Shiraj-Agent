@@ -44,6 +44,8 @@ import { KeyboardShortcutMapModal } from '@renderer/components/layout/KeyboardSh
 import { DesktopControlApprovalModal } from '@renderer/components/desktopControl';
 import { HandyDictationOverlay } from '@renderer/components/voice';
 import '@renderer/styles/layout.css';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('Layout');
 
 type OrgApprovalRequest = Parameters<Parameters<typeof ipcBridge.org.onApprovalRequest>[0]>[0] & { expiresAt: number };
 
@@ -144,7 +146,7 @@ const SidebarIcon: React.FC<{ size?: number; strokeWidth?: number }> = ({ size =
 
 const useDebug = () => {
   const [count, setCount] = useState(0);
-  const timer = useRef<any>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onClick = () => {
     const open = () => {
       ipcBridge.application.openDevTools.invoke().catch((error) => {
@@ -408,7 +410,7 @@ const Layout: React.FC<{
       } else if (entry.level === 'warn') {
         console.warn(prefix, style, 'color:inherit', ...(entry.data !== undefined ? [entry.data] : []));
       } else {
-        console.log(prefix, style, 'color:inherit', ...(entry.data !== undefined ? [entry.data] : []));
+        logger.info(prefix, style, 'color:inherit', ...(entry.data !== undefined ? [entry.data] : []));
       }
     });
     return () => unsubscribe();
@@ -543,13 +545,16 @@ const Layout: React.FC<{
               </ArcoLayout.Header>
               <ArcoLayout.Content className='pt-0 px-8px pb-0 layout-sider-content'>
                 {React.isValidElement(sider)
-                  ? React.cloneElement(sider, {
-                      onSessionClick: () => {
-                        cleanupSiderTooltips();
-                        if (isMobile) setCollapsed(true);
-                      },
-                      collapsed,
-                    } as any)
+                  ? React.cloneElement(
+                      sider as React.ReactElement<{ onSessionClick?: () => void; collapsed?: boolean }>,
+                      {
+                        onSessionClick: () => {
+                          cleanupSiderTooltips();
+                          if (isMobile) setCollapsed(true);
+                        },
+                        collapsed,
+                      }
+                    )
                   : sider}
               </ArcoLayout.Content>
               {!isMobile &&

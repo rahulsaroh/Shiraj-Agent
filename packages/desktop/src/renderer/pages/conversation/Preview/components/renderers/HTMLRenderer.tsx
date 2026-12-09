@@ -9,6 +9,8 @@ import { useTypingAnimation } from '@/renderer/hooks/chat/useTypingAnimation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollSyncTarget } from '../../hooks/useScrollSyncHelpers';
 import { generateInspectScript } from './htmlInspectScript';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('HTMLRenderer');
 
 /** 选中元素的数据结构 / Selected element data structure */
 export interface InspectedElement {
@@ -610,7 +612,7 @@ const HTMLRenderer: React.FC<HTMLRendererProps> = ({
       // 发送内容高度 / Send content height
       function sendContentHeight() {
         const scrollHeight = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-        console.log('__CONTENT_HEIGHT__' + scrollHeight);
+        logger.info('__CONTENT_HEIGHT__' + scrollHeight);
       }
 
       // 初始发送 / Initial send
@@ -627,7 +629,7 @@ const HTMLRenderer: React.FC<HTMLRendererProps> = ({
           const scrollTop = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
           const scrollHeight = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
           const clientHeight = window.innerHeight || document.documentElement.clientHeight;
-          console.log('__SCROLL_SYNC__' + JSON.stringify({ scrollTop, scrollHeight, clientHeight }));
+          logger.info('__SCROLL_SYNC__' + JSON.stringify({ scrollTop, scrollHeight, clientHeight }));
         }, 16); // ~60fps throttle
       }, { passive: true });
     })();

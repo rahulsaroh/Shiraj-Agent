@@ -16,7 +16,7 @@
         "varsIgnorePattern": "^_"
       }
     ],
-    "no-explicit-any": "warn",
+    "no-explicit-any": "error",
     "no-empty-pattern": "warn",
     "no-constant-condition": "warn",
     "consistent-type-imports": [
@@ -27,7 +27,8 @@
       }
     ],
     "no-floating-promises": "error",
-    "no-await-thenable": "error"
+    "no-await-thenable": "error",
+    "no-console": ["error", { "allow": ["info", "debug", "warn", "error"] }]
   },
   "overrides": [
     {
@@ -38,10 +39,21 @@
       }
     },
     {
-      "files": ["forge.config.ts", "vitest.config.ts", "tests/**/*.ts", "tests/**/*.tsx"],
+      "files": [
+        "forge.config.ts",
+        "vitest.config.ts",
+        "tests/**/*.ts",
+        "tests/**/*.tsx",
+        "packages/*/tests/**/*",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.d.ts"
+      ],
       "rules": {
         "no-floating-promises": "off",
-        "no-await-thenable": "off"
+        "no-await-thenable": "off",
+        "no-console": "off",
+        "no-explicit-any": "off"
       }
     },
     {

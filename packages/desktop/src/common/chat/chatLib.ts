@@ -72,7 +72,7 @@ type TMessageType =
   | 'available_commands'
   | 'acp_terminal_output';
 
-interface IMessage<T extends TMessageType, Content extends Record<string, any>> {
+interface IMessage<T extends TMessageType, Content extends object> {
   /**
    * 唯一ID
    */
@@ -220,16 +220,16 @@ export type IMessageToolCall = IMessage<
   {
     call_id: string;
     name: string;
-    args: Record<string, any>;
+    args: Record<string, unknown>;
     error?: string;
     status?: 'running' | 'completed' | 'error';
-    input?: Record<string, any>;
+    input?: Record<string, unknown>;
     output?: string;
     description?: string;
   }
 >;
 
-type IMessageToolGroupConfirmationDetailsBase<Type, Extra extends Record<string, any>> = {
+type IMessageToolGroupConfirmationDetailsBase<Type, Extra extends object> = {
   type: Type;
   title: string;
 } & Extra;
@@ -436,7 +436,7 @@ export type TMessage =
   | IMessageAcpTerminalOutput;
 
 // 统一所有需要用户交互的用户类型
-export interface IConfirmation<Option extends any = any> {
+export interface IConfirmation<Option = unknown> {
   title?: string;
   id: string;
   action?: string;
@@ -794,7 +794,7 @@ const transformMessageInner = (message: IResponseMessage): TMessage | undefined 
         conversation_id: message.conversation_id,
         position: 'left',
         created_at,
-        content: message.data as any,
+        content: message.data as Extract<TMessage, { type: 'tool_call' }>['content'],
       };
     }
     case 'tool_group': {
@@ -804,7 +804,7 @@ const transformMessageInner = (message: IResponseMessage): TMessage | undefined 
         msg_id: message.msg_id,
         conversation_id: message.conversation_id,
         created_at,
-        content: message.data as any,
+        content: message.data as Extract<TMessage, { type: 'tool_group' }>['content'],
       };
     }
     case 'agent_status': {
@@ -815,7 +815,7 @@ const transformMessageInner = (message: IResponseMessage): TMessage | undefined 
         position: 'center',
         conversation_id: message.conversation_id,
         created_at,
-        content: message.data as any,
+        content: message.data as Extract<TMessage, { type: 'agent_status' }>['content'],
       };
     }
     case 'permission': {
@@ -826,7 +826,7 @@ const transformMessageInner = (message: IResponseMessage): TMessage | undefined 
         position: 'left',
         conversation_id: message.conversation_id,
         created_at,
-        content: message.data as any,
+        content: message.data as Extract<TMessage, { type: 'permission' }>['content'],
       };
     }
     case 'ask': {
@@ -837,7 +837,7 @@ const transformMessageInner = (message: IResponseMessage): TMessage | undefined 
         position: 'left',
         conversation_id: message.conversation_id,
         created_at,
-        content: message.data as any,
+        content: message.data as Extract<TMessage, { type: 'ask' }>['content'],
       };
     }
     case 'acp_permission': {
@@ -848,11 +848,11 @@ const transformMessageInner = (message: IResponseMessage): TMessage | undefined 
         position: 'left',
         conversation_id: message.conversation_id,
         created_at,
-        content: message.data as any,
+        content: message.data as Extract<TMessage, { type: 'acp_permission' }>['content'],
       };
     }
     case 'acp_terminal_output': {
-      const terminal = message.data as any;
+      const terminal = message.data as Extract<TMessage, { type: 'acp_terminal_output' }>['content'];
       return {
         // Deterministic id per terminal: every frame of a turn shares one
         // msg_id, so a uuid per frame would stack cards and the msg_id
@@ -874,7 +874,7 @@ const transformMessageInner = (message: IResponseMessage): TMessage | undefined 
         position: 'left',
         conversation_id: message.conversation_id,
         created_at,
-        content: message.data as any,
+        content: message.data as Extract<TMessage, { type: 'acp_tool_call' }>['content'],
       };
     }
     case 'plan': {

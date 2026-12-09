@@ -918,8 +918,9 @@ const AddPlatformModal = ModalHOC<{
                             }) || [];
                           // Update the model list state manually
                           void modelListState.mutate({ models }, false);
-                        } catch (error: any) {
-                          message.error(error.message || 'Failed to fetch models');
+                        } catch (error: unknown) {
+                          const errMsg = error instanceof Error ? error.message : String(error);
+                          message.error(errMsg || 'Failed to fetch models');
                         }
                         return;
                       }

@@ -524,36 +524,36 @@ export interface ElectronBridgeAPI {
     projectId?: string;
     deptWorkspacePath?: string;
     approvalPolicy?: string;
-  }) => Promise<any>;
+  }) => Promise<unknown>;
   orgExecuteTool?: (params: {
     tool: string;
-    args: Record<string, any>;
+    args: Record<string, unknown>;
     role?: string;
     deptId?: string;
     projectId?: string;
     deptWorkspacePath?: string;
-  }) => Promise<{ success: boolean; result?: any; error?: string }>;
-  orgSendToolResponse?: (payload: { callId: string; success: boolean; result?: any; error?: string }) => void;
+  }) => Promise<{ success: boolean; result?: unknown; error?: string }>;
+  orgSendToolResponse?: (payload: { callId: string; success: boolean; result?: unknown; error?: string }) => void;
   onOrgExecuteToolCall?: (
-    callback: (payload: { callId: string; tool: string; args: any; meta: any }) => void
+    callback: (payload: { callId: string; tool: string; args: Record<string, unknown>; meta: unknown }) => void
   ) => () => void;
-  orgTasksList?: (filter?: unknown) => Promise<any>;
-  orgTasksGet?: (id: string) => Promise<any>;
-  orgTasksGetEvents?: (taskId: string) => Promise<any[]>;
-  orgTasksCreate?: (input: unknown) => Promise<any>;
-  orgTasksUpdate?: (input: unknown) => Promise<any>;
+  orgTasksList?: (filter?: unknown) => Promise<unknown>;
+  orgTasksGet?: (id: string) => Promise<unknown>;
+  orgTasksGetEvents?: (taskId: string) => Promise<unknown[]>;
+  orgTasksCreate?: (input: unknown) => Promise<unknown>;
+  orgTasksUpdate?: (input: unknown) => Promise<unknown>;
   orgTasksDelete?: (id: string) => Promise<boolean>;
-  orgTasksSyncBackend?: (input: unknown) => Promise<any[]>;
-  orgTasksValidateDeliverables?: (params: unknown) => Promise<any[]>;
-  orgTasksGetReport?: (params: unknown) => Promise<any>;
-  orgGoalsList?: () => Promise<any[]>;
-  orgGoalsCreate?: (input: unknown) => Promise<any>;
-  orgGoalsUpdate?: (input: unknown) => Promise<any>;
+  orgTasksSyncBackend?: (input: unknown) => Promise<unknown[]>;
+  orgTasksValidateDeliverables?: (params: unknown) => Promise<unknown[]>;
+  orgTasksGetReport?: (params: unknown) => Promise<unknown>;
+  orgGoalsList?: () => Promise<unknown[]>;
+  orgGoalsCreate?: (input: unknown) => Promise<unknown>;
+  orgGoalsUpdate?: (input: unknown) => Promise<unknown>;
   orgGoalsDelete?: (id: string) => Promise<boolean>;
-  orgMilestonesCreate?: (input: unknown) => Promise<any>;
-  orgMilestonesUpdate?: (input: unknown) => Promise<any>;
+  orgMilestonesCreate?: (input: unknown) => Promise<unknown>;
+  orgMilestonesUpdate?: (input: unknown) => Promise<unknown>;
   orgMilestonesDelete?: (id: string) => Promise<boolean>;
-  onOrgLiveStep?: (callback: (payload: { step: string; tool?: string; args?: any }) => void) => () => void;
+  onOrgLiveStep?: (callback: (payload: { step: string; tool?: string; args?: unknown }) => void) => () => void;
   onOrgApprovalRequest?: (
     callback: (payload: {
       requestId: string;
@@ -616,7 +616,7 @@ export interface ElectronBridgeAPI {
     startedAt: number;
     toolExecutions: Array<{
       tool: string;
-      args: Record<string, any>;
+      args: Record<string, unknown>;
       success: boolean;
       error?: string;
       durationMs?: number;

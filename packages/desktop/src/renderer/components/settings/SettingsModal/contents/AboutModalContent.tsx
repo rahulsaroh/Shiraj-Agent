@@ -23,6 +23,8 @@ import {
   subscribeUpdateReadyState,
   type UpdateReadyState,
 } from '@/renderer/components/settings/updateReadyState';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('AboutModalContent');
 
 // __APP_VERSION__ is injected by electron.vite.config.ts `define:` from the
 // repo-root package.json. The previous `import packageJson from
@@ -61,7 +63,7 @@ const AboutModalContent: React.FC = () => {
     try {
       await openExternalUrl(url);
     } catch (error) {
-      console.log('Failed to open link:', error);
+      logger.info('Failed to open link:', error);
     }
   };
 

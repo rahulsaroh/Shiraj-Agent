@@ -12,6 +12,8 @@ import os from 'os';
 import { configurePortableUserData } from '@/common/platform/userDataPath';
 import { getDevAppName } from '@/common/platform';
 import { applyGpuRecoveryFlags } from './gpuRecovery';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('configureChromium');
 
 // In development mode, set application name for environment separation before configuring paths
 if (!app.isPackaged && process.env.AIONUI_E2E_TEST !== '1') {
@@ -260,9 +262,9 @@ if (cdpStartupEnabled) {
    * allocation and env publication now live where the bridge starts (see index.ts); this
    * block only decides whether the user enabled the capability at all.
    */
-  console.log('[CDP] Agent browser control enabled (single-target bridge)');
+  logger.info('[CDP] Agent browser control enabled (single-target bridge)');
 } else {
-  console.log('[CDP] Agent browser control disabled');
+  logger.info('[CDP] Agent browser control disabled');
 }
 
 // 无论开关状态如何都清一次：关掉这个能力的用户同样不该留着那个失效文件。

@@ -218,9 +218,10 @@ const DingTalkConfigForm: React.FC<DingTalkConfigFormProps> = ({ pluginStatus, m
         setCredentialsTested(false);
         Message.error(result.error || t('settings.dingtalk.connectionFailed', 'Connection failed'));
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       setCredentialsTested(false);
-      Message.error(error.message || t('settings.dingtalk.connectionFailed', 'Connection failed'));
+      const errMsg = error instanceof Error ? error.message : String(error);
+      Message.error(errMsg || t('settings.dingtalk.connectionFailed', 'Connection failed'));
     } finally {
       setTestLoading(false);
     }

@@ -79,6 +79,8 @@ import { readCloseToTraySetting } from './process/utils/closeToTraySetting';
 import { initAutoBackupService, stopAutoBackupService } from './process/services/backup/autoBackupService';
 // @ts-expect-error - electron-squirrel-startup doesn't have types
 import electronSquirrelStartup from 'electron-squirrel-startup';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('index');
 
 // ============ Single Instance Lock ============
 // Acquire lock early so the second instance quits before doing unnecessary work.
@@ -112,7 +114,7 @@ if (!gotTheLock) {
       showOrCreateMainWindow({
         mainWindow,
         createWindow: () => {
-          console.log('[AionUi] second-instance received with no active main window, recreating main window');
+          logger.info('[AionUi] second-instance received with no active main window, recreating main window');
           createWindow();
         },
       });
@@ -384,7 +386,7 @@ function ensureAdminUserOnce(backendPort: number): Promise<void> {
 
 function markBackendReady(backendPort: number, source: string): void {
   if (backendStartedOk) return;
-  console.log(`[AionUi] ${source} ready (port=${backendPort})`);
+  logger.info(`[AionUi] ${source} ready (port=${backendPort})`);
   exposeBackendPort(backendPort);
   registerCronResumeBridge(backendPort);
   backendStartedOk = true;
@@ -462,7 +464,7 @@ function applyDebugBackendStartupFailure(failure: BackendStartupFailureInfo): vo
 }
 
 const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): void => {
-  console.log('[AionUi] Creating main window...');
+  logger.info('[AionUi] Creating main window...');
   const { x: windowX, y: windowY, width: windowWidth, height: windowHeight } = resolveInitialBounds();
 
   // Get app icon for development mode (Windows/Linux need icon in BrowserWindow)
@@ -511,7 +513,7 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
       webviewTag: true, // 启用 webview 标签用于 HTML 预览 / Enable webview tag for HTML preview
     },
   });
-  console.log(`[AionUi] Main window created (id=${mainWindow.id})`);
+  logger.info(`[AionUi] Main window created (id=${mainWindow.id})`);
 
   scheduleStartupLogReport(mainWindow);
 
@@ -521,18 +523,18 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
   if (showOnReady) {
     const showWindow = () => {
       if (!mainWindow.isDestroyed() && !mainWindow.isVisible()) {
-        console.log('[AionUi] Showing main window');
+        logger.info('[AionUi] Showing main window');
         mainWindow.show();
         mainWindow.focus();
       }
     };
     mainWindow.once('ready-to-show', () => {
-      console.log('[AionUi] Window ready-to-show');
+      logger.info('[AionUi] Window ready-to-show');
       showWindow();
     });
     // Belt-and-suspenders: also show on did-finish-load in case ready-to-show already fired
     mainWindow.webContents.once('did-finish-load', () => {
-      console.log('[AionUi] Renderer did-finish-load');
+      logger.info('[AionUi] Renderer did-finish-load');
       showWindow();
       scheduleBackendMigrations();
     });
@@ -580,7 +582,7 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
         console.error('[App] Failed to initialize autoUpdaterService:', error);
       });
   } else {
-    console.log('[AionUi] Auto-updater disabled via env/CI guard');
+    logger.info('[AionUi] Auto-updater disabled via env/CI guard');
   }
 
   // Load the renderer: dev server URL in development, built HTML file in production
@@ -588,7 +590,7 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
   const fallbackFile = path.join(__dirname, '../renderer/index.html');
 
   if (!app.isPackaged && rendererUrl) {
-    console.log(`[AionUi] Loading renderer URL: ${rendererUrl}`);
+    logger.info(`[AionUi] Loading renderer URL: ${rendererUrl}`);
     mainWindow.loadURL(rendererUrl).catch((error) => {
       console.error('[AionUi] loadURL failed, falling back to file:', error.message || error);
       mainWindow.loadFile(fallbackFile).catch((e2) => {
@@ -596,7 +598,7 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
       });
     });
   } else {
-    console.log(`[AionUi] Loading renderer file: ${fallbackFile}`);
+    logger.info(`[AionUi] Loading renderer file: ${fallbackFile}`);
     mainWindow.loadFile(fallbackFile).catch((error) => {
       console.error('[AionUi] loadFile failed:', error.message || error);
     });
@@ -607,15 +609,19 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
   });
 
   mainWindow.webContents.on('console-message', (event, ...args) => {
-    const level = typeof event === 'number' ? event : ((event as any)?.level ?? 0);
-    const message = typeof event === 'number' ? args[0] : ((event as any)?.message ?? '');
-    const line = typeof event === 'number' ? args[1] : ((event as any)?.lineNumber ?? 0);
-    const sourceId = typeof event === 'number' ? args[2] : ((event as any)?.sourceId ?? '');
+    const eventObj =
+      typeof event === 'object' && event !== null
+        ? (event as unknown as { level?: number; message?: string; lineNumber?: number; sourceId?: string })
+        : null;
+    const level = typeof event === 'number' ? event : (eventObj?.level ?? 0);
+    const message = typeof event === 'number' ? args[0] : (eventObj?.message ?? '');
+    const line = typeof event === 'number' ? args[1] : (eventObj?.lineNumber ?? 0);
+    const sourceId = typeof event === 'number' ? args[2] : (eventObj?.sourceId ?? '');
     const levelName = ['verbose', 'info', 'warning', 'error'][level] || 'log';
     if (level >= 2) {
       console.warn(`[Renderer:${levelName}] ${message} (${sourceId}:${line})`);
     } else {
-      console.log(`[Renderer:${levelName}] ${message}`);
+      logger.info(`[Renderer:${levelName}] ${message}`);
     }
   });
 
@@ -648,7 +654,7 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
     // to the dead webContents while the reload is in progress.
     const reload = () => {
       if (mainWindow.isDestroyed()) return;
-      console.log('[AionUi] Attempting to recover from renderer crash by reloading...');
+      logger.info('[AionUi] Attempting to recover from renderer crash by reloading...');
 
       if (!app.isPackaged && rendererUrl) {
         mainWindow.loadURL(rendererUrl).catch((error) => {
@@ -673,11 +679,11 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
   });
 
   mainWindow.on('close', (event) => {
-    console.log('[AionUi] Main window close event received. defaultPrevented:', event.defaultPrevented);
+    logger.info('[AionUi] Main window close event received. defaultPrevented:', event.defaultPrevented);
   });
 
   mainWindow.on('closed', () => {
-    console.log('[AionUi] Main window closed');
+    logger.info('[AionUi] Main window closed');
   });
 
   // DevTools is no longer auto-opened at startup.
@@ -705,14 +711,14 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
 
 const handleAppReady = async (): Promise<void> => {
   const t0 = performance.now();
-  const mark = (label: string) => console.log(`[AionUi:ready] ${label} +${Math.round(performance.now() - t0)}ms`);
+  const mark = (label: string) => logger.info(`[AionUi:ready] ${label} +${Math.round(performance.now() - t0)}ms`);
   mark('start');
 
   if (!app.isPackaged) {
     try {
       const { default: installExtension, REACT_DEVELOPER_TOOLS } = await import('electron-devtools-installer');
       await installExtension(REACT_DEVELOPER_TOOLS);
-      console.log('[DevTools] React Developer Tools installed');
+      logger.info('[DevTools] React Developer Tools installed');
     } catch (e) {
       console.warn('[DevTools] Failed to install React DevTools:', e);
     }
@@ -720,7 +726,7 @@ const handleAppReady = async (): Promise<void> => {
 
   // CLI mode: print app version and exit immediately (used by CI smoke tests)
   if (isVersionMode) {
-    console.log(app.getVersion());
+    logger.info(app.getVersion());
     app.exit(0);
     return;
   }
@@ -813,7 +819,7 @@ const handleAppReady = async (): Promise<void> => {
       setActiveCdpPort(bridge.port);
       process.env.AIONUI_CDP_ACTIVE_PORT = String(bridge.port);
       process.env.AIONUI_CDP_BRIDGE_TOKEN = bridge.token;
-      console.log(`[CDP] Single-target bridge listening on 127.0.0.1:${bridge.port} (token required)`);
+      logger.info(`[CDP] Single-target bridge listening on 127.0.0.1:${bridge.port} (token required)`);
       app.once('will-quit', () => {
         void bridge.close();
         setCdpBridgeHandle(null);
@@ -842,7 +848,7 @@ const handleAppReady = async (): Promise<void> => {
     const desktopBridge = await startDesktopControlBridgeServer();
     process.env.AIONUI_DESKTOP_CONTROL_PORT = String(desktopBridge.port);
     process.env.AIONUI_DESKTOP_CONTROL_TOKEN = desktopBridge.token;
-    console.log(`[DesktopControl] Bridge listening on 127.0.0.1:${desktopBridge.port} (token required)`);
+    logger.info(`[DesktopControl] Bridge listening on 127.0.0.1:${desktopBridge.port} (token required)`);
     app.once('will-quit', () => {
       getDesktopControlService().disposeHotkeys();
       void stopDesktopControlBridgeServer();
@@ -860,7 +866,7 @@ const handleAppReady = async (): Promise<void> => {
     const orgBridge = await startOrgBridgeServer();
     process.env.AIONUI_ORG_BRIDGE_PORT = String(orgBridge.port);
     process.env.AIONUI_ORG_BRIDGE_TOKEN = orgBridge.token;
-    console.log(`[OrgBridge] Bridge listening on 127.0.0.1:${orgBridge.port} (token required)`);
+    logger.info(`[OrgBridge] Bridge listening on 127.0.0.1:${orgBridge.port} (token required)`);
     app.once('will-quit', () => {
       void stopOrgBridgeServer();
     });
@@ -1035,7 +1041,7 @@ const handleAppReady = async (): Promise<void> => {
           })(),
         },
       });
-      console.log(`[WebUI] Headless server started (port=${handle.port}, backendPort=${handle.backendPort})`);
+      logger.info(`[WebUI] Headless server started (port=${handle.port}, backendPort=${handle.backendPort})`);
     } catch (err) {
       console.error(`[WebUI] Failed to start server on port ${resolvedPort}:`, err);
       app.exit(1);
@@ -1226,18 +1232,18 @@ installQuitCleanup({
     const { destroyPetWindow } = await import('./process/pet/petManager');
     destroyPetWindow();
   },
-  logInfo: console.log,
+  logInfo: (...args: unknown[]) => logger.info(...args),
   logWarn: console.warn,
   logError: console.error,
 });
 
 app.on('will-quit', () => {
   stopAutoBackupService();
-  console.log('[AionUi] will-quit — all cleanup should be complete');
+  logger.info('[AionUi] will-quit — all cleanup should be complete');
 });
 
 app.on('quit', (_event, exitCode) => {
-  console.log(`[AionUi] quit (exitCode=${exitCode})`);
+  logger.info(`[AionUi] quit (exitCode=${exitCode})`);
 });
 
 // In this file you can include the rest of your app's specific main process

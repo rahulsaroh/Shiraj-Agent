@@ -61,22 +61,28 @@ export function isValidOrgStorageKey(key: unknown, allowInternal = false): boole
 /**
  * Validates member shape.
  */
-export function validateMemberShape(m: any): boolean {
-  if (!m || typeof m !== 'object') return false;
+export function validateMemberShape(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const m = raw as Record<string, unknown>;
   if (typeof m.id !== 'string' || !m.id || m.id.length > 128) return false;
   if (typeof m.name !== 'string' || !m.name || m.name.length > 256) return false;
   if (typeof m.role !== 'string' || !m.role || m.role.length > 256) return false;
   if (m.systemPrompt !== undefined && (typeof m.systemPrompt !== 'string' || m.systemPrompt.length > 50000))
     return false;
-  if (m.executionEngine !== undefined && !['settings', 'codex', 'claude', 'aionrs'].includes(m.executionEngine))
+  if (
+    m.executionEngine !== undefined &&
+    (typeof m.executionEngine !== 'string' || !['settings', 'codex', 'claude', 'aionrs'].includes(m.executionEngine))
+  )
     return false;
   if (m.model !== undefined && m.model !== null) {
     if (typeof m.model !== 'object') return false;
-    if (m.model.modelId !== undefined && typeof m.model.modelId !== 'string') return false;
-    if (m.model.providerId !== undefined && typeof m.model.providerId !== 'string') return false;
+    const model = m.model as Record<string, unknown>;
+    if (model.modelId !== undefined && typeof model.modelId !== 'string') return false;
+    if (model.providerId !== undefined && typeof model.providerId !== 'string') return false;
     if (
-      m.model.executionEngine !== undefined &&
-      !['settings', 'codex', 'claude', 'aionrs'].includes(m.model.executionEngine)
+      model.executionEngine !== undefined &&
+      (typeof model.executionEngine !== 'string' ||
+        !['settings', 'codex', 'claude', 'aionrs'].includes(model.executionEngine))
     )
       return false;
   }
@@ -86,8 +92,9 @@ export function validateMemberShape(m: any): boolean {
 /**
  * Validates project shape.
  */
-export function validateProjectShape(p: any): boolean {
-  if (!p || typeof p !== 'object') return false;
+export function validateProjectShape(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const p = raw as Record<string, unknown>;
   if (typeof p.id !== 'string' || !p.id || p.id.length > 128) return false;
   if (typeof p.name !== 'string' || !p.name || p.name.length > 256) return false;
   if (typeof p.departmentId !== 'string' || !p.departmentId || p.departmentId.length > 128) return false;
@@ -99,7 +106,10 @@ export function validateProjectShape(p: any): boolean {
       !p.workspacePaths.every((item: unknown) => typeof item === 'string' && item.length <= 4096))
   )
     return false;
-  if (p.approvalPolicy !== undefined && !['read_only', 'auto_edit', 'full_auto'].includes(p.approvalPolicy))
+  if (
+    p.approvalPolicy !== undefined &&
+    (typeof p.approvalPolicy !== 'string' || !['read_only', 'auto_edit', 'full_auto'].includes(p.approvalPolicy))
+  )
     return false;
   if (
     p.allowlist !== undefined &&
@@ -111,6 +121,7 @@ export function validateProjectShape(p: any): boolean {
   if (
     p.memberSources !== undefined &&
     (typeof p.memberSources !== 'object' ||
+      p.memberSources === null ||
       Array.isArray(p.memberSources) ||
       Object.keys(p.memberSources).length > 1000 ||
       !Object.entries(p.memberSources).every(
@@ -118,11 +129,13 @@ export function validateProjectShape(p: any): boolean {
           memberId.length <= 128 &&
           typeof source === 'object' &&
           source !== null &&
-          (!('direct' in source) || typeof source.direct === 'boolean') &&
+          (!('direct' in source) || typeof (source as { direct?: unknown }).direct === 'boolean') &&
           (!('teamIds' in source) ||
-            (Array.isArray(source.teamIds) &&
-              source.teamIds.length <= 100 &&
-              source.teamIds.every((id: unknown) => typeof id === 'string' && id.length <= 128)))
+            (Array.isArray((source as { teamIds?: unknown }).teamIds) &&
+              (source as { teamIds: unknown[] }).teamIds.length <= 100 &&
+              (source as { teamIds: unknown[] }).teamIds.every(
+                (id: unknown) => typeof id === 'string' && id.length <= 128
+              )))
       ))
   )
     return false;
@@ -146,11 +159,13 @@ function serializeProjectContext(project: OrgProject): string | null {
 /**
  * Validates full bundle shape.
  */
-export function validateBundleShape(bundle: any): boolean {
-  if (!bundle || typeof bundle !== 'object') return false;
+export function validateBundleShape(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const bundle = raw as Record<string, unknown>;
   if (!bundle.hierarchy || typeof bundle.hierarchy !== 'object') return false;
-  if (!bundle.hierarchy.rootCeo || typeof bundle.hierarchy.rootCeo !== 'object') return false;
-  if (!Array.isArray(bundle.hierarchy.departments) || bundle.hierarchy.departments.length > 100) return false;
+  const hierarchy = bundle.hierarchy as Record<string, unknown>;
+  if (!hierarchy.rootCeo || typeof hierarchy.rootCeo !== 'object') return false;
+  if (!Array.isArray(hierarchy.departments) || hierarchy.departments.length > 100) return false;
   if (
     bundle.members &&
     (!Array.isArray(bundle.members) || bundle.members.length > 1000 || !bundle.members.every(validateMemberShape))
@@ -682,7 +697,7 @@ export class OrgStorageService {
           order: d.orderIndex,
           status: (d.status as OrgDepartmentNode['status']) || 'idle',
           departmentCeoAgent: headAgent,
-          teams: [] as any[],
+          teams: [] as OrgDepartmentNode['teams'],
           linkedProjects: deptProjects.map((p) => ({
             id: p.id,
             name: p.name,

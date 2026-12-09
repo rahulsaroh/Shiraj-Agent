@@ -5,6 +5,8 @@
  */
 
 import type { ISqliteDriver } from './drivers/ISqliteDriver';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('schema');
 
 /**
  * Initialize the current legacy DB baseline for newly-created Electron DBs.
@@ -503,7 +505,7 @@ export function initSchema(db: ISqliteDriver): void {
   db.exec('CREATE INDEX IF NOT EXISTS idx_org_task_events_task ON org_task_events(task_id, timestamp DESC)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_org_task_events_type_ts ON org_task_events(type, timestamp DESC)');
 
-  console.log('[Database] Schema initialized successfully');
+  logger.info('[Database] Schema initialized successfully');
 }
 
 /**

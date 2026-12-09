@@ -20,7 +20,8 @@ export function usePwaMode(): boolean {
         typeof window !== 'undefined' && typeof window.matchMedia === 'function'
           ? window.matchMedia('(display-mode: standalone)').matches
           : false;
-      const byIOSStandalone = typeof navigator !== 'undefined' && (navigator as any).standalone === true;
+      const byIOSStandalone =
+        typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone === true;
       setIsPwa(Boolean(byMedia || byIOSStandalone));
     } catch {
       setIsPwa(false);

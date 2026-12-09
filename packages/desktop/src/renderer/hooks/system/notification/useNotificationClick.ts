@@ -7,6 +7,8 @@
 import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ipcBridge } from '@/common';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('useNotificationClick');
 
 /**
  * Hook to listen for notification click events from main process.
@@ -17,10 +19,10 @@ export const useNotificationClick = () => {
 
   const handler = useCallback(
     (payload: { conversation_id?: string }) => {
-      console.log('[useNotificationClick] Received notification click:', payload);
+      logger.info('[useNotificationClick] Received notification click:', payload);
       if (payload.conversation_id) {
         // Navigate to the conversation page / 导航到会话页面
-        console.log('[useNotificationClick] Navigating to conversation:', payload.conversation_id);
+        logger.info('[useNotificationClick] Navigating to conversation:', payload.conversation_id);
         void navigate(`/conversation/${payload.conversation_id}`);
       } else {
         console.warn('[useNotificationClick] No conversation_id in payload');
@@ -30,7 +32,7 @@ export const useNotificationClick = () => {
   );
 
   useEffect(() => {
-    console.log('[useNotificationClick] Registering notification click handler');
+    logger.info('[useNotificationClick] Registering notification click handler');
     return ipcBridge.notification.clicked.on(handler);
   }, [handler]);
 };

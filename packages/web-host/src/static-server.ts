@@ -220,9 +220,15 @@ export async function startStaticServer(opts: StaticServerOptions): Promise<Stat
             chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
           }
           const bodyBuffer = Buffer.concat(chunks);
-          let bodyObj: any = null;
+          let bodyObj: {
+            action_context?: { category?: string; isOutsideWorkspace?: boolean };
+            actionContext?: { category?: string; isOutsideWorkspace?: boolean };
+            data?: { action_context?: { category?: string; isOutsideWorkspace?: boolean } };
+            profileConfig?: { profile?: unknown };
+            autonomyProfile?: { profile?: unknown };
+          } | null = null;
           try {
-            bodyObj = JSON.parse(bodyBuffer.toString('utf-8'));
+            bodyObj = JSON.parse(bodyBuffer.toString('utf-8')) as typeof bodyObj;
           } catch {
             // Ignore parse errors on malformed payloads
           }

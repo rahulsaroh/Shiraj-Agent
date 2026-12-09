@@ -10,6 +10,8 @@ import type { CreateAssistantRequest } from '@/common/types/agent/assistantTypes
 import { promises as fs } from 'fs';
 import path from 'path';
 import { getAssistantsDir, type ProcessConfig as ProcessConfigType } from './initStorage';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('migrateAssistants');
 
 const BUILTIN_ID_PREFIX = 'builtin-';
 
@@ -271,7 +273,7 @@ async function applyBuiltinOverrides(overrides: BuiltinOverride[]): Promise<numb
   });
   const applied = overrides.length - failed - skipped;
   if (failed === 0) {
-    console.log(`[AionUi] Applied ${applied} builtin disabled-state override(s) (skipped ${skipped} retired id(s))`);
+    logger.info(`[AionUi] Applied ${applied} builtin disabled-state override(s) (skipped ${skipped} retired id(s))`);
   } else {
     console.error(
       `[AionUi] Builtin override partial: ${failed}/${overrides.length} failed, ${skipped} skipped, ${applied} applied`
@@ -364,7 +366,7 @@ async function applyBuiltinAgentIdOverrides(overrides: BuiltinAgentIdOverride[])
   });
   const applied = overrides.length - failed - skipped;
   if (failed === 0) {
-    console.log(`[AionUi] Applied ${applied} builtin agent_id override(s) (skipped ${skipped} retired id(s))`);
+    logger.info(`[AionUi] Applied ${applied} builtin agent_id override(s) (skipped ${skipped} retired id(s))`);
   } else {
     console.error(
       `[AionUi] Builtin agent_id override partial: ${failed}/${overrides.length} failed, ${skipped} skipped, ${applied} applied`
@@ -511,7 +513,7 @@ async function uploadLegacyAssistantRules(legacyAssistantIds: Set<string>): Prom
   });
   if (failed === 0) {
     if (uploaded > 0 || skipped > 0) {
-      console.log(`[AionUi] Legacy rule upload: ${uploaded} uploaded, ${skipped} skipped`);
+      logger.info(`[AionUi] Legacy rule upload: ${uploaded} uploaded, ${skipped} skipped`);
     }
   } else {
     console.error(`[AionUi] Legacy rule upload partial: ${failed}/${ruleEntries.length} failed`);
@@ -553,7 +555,7 @@ async function uploadLegacyAssistantRules(legacyAssistantIds: Set<string>): Prom
  */
 export async function migrateAssistantsToBackend(configFile: ConfigFile): Promise<boolean> {
   if (process.env.AIONUI_SKIP_ELECTRON_MIGRATION === '1') {
-    console.log('[AionUi] Assistant migration skipped (env flag set)');
+    logger.info('[AionUi] Assistant migration skipped (env flag set)');
     return false;
   }
 
@@ -625,7 +627,7 @@ export async function migrateAssistantsToBackend(configFile: ConfigFile): Promis
         return false;
       }
       if (result.imported > 0 || result.skipped > 0) {
-        console.log(`[AionUi] migrated ${result.imported} assistants (skipped ${result.skipped})`);
+        logger.info(`[AionUi] migrated ${result.imported} assistants (skipped ${result.skipped})`);
       }
     } catch (error) {
       console.error('[AionUi] Assistant migration failed:', error);

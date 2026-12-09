@@ -68,7 +68,7 @@ export interface OrgToolExecutionRequest {
 
 export interface OrgToolExecutionResponse {
   success: boolean;
-  result?: any;
+  result?: unknown;
   error?: string;
 }
 
@@ -78,7 +78,7 @@ type ToolExecutor = (
   meta: { agentId?: string; role?: OrgRole; deptId?: string; projectId?: string; deptWorkspacePath?: string }
 ) => Promise<any>;
 
-type LiveStepListener = (data: { step: string; tool?: string; args?: any }) => void;
+type LiveStepListener = (data: { step: string; tool?: string; args?: unknown }) => void;
 
 let bridgeServer: http.Server | null = null;
 let bridgePort: number | null = null;
@@ -187,7 +187,7 @@ function ensureIpcRegistered(): void {
   try {
     ipcMain.on(
       'org:execute-tool-response',
-      (_event, payload: { callId: string; success: boolean; result?: any; error?: string }) => {
+      (_event, payload: { callId: string; success: boolean; result?: unknown; error?: string }) => {
         const pending = pendingCalls.get(payload.callId);
         if (pending) {
           pendingCalls.delete(payload.callId);
@@ -227,7 +227,7 @@ export function onOrgLiveStep(listener: LiveStepListener): () => void {
   };
 }
 
-export function broadcastOrgLiveStep(data: { step: string; tool?: string; args?: any }): void {
+export function broadcastOrgLiveStep(data: { step: string; tool?: string; args?: unknown }): void {
   for (const listener of liveStepListeners) {
     try {
       listener(data);
@@ -303,13 +303,16 @@ async function forwardToolToRenderer(
     pendingCalls.set(callId, {
       resolve: (val) => {
         clearTimeout(timeout);
-        if (val.success && val.result && typeof val.result === 'object' && val.result.success === false) {
-          resolve({
-            success: false,
-            error: val.result.error || 'Tool execution failed.',
-            result: val.result,
-          });
-          return;
+        if (val.success && val.result && typeof val.result === 'object') {
+          const resObj = val.result as { success?: boolean; error?: string };
+          if (resObj.success === false) {
+            resolve({
+              success: false,
+              error: resObj.error || 'Tool execution failed.',
+              result: val.result,
+            });
+            return;
+          }
         }
         resolve(val);
       },

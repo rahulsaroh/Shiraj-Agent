@@ -14,11 +14,11 @@ interface PetHitAPI {
 }
 
 interface PetConfirmAPI {
-  onConfirmationAdd: (callback: (data: any) => void) => void;
-  onConfirmationUpdate: (callback: (data: any) => void) => void;
-  onConfirmationRemove: (callback: (data: any) => void) => void;
+  onConfirmationAdd: (callback: (data: unknown) => void) => void;
+  onConfirmationUpdate: (callback: (data: unknown) => void) => void;
+  onConfirmationRemove: (callback: (data: unknown) => void) => void;
   onThemeChange: (callback: (theme: import('@/common/theme/types').Theme) => void) => void;
-  respond: (data: { conversation_id: string; msg_id: string; call_id: string; data: any }) => void;
+  respond: (data: { conversation_id: string; msg_id: string; call_id: string; data: unknown }) => void;
   dragStart: () => void;
   dragEnd: () => void;
 }

@@ -110,11 +110,11 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
       for (const dept of proposal.departments) {
         let deptId = '';
         if (dept.name && dept.folder) {
-          const deptRes = await executeOrgToolInStore('create_department', {
+          const deptRes = (await executeOrgToolInStore('create_department', {
             name: dept.name,
             folder: dept.folder,
             description: dept.description,
-          });
+          })) as { id: string; name: string };
           deptId = deptRes.id;
           createdRefs.push({
             type: 'department',
@@ -124,12 +124,12 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
         }
 
         for (const proj of dept.projects || []) {
-          const projRes = await executeOrgToolInStore('create_project', {
+          const projRes = (await executeOrgToolInStore('create_project', {
             departmentId: deptId || dept.name,
             name: proj.name,
             folder: proj.folder,
             goal: proj.description,
-          });
+          })) as { id: string; name: string };
           createdRefs.push({
             type: 'project',
             id: projRes.id,
@@ -140,10 +140,10 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
       }
 
       for (const member of proposal.suggestedMembers || []) {
-        const memRes = await executeOrgToolInStore('hire_member', {
+        const memRes = (await executeOrgToolInStore('hire_member', {
           name: member.name,
           role: member.role,
-        });
+        })) as { id: string; name: string };
         createdRefs.push({
           type: 'member',
           id: memRes.id,

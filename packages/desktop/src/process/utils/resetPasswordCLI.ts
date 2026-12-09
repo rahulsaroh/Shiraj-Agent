@@ -19,11 +19,11 @@ const colors = {
 };
 
 const log = {
-  info: (msg: string) => console.log(`${colors.blue}i${colors.reset} ${msg}`),
-  success: (msg: string) => console.log(`${colors.green}OK${colors.reset} ${msg}`),
-  error: (msg: string) => console.log(`${colors.red}ERR${colors.reset} ${msg}`),
-  warning: (msg: string) => console.log(`${colors.yellow}WARN${colors.reset} ${msg}`),
-  highlight: (msg: string) => console.log(`${colors.cyan}${colors.bright}${msg}${colors.reset}`),
+  info: (msg: string) => console.info(`${colors.blue}i${colors.reset} ${msg}`),
+  success: (msg: string) => console.info(`${colors.green}OK${colors.reset} ${msg}`),
+  error: (msg: string) => console.info(`${colors.red}ERR${colors.reset} ${msg}`),
+  warning: (msg: string) => console.info(`${colors.yellow}WARN${colors.reset} ${msg}`),
+  highlight: (msg: string) => console.info(`${colors.cyan}${colors.bright}${msg}${colors.reset}`),
 };
 
 export function resolveResetPasswordUsername(argv: string[]): string {

@@ -463,7 +463,11 @@ export class OrgFolderTools {
     if (sensitive.isSensitive) {
       const isApproved = consumeFileApprovalToken(options?.approvalToken, targetFilePath);
       if (!isApproved) {
-        const err = new Error(`Blocked access to sensitive file requiring approval: ${sensitive.reason}`) as any;
+        const err = new Error(`Blocked access to sensitive file requiring approval: ${sensitive.reason}`) as Error & {
+          needsApproval?: boolean;
+          targetFilePath?: string;
+          reason?: string;
+        };
         err.needsApproval = true;
         err.targetFilePath = targetFilePath;
         err.reason = sensitive.reason;
@@ -596,7 +600,11 @@ export class OrgFolderTools {
       // requiresApproval is completely removed as a bypass. Only a valid token minted by the main process is accepted.
       const isApproved = consumeCommandApprovalToken(options?.approvalToken, command, cwd);
       if (!isApproved) {
-        const err = new Error(`Blocked risky command requiring manual approval: ${risk.reason}`) as any;
+        const err = new Error(`Blocked risky command requiring manual approval: ${risk.reason}`) as Error & {
+          needsApproval?: boolean;
+          command?: string;
+          reason?: string;
+        };
         err.needsApproval = true;
         err.command = command;
         err.reason = risk.reason;

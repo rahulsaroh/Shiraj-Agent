@@ -12,6 +12,8 @@ import {
   convertAnthropicToOpenAiResponse,
   type AnthropicStreamState,
 } from './anthropicAdapter';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('gatewayServer');
 
 export class GatewayServer {
   private server: http.Server | null = null;
@@ -300,7 +302,7 @@ export class GatewayServer {
 
       this.port = preferredPort;
       this.server.listen(this.port, '127.0.0.1', () => {
-        console.log(`[GatewayServer] AionUi Native Gateway listening on http://127.0.0.1:${this.port}`);
+        logger.info(`[GatewayServer] AionUi Native Gateway listening on http://127.0.0.1:${this.port}`);
         resolve(this.port);
       });
     });

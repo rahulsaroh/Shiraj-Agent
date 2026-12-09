@@ -7,7 +7,11 @@ import { useCallback, useEffect, useRef } from 'react';
  * @param delay 防抖延迟时间（毫秒）
  * @returns 防抖后的函数
  */
-function useDebounce<T extends (...args: any[]) => any>(callback: T, delay: number, deps: React.DependencyList): T {
+function useDebounce<T extends (...args: never[]) => unknown>(
+  callback: T,
+  delay: number,
+  deps: React.DependencyList
+): T {
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // 清理定时器

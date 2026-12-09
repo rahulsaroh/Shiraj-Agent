@@ -62,15 +62,15 @@ export function hasThinkTags(content: string): boolean {
  * @param content - The message content (string or object)
  * @returns Filtered content
  */
-export function filterMessageContent(content: any): any {
+export function filterMessageContent<T>(content: T): T {
   // Handle string content
   if (typeof content === 'string') {
-    return hasThinkTags(content) ? stripThinkTags(content) : content;
+    return (hasThinkTags(content) ? stripThinkTags(content) : content) as T;
   }
 
   // Handle object with content property
   if (content && typeof content === 'object' && 'content' in content) {
-    const innerContent = content.content;
+    const innerContent = (content as { content?: unknown }).content;
     if (typeof innerContent === 'string' && hasThinkTags(innerContent)) {
       return {
         ...content,

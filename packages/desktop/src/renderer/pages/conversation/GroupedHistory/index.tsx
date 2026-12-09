@@ -68,7 +68,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
   const filteredConversations = useMemo(() => {
     if (activeTagFilter === 'all') return conversations;
     return conversations.filter((c) => {
-      const tags: string[] = ((c as any).tags || []).map((tag: string) => tag.toLowerCase());
+      const tags: string[] = ((c as unknown as { tags?: string[] }).tags || []).map((tag: string) => tag.toLowerCase());
       return tags.includes(activeTagFilter);
     });
   }, [conversations, activeTagFilter]);
@@ -76,7 +76,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
   const filteredPinned = useMemo(() => {
     if (activeTagFilter === 'all') return pinnedConversations;
     return pinnedConversations.filter((c) => {
-      const tags: string[] = ((c as any).tags || []).map((tag: string) => tag.toLowerCase());
+      const tags: string[] = ((c as unknown as { tags?: string[] }).tags || []).map((tag: string) => tag.toLowerCase());
       return tags.includes(activeTagFilter);
     });
   }, [pinnedConversations, activeTagFilter]);

@@ -3048,7 +3048,7 @@ export const org = {
     }
     return null;
   },
-  getFullBundle: async (): Promise<any> => {
+  getFullBundle: async (): Promise<unknown> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGetFullBundle) {
       return window.electronAPI.orgGetFullBundle();
     }
@@ -3060,7 +3060,7 @@ export const org = {
     }
     return false;
   },
-  getMembers: async (): Promise<any[]> => {
+  getMembers: async (): Promise<unknown[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGetMembers) {
       return window.electronAPI.orgGetMembers();
     }
@@ -3072,7 +3072,7 @@ export const org = {
     }
     return false;
   },
-  getProjects: async (params?: { mode?: 'workplace' | 'organization' }): Promise<any[]> => {
+  getProjects: async (params?: { mode?: 'workplace' | 'organization' }): Promise<unknown[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGetProjects) {
       return window.electronAPI.orgGetProjects(params);
     }
@@ -3092,9 +3092,15 @@ export const org = {
     targetDir: string,
     allowedWorkspace: string,
     options?: { depth?: number; maxEntries?: number }
-  ): Promise<any> => {
+  ): Promise<{
+    entries: Array<{ name: string; relativePath: string; isDirectory: boolean; size?: number }>;
+    truncated?: boolean;
+  }> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgScanFolder) {
-      return window.electronAPI.orgScanFolder({ targetDir, allowedWorkspace, options });
+      return window.electronAPI.orgScanFolder({ targetDir, allowedWorkspace, options }) as Promise<{
+        entries: Array<{ name: string; relativePath: string; isDirectory: boolean; size?: number }>;
+        truncated?: boolean;
+      }>;
     }
     throw new Error('scanFolder is only supported in desktop mode');
   },
@@ -3103,9 +3109,23 @@ export const org = {
     allowedWorkspace: string,
     maxBytes?: number,
     options?: { approvalToken?: string }
-  ): Promise<any> => {
+  ): Promise<{
+    content: string;
+    size: number;
+    truncated: boolean;
+    needsApproval?: boolean;
+    targetFilePath?: string;
+    reason?: string;
+  }> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgReadFile) {
-      return window.electronAPI.orgReadFile({ targetFilePath, allowedWorkspace, maxBytes, options });
+      return window.electronAPI.orgReadFile({ targetFilePath, allowedWorkspace, maxBytes, options }) as Promise<{
+        content: string;
+        size: number;
+        truncated: boolean;
+        needsApproval?: boolean;
+        targetFilePath?: string;
+        reason?: string;
+      }>;
     }
     throw new Error('readFile is only supported in desktop mode');
   },
@@ -3115,9 +3135,9 @@ export const org = {
     }
     throw new Error('writeFile is only supported in desktop mode');
   },
-  listDir: async (targetDir: string, allowedWorkspace: string): Promise<any[]> => {
+  listDir: async (targetDir: string, allowedWorkspace: string): Promise<unknown[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgListDir) {
-      return window.electronAPI.orgListDir({ targetDir, allowedWorkspace }) as Promise<any[]>;
+      return window.electronAPI.orgListDir({ targetDir, allowedWorkspace }) as Promise<unknown[]>;
     }
     return [];
   },
@@ -3126,9 +3146,25 @@ export const org = {
     cwd: string,
     allowedWorkspace: string,
     options?: { timeoutMs?: number; requiresApproval?: boolean; approvalToken?: string }
-  ): Promise<any> => {
+  ): Promise<{
+    exitCode: number;
+    stdout: string;
+    stderr: string;
+    timedOut: boolean;
+    needsApproval?: boolean;
+    command?: string;
+    reason?: string;
+  }> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgRunShell) {
-      return window.electronAPI.orgRunShell({ command, cwd, allowedWorkspace, options });
+      return window.electronAPI.orgRunShell({ command, cwd, allowedWorkspace, options }) as Promise<{
+        exitCode: number;
+        stdout: string;
+        stderr: string;
+        timedOut: boolean;
+        needsApproval?: boolean;
+        command?: string;
+        reason?: string;
+      }>;
     }
     throw new Error('runShell is only supported in desktop mode');
   },
@@ -3165,37 +3201,37 @@ export const org = {
     approvalPolicy?: string;
   }): Promise<ISessionMcpServer | null> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGetSessionMcpServer) {
-      return window.electronAPI.orgGetSessionMcpServer(params);
+      return window.electronAPI.orgGetSessionMcpServer(params) as Promise<ISessionMcpServer | null>;
     }
     return null;
   },
   executeTool: async (params: {
     tool: string;
-    args: Record<string, any>;
+    args: Record<string, unknown>;
     role?: string;
     deptId?: string;
     projectId?: string;
     deptWorkspacePath?: string;
-  }): Promise<{ success: boolean; result?: any; error?: string }> => {
+  }): Promise<{ success: boolean; result?: unknown; error?: string }> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgExecuteTool) {
       return window.electronAPI.orgExecuteTool(params);
     }
     return { success: false, error: 'orgExecuteTool is only supported in desktop mode' };
   },
   onExecuteToolCall: (
-    callback: (payload: { callId: string; tool: string; args: any; meta: any }) => void
+    callback: (payload: { callId: string; tool: string; args: Record<string, unknown>; meta: unknown }) => void
   ): (() => void) => {
     if (typeof window !== 'undefined' && window.electronAPI?.onOrgExecuteToolCall) {
       return window.electronAPI.onOrgExecuteToolCall(callback);
     }
     return () => {};
   },
-  sendToolResponse: (payload: { callId: string; success: boolean; result?: any; error?: string }): void => {
+  sendToolResponse: (payload: { callId: string; success: boolean; result?: unknown; error?: string }): void => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgSendToolResponse) {
       window.electronAPI.orgSendToolResponse(payload);
     }
   },
-  onLiveStep: (callback: (payload: { step: string; tool?: string; args?: any }) => void): (() => void) => {
+  onLiveStep: (callback: (payload: { step: string; tool?: string; args?: unknown }) => void): (() => void) => {
     if (typeof window !== 'undefined' && window.electronAPI?.onOrgLiveStep) {
       return window.electronAPI.onOrgLiveStep(callback);
     }
@@ -3292,7 +3328,7 @@ export const org = {
     startedAt: number;
     toolExecutions: Array<{
       tool: string;
-      args: Record<string, any>;
+      args: Record<string, unknown>;
       success: boolean;
       error?: string;
       durationMs?: number;
@@ -3358,31 +3394,31 @@ export const orgTasks = {
     filter?: import('@/types/orgTasks').OrgTaskFilter
   ): Promise<import('@/types/orgTasks').OrgTaskListResult> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksList) {
-      return window.electronAPI.orgTasksList(filter);
+      return window.electronAPI.orgTasksList(filter) as Promise<import('@/types/orgTasks').OrgTaskListResult>;
     }
     throw new Error('orgTasks.list is only supported in desktop mode');
   },
   get: async (id: string): Promise<import('@/types/orgTasks').OrgTask | null> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksGet) {
-      return window.electronAPI.orgTasksGet(id);
+      return window.electronAPI.orgTasksGet(id) as Promise<import('@/types/orgTasks').OrgTask | null>;
     }
     throw new Error('orgTasks.get is only supported in desktop mode');
   },
   getEvents: async (taskId: string): Promise<import('@/types/orgTasks').OrgTaskEvent[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksGetEvents) {
-      return window.electronAPI.orgTasksGetEvents(taskId);
+      return window.electronAPI.orgTasksGetEvents(taskId) as Promise<import('@/types/orgTasks').OrgTaskEvent[]>;
     }
     throw new Error('orgTasks.getEvents is only supported in desktop mode');
   },
   create: async (input: Record<string, unknown>): Promise<import('@/types/orgTasks').OrgTask> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksCreate) {
-      return window.electronAPI.orgTasksCreate(input);
+      return window.electronAPI.orgTasksCreate(input) as Promise<import('@/types/orgTasks').OrgTask>;
     }
     throw new Error('orgTasks.create is only supported in desktop mode');
   },
   update: async (input: Record<string, unknown>): Promise<import('@/types/orgTasks').OrgTask> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksUpdate) {
-      return window.electronAPI.orgTasksUpdate(input);
+      return window.electronAPI.orgTasksUpdate(input) as Promise<import('@/types/orgTasks').OrgTask>;
     }
     throw new Error('orgTasks.update is only supported in desktop mode');
   },
@@ -3403,7 +3439,7 @@ export const orgTasks = {
     memberNamesById?: Record<string, string>;
   }): Promise<import('@/types/orgTasks').OrgTask[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksSyncBackend) {
-      return window.electronAPI.orgTasksSyncBackend(input);
+      return window.electronAPI.orgTasksSyncBackend(input) as Promise<import('@/types/orgTasks').OrgTask[]>;
     }
     throw new Error('orgTasks.syncBackend is only supported in desktop mode');
   },
@@ -3412,7 +3448,9 @@ export const orgTasks = {
     allowedWorkspaces?: string[];
   }): Promise<import('@/types/orgTasks').OrgTaskDeliverable[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksValidateDeliverables) {
-      return window.electronAPI.orgTasksValidateDeliverables(params);
+      return window.electronAPI.orgTasksValidateDeliverables(params) as Promise<
+        import('@/types/orgTasks').OrgTaskDeliverable[]
+      >;
     }
     return params.deliverables;
   },
@@ -3428,25 +3466,25 @@ export const orgTasks = {
     memberNames?: Record<string, string>;
   }): Promise<import('@/types/orgTasks').OrgDashboardReport> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksGetReport) {
-      return window.electronAPI.orgTasksGetReport(params);
+      return window.electronAPI.orgTasksGetReport(params) as Promise<import('@/types/orgTasks').OrgDashboardReport>;
     }
     throw new Error('orgTasks.getReport is only supported in desktop mode');
   },
   listGoals: async (): Promise<import('@/types/orgTasks').OrgGoal[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGoalsList) {
-      return window.electronAPI.orgGoalsList();
+      return window.electronAPI.orgGoalsList() as Promise<import('@/types/orgTasks').OrgGoal[]>;
     }
     throw new Error('orgTasks.listGoals is only supported in desktop mode');
   },
   createGoal: async (input: Record<string, unknown>): Promise<import('@/types/orgTasks').OrgGoal> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGoalsCreate) {
-      return window.electronAPI.orgGoalsCreate(input);
+      return window.electronAPI.orgGoalsCreate(input) as Promise<import('@/types/orgTasks').OrgGoal>;
     }
     throw new Error('orgTasks.createGoal is only supported in desktop mode');
   },
   updateGoal: async (input: Record<string, unknown>): Promise<import('@/types/orgTasks').OrgGoal> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGoalsUpdate) {
-      return window.electronAPI.orgGoalsUpdate(input);
+      return window.electronAPI.orgGoalsUpdate(input) as Promise<import('@/types/orgTasks').OrgGoal>;
     }
     throw new Error('orgTasks.updateGoal is only supported in desktop mode');
   },
@@ -3458,13 +3496,13 @@ export const orgTasks = {
   },
   createMilestone: async (input: Record<string, unknown>): Promise<import('@/types/orgTasks').OrgMilestone> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgMilestonesCreate) {
-      return window.electronAPI.orgMilestonesCreate(input);
+      return window.electronAPI.orgMilestonesCreate(input) as Promise<import('@/types/orgTasks').OrgMilestone>;
     }
     throw new Error('orgTasks.createMilestone is only supported in desktop mode');
   },
   updateMilestone: async (input: Record<string, unknown>): Promise<import('@/types/orgTasks').OrgMilestone> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgMilestonesUpdate) {
-      return window.electronAPI.orgMilestonesUpdate(input);
+      return window.electronAPI.orgMilestonesUpdate(input) as Promise<import('@/types/orgTasks').OrgMilestone>;
     }
     throw new Error('orgTasks.updateMilestone is only supported in desktop mode');
   },

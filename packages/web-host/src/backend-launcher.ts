@@ -673,7 +673,7 @@ export class BackendLifecycleManager {
       isPackaged: this.appMeta.isPackaged,
       recoverCorruptedDatabase: launchFlags.recoverCorruptedDatabase === true,
     });
-    console.log(`[aioncore] starting: ${binaryPath} ${args.join(' ')}`);
+    console.info(`[aioncore] starting: ${binaryPath} ${args.join(' ')}`);
 
     try {
       ensureBackendStartupDirectory(dbPath);
@@ -832,7 +832,7 @@ export class BackendLifecycleManager {
           serverListeningObservedAfterMs = Date.now() - startupStartedAt;
           serverListeningLine = trimmed;
         }
-        if (trimmed) console.log(`[aioncore] ${line}`);
+        if (trimmed) console.info(`[aioncore] ${line}`);
       }
     });
 

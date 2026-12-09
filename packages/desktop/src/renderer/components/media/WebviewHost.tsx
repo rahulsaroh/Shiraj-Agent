@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { Left, Right, Refresh, Loading } from '@icon-park/react';
 import { ipcBridge } from '@/common';
 import { InternalNavTracker, shouldResetHistoryForUrlProp } from './webviewHistory';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('WebviewHost');
 
 export interface WebviewHostProps {
   /** URL to display */
@@ -156,7 +158,7 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
   }, [url]);
 
   useEffect(() => {
-    const webviewEl = webviewRef.current as any;
+    const webviewEl = webviewRef.current as (HTMLElement & { setZoomFactor?: (factor: number) => void }) | null;
     if (!webviewReady || !webviewEl?.setZoomFactor) return;
     try {
       webviewEl.setZoomFactor(isStarOffice ? zoomFactor : 1);
@@ -355,7 +357,7 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
           `
         window.addEventListener('message', function(e) {
           if (e.data && e.data.type === '__WEBVIEW_HOST_NAVIGATE__') {
-            console.log('__WEBVIEW_HOST_NAVIGATE__', JSON.stringify(e.data));
+            logger.info('__WEBVIEW_HOST_NAVIGATE__', JSON.stringify(e.data));
           }
         });
         true;
@@ -373,13 +375,13 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
             window.addEventListener('wheel', function(e) {
               if (!(e.ctrlKey || e.metaKey)) return;
               e.preventDefault();
-              console.log('__AIONUI_WEBVIEW_ZOOM__', JSON.stringify({ deltaY: e.deltaY }));
+              logger.info('__AIONUI_WEBVIEW_ZOOM__', JSON.stringify({ deltaY: e.deltaY }));
             }, { passive: false, capture: true });
             window.addEventListener('keydown', function(e) {
               if (!(e.ctrlKey || e.metaKey)) return;
               if (e.key === '0') {
                 e.preventDefault();
-                console.log('__AIONUI_WEBVIEW_ZOOM_RESET__');
+                logger.info('__AIONUI_WEBVIEW_ZOOM_RESET__');
               }
             }, { capture: true });
             return true;
@@ -411,8 +413,8 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
             })();
           `
             )
-            .then((result: any) => {
-              const stageWidth = Number(result?.width || 0);
+            .then((result: unknown) => {
+              const stageWidth = Number((result as { width?: number } | null)?.width || 0);
               if (!stageWidth) return;
               const next = Number((currentContent.clientWidth / stageWidth).toFixed(2));
               setZoomFactor(Math.max(MIN_ZOOM_FACTOR, Math.min(MAX_ZOOM_FACTOR, next)));
@@ -428,9 +430,9 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
       onDidFinishLoad?.();
     };
 
-    const handleDidFailLoad = (event: any) => {
+    const handleDidFailLoad = (event: Event & { errorCode?: number; errorDescription?: string }) => {
       setIsLoading(false);
-      onDidFailLoad?.(event.errorCode, event.errorDescription);
+      onDidFailLoad?.(event.errorCode ?? -1, event.errorDescription ?? '');
     };
 
     const handlePageTitleUpdated = (event: Event & { title?: string }) => {
@@ -521,8 +523,8 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
       })();
     `
       )
-      .then((result: any) => {
-        const stageWidth = Number(result?.width || 0);
+      .then((result: unknown) => {
+        const stageWidth = Number((result as { width?: number } | null)?.width || 0);
         if (!stageWidth) return;
         const next = Number((currentContent.clientWidth / stageWidth).toFixed(2));
         setZoomFactor(Math.max(MIN_ZOOM_FACTOR, Math.min(MAX_ZOOM_FACTOR, next)));
@@ -797,7 +799,7 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
         onWheel={handleOuterWheelZoom}
       >
         <webview
-          ref={webviewRef as any}
+          ref={webviewRef as unknown as React.RefObject<HTMLWebViewElement>}
           src={currentUrl}
           className='border-0 absolute start-0 top-0'
           style={{

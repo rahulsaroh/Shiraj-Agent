@@ -22,7 +22,7 @@ export interface ExcelSheetImage {
 
 export interface ExcelSheetData {
   name: string; // 工作表名称 / Sheet name
-  data: any[][]; // 单元格数据二维数组 / 2D array of cell values
+  data: unknown[][]; // 单元格数据二维数组 / 2D array of cell values
   merges?: { s: { r: number; c: number }; e: { r: number; c: number } }[]; // 合并单元格范围 / Merge ranges
   images?: ExcelSheetImage[]; // 单元格图片信息 / Embedded images info
 }
@@ -34,12 +34,12 @@ export interface ExcelWorkbookData {
 // PowerPoint 中间格式 (PPTX JSON 结构) / PowerPoint Intermediate Format (PPTX JSON structure)
 export interface PPTSlideData {
   slideNumber: number;
-  content: any; // PPTX JSON 结构 / PPTX JSON structure
+  content: unknown; // PPTX JSON 结构 / PPTX JSON structure
 }
 
 export interface PPTJsonData {
   slides: PPTSlideData[];
-  raw?: any; // 原始 PPTX JSON（可选，通常不需要传递给前端）/ Raw PPTX JSON (optional, usually not needed in frontend)
+  raw?: unknown; // 原始 PPTX JSON（可选，通常不需要传递给前端）/ Raw PPTX JSON (optional, usually not needed in frontend)
 }
 
 export interface ConversionServiceApi {

@@ -229,14 +229,14 @@ export const OrgTasksView: React.FC<OrgTasksViewProps> = ({
       let dispatchOk = true;
       if (dispatchOnCreate && proj && newDependsOnIds.length === 0) {
         try {
-          const dispatchRes = await executeOrgToolInStore('assign_task', {
+          const dispatchRes = (await executeOrgToolInStore('assign_task', {
             project_id: proj.id,
             member_id: owner?.id,
             text: newDesc.trim()
               ? `${newTitle.trim()}\n\n${newDesc.trim()}\n\n[org-task:${created.id}]`
               : `${newTitle.trim()}\n\n[org-task:${created.id}]`,
             skip_org_task: true,
-          });
+          })) as { dispatched?: boolean; error?: string } | null;
           if (!dispatchRes?.dispatched) {
             dispatchOk = false;
             Message.warning(

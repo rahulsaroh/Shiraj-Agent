@@ -72,7 +72,7 @@ beforeEach(() => {
   clickedEmit.mockClear();
   platformSend.mockClear();
   FakeElectronNotification.instances.length = 0;
-  logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  logSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -116,19 +116,28 @@ describe('showNotification', () => {
     notificationEnabled = false;
     setNotificationMainWindow(makeWindow(false) as never);
     await showNotification({ title: 'AionUi', body: 'done', conversation_id: 'c1' });
-    expect(logSpy).toHaveBeenCalledWith('[Notification] Skipped: notifications are disabled in settings');
+    expect(logSpy).toHaveBeenCalledWith(
+      '[Shiraj:notificationBridge]',
+      '[Notification] Skipped: notifications are disabled in settings'
+    );
   });
 
   it('logs when skipping because the main window is focused', async () => {
     setNotificationMainWindow(makeWindow(true) as never);
     await showNotification({ title: 'AionUi', body: 'done', conversation_id: 'c1' });
-    expect(logSpy).toHaveBeenCalledWith('[Notification] Skipped: main window is focused');
+    expect(logSpy).toHaveBeenCalledWith(
+      '[Shiraj:notificationBridge]',
+      '[Notification] Skipped: main window is focused'
+    );
   });
 
   it('logs after calling show() including the isSupported result', async () => {
     setNotificationMainWindow(makeWindow(false) as never);
     await showNotification({ title: 'AionUi', body: 'done', conversation_id: 'c1' });
     expect(FakeElectronNotification.instances[0].show).toHaveBeenCalledTimes(1);
-    expect(logSpy).toHaveBeenCalledWith('[Notification] show() called (isSupported=true)');
+    expect(logSpy).toHaveBeenCalledWith(
+      '[Shiraj:notificationBridge]',
+      '[Notification] show() called (isSupported=true)'
+    );
   });
 });

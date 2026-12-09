@@ -153,12 +153,12 @@ async function runStart(flags: Map<string, string | true>): Promise<void> {
     process.exit(1);
   }
 
-  console.log(`[aionui-web] version    : ${version}`);
-  console.log(`[aionui-web] data dir   : ${dataDir}`);
-  console.log(`[aionui-web] log dir    : ${logDir}`);
-  console.log(`[aionui-web] static dir : ${staticDir}`);
-  console.log(`[aionui-web] backend bin: ${backendBin}`);
-  console.log(`[aionui-web] launching  : port=${port} allowRemote=${allowRemote}`);
+  console.info(`[aionui-web] version    : ${version}`);
+  console.info(`[aionui-web] data dir   : ${dataDir}`);
+  console.info(`[aionui-web] log dir    : ${logDir}`);
+  console.info(`[aionui-web] static dir : ${staticDir}`);
+  console.info(`[aionui-web] backend bin: ${backendBin}`);
+  console.info(`[aionui-web] launching  : port=${port} allowRemote=${allowRemote}`);
 
   const backendAvailable = fs.existsSync(backendBin);
 
@@ -181,20 +181,20 @@ async function runStart(flags: Map<string, string | true>): Promise<void> {
     });
     currentHandle = handle;
 
-    console.log('');
-    console.log('AionUi WebUI (frontend only) is ready');
-    console.log(`  Local  : ${handle.localUrl}`);
-    if (handle.networkUrl) console.log(`  Network: ${handle.networkUrl}`);
+    console.info('');
+    console.info('AionUi WebUI (frontend only) is ready');
+    console.info(`  Local  : ${handle.localUrl}`);
+    if (handle.networkUrl) console.info(`  Network: ${handle.networkUrl}`);
     if (autoOpenBrowser) {
       const openResult = openBrowserUrl(handle.localUrl);
       if (openResult.ok) {
-        console.log(`[aionui-web] opened ${handle.localUrl} in your browser.`);
+        console.info(`[aionui-web] opened ${handle.localUrl} in your browser.`);
       } else {
         console.warn(`[aionui-web] could not open the browser automatically: ${openResult.reason}`);
       }
     }
-    console.log('');
-    console.log('Press Ctrl+C to stop.');
+    console.info('');
+    console.info('Press Ctrl+C to stop.');
   } else {
     const handle = await startWebHost({
       app: {
@@ -221,10 +221,10 @@ async function runStart(flags: Map<string, string | true>): Promise<void> {
 
     currentHandle = handle;
 
-    console.log('');
-    console.log('AionUi WebUI is ready');
-    console.log(`  Local  : ${handle.localUrl}`);
-    if (handle.networkUrl) console.log(`  Network: ${handle.networkUrl}`);
+    console.info('');
+    console.info('AionUi WebUI is ready');
+    console.info(`  Local  : ${handle.localUrl}`);
+    if (handle.networkUrl) console.info(`  Network: ${handle.networkUrl}`);
 
     // First-launch bootstrap: if SQLite has no admin password yet, seed one via
     // backend and print plaintext credentials. Failure must not abort startup —
@@ -233,7 +233,7 @@ async function runStart(flags: Map<string, string | true>): Promise<void> {
       { backendPort: handle.backendPort, resetCommand: RESET_COMMAND },
       {
         fetch: (...args) => fetch(...args),
-        log: (msg) => console.log(msg),
+        log: (msg) => console.info(msg),
         warn: (msg) => console.warn(msg),
         sleep: (ms) => delay(ms),
         now: () => Date.now(),
@@ -243,21 +243,21 @@ async function runStart(flags: Map<string, string | true>): Promise<void> {
     if (autoOpenBrowser) {
       const openResult = openBrowserUrl(handle.localUrl);
       if (openResult.ok) {
-        console.log(`[aionui-web] opened ${handle.localUrl} in your browser.`);
+        console.info(`[aionui-web] opened ${handle.localUrl} in your browser.`);
       } else {
         console.warn(`[aionui-web] could not open the browser automatically: ${openResult.reason}`);
       }
     }
 
-    console.log('');
-    console.log('Press Ctrl+C to stop.');
+    console.info('');
+    console.info('Press Ctrl+C to stop.');
   }
 
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log(`\n[aionui-web] received ${signal}, stopping...`);
+    console.info(`\n[aionui-web] received ${signal}, stopping...`);
     try {
       if (currentHandle) await currentHandle.stop();
     } catch (err) {
@@ -289,7 +289,7 @@ async function runResetPassword(flags: Map<string, string | true>): Promise<void
   const staticDir = resolveStaticDir(flags);
   const version = readPackageVersion();
 
-  console.log(`[aionui-web] resetting admin password in ${dataDir}`);
+  console.info(`[aionui-web] resetting admin password in ${dataDir}`);
 
   const handle = await startWebHost({
     app: {
@@ -350,9 +350,9 @@ async function runResetPassword(flags: Map<string, string | true>): Promise<void
       console.error('[aionui-web] reset-password response missing new_password');
       process.exit(1);
     }
-    console.log(`[aionui-web] username: ${username}`);
-    console.log(`[aionui-web] new password: ${newPassword}`);
-    console.log('[aionui-web] existing sessions have been invalidated.');
+    console.info(`[aionui-web] username: ${username}`);
+    console.info(`[aionui-web] new password: ${newPassword}`);
+    console.info('[aionui-web] existing sessions have been invalidated.');
   } finally {
     try {
       await handle.stop();
@@ -367,12 +367,12 @@ async function main(): Promise<void> {
   const { command, flags } = parseArgs(process.argv.slice(2));
 
   if (command === '--version' || command === 'version' || command === '-v') {
-    console.log(readPackageVersion());
+    console.info(readPackageVersion());
     return;
   }
 
   if (command === '--help' || command === 'help' || command === '-h') {
-    console.log(`Usage: aionui-web <command> [options]
+    console.info(`Usage: aionui-web <command> [options]
 
 Commands:
   start              Start the WebUI (default)

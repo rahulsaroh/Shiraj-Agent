@@ -248,7 +248,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
   const sortedTeams = useMemo(() => {
     // Workplace scope isolation: exclude teams belonging to the Organization namespace
     const workplaceTeams = teams.filter((team) => {
-      const item = team as any;
+      const item = team as unknown as { mode?: string; scope?: string };
       return item.mode !== 'organization' && item.scope !== 'organization' && !orgBackendTeamIds.has(team.id);
     });
     const pinned = workplaceTeams.filter((team) => pinnedIds.includes(team.id));

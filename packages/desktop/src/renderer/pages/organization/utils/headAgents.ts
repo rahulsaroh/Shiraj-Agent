@@ -60,7 +60,7 @@ Mandate:
     this.callbacks.onLiveStep?.(`Scanning department folder: ${deptFolder}`);
 
     const scanResult = await ipcBridge.org.scanFolder(deptFolder, deptFolder, { depth: 2, maxEntries: 300 });
-    const subdirs = scanResult.entries.filter((e: any) => e.isDirectory && !e.relativePath.includes('/'));
+    const subdirs = scanResult.entries.filter((e) => e.isDirectory && !e.relativePath.includes('/'));
 
     const discovered: Array<{ name: string; folder: string; recommendedMemberIds: string[] }> = [];
 

@@ -7,13 +7,13 @@
 import type { Edge } from '@xyflow/react';
 import { getMemberAccentColor } from './orgTheme';
 
-export interface SharedMemberPoolItem {
+export type SharedMemberPoolItem = {
   canonicalId: string;
-  member: any;
+  member: Record<string, unknown>;
   count: number;
   departments: string[];
   teamIds: string[];
-}
+};
 
 export function generateSharedMemberTethers(
   sharedPoolMembers: SharedMemberPoolItem[],

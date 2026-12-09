@@ -313,7 +313,7 @@ Always inspect your tools before responding. When a tool call is needed, invoke 
    */
   public async executeTool(
     name: string,
-    args: Record<string, any>
+    args: Record<string, unknown>
   ): Promise<{ result?: unknown; error?: string; formattedSummary: string; requiresConfirmation?: boolean }> {
     this.callbacks.onLiveStep?.(`Root CEO executing tool: ${name}`);
 
@@ -402,32 +402,34 @@ Always inspect your tools before responding. When a tool call is needed, invoke 
             formattedSummary: 'Error: No organization master root is configured.',
           };
         }
-        const val = await validateOrgFolder(args.folder, masterRoot, 'department');
+        const folder = String(args.folder ?? '');
+        const deptName = String(args.name ?? '');
+        const val = await validateOrgFolder(folder, masterRoot, 'department');
         if (!val.valid) {
           return {
-            error: `folder ${args.folder} is outside the organization root ${masterRoot}`,
-            formattedSummary: `Error: folder ${args.folder} is outside the organization root ${masterRoot}`,
+            error: `folder ${folder} is outside the organization root ${masterRoot}`,
+            formattedSummary: `Error: folder ${folder} is outside the organization root ${masterRoot}`,
           };
         }
-        const resolvedFolder = val.resolvedPath || args.folder;
+        const resolvedFolder = val.resolvedPath || folder;
         const deptId = `dept-${Date.now()}`;
         const newDept: OrgDepartmentNode = {
           id: deptId,
-          name: args.name,
+          name: deptName,
           workspacePath: resolvedFolder,
-          description: args.description || '',
+          description: typeof args.description === 'string' ? args.description : '',
           parentDepartmentId: null,
           departmentCeoAgent: {
             id: `head-${deptId}`,
             canonicalAgentId: `head-${deptId}`,
-            name: `${args.name} Department Head`,
+            name: `${deptName} Department Head`,
             role: 'department_head',
-            title: `Head of ${args.name}`,
+            title: `Head of ${deptName}`,
             workspacePath: resolvedFolder,
             assignedTeamIds: [],
             lastActiveAt: Date.now(),
             status: 'idle',
-            systemPrompt: `You are the Department Head for ${args.name}. Analyze your workspace (${resolvedFolder}) and manage projects and team execution.`,
+            systemPrompt: `You are the Department Head for ${deptName}. Analyze your workspace (${resolvedFolder}) and manage projects and team execution.`,
           },
           teams: [],
           linkedProjects: [],
@@ -457,32 +459,35 @@ Always inspect your tools before responding. When a tool call is needed, invoke 
             formattedSummary: 'Error: No organization master root is configured.',
           };
         }
-        const dept = this.hierarchy.departments.find((d) => d.id === args.departmentId);
+        const departmentId = String(args.departmentId ?? '');
+        const projFolder = String(args.folder ?? '');
+        const projName = String(args.name ?? '');
+        const dept = this.hierarchy.departments.find((d) => d.id === departmentId);
         if (!dept) {
           return {
-            error: `Department "${args.departmentId}" not found.`,
-            formattedSummary: `Error: Department "${args.departmentId}" not found.`,
+            error: `Department "${departmentId}" not found.`,
+            formattedSummary: `Error: Department "${departmentId}" not found.`,
           };
         }
         // Project folder must be inside its department's folder (or masterRoot if dept has no folder)
         const parentFolder = dept.workspacePath || masterRoot;
-        const val = await validateOrgFolder(args.folder, parentFolder, 'project');
+        const val = await validateOrgFolder(projFolder, parentFolder, 'project');
         if (!val.valid) {
           return {
-            error: `folder ${args.folder} is outside the department root ${parentFolder}`,
-            formattedSummary: `Error: folder ${args.folder} is outside the department root ${parentFolder}`,
+            error: `folder ${projFolder} is outside the department root ${parentFolder}`,
+            formattedSummary: `Error: folder ${projFolder} is outside the department root ${parentFolder}`,
           };
         }
-        const resolvedFolder = val.resolvedPath || args.folder;
+        const resolvedFolder = val.resolvedPath || projFolder;
         const projId = `proj-${Date.now()}`;
         const newProj: OrgProject = {
           id: projId,
-          name: args.name,
-          departmentId: args.departmentId,
+          name: projName,
+          departmentId,
           teamIds: [],
           workspacePath: resolvedFolder,
-          goal: args.goal || '',
-          memberIds: args.memberIds || [],
+          goal: typeof args.goal === 'string' ? args.goal : '',
+          memberIds: Array.isArray(args.memberIds) ? args.memberIds.map(String) : [],
           status: 'active',
         };
         this.callbacks.onCreateProject?.(newProj);
@@ -497,10 +502,10 @@ Always inspect your tools before responding. When a tool call is needed, invoke 
         const newMem: OrgAgentMember = {
           id: memId,
           canonicalAgentId: memId,
-          name: args.name,
-          role: args.role,
-          skills: args.skills || [],
-          systemPrompt: args.systemPrompt || '',
+          name: String(args.name ?? ''),
+          role: String(args.role ?? ''),
+          skills: Array.isArray(args.skills) ? args.skills.map(String) : [],
+          systemPrompt: typeof args.systemPrompt === 'string' ? args.systemPrompt : '',
           assignedTeamIds: [],
           lastActiveAt: Date.now(),
           status: 'idle',
@@ -513,29 +518,34 @@ Always inspect your tools before responding. When a tool call is needed, invoke 
       }
 
       case 'assign_member': {
-        this.callbacks.onAssignMember?.(args.projectId, args.memberId);
+        const projectId = String(args.projectId ?? '');
+        const memberId = String(args.memberId ?? '');
+        this.callbacks.onAssignMember?.(projectId, memberId);
         return {
-          result: { projectId: args.projectId, memberId: args.memberId },
-          formattedSummary: `Assigned member ${args.memberId} to project ${args.projectId}`,
+          result: { projectId, memberId },
+          formattedSummary: `Assigned member ${memberId} to project ${projectId}`,
         };
       }
 
       case 'propose_bulk_projects': {
-        const proposalCount = args.proposals?.length || 0;
+        type ProposalItem = ProposalCardData['projects'][number];
+        const proposals = Array.isArray(args.proposals) ? (args.proposals as ProposalItem[]) : [];
+        const proposalCount = proposals.length;
         if (this.projectsCreatedInCurrentTurn + proposalCount > 20) {
           return {
             error: 'Execution halted: Proposed projects exceed maximum allowed per turn (20).',
             formattedSummary: 'Error: Project creation limit per turn reached (20).',
           };
         }
-        const dept = this.hierarchy.departments.find((d) => d.id === args.departmentId);
+        const departmentId = String(args.departmentId ?? '');
+        const dept = this.hierarchy.departments.find((d) => d.id === departmentId);
         const masterRoot = this.hierarchy.rootCeo.workspacePath;
         const parentFolder = dept?.workspacePath || masterRoot;
-        const validatedProposals = [];
+        const validatedProposals: ProposalItem[] = [];
         const rejected: Array<{ folder: string; reason: string }> = [];
 
         if (parentFolder) {
-          for (const p of args.proposals || []) {
+          for (const p of proposals) {
             if (p.folder) {
               const check = await validateOrgFolder(p.folder, parentFolder, 'project');
               if (check.valid) {
@@ -551,12 +561,12 @@ Always inspect your tools before responding. When a tool call is needed, invoke 
             }
           }
         } else {
-          for (const p of args.proposals || []) {
+          for (const p of proposals) {
             rejected.push({ folder: p.folder || '', reason: 'No organization or department master folder configured' });
           }
         }
         const card: ProposalCardData = {
-          departmentId: args.departmentId,
+          departmentId,
           departmentName: dept?.name || 'Department',
           projects: validatedProposals,
           rejected,
@@ -590,9 +600,10 @@ Always inspect your tools before responding. When a tool call is needed, invoke 
       }
 
       case 'ask_user': {
+        const question = String(args.question ?? '');
         return {
-          result: { question: args.question },
-          formattedSummary: args.question,
+          result: { question },
+          formattedSummary: question,
         };
       }
 

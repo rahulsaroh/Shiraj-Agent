@@ -18,6 +18,8 @@ import {
   unhookPetConfirm,
 } from './petConfirmManager';
 import type { PetSize, PetState } from './petTypes';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('petManager');
 
 /**
  * Check whether the current environment can support desktop pet windows.
@@ -206,7 +208,7 @@ export function createPetWindow(): void {
     destroyPetWindow();
   });
 
-  console.log('[Pet] Pet windows created');
+  logger.info('[Pet] Pet windows created');
 }
 
 /**
@@ -247,7 +249,7 @@ export function destroyPetWindow(): void {
   }
   petWindow = null;
 
-  console.log('[Pet] Pet windows destroyed');
+  logger.info('[Pet] Pet windows destroyed');
 }
 
 export function showPetWindow(): void {

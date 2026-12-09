@@ -266,9 +266,10 @@ const TelegramConfigForm: React.FC<TelegramConfigFormProps> = ({
         setTokenTested(false);
         Message.error(result.error || t('settings.assistant.connectionFailed', 'Connection failed'));
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       setTokenTested(false);
-      Message.error(error.message || t('settings.assistant.connectionFailed', 'Connection failed'));
+      const errMsg = error instanceof Error ? error.message : String(error);
+      Message.error(errMsg || t('settings.assistant.connectionFailed', 'Connection failed'));
     } finally {
       setTestLoading(false);
     }

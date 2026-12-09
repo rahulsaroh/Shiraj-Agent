@@ -42,7 +42,7 @@ interface IMessageToolGroupProps {
 
 const useConfirmationButtons = (
   confirmationDetails: IMessageToolGroupProps['message']['content'][number]['confirmationDetails'],
-  t: (key: string, options?: any) => string
+  t: (key: string, options?: Record<string, unknown>) => string
 ) => {
   return useMemo(() => {
     if (!confirmationDetails) return {};

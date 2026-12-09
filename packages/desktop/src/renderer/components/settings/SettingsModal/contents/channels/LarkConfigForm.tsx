@@ -227,9 +227,10 @@ const LarkConfigForm: React.FC<LarkConfigFormProps> = ({ pluginStatus, modelSele
         setCredentialsTested(false);
         Message.error(result.error || t('settings.lark.connectionFailed', 'Connection failed'));
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       setCredentialsTested(false);
-      Message.error(error.message || t('settings.lark.connectionFailed', 'Connection failed'));
+      const errMsg = error instanceof Error ? error.message : String(error);
+      Message.error(errMsg || t('settings.lark.connectionFailed', 'Connection failed'));
     } finally {
       setTestLoading(false);
     }

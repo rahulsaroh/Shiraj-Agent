@@ -22,7 +22,15 @@ import { requestDepartmentFolder, validateOrgFolder } from '../utils/orgPathUtil
 import { buildOrgDirectory, findOrgOwners } from '../utils/orgDirectory';
 import { belongsToProjectRoster, listOrganizationTeammates, listProjectTeamMembers } from '../utils/orgRoster';
 import { resolveProjectHead } from '../utils/openOrgChat';
-import { addProjectMemberSource, createTeamShell, removeProjectMemberSource } from '../utils/orgCoherence';
+import {
+  addProjectMemberSource,
+  createTeamShell,
+  findTeamInList,
+  flattenTeams,
+  insertSubTeamInTree,
+  mapTeamsRecursive,
+  removeProjectMemberSource,
+} from '../utils/orgCoherence';
 import { createProjectBackendTeam } from './orgBackendTeam';
 import { buildOrgTeamKnowledge } from './orgTeamKnowledge';
 import { resolveEntityKnowledgeInstructions } from '@/renderer/components/knowledge';
@@ -229,7 +237,7 @@ function persistMembersAndAttachToTeam(
   });
 }
 
-function normalizeKnowledgeRepoIds(args: Record<string, any>): string[] {
+function normalizeKnowledgeRepoIds(args: Record<string, unknown>): string[] {
   const ids = [
     ...(args.knowledgeRepoId ? [String(args.knowledgeRepoId).trim()] : []),
     ...(Array.isArray(args.knowledgeRepoIds) ? args.knowledgeRepoIds.map((id) => String(id).trim()) : []),
@@ -342,7 +350,7 @@ function resolveScopedOrgMember(
 function updateOrgMemberInStore(
   store: ReturnType<typeof getOrgStoreSnapshot>,
   memberRef: string,
-  args: Record<string, any>,
+  args: Record<string, unknown>,
   meta?: OrgToolMeta
 ): OrgAgentMember {
   if (!memberRef.trim()) {
@@ -450,9 +458,9 @@ function updateOrgMemberInStore(
 
 export async function executeOrgToolInStore(
   tool: string,
-  args: Record<string, any>,
+  args: Record<string, unknown>,
   meta?: { agentId?: string; role?: string; deptId?: string; projectId?: string; deptWorkspacePath?: string }
-): Promise<any> {
+): Promise<unknown> {
   try {
     const store = getOrgStoreSnapshot();
 
@@ -622,7 +630,17 @@ export async function executeOrgToolInStore(
 
       case 'transfer_team': {
         if (meta?.role !== 'ceo') throw new Error('Only the Root CEO can transfer teams.');
-        const res = await transferTeamInStore(String(args.teamId || ''), String(args.targetDepartmentId || ''));
+        const targetParentTeamId =
+          args.targetParentTeamId === null
+            ? null
+            : args.targetParentTeamId !== undefined
+              ? String(args.targetParentTeamId)
+              : undefined;
+        const res = await transferTeamInStore(
+          String(args.teamId || ''),
+          String(args.targetDepartmentId || ''),
+          targetParentTeamId
+        );
         if (!res.success) throw new Error(res.error);
         return res;
       }
@@ -848,6 +866,7 @@ export async function executeOrgToolInStore(
       case 'create_team': {
         const departmentId = String(args.departmentId || meta?.deptId || '').trim();
         const name = String(args.name || '').trim();
+        const parentTeamId = args.parentTeamId ? String(args.parentTeamId).trim() : null;
 
         if (!departmentId || !name) {
           throw new Error('create_team requires "departmentId" and "name".');
@@ -868,18 +887,41 @@ export async function executeOrgToolInStore(
           }
         }
 
-        // If a team with this name already exists in this department, reuse it instead of creating duplicates
-        const existingTeam = dept.teams.find((t) => t.name.trim().toLowerCase() === name.trim().toLowerCase());
-        if (existingTeam) {
-          return {
-            id: existingTeam.id,
-            name: existingTeam.name,
-            departmentId: existingTeam.departmentId,
-            alreadyExisted: true,
-          };
+        if (parentTeamId) {
+          const parentFound = findTeamInList(dept.teams, parentTeamId);
+          if (!parentFound) {
+            throw new Error(`Parent team "${parentTeamId}" not found in department "${departmentId}".`);
+          }
+          if (parentFound.depth >= 5) {
+            throw new Error(`Cannot create sub-team "${name}": maximum team nesting depth of 5 reached.`);
+          }
+          const existingSub = (parentFound.team.subTeams ?? []).find(
+            (t) => t.name.trim().toLowerCase() === name.trim().toLowerCase()
+          );
+          if (existingSub) {
+            return {
+              id: existingSub.id,
+              name: existingSub.name,
+              departmentId: existingSub.departmentId,
+              parentTeamId: existingSub.parentTeamId ?? parentTeamId,
+              alreadyExisted: true,
+            };
+          }
+        } else {
+          // If a team with this name already exists at root of this department, reuse it instead of creating duplicates
+          const existingTeam = dept.teams.find((t) => t.name.trim().toLowerCase() === name.trim().toLowerCase());
+          if (existingTeam) {
+            return {
+              id: existingTeam.id,
+              name: existingTeam.name,
+              departmentId: existingTeam.departmentId,
+              parentTeamId: existingTeam.parentTeamId ?? null,
+              alreadyExisted: true,
+            };
+          }
         }
 
-        const newTeam = createTeamShell(departmentId, name);
+        const newTeam = createTeamShell(departmentId, name, undefined, parentTeamId);
         const nextHierarchy = {
           ...store.hierarchy,
           lastUpdated: Date.now(),
@@ -887,7 +929,7 @@ export async function executeOrgToolInStore(
             d.id === departmentId
               ? {
                   ...d,
-                  teams: [...d.teams, newTeam],
+                  teams: parentTeamId ? insertSubTeamInTree(d.teams, parentTeamId, newTeam) : [...d.teams, newTeam],
                   lastActiveAt: Date.now(),
                 }
               : d
@@ -932,8 +974,9 @@ export async function executeOrgToolInStore(
 
         // Auto-resolve teamId if not explicitly provided
         if (!teamId) {
-          if ((meta as any)?.teamId) {
-            teamId = String((meta as any).teamId).trim();
+          const metaTeamId = (meta as { teamId?: string } | undefined)?.teamId;
+          if (metaTeamId) {
+            teamId = String(metaTeamId).trim();
           } else if (projectId) {
             const proj = store.projects.find((p) => p.id === projectId);
             if (proj && Array.isArray(proj.teamIds) && proj.teamIds.length > 0) {
@@ -1191,7 +1234,7 @@ export async function executeOrgToolInStore(
         const member =
           (store.members || []).find((m) => m.id === memberId) ||
           scopedDepartments
-            .flatMap((department) => department.teams)
+            .flatMap((department) => flattenTeams(department.teams))
             .flatMap((team) => [team.teamLeadAgent, ...team.specialistMembers])
             .find((m) => m?.id === memberId);
         if (!member) {
@@ -1209,7 +1252,10 @@ export async function executeOrgToolInStore(
             `Access denied: ${callerRole} can only assign members to projects in its own department (${metaDeptId}), not "${project.departmentId}".`
           );
         }
-        if (teamId && !scopedDepartments.some((department) => department.teams.some((team) => team.id === teamId))) {
+        if (
+          teamId &&
+          !scopedDepartments.some((department) => flattenTeams(department.teams).some((team) => team.id === teamId))
+        ) {
           throw new Error(`Team "${teamId}" not found in the available department.`);
         }
 
@@ -1221,7 +1267,7 @@ export async function executeOrgToolInStore(
             }
             return {
               ...d,
-              teams: d.teams.map((t) => {
+              teams: mapTeamsRecursive(d.teams, (t) => {
                 if (t.id === teamId) {
                   teamFound = true;
                   const currentSpecs = t.specialistMembers || [];
@@ -1828,7 +1874,10 @@ export async function executeOrgToolInStore(
           proj || args.projectId || args.project_id || store.projects.some((p) => p.id === resolvedTargetId)
         );
 
-        const resolvedProjectId = matchedProj?.id || args.projectId || args.project_id;
+        const resolvedProjectId =
+          matchedProj?.id ||
+          (args.projectId ? String(args.projectId) : undefined) ||
+          (args.project_id ? String(args.project_id) : undefined);
         const backendTeamId = matchedProj?.backendTeamId;
 
         const memberId = String(args.member_id || '').trim();
@@ -1850,7 +1899,7 @@ export async function executeOrgToolInStore(
           typeof args.approved_lineup_id === 'string' && args.approved_lineup_id.trim()
             ? args.approved_lineup_id.trim()
             : typeof args.approved_lineup === 'string' &&
-                (store.approvedLineups || []).some((r) => r.id === args.approved_lineup.trim())
+                (store.approvedLineups || []).some((r) => r.id === String(args.approved_lineup).trim())
               ? args.approved_lineup.trim()
               : undefined;
 
@@ -2210,7 +2259,7 @@ export async function executeOrgToolInStore(
         let dispatchError: string | undefined;
         if (args.dispatch === true && (proj?.id || projectId)) {
           try {
-            const dispatchRes = await executeOrgToolInStore(
+            const dispatchRes = (await executeOrgToolInStore(
               'assign_task',
               {
                 project_id: proj?.id ?? projectId,
@@ -2221,7 +2270,7 @@ export async function executeOrgToolInStore(
                 skip_org_task: true,
               },
               meta
-            );
+            )) as { dispatched?: boolean; error?: string; conversationId?: string; backendTeamId?: string } | null;
             dispatched = Boolean(dispatchRes?.dispatched);
             if (!dispatched && dispatchRes?.error) {
               dispatchError = String(dispatchRes.error);
@@ -2295,10 +2344,14 @@ export async function executeOrgToolInStore(
 
       case 'list_org_tasks': {
         const res = await ipcBridge.orgTasks.list({
-          projectId: args.project_id || args.projectId || meta?.projectId || undefined,
-          goalId: args.goal_id || args.goalId || undefined,
-          ownerMemberId: args.owner_member_id || args.ownerMemberId || undefined,
-          statuses: args.status ? [args.status] : undefined,
+          projectId:
+            args.project_id || args.projectId || meta?.projectId
+              ? String(args.project_id || args.projectId || meta?.projectId)
+              : undefined,
+          goalId: args.goal_id || args.goalId ? String(args.goal_id || args.goalId) : undefined,
+          ownerMemberId:
+            args.owner_member_id || args.ownerMemberId ? String(args.owner_member_id || args.ownerMemberId) : undefined,
+          statuses: args.status ? [String(args.status) as import('@/types/orgTasks').OrgTaskStatus] : undefined,
           limit: typeof args.limit === 'number' ? args.limit : 100,
         });
         return { success: true, ...res };
@@ -2322,12 +2375,15 @@ export async function executeOrgToolInStore(
       case 'propose_structure': {
         const departments = Array.isArray(args.departments) ? args.departments : [];
         const suggestedMembers = Array.isArray(args.suggestedMembers) ? args.suggestedMembers : [];
-        const proposalId = args.id || `proposal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const proposalId =
+          typeof args.id === 'string' && args.id
+            ? args.id
+            : `proposal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
         emitStructureProposed({
           id: proposalId,
-          departments,
-          suggestedMembers,
+          departments: departments as Parameters<typeof emitStructureProposed>[0]['departments'],
+          suggestedMembers: suggestedMembers as Parameters<typeof emitStructureProposed>[0]['suggestedMembers'],
         });
 
         return {
@@ -2365,13 +2421,15 @@ export async function executeOrgToolInStore(
           timestamp: Date.now(),
         });
 
+        const rawMembers = args.suggestedMembers || args.members;
+        const rawProjectId = args.projectId || args.project_id;
         const payload: AskUserPayload = {
           asked: true,
           question,
-          members: args.suggestedMembers || args.members,
-          suggestedMembers: args.suggestedMembers || args.members,
-          projectId: args.projectId || args.project_id,
-          project_id: args.projectId || args.project_id,
+          members: rawMembers as AskUserPayload['members'],
+          suggestedMembers: rawMembers as AskUserPayload['suggestedMembers'],
+          projectId: typeof rawProjectId === 'string' ? rawProjectId : undefined,
+          project_id: typeof rawProjectId === 'string' ? rawProjectId : undefined,
         };
 
         emitAskUser(payload);

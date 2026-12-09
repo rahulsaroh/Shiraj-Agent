@@ -180,7 +180,7 @@ const Diff2Html = ({
                 <Button
                   type='text'
                   size='mini'
-                  onClick={handlePreviewClick as any}
+                  onClick={(e) => void handlePreviewClick(e as unknown as React.MouseEvent<HTMLElement>)}
                   disabled={previewLoading}
                   icon={<PreviewOpen theme='outline' size='14' fill={iconColors.secondary} />}
                 >

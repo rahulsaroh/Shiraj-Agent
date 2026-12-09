@@ -36,7 +36,10 @@ export const ArtifactGalleryModal: React.FC<ArtifactGalleryModalProps> = ({ visi
     let mounted = true;
     setLoading(true);
 
-    (ipcBridge.conversation as any).listArtifacts
+    const convBridge = ipcBridge.conversation as unknown as {
+      listArtifacts?: { invoke?: (params: { conversation_id: string }) => Promise<unknown> };
+    };
+    convBridge.listArtifacts
       ?.invoke?.({ conversation_id: conversationId })
       .then((data: unknown) => {
         if (!mounted) return;

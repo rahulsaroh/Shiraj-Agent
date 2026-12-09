@@ -141,7 +141,7 @@ interface ProtocolSignature {
     /** 请求体（POST 请求）/ Request body for POST */
     body?: object;
     /** 响应验证器 / Response validator */
-    validator: (response: any, status: number) => boolean;
+    validator: (response: unknown, status: number) => boolean;
   }>;
   /** API Key 格式验证 / API Key format validation */
   keyPattern?: RegExp;
@@ -176,7 +176,8 @@ export const PROTOCOL_SIGNATURES: ProtocolSignature[] = [
         headers: () => ({}),
         validator: (response, status) => {
           if (status !== 200) return false;
-          return response?.models && Array.isArray(response.models);
+          const res = response as { models?: unknown } | null;
+          return Boolean(res?.models && Array.isArray(res.models));
         },
       },
       {
@@ -185,7 +186,8 @@ export const PROTOCOL_SIGNATURES: ProtocolSignature[] = [
         headers: () => ({}),
         validator: (response, status) => {
           if (status !== 200) return false;
-          return response?.models && Array.isArray(response.models);
+          const res = response as { models?: unknown } | null;
+          return Boolean(res?.models && Array.isArray(res.models));
         },
       },
     ],
@@ -233,7 +235,8 @@ export const PROTOCOL_SIGNATURES: ProtocolSignature[] = [
         }),
         validator: (response, status) => {
           if (status !== 200) return false;
-          return response?.data && Array.isArray(response.data);
+          const res = response as { data?: unknown } | null;
+          return Boolean(res?.data && Array.isArray(res.data));
         },
       },
       {
@@ -244,7 +247,8 @@ export const PROTOCOL_SIGNATURES: ProtocolSignature[] = [
         }),
         validator: (response, status) => {
           if (status !== 200) return false;
-          return response?.data && Array.isArray(response.data);
+          const res = response as { data?: unknown } | null;
+          return Boolean(res?.data && Array.isArray(res.data));
         },
       },
     ],

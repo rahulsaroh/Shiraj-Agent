@@ -498,7 +498,7 @@ export function initTelemetryBridge() {
     });
 
     ipcBridge.team.agentSpawned?.on(async (e) => {
-      const assistant = e?.assistant || (e as any)?.agent;
+      const assistant = e?.assistant || (e as { agent?: typeof e.assistant } | undefined)?.agent;
       if (e?.team_id && assistant) {
         const { team, member } = await findOrgMemberBySlot(e.team_id, assistant.slot_id);
         if (team && (!member || team.backendTeamId === e.team_id)) {

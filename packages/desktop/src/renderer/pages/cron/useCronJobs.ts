@@ -12,6 +12,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { repairCronJobTimeZones } from '@renderer/pages/cron/repairCronJobTimeZone';
 import { formatCronRunConversationTitle } from '@renderer/pages/cron/cronUtils';
 import { getActivityTime } from '@/renderer/utils/chat/timeline';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('useCronJobs');
 
 const isJobErrorLike = (job: ICronJob): boolean => {
   return job.state.last_status === 'error' || job.state.last_status === 'missed';
@@ -353,7 +355,7 @@ export function useCronJobsMap() {
           return newMap;
         });
         // Refresh conversation list to update sorting (modifyTime was updated)
-        console.log('[useCronJobsMap] onJobCreated, triggering chat.history.refresh');
+        logger.info('[useCronJobsMap] onJobCreated, triggering chat.history.refresh');
         emitter.emit('chat.history.refresh');
       },
       onJobUpdated: (job: ICronJob) => {

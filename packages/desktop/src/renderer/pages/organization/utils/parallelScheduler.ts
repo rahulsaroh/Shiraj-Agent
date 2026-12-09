@@ -4,19 +4,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export interface ScheduledTask<T = any> {
+export type ScheduledTask<T = unknown> = {
   id: string;
   memberId?: string;
   departmentId?: string;
   run: () => Promise<T>;
-}
+};
 
-export interface TaskExecutionResult<T = any> {
+export type TaskExecutionResult<T = unknown> = {
   id: string;
   result?: T;
   error?: Error;
   durationMs: number;
-}
+};
 
 /**
  * Parallel Scheduler:
@@ -24,7 +24,7 @@ export interface TaskExecutionResult<T = any> {
  * - Serializes tasks assigned to the same member to avoid workspace/branch race conditions
  */
 export class OrgParallelScheduler {
-  private memberQueues: Map<string, Promise<any>> = new Map();
+  private memberQueues: Map<string, Promise<unknown>> = new Map();
 
   /**
    * Enqueues and executes a task for a specific member sequentially on that member's queue.

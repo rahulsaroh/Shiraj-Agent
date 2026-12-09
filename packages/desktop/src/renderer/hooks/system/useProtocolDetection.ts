@@ -107,14 +107,14 @@ export function useProtocolDetection(
 
         setResult(detectionResult);
         setError(null);
-      } catch (e: any) {
+      } catch (e: unknown) {
         // 检查是否是最新的请求
         if (currentVersion !== requestVersionRef.current) {
           return;
         }
 
         setResult(null);
-        setError(e.message || String(e));
+        setError(e instanceof Error ? e.message : String(e));
       } finally {
         // 检查是否是最新的请求
         if (currentVersion === requestVersionRef.current) {

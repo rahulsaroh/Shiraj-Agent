@@ -6,6 +6,8 @@
 
 import { createHash } from 'crypto';
 import type { ISqliteDriver } from './drivers/ISqliteDriver';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('migrations');
 
 /**
  * Migration script definition
@@ -26,14 +28,14 @@ const migration_v1: IMigration = {
   name: 'Initial schema',
   up: (_db) => {
     // Already handled by initSchema()
-    console.log('[Migration v1] Initial schema created by initSchema()');
+    logger.info('[Migration v1] Initial schema created by initSchema()');
   },
   down: (db) => {
     // Drop all tables (only core tables now)
     db.exec('DROP TABLE IF EXISTS messages');
     db.exec('DROP TABLE IF EXISTS conversations');
     db.exec('DROP TABLE IF EXISTS users');
-    console.log('[Migration v1] Rolled back: All tables dropped');
+    logger.info('[Migration v1] Rolled back: All tables dropped');
   },
 };
 
@@ -51,13 +53,13 @@ const migration_v2: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_messages_type_created ON messages(type, created_at DESC)');
     // Add index for user conversations lookup
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_type ON conversations(user_id, type)');
-    console.log('[Migration v2] Added performance indexes');
+    logger.info('[Migration v2] Added performance indexes');
   },
   down: (db) => {
     db.exec('DROP INDEX IF EXISTS idx_messages_conv_created_desc');
     db.exec('DROP INDEX IF EXISTS idx_messages_type_created');
     db.exec('DROP INDEX IF EXISTS idx_conversations_user_type');
-    console.log('[Migration v2] Rolled back: Removed performance indexes');
+    logger.info('[Migration v2] Rolled back: Removed performance indexes');
   },
 };
 
@@ -72,12 +74,12 @@ const migration_v3: IMigration = {
   name: 'Add full-text search (skipped)',
   up: (_db) => {
     // FTS removed - will be re-added when search functionality is implemented
-    console.log('[Migration v3] FTS support skipped (removed, will be added back later)');
+    logger.info('[Migration v3] FTS support skipped (removed, will be added back later)');
   },
   down: (db) => {
     // Clean up FTS table if it exists from older versions
     db.exec('DROP TABLE IF EXISTS messages_fts');
-    console.log('[Migration v3] Rolled back: Removed full-text search');
+    logger.info('[Migration v3] Rolled back: Removed full-text search');
   },
 };
 
@@ -89,10 +91,10 @@ const migration_v4: IMigration = {
   name: 'Removed user_preferences table',
   up: (_db) => {
     // user_preferences table removed from schema
-    console.log('[Migration v4] Skipped (user_preferences table removed)');
+    logger.info('[Migration v4] Skipped (user_preferences table removed)');
   },
   down: (_db) => {
-    console.log('[Migration v4] Rolled back: No-op (user_preferences table removed)');
+    logger.info('[Migration v4] Rolled back: No-op (user_preferences table removed)');
   },
 };
 
@@ -106,11 +108,11 @@ const migration_v5: IMigration = {
   up: (db) => {
     // Remove FTS table created by old v3 migration
     db.exec('DROP TABLE IF EXISTS messages_fts');
-    console.log('[Migration v5] Removed FTS table (cleanup for FTS removal)');
+    logger.info('[Migration v5] Removed FTS table (cleanup for FTS removal)');
   },
   down: (_db) => {
     // If rolling back, we don't recreate FTS table (it's deprecated)
-    console.log('[Migration v5] Rolled back: FTS table remains removed (deprecated feature)');
+    logger.info('[Migration v5] Rolled back: FTS table remains removed (deprecated feature)');
   },
 };
 
@@ -129,9 +131,9 @@ const migration_v6: IMigration = {
     if (!hasJwtSecret) {
       // Add jwt_secret column to users table
       db.exec('ALTER TABLE users ADD COLUMN jwt_secret TEXT');
-      console.log('[Migration v6] Added jwt_secret column to users table');
+      logger.info('[Migration v6] Added jwt_secret column to users table');
     } else {
-      console.log('[Migration v6] jwt_secret column already exists, skipping');
+      logger.info('[Migration v6] jwt_secret column already exists, skipping');
     }
   },
   down: (db) => {
@@ -143,7 +145,7 @@ const migration_v6: IMigration = {
     db.exec('ALTER TABLE users_backup RENAME TO users');
     db.exec('CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)');
-    console.log('[Migration v6] Rolled back: Removed jwt_secret column from users table');
+    logger.info('[Migration v6] Rolled back: Removed jwt_secret column from users table');
   },
 };
 
@@ -213,14 +215,14 @@ const migration_v7: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_pairing_expires ON assistant_pairing_codes(expires_at)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_pairing_status ON assistant_pairing_codes(status)');
 
-    console.log('[Migration v7] Added Personal Assistant tables');
+    logger.info('[Migration v7] Added Personal Assistant tables');
   },
   down: (db) => {
     db.exec('DROP TABLE IF EXISTS assistant_pairing_codes');
     db.exec('DROP TABLE IF EXISTS assistant_sessions');
     db.exec('DROP TABLE IF EXISTS assistant_users');
     db.exec('DROP TABLE IF EXISTS assistant_plugins');
-    console.log('[Migration v7] Rolled back: Removed Personal Assistant tables');
+    logger.info('[Migration v7] Rolled back: Removed Personal Assistant tables');
   },
 };
 
@@ -236,9 +238,9 @@ const migration_v8: IMigration = {
     );
     if (!columns.has('source')) {
       db.exec(`ALTER TABLE conversations ADD COLUMN source TEXT CHECK(source IN ('aionui', 'telegram'))`);
-      console.log('[Migration v8] Added source column to conversations table');
+      logger.info('[Migration v8] Added source column to conversations table');
     } else {
-      console.log('[Migration v8] source column already exists, skipping ALTER');
+      logger.info('[Migration v8] source column already exists, skipping ALTER');
     }
 
     // Create indexes for efficient source-based queries (idempotent)
@@ -250,7 +252,7 @@ const migration_v8: IMigration = {
     // For simplicity, just drop the indexes (column will remain)
     db.exec('DROP INDEX IF EXISTS idx_conversations_source');
     db.exec('DROP INDEX IF EXISTS idx_conversations_source_updated');
-    console.log('[Migration v8] Rolled back: Removed source indexes');
+    logger.info('[Migration v8] Rolled back: Removed source indexes');
   },
 };
 
@@ -299,14 +301,14 @@ const migration_v9: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_cron_jobs_next_run ON cron_jobs(next_run_at) WHERE enabled = 1');
     // Index for querying by agent type (if needed)
     db.exec('CREATE INDEX IF NOT EXISTS idx_cron_jobs_agent_type ON cron_jobs(agent_type)');
-    console.log('[Migration v9] Added cron_jobs table');
+    logger.info('[Migration v9] Added cron_jobs table');
   },
   down: (db) => {
     db.exec('DROP INDEX IF EXISTS idx_cron_jobs_agent_type');
     db.exec('DROP INDEX IF EXISTS idx_cron_jobs_next_run');
     db.exec('DROP INDEX IF EXISTS idx_cron_jobs_conversation');
     db.exec('DROP TABLE IF EXISTS cron_jobs');
-    console.log('[Migration v9] Rolled back: Removed cron_jobs table');
+    logger.info('[Migration v9] Rolled back: Removed cron_jobs table');
   },
 };
 
@@ -336,7 +338,7 @@ const migration_v10: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_type ON assistant_plugins(type)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_enabled ON assistant_plugins(enabled)');
 
-    console.log('[Migration v10] Added lark to assistant_plugins type constraint');
+    logger.info('[Migration v10] Added lark to assistant_plugins type constraint');
   },
   down: (db) => {
     // Rollback: recreate table without lark type (data with lark type will be lost)
@@ -356,7 +358,7 @@ const migration_v10: IMigration = {
     db.exec('ALTER TABLE assistant_plugins_old RENAME TO assistant_plugins');
     db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_type ON assistant_plugins(type)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_enabled ON assistant_plugins(enabled)');
-    console.log('[Migration v10] Rolled back: Removed lark from assistant_plugins type constraint');
+    logger.info('[Migration v10] Rolled back: Removed lark from assistant_plugins type constraint');
   },
 };
 
@@ -399,7 +401,7 @@ const migration_v11: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
 
-    console.log('[Migration v11] Added openclaw-gateway to conversations type constraint');
+    logger.info('[Migration v11] Added openclaw-gateway to conversations type constraint');
   },
   down: (db) => {
     // Rollback: recreate table without openclaw-gateway type
@@ -429,7 +431,7 @@ const migration_v11: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
 
-    console.log('[Migration v11] Rolled back: Removed openclaw-gateway from conversations type constraint');
+    logger.info('[Migration v11] Rolled back: Removed openclaw-gateway from conversations type constraint');
   },
 };
 
@@ -474,7 +476,7 @@ const migration_v12: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
 
-    console.log('[Migration v12] Added lark to conversations source constraint');
+    logger.info('[Migration v12] Added lark to conversations source constraint');
   },
   down: (db) => {
     // Rollback: recreate table without 'lark' in source constraint
@@ -507,7 +509,7 @@ const migration_v12: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
 
-    console.log('[Migration v12] Rolled back: Removed lark from conversations source constraint');
+    logger.info('[Migration v12] Rolled back: Removed lark from conversations source constraint');
   },
 };
 
@@ -547,7 +549,7 @@ const migration_v13: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
 
-    console.log('[Migration v13] Added nanobot to conversations type constraint');
+    logger.info('[Migration v13] Added nanobot to conversations type constraint');
   },
   down: (db) => {
     // Rollback: recreate table without 'nanobot' in type constraint
@@ -580,7 +582,7 @@ const migration_v13: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
 
-    console.log('[Migration v13] Rolled back: Removed nanobot from conversations type constraint');
+    logger.info('[Migration v13] Rolled back: Removed nanobot from conversations type constraint');
   },
 };
 
@@ -650,7 +652,7 @@ const migration_v14: IMigration = {
       db.exec('ALTER TABLE assistant_sessions ADD COLUMN chat_id TEXT');
     }
 
-    console.log('[Migration v14] Added dingtalk support and channel_chat_id for per-chat isolation');
+    logger.info('[Migration v14] Added dingtalk support and channel_chat_id for per-chat isolation');
   },
   down: (db) => {
     // Rollback assistant_plugins: remove 'dingtalk'
@@ -700,7 +702,7 @@ const migration_v14: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
 
-    console.log('[Migration v14] Rolled back: Removed dingtalk and channel_chat_id');
+    logger.info('[Migration v14] Rolled back: Removed dingtalk and channel_chat_id');
   },
 };
 
@@ -762,7 +764,7 @@ const migration_v15: IMigration = {
       'CREATE INDEX IF NOT EXISTS idx_conversations_source_chat ON conversations(source, channel_chat_id, updated_at DESC)'
     );
 
-    console.log('[Migration v15] Removed strict constraints for extension channels');
+    logger.info('[Migration v15] Removed strict constraints for extension channels');
   },
   down: (_db) => {
     // Cannot safely rollback if there are custom types/sources in the database.
@@ -824,12 +826,12 @@ const migration_v16: IMigration = {
       'CREATE INDEX IF NOT EXISTS idx_conversations_source_chat ON conversations(source, channel_chat_id, updated_at DESC)'
     );
 
-    console.log('[Migration v16] Added remote_agents table and remote conversation type');
+    logger.info('[Migration v16] Added remote_agents table and remote conversation type');
   },
   down: (db) => {
     db.exec('DROP INDEX IF EXISTS idx_remote_agents_protocol');
     db.exec('DROP TABLE IF EXISTS remote_agents');
-    console.log('[Migration v16] Rolled back: Removed remote_agents table');
+    logger.info('[Migration v16] Rolled back: Removed remote_agents table');
   },
 };
 
@@ -853,7 +855,7 @@ const migration_v17: IMigration = {
     if (!columns.has('device_token')) {
       db.exec('ALTER TABLE remote_agents ADD COLUMN device_token TEXT');
     }
-    console.log('[Migration v17] Added device identity columns to remote_agents');
+    logger.info('[Migration v17] Added device identity columns to remote_agents');
   },
   down: (_db) => {
     // SQLite does not support DROP COLUMN before 3.35.0; skip rollback to prevent data loss.
@@ -872,7 +874,7 @@ const migration_v18: IMigration = {
     if (!columns.has('allow_insecure')) {
       db.exec('ALTER TABLE remote_agents ADD COLUMN allow_insecure INTEGER DEFAULT 0');
     }
-    console.log('[Migration v18] Added allow_insecure column to remote_agents');
+    logger.info('[Migration v18] Added allow_insecure column to remote_agents');
   },
   down: (_db) => {
     // SQLite does not support DROP COLUMN before 3.35.0; skip rollback to prevent data loss.
@@ -1011,7 +1013,7 @@ const migration_v21: IMigration = {
     db.exec(
       'CREATE INDEX IF NOT EXISTS idx_conversations_source_chat ON conversations(source, channel_chat_id, updated_at DESC)'
     );
-    console.log("[Migration v21] Added 'aionrs' to conversations type CHECK");
+    logger.info("[Migration v21] Added 'aionrs' to conversations type CHECK");
   },
   down: (db) => {
     // Remove aionrs conversations before copying to table with stricter constraint
@@ -1046,7 +1048,7 @@ const migration_v21: IMigration = {
       'CREATE INDEX IF NOT EXISTS idx_conversations_source_chat ON conversations(source, channel_chat_id, updated_at DESC)'
     );
 
-    console.log("[Migration v21] Rolled back: Removed 'aionrs' from conversations type CHECK");
+    logger.info("[Migration v21] Rolled back: Removed 'aionrs' from conversations type CHECK");
   },
 };
 
@@ -1114,7 +1116,7 @@ const migration_v22: IMigration = {
       db.exec(`ALTER TABLE messages ADD COLUMN hidden INTEGER DEFAULT 0`);
     }
 
-    console.log('[Migration v22] Removed type CHECK, added cron columns, hidden messages');
+    logger.info('[Migration v22] Removed type CHECK, added cron columns, hidden messages');
   },
   down: (_db) => {
     // Cannot safely rollback — re-adding CHECK would reject unknown types already in the table.
@@ -1135,7 +1137,7 @@ const migration_v23: IMigration = {
     if (!columns.has('session_mode')) {
       db.exec('ALTER TABLE teams ADD COLUMN session_mode TEXT');
     }
-    console.log('[Migration v23] Added session_mode column to teams table');
+    logger.info('[Migration v23] Added session_mode column to teams table');
   },
   down: (_db) => {
     // SQLite does not support DROP COLUMN before 3.35.0; skip rollback to prevent data loss.
@@ -1154,7 +1156,7 @@ const migration_v24: IMigration = {
     if (!cronColumns.has('description')) {
       db.exec('ALTER TABLE cron_jobs ADD COLUMN description TEXT');
     }
-    console.log('[Migration v24] Added description column to cron_jobs table');
+    logger.info('[Migration v24] Added description column to cron_jobs table');
   },
   down: (_db) => {
     // SQLite does not support DROP COLUMN before 3.35.0; skip rollback to prevent data loss.
@@ -1173,9 +1175,9 @@ const migration_v25: IMigration = {
     const columns = new Set((db.pragma('table_info(mailbox)') as Array<{ name: string }>).map((c) => c.name));
     if (!columns.has('files')) {
       db.exec('ALTER TABLE mailbox ADD COLUMN files TEXT');
-      console.log('[Migration v25] Added files column to mailbox table');
+      logger.info('[Migration v25] Added files column to mailbox table');
     } else {
-      console.log('[Migration v25] files column already exists, skipping');
+      logger.info('[Migration v25] files column already exists, skipping');
     }
   },
   down: (_db) => {
@@ -1208,14 +1210,14 @@ const migration_v26: IMigration = {
       "CREATE INDEX IF NOT EXISTS idx_acp_session_suspended ON acp_session(session_status, suspended_at) WHERE session_status = 'suspended'"
     );
     db.exec('CREATE INDEX IF NOT EXISTS idx_acp_session_agent_id ON acp_session(agent_id)');
-    console.log('[Migration v26] Added acp_session table');
+    logger.info('[Migration v26] Added acp_session table');
   },
   down: (db) => {
     db.exec('DROP INDEX IF EXISTS idx_acp_session_suspended');
     db.exec('DROP INDEX IF EXISTS idx_acp_session_status');
     db.exec('DROP INDEX IF EXISTS idx_acp_session_agent_id');
     db.exec('DROP TABLE IF EXISTS acp_session');
-    console.log('[Migration v26] Rolled back: Removed acp_session table');
+    logger.info('[Migration v26] Rolled back: Removed acp_session table');
   },
 };
 
@@ -1230,15 +1232,15 @@ const migration_v27: IMigration = {
     const columns = new Set((db.pragma('table_info(teams)') as Array<{ name: string }>).map((c) => c.name));
     if (!columns.has('parent_id')) {
       db.exec('ALTER TABLE teams ADD COLUMN parent_id TEXT NULL');
-      console.log('[Migration v27] Added parent_id column to teams table');
+      logger.info('[Migration v27] Added parent_id column to teams table');
     }
     if (!columns.has('department_role')) {
       db.exec('ALTER TABLE teams ADD COLUMN department_role TEXT NULL');
-      console.log('[Migration v27] Added department_role column to teams table');
+      logger.info('[Migration v27] Added department_role column to teams table');
     }
     if (!columns.has('description')) {
       db.exec('ALTER TABLE teams ADD COLUMN description TEXT NULL');
-      console.log('[Migration v27] Added description column to teams table');
+      logger.info('[Migration v27] Added description column to teams table');
     }
     db.exec('CREATE INDEX IF NOT EXISTS idx_teams_parent_id ON teams(parent_id)');
   },
@@ -1302,14 +1304,14 @@ const migration_v28: IMigration = {
       created_at INTEGER NOT NULL
     )`);
     db.exec('CREATE INDEX IF NOT EXISTS idx_approval_audit_logs_created ON approval_audit_logs(created_at DESC)');
-    console.log('[Migration v28] Added autonomy tables (profiles, rules, gates, audit logs)');
+    logger.info('[Migration v28] Added autonomy tables (profiles, rules, gates, audit logs)');
   },
   down: (db) => {
     db.exec('DROP TABLE IF EXISTS approval_audit_logs');
     db.exec('DROP TABLE IF EXISTS headless_gates');
     db.exec('DROP TABLE IF EXISTS remembered_rules');
     db.exec('DROP TABLE IF EXISTS autonomy_profiles');
-    console.log('[Migration v28] Rolled back autonomy tables');
+    logger.info('[Migration v28] Rolled back autonomy tables');
   },
 };
 
@@ -1364,13 +1366,13 @@ const migration_v29: IMigration = {
     )`);
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_publish_records_key ON publish_records(idempotency_key)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_publish_records_project ON publish_records(project_id)');
-    console.log('[Migration v29] Added pipeline runs, steps, and publish records');
+    logger.info('[Migration v29] Added pipeline runs, steps, and publish records');
   },
   down: (db) => {
     db.exec('DROP TABLE IF EXISTS publish_records');
     db.exec('DROP TABLE IF EXISTS pipeline_steps');
     db.exec('DROP TABLE IF EXISTS pipeline_runs');
-    console.log('[Migration v29] Rolled back pipeline and publish records tables');
+    logger.info('[Migration v29] Rolled back pipeline and publish records tables');
   },
 };
 
@@ -1421,13 +1423,13 @@ const migration_v30: IMigration = {
       UNIQUE(scope_type, scope_id)
     )`);
     db.exec('CREATE INDEX IF NOT EXISTS idx_budgets_scope ON budgets(scope_type, scope_id)');
-    console.log('[Migration v30] Added runs, usage_ledger, and budgets tables');
+    logger.info('[Migration v30] Added runs, usage_ledger, and budgets tables');
   },
   down: (db) => {
     db.exec('DROP TABLE IF EXISTS budgets');
     db.exec('DROP TABLE IF EXISTS usage_ledger');
     db.exec('DROP TABLE IF EXISTS runs');
-    console.log('[Migration v30] Rolled back runs, usage_ledger, and budgets tables');
+    logger.info('[Migration v30] Rolled back runs, usage_ledger, and budgets tables');
   },
 };
 
@@ -1472,12 +1474,12 @@ const migration_v31: IMigration = {
     db.exec('CREATE INDEX IF NOT EXISTS idx_browser_audit_logs_timestamp ON browser_audit_logs(timestamp DESC)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_browser_audit_logs_profile ON browser_audit_logs(profile_id)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_browser_audit_logs_run ON browser_audit_logs(run_id)');
-    console.log('[Migration v31] Added browser profile assignments and audit logs tables');
+    logger.info('[Migration v31] Added browser profile assignments and audit logs tables');
   },
   down: (db) => {
     db.exec('DROP TABLE IF EXISTS browser_audit_logs');
     db.exec('DROP TABLE IF EXISTS browser_profile_assignments');
-    console.log('[Migration v31] Rolled back browser profile assignments and audit logs tables');
+    logger.info('[Migration v31] Rolled back browser profile assignments and audit logs tables');
   },
 };
 
@@ -1546,13 +1548,13 @@ const migration_v32: IMigration = {
       db.prepare("UPDATE publish_records SET status = 'unknown', updated_at = ? WHERE status = 'publishing'").run(now);
     } catch {}
 
-    console.log('[Migration v32] Upgraded publish records with dual-lookup and recovery');
+    logger.info('[Migration v32] Upgraded publish records with dual-lookup and recovery');
   },
   down: (db) => {
     try {
       db.exec('DROP TABLE IF EXISTS publish_records_backup_v29');
     } catch {}
-    console.log('[Migration v32] Rolled back v32');
+    logger.info('[Migration v32] Rolled back v32');
   },
 };
 
@@ -1611,14 +1613,14 @@ const migration_v33: IMigration = {
       updated_at INTEGER NOT NULL
     )`);
 
-    console.log('[Migration v33] Created org_members, org_departments, org_projects, org_state');
+    logger.info('[Migration v33] Created org_members, org_departments, org_projects, org_state');
   },
   down: (db) => {
     db.exec('DROP TABLE IF EXISTS org_projects');
     db.exec('DROP TABLE IF EXISTS org_departments');
     db.exec('DROP TABLE IF EXISTS org_members');
     db.exec('DROP TABLE IF EXISTS org_state');
-    console.log('[Migration v33] Rolled back v33');
+    logger.info('[Migration v33] Rolled back v33');
   },
 };
 
@@ -1636,7 +1638,7 @@ const migration_v34: IMigration = {
       db.exec(
         "ALTER TABLE conversations ADD COLUMN mode TEXT NOT NULL DEFAULT 'workplace' CHECK(mode IN ('workplace', 'organization'))"
       );
-      console.log('[Migration v34] Added mode column to conversations table');
+      logger.info('[Migration v34] Added mode column to conversations table');
     }
     // Add indexes for conversations mode
     db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_mode ON conversations(mode)');
@@ -1650,7 +1652,7 @@ const migration_v34: IMigration = {
       db.exec(
         "ALTER TABLE teams ADD COLUMN mode TEXT NOT NULL DEFAULT 'workplace' CHECK(mode IN ('workplace', 'organization'))"
       );
-      console.log('[Migration v34] Added mode column to teams table');
+      logger.info('[Migration v34] Added mode column to teams table');
     }
     // Add indexes for teams mode
     db.exec('CREATE INDEX IF NOT EXISTS idx_teams_mode ON teams(mode)');
@@ -1664,12 +1666,12 @@ const migration_v34: IMigration = {
       db.exec(
         "ALTER TABLE org_projects ADD COLUMN mode TEXT NOT NULL DEFAULT 'organization' CHECK(mode IN ('workplace', 'organization'))"
       );
-      console.log('[Migration v34] Added mode column to org_projects table');
+      logger.info('[Migration v34] Added mode column to org_projects table');
     }
     // Add index for org_projects mode
     db.exec('CREATE INDEX IF NOT EXISTS idx_org_projects_mode ON org_projects(mode)');
 
-    console.log('[Migration v34] Added mode columns and indexes for workplace/organization isolation');
+    logger.info('[Migration v34] Added mode columns and indexes for workplace/organization isolation');
   },
   down: (db) => {
     // SQLite doesn't support DROP COLUMN easily - recreate tables without mode column
@@ -1690,7 +1692,7 @@ const migration_v35: IMigration = {
     );
     if (!orgProjColumns.has('team_ids')) {
       db.exec('ALTER TABLE org_projects ADD COLUMN team_ids TEXT');
-      console.log('[Migration v35] Added team_ids column to org_projects table');
+      logger.info('[Migration v35] Added team_ids column to org_projects table');
     }
   },
   down: (_db) => {
@@ -1899,7 +1901,7 @@ export function getMigrationsToRollback(fromVersion: number, toVersion: number):
  */
 export function runMigrations(db: ISqliteDriver, fromVersion: number, toVersion: number): void {
   if (fromVersion === toVersion) {
-    console.log('[Migrations] Already at target version');
+    logger.info('[Migrations] Already at target version');
     return;
   }
 
@@ -1910,11 +1912,11 @@ export function runMigrations(db: ISqliteDriver, fromVersion: number, toVersion:
   const migrations = getMigrationsToRun(fromVersion, toVersion);
 
   if (migrations.length === 0) {
-    console.log(`[Migrations] No migrations needed from v${fromVersion} to v${toVersion}`);
+    logger.info(`[Migrations] No migrations needed from v${fromVersion} to v${toVersion}`);
     return;
   }
 
-  console.log(`[Migrations] Running ${migrations.length} migrations from v${fromVersion} to v${toVersion}`);
+  logger.info(`[Migrations] Running ${migrations.length} migrations from v${fromVersion} to v${toVersion}`);
 
   // Disable foreign keys BEFORE the transaction to allow table recreation
   // (DROP TABLE + CREATE TABLE). PRAGMA foreign_keys cannot be changed inside
@@ -1926,10 +1928,10 @@ export function runMigrations(db: ISqliteDriver, fromVersion: number, toVersion:
   const runAll = db.transaction(() => {
     for (const migration of migrations) {
       try {
-        console.log(`[Migrations] Running migration v${migration.version}: ${migration.name}`);
+        logger.info(`[Migrations] Running migration v${migration.version}: ${migration.name}`);
         migration.up(db);
 
-        console.log(`[Migrations] ✓ Migration v${migration.version} completed`);
+        logger.info(`[Migrations] ✓ Migration v${migration.version} completed`);
       } catch (error) {
         console.error(`[Migrations] ✗ Migration v${migration.version} failed:`, error);
         throw error; // Transaction will rollback
@@ -1946,7 +1948,7 @@ export function runMigrations(db: ISqliteDriver, fromVersion: number, toVersion:
 
   try {
     runAll();
-    console.log(`[Migrations] All migrations completed successfully`);
+    logger.info(`[Migrations] All migrations completed successfully`);
   } catch (error) {
     console.error('[Migrations] Migration failed, all changes rolled back:', error);
     throw error;
@@ -1968,11 +1970,11 @@ export function rollbackMigrations(db: ISqliteDriver, fromVersion: number, toVer
   const migrations = getMigrationsToRollback(fromVersion, toVersion);
 
   if (migrations.length === 0) {
-    console.log(`[Migrations] No rollback needed from v${fromVersion} to v${toVersion}`);
+    logger.info(`[Migrations] No rollback needed from v${fromVersion} to v${toVersion}`);
     return;
   }
 
-  console.log(`[Migrations] Rolling back ${migrations.length} migrations from v${fromVersion} to v${toVersion}`);
+  logger.info(`[Migrations] Rolling back ${migrations.length} migrations from v${fromVersion} to v${toVersion}`);
   console.warn('[Migrations] WARNING: This may cause data loss!');
 
   // Disable foreign keys BEFORE the transaction (same reason as runMigrations)
@@ -1982,10 +1984,10 @@ export function rollbackMigrations(db: ISqliteDriver, fromVersion: number, toVer
   const rollbackAll = db.transaction(() => {
     for (const migration of migrations) {
       try {
-        console.log(`[Migrations] Rolling back migration v${migration.version}: ${migration.name}`);
+        logger.info(`[Migrations] Rolling back migration v${migration.version}: ${migration.name}`);
         migration.down(db);
 
-        console.log(`[Migrations] ✓ Rollback v${migration.version} completed`);
+        logger.info(`[Migrations] ✓ Rollback v${migration.version} completed`);
       } catch (error) {
         console.error(`[Migrations] ✗ Rollback v${migration.version} failed:`, error);
         throw error; // Transaction will rollback
@@ -2002,7 +2004,7 @@ export function rollbackMigrations(db: ISqliteDriver, fromVersion: number, toVer
 
   try {
     rollbackAll();
-    console.log(`[Migrations] All rollbacks completed successfully`);
+    logger.info(`[Migrations] All rollbacks completed successfully`);
   } catch (error) {
     console.error('[Migrations] Rollback failed:', error);
     throw error;

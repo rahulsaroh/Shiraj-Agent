@@ -25,6 +25,8 @@ import { ensureConversationRuntime } from '@/renderer/pages/conversation/utils/e
 import type { ThoughtData } from '@/renderer/components/chat/ThoughtDisplay';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { recordRunStart, recordUsage } from '@/common/costs';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('useAcpMessage');
 
 export type UseAcpMessageReturn = {
   thought: ThoughtData;
@@ -481,7 +483,7 @@ export const useAcpMessage = (
             // Log request completion
             if (requestTraceRef.current) {
               const duration = Date.now() - requestTraceRef.current.startTime;
-              console.log(
+              logger.info(
                 `%c[RequestTrace]%c FINISH | ${requestTraceRef.current.backend} → ${requestTraceRef.current.model_id} | ${duration}ms | ${new Date().toISOString()}`,
                 'color: #52c41a; font-weight: bold',
                 'color: inherit'
@@ -668,7 +670,7 @@ export const useAcpMessage = (
               model_id: String(trace.model_id || 'unknown'),
               session_mode: trace.session_mode as string | undefined,
             };
-            console.log(
+            logger.info(
               `%c[RequestTrace]%c START | ${trace.backend} → ${trace.model_id} | ${new Date().toISOString()}`,
               'color: #1890ff; font-weight: bold',
               'color: inherit',
@@ -690,7 +692,7 @@ export const useAcpMessage = (
           // Log request error
           if (requestTraceRef.current) {
             const duration = Date.now() - requestTraceRef.current.startTime;
-            console.log(
+            logger.info(
               `%c[RequestTrace]%c ERROR | ${requestTraceRef.current.backend} → ${requestTraceRef.current.model_id} | ${duration}ms | ${new Date().toISOString()}`,
               'color: #ff4d4f; font-weight: bold',
               'color: inherit',

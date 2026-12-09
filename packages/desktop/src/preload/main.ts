@@ -361,24 +361,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
   }) => ipcRenderer.invoke('org:getSessionMcpServer', params),
   orgExecuteTool: (params: {
     tool: string;
-    args: Record<string, any>;
+    args: Record<string, unknown>;
     role?: string;
     deptId?: string;
     projectId?: string;
     deptWorkspacePath?: string;
   }) => ipcRenderer.invoke('org:executeTool', params),
-  orgSendToolResponse: (payload: { callId: string; success: boolean; result?: any; error?: string }) => {
+  orgSendToolResponse: (payload: { callId: string; success: boolean; result?: unknown; error?: string }) => {
     ipcRenderer.send('org:execute-tool-response', payload);
   },
-  onOrgExecuteToolCall: (callback: (payload: { callId: string; tool: string; args: any; meta: any }) => void) => {
-    const subscription = (_event: unknown, payload: any) => callback(payload);
+  onOrgExecuteToolCall: (
+    callback: (payload: { callId: string; tool: string; args: Record<string, unknown>; meta: unknown }) => void
+  ) => {
+    const subscription = (_event: unknown, payload: unknown) =>
+      callback(payload as { callId: string; tool: string; args: Record<string, unknown>; meta: unknown });
     ipcRenderer.on('org:execute-tool-call', subscription);
     return () => {
       ipcRenderer.removeListener('org:execute-tool-call', subscription);
     };
   },
-  onOrgLiveStep: (callback: (payload: { step: string; tool?: string; args?: any }) => void) => {
-    const subscription = (_event: unknown, payload: any) => callback(payload);
+  onOrgLiveStep: (callback: (payload: { step: string; tool?: string; args?: unknown }) => void) => {
+    const subscription = (_event: unknown, payload: unknown) =>
+      callback(payload as { step: string; tool?: string; args?: unknown });
     ipcRenderer.on('org:live-step', subscription);
     return () => {
       ipcRenderer.removeListener('org:live-step', subscription);
@@ -396,7 +400,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
       filePath?: string;
     }) => void
   ) => {
-    const subscription = (_event: unknown, payload: any) => callback(payload);
+    const subscription = (_event: unknown, payload: unknown) =>
+      callback(
+        payload as {
+          requestId: string;
+          expiresAt?: number;
+          kind: 'shell' | 'file_write' | 'file_read';
+          projectId: string;
+          reason: string;
+          command?: string;
+          cwd?: string;
+          filePath?: string;
+        }
+      );
     ipcRenderer.on('org:approval-request', subscription);
     return () => {
       ipcRenderer.removeListener('org:approval-request', subscription);
@@ -431,7 +447,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     startedAt: number;
     toolExecutions: Array<{
       tool: string;
-      args: Record<string, any>;
+      args: Record<string, unknown>;
       success: boolean;
       error?: string;
       durationMs?: number;

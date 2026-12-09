@@ -796,11 +796,11 @@ export class OrgDelegationEngine {
     workspacePath: string,
     projectId?: string
   ): Promise<{
-    sessionMcpServers: any[];
+    sessionMcpServers: unknown[];
     orgRole: 'ceo' | 'department_head' | 'team_lead' | 'project_head';
     boundProjectId?: string;
   }> {
-    const sessionMcpServers: any[] = [];
+    const sessionMcpServers: unknown[] = [];
     const orgRole: 'ceo' | 'department_head' | 'team_lead' | 'project_head' =
       agent.role === 'ceo'
         ? 'ceo'
@@ -827,7 +827,7 @@ export class OrgDelegationEngine {
         if (proj) {
           boundProjectId = proj.id;
           if (approvalPolicy === undefined) {
-            approvalPolicy = (proj as any).approvalPolicy;
+            approvalPolicy = (proj as { approvalPolicy?: string }).approvalPolicy;
           }
         }
       }
@@ -983,8 +983,14 @@ export class OrgDelegationEngine {
     const linkedId = opts.agent.linkedAssistantId || opts.agent.canonicalAgentId;
     let assistantId = linkedId || opts.agent.id;
     let resolvedModel: { id: string; use_model: string; provider_id?: string } | undefined;
-    let resolvedAssistant: any = null;
-    let linkedAssistant: any = null;
+    type AssistantSummary = NonNullable<Awaited<ReturnType<typeof ipcBridge.assistants.list.invoke>>>[number] & {
+      models?: Array<string | { id?: string; name?: string; value?: string }>;
+      enabled_skills?: Array<string | { id?: string }>;
+      rules?: { content?: string };
+      agent?: { type?: string; acp_backend?: unknown };
+    };
+    let resolvedAssistant: AssistantSummary | null = null;
+    let linkedAssistant: AssistantSummary | null = null;
     let linkedSkillIds: string[] = [];
     let linkedSystemPrompt = '';
 
@@ -1000,10 +1006,10 @@ export class OrgDelegationEngine {
       // 1. Resolve real available assistant from backend
       // First, try to find the exact linked assistant by canonicalAgentId
       let isAcp = opts.agent.assistant_backend === 'acp';
-      let acpAssistant: any = null;
-      let allAssistants: any[] = [];
+      let acpAssistant: AssistantSummary | null = null;
+      let allAssistants: AssistantSummary[] = [];
       try {
-        const assistants = (await ipcBridge.assistants.list.invoke()) ?? [];
+        const assistants = ((await ipcBridge.assistants.list.invoke()) ?? []) as AssistantSummary[];
         allAssistants = assistants;
         const enabled = assistants.filter((a) => a.enabled !== false);
 
@@ -1021,7 +1027,7 @@ export class OrgDelegationEngine {
           // Extract skills from linked assistant
           if (Array.isArray(linkedAssistant.enabled_skills) && linkedAssistant.enabled_skills.length > 0) {
             linkedSkillIds = linkedAssistant.enabled_skills
-              .map((s: any) => (typeof s === 'string' ? s : s.id))
+              .map((s: string | { id?: string }) => (typeof s === 'string' ? s : s.id || ''))
               .filter(Boolean);
           }
           // Extract system prompt from linked assistant
@@ -1194,8 +1200,9 @@ export class OrgDelegationEngine {
                   (a) => a.id === assistantId || a.id === opts.agent.canonicalAgentId || a.name === opts.agent.name
                 );
                 if (targetAgentInfo?.available_models && Array.isArray(targetAgentInfo.available_models)) {
-                  cliModels = targetAgentInfo.available_models.map((m: any) =>
-                    typeof m === 'string' ? m : m.id || m.name || m.value
+                  cliModels = targetAgentInfo.available_models.map(
+                    (m: string | { id?: string; name?: string; value?: string }) =>
+                      typeof m === 'string' ? m : m.id || m.name || m.value || ''
                   );
                 }
               }
@@ -1271,9 +1278,11 @@ export class OrgDelegationEngine {
           }
         }
 
+        type CreateConvParams = Parameters<typeof ipcBridge.conversation.create.invoke>[0];
         try {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const createdConv = (await ipcBridge.conversation.create.invoke(createPayload as any)) as {
+          const createdConv = (await ipcBridge.conversation.create.invoke(
+            createPayload as unknown as CreateConvParams
+          )) as {
             id?: string;
           } | null;
           convId = createdConv?.id;
@@ -1301,8 +1310,9 @@ export class OrgDelegationEngine {
           if (linkedSkillIds.length > 0) {
             fallbackPayload.preset_enabled_skills = linkedSkillIds;
           }
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const fallbackConv = (await ipcBridge.conversation.create.invoke(fallbackPayload as any)) as {
+          const fallbackConv = (await ipcBridge.conversation.create.invoke(
+            fallbackPayload as unknown as CreateConvParams
+          )) as {
             id?: string;
           } | null;
           convId = fallbackConv?.id;
@@ -1713,8 +1723,9 @@ export class OrgDelegationEngine {
           if (linkedSkillIds.length > 0) {
             createPayload.preset_enabled_skills = linkedSkillIds;
           }
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const freshConv = (await ipcBridge.conversation.create.invoke(createPayload as any)) as {
+          const freshConv = (await ipcBridge.conversation.create.invoke(
+            createPayload as unknown as Parameters<typeof ipcBridge.conversation.create.invoke>[0]
+          )) as {
             id?: string;
           } | null;
           if (freshConv?.id) {

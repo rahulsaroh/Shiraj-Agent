@@ -8,19 +8,19 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { Theme } from '@/common/theme/types';
 
 contextBridge.exposeInMainWorld('petConfirmAPI', {
-  onConfirmationAdd: (callback: (data: any) => void) => {
+  onConfirmationAdd: (callback: (data: unknown) => void) => {
     ipcRenderer.on('pet:confirm-add', (_event, data) => callback(data));
   },
-  onConfirmationUpdate: (callback: (data: any) => void) => {
+  onConfirmationUpdate: (callback: (data: unknown) => void) => {
     ipcRenderer.on('pet:confirm-update', (_event, data) => callback(data));
   },
-  onConfirmationRemove: (callback: (data: any) => void) => {
+  onConfirmationRemove: (callback: (data: unknown) => void) => {
     ipcRenderer.on('pet:confirm-remove', (_event, data) => callback(data));
   },
   onThemeChange: (callback: (theme: Theme) => void) => {
     ipcRenderer.on('pet:confirm-theme', (_event, theme) => callback(theme));
   },
-  respond: (data: { conversation_id: string; msg_id: string; call_id: string; data: any }) => {
+  respond: (data: { conversation_id: string; msg_id: string; call_id: string; data: unknown }) => {
     ipcRenderer.send('pet:confirm-respond', data);
   },
   dragStart: () => {

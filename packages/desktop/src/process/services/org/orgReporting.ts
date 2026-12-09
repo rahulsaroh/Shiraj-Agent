@@ -15,7 +15,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 
 export interface ToolExecutionSummary {
   tool: string;
-  args: Record<string, any>;
+  args: Record<string, unknown>;
   success: boolean;
   error?: string;
   durationMs?: number;

@@ -13,6 +13,8 @@ import { httpRequest } from '@/common/adapter/httpBridge';
 import { startWebHost, type WebHostHandle } from '@aionui/web-host';
 import { getDataPath } from './utils';
 import { startOrgRemoteServer, type OrgRemoteServerHandle } from '../services/org/orgRemoteServer';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('webuiConfig');
 
 const WEBUI_CONFIG_FILE = 'webui.config.json';
 const DESKTOP_WEBUI_ENABLED_KEY = 'webui.desktop.enabled';
@@ -350,7 +352,7 @@ export const restoreDesktopWebUIFromPreferences = async (): Promise<void> => {
 
   try {
     const handle = await startDesktopWebUI({ port: preferredPort, allowRemote });
-    console.log(
+    logger.info(
       `[WebUI] Auto-restored from desktop preferences (port=${handle.port}, allowRemote=${handle.allowRemote})`
     );
   } catch (error) {

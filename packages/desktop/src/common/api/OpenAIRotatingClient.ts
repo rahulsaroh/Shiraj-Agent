@@ -16,14 +16,14 @@ export class OpenAIRotatingClient extends RotatingApiClient<OpenAI> {
   constructor(api_keys: string, config: OpenAIClientConfig = {}, options: RotatingApiClientOptions = {}) {
     const createClient = (api_key: string) => {
       const cleanedApiKey = api_key.replace(/[\s\r\n\t]/g, '').trim();
-      const openaiConfig: any = {
+      const openaiConfig: ConstructorParameters<typeof OpenAI>[0] = {
         baseURL: config.baseURL,
         apiKey: cleanedApiKey,
         defaultHeaders: config.defaultHeaders,
       };
 
       if (config.httpAgent) {
-        openaiConfig.httpAgent = config.httpAgent;
+        (openaiConfig as { httpAgent?: unknown }).httpAgent = config.httpAgent;
       }
 
       return new OpenAI(openaiConfig);

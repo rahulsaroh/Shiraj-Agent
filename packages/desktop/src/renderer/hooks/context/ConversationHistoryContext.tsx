@@ -23,7 +23,11 @@ export const ConversationHistoryProvider: React.FC<React.PropsWithChildren> = ({
   // Strict dual-namespace isolation: exclude any conversation created under the Organization scope
   const workplaceConversations = useMemo(() => {
     return conversationListSync.conversations.filter((c) => {
-      const item = c as any;
+      const item = c as unknown as {
+        mode?: string;
+        scope?: string;
+        extra?: { mode?: string; orgConversationId?: string };
+      };
       if (item.mode === 'organization' || item.scope === 'organization') return false;
       if (item.extra?.mode === 'organization' || item.extra?.orgConversationId) return false;
       return true;

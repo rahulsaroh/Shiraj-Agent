@@ -23,6 +23,8 @@ import { beginConversationTurn, endConversationTurn } from '@/renderer/pages/con
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentModeOption } from '@/renderer/utils/model/agentTypes';
 import { processLocalCronResponse } from './localCronCommands';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('useAionrsMessage');
 
 type TokenUsage = {
   input_tokens?: number;
@@ -237,7 +239,7 @@ export const useAionrsMessage = (
       if (conversation_id !== message.conversation_id) {
         return;
       }
-      console.log(
+      logger.info(
         '[DEBUG aionrs event]',
         message.type,
         'msg_id:',

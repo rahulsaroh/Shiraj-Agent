@@ -115,18 +115,18 @@ export class DocumentConverter {
       }
 
       const sheet = workbook.Sheets[sheetName];
-      const data = XLSX.utils.sheet_to_json(sheet, { header: 1 }) as any[][];
+      const data = XLSX.utils.sheet_to_json(sheet, { header: 1 }) as unknown[][];
 
       if (data.length === 0) return;
 
       // 表头
-      const headers = data[0].map((cell: any) => String(cell || ''));
+      const headers = data[0].map((cell: unknown) => String(cell || ''));
       markdown += `| ${headers.join(' | ')} |\n`;
       markdown += `| ${headers.map(() => '---').join(' | ')} |\n`;
 
       // 数据行
       for (let i = 1; i < data.length; i++) {
-        const row = data[i].map((cell: any) => String(cell || ''));
+        const row = data[i].map((cell: unknown) => String(cell || ''));
         // 补齐列数
         while (row.length < headers.length) {
           row.push('');
@@ -164,12 +164,12 @@ export class DocumentConverter {
   /**
    * 解析 Markdown 表格
    */
-  private parseMarkdownTables(markdown: string): Array<{ name: string; data: any[][] }> {
-    const sheets: Array<{ name: string; data: any[][] }> = [];
+  private parseMarkdownTables(markdown: string): Array<{ name: string; data: unknown[][] }> {
+    const sheets: Array<{ name: string; data: unknown[][] }> = [];
     const lines = markdown.split('\n');
 
-    let currentSheet: { name: string; data: any[][] } | null = null;
-    let currentTable: any[][] = [];
+    let currentSheet: { name: string; data: unknown[][] } | null = null;
+    let currentTable: unknown[][] = [];
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();

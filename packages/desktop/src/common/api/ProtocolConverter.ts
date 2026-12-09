@@ -21,7 +21,7 @@ export interface ProtocolConverter<TInput, TOutput, TResponse> {
   /**
    * Convert target protocol response back to standard format
    */
-  convertResponse(response: any, originalModel: string): TResponse;
+  convertResponse(response: unknown, originalModel: string): TResponse;
 }
 
 /**
@@ -33,5 +33,5 @@ export interface ConverterConfig {
   /** Custom model mapping rules */
   modelMapping?: Record<string, string>;
   /** Additional converter-specific options */
-  options?: Record<string, any>;
+  options?: Record<string, unknown>;
 }

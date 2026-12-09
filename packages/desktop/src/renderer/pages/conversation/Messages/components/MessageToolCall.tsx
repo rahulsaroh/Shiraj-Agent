@@ -31,9 +31,9 @@ const statusToBadge = (status: NormalizedToolStatus): BadgeProps['status'] => {
 };
 
 const ReplacePreview: React.FC<{ message: IMessageToolCall }> = ({ message }) => {
-  const file_path = message.content.args?.file_path || message.content.input?.file_path || '';
-  const old_string = message.content.args?.old_string ?? message.content.input?.old_string ?? '';
-  const new_string = message.content.args?.new_string ?? message.content.input?.new_string ?? '';
+  const file_path = String(message.content.args?.file_path ?? message.content.input?.file_path ?? '');
+  const old_string = String(message.content.args?.old_string ?? message.content.input?.old_string ?? '');
+  const new_string = String(message.content.args?.new_string ?? message.content.input?.new_string ?? '');
 
   const diffText = useMemo(() => {
     return createTwoFilesPatch(file_path, file_path, old_string, new_string, '', '', { context: 3 });

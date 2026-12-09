@@ -8,6 +8,8 @@ import { Message } from '@arco-design/web-react';
 import MonacoEditor from '@monaco-editor/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('HTMLViewer');
 
 interface HTMLPreviewProps {
   content: string;
@@ -428,7 +430,7 @@ const HTMLPreview: React.FC<HTMLPreviewProps> = ({ content, file_path, hideToolb
           <div
             className='px-12px py-6px text-13px text-t-primary hover:bg-bg-2 cursor-pointer transition-colors'
             onClick={() => {
-              console.log('[HTMLPreview] Element info:', contextMenu.element);
+              logger.info('[HTMLPreview] Element info:', contextMenu.element);
               messageApi.info(t('preview.html.printedToConsole'));
               setContextMenu(null);
             }}

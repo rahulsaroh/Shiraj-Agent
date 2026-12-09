@@ -225,8 +225,13 @@ export function collectMetrics(): QualityMetrics {
     }
 
     if (!isTestFile(rel)) {
-      anyCountNonTest += countMatches(content, /(:\s*any\b|\bas\s+any\b)/g);
-      consoleLogCountNonTest += countMatches(content, /\bconsole\.log\s*\(/g);
+      const codeOnly = content
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .split(/\r?\n/)
+        .filter((line) => !/^\s*(\/\/|\*)/.test(line))
+        .join('\n');
+      anyCountNonTest += countMatches(codeOnly, /(:\s*any\b|\bas\s+any\b)/g);
+      consoleLogCountNonTest += countMatches(codeOnly, /\bconsole\.log\s*\(/g);
     }
 
     if (/aionui/i.test(content)) filesContainingAionUi++;

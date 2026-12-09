@@ -480,12 +480,12 @@ export function registerOrgBridge(): void {
     }
   });
 
-  ipcMain.handle('org:saveFullBundle', async (_event, bundle: any): Promise<boolean> => {
+  ipcMain.handle('org:saveFullBundle', async (_event, bundle: unknown): Promise<boolean> => {
     try {
       if (!bundle || typeof bundle !== 'object') {
         return false;
       }
-      return await orgStorageService.saveFullBundle(bundle);
+      return await orgStorageService.saveFullBundle(bundle as import('@/types/organization').OrgStorageBundle);
     } catch (err) {
       console.error('[OrgBridge] saveFullBundle failed:', err);
       return false;
@@ -501,12 +501,12 @@ export function registerOrgBridge(): void {
     }
   });
 
-  ipcMain.handle('org:saveMembers', async (_event, members: any[]): Promise<boolean> => {
+  ipcMain.handle('org:saveMembers', async (_event, members: unknown[]): Promise<boolean> => {
     try {
       if (!Array.isArray(members)) {
         return false;
       }
-      return await orgStorageService.saveMembers(members);
+      return await orgStorageService.saveMembers(members as import('@/types/organization').OrgAgentMember[]);
     } catch (err) {
       console.error('[OrgBridge] saveMembers failed:', err);
       return false;
@@ -590,15 +590,16 @@ export function registerOrgBridge(): void {
           params.maxBytes,
           params.options
         );
-      } catch (err: any) {
-        if (err?.needsApproval) {
+      } catch (err: unknown) {
+        const approvalErr = err as { needsApproval?: boolean; reason?: string };
+        if (approvalErr?.needsApproval) {
           return {
             content: '',
             size: 0,
             truncated: false,
             needsApproval: true,
             targetFilePath: params.targetFilePath,
-            reason: err.reason,
+            reason: approvalErr.reason,
           };
         }
         throw err;
@@ -665,16 +666,17 @@ export function registerOrgBridge(): void {
       }
       try {
         return await OrgFolderTools.runShell(params.command, params.cwd, params.allowedWorkspace, params.options);
-      } catch (err: any) {
-        if (err?.needsApproval) {
+      } catch (err: unknown) {
+        const approvalErr = err as { needsApproval?: boolean; message?: string; reason?: string };
+        if (approvalErr?.needsApproval) {
           return {
             exitCode: 1,
             stdout: '',
-            stderr: err.message,
+            stderr: approvalErr.message || (err instanceof Error ? err.message : String(err)),
             timedOut: false,
             needsApproval: true,
             command: params.command,
-            reason: err.reason,
+            reason: approvalErr.reason,
           };
         }
         throw err;
@@ -792,7 +794,7 @@ export function registerOrgBridge(): void {
       _event,
       params: {
         tool: string;
-        args: Record<string, any>;
+        args: Record<string, unknown>;
         role?: OrgRole;
         deptId?: string;
         projectId?: string;
@@ -893,7 +895,7 @@ export function registerOrgBridge(): void {
         startedAt: number;
         toolExecutions: Array<{
           tool: string;
-          args: Record<string, any>;
+          args: Record<string, unknown>;
           success: boolean;
           error?: string;
           durationMs?: number;

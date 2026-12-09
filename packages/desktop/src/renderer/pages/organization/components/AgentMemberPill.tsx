@@ -150,18 +150,20 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
             e.stopPropagation();
             onClick?.(memberIdentity);
           }}
-          style={{
-            borderColor: isError ? '#EF4444' : isWorking || isHighlighted ? memberAccent : `${memberAccent}88`,
-            boxShadow: isWorking
-              ? `0 0 22px ${memberAccent}, inset 0 0 8px ${memberAccent}33`
-              : isHighlighted
-                ? `0 0 20px ${memberAccent}88, inset 0 0 12px ${memberAccent}22`
-                : `0 0 10px ${memberAccent}33`,
-            backgroundColor: 'rgba(15, 23, 42, 0.85)',
-            opacity: isDormant ? 0.55 : 1,
-            ['--glow-color' as any]: memberAccent,
-            ['--avatar-glow' as any]: memberAccent,
-          }}
+          style={
+            {
+              borderColor: isError ? '#EF4444' : isWorking || isHighlighted ? memberAccent : `${memberAccent}88`,
+              boxShadow: isWorking
+                ? `0 0 22px ${memberAccent}, inset 0 0 8px ${memberAccent}33`
+                : isHighlighted
+                  ? `0 0 20px ${memberAccent}88, inset 0 0 12px ${memberAccent}22`
+                  : `0 0 10px ${memberAccent}33`,
+              backgroundColor: 'rgba(15, 23, 42, 0.85)',
+              opacity: isDormant ? 0.55 : 1,
+              '--glow-color': memberAccent,
+              '--avatar-glow': memberAccent,
+            } as React.CSSProperties
+          }
           className={`relative w-220px p-10px rounded-12px cursor-pointer select-none backdrop-blur-md border border-solid transition-all duration-300 flex flex-col gap-6px ${
             isHighlighted ? 'scale-105 z-20' : 'hover:scale-102'
           } ${glowClass}`}
@@ -179,11 +181,13 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
               className={`relative rounded-full p-2px transition-all duration-300 ${
                 isWorking ? 'org-glow-avatar-working' : ''
               }`}
-              style={{
-                border: `1.5px solid ${isError ? '#EF4444' : memberAccent}`,
-                boxShadow: isWorking ? `0 0 12px ${memberAccent}` : undefined,
-                ['--avatar-glow' as any]: memberAccent,
-              }}
+              style={
+                {
+                  border: `1.5px solid ${isError ? '#EF4444' : memberAccent}`,
+                  boxShadow: isWorking ? `0 0 12px ${memberAccent}` : undefined,
+                  '--avatar-glow': memberAccent,
+                } as React.CSSProperties
+              }
             >
               <RobotAvatar
                 name={member.name}
@@ -269,21 +273,27 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
           e.stopPropagation();
           onClick?.(memberIdentity);
         }}
-        style={{
-          borderColor: isError
-            ? '#EF4444'
-            : isWorking || isHighlighted
-              ? memberAccent
-              : isShared
-                ? `${memberAccent}88`
-                : theme.borderColor,
-          backgroundColor: isHighlighted || isWorking ? `${memberAccent}22` : 'rgba(15, 23, 42, 0.65)',
-          boxShadow: isWorking ? `0 0 14px ${memberAccent}` : isHighlighted ? `0 0 12px ${memberAccent}66` : undefined,
-          opacity: isDormant ? 0.55 : theme.opacity,
-          transition: 'all 0.25s ease',
-          ['--avatar-glow' as any]: memberAccent,
-          ['--glow-color' as any]: memberAccent,
-        }}
+        style={
+          {
+            borderColor: isError
+              ? '#EF4444'
+              : isWorking || isHighlighted
+                ? memberAccent
+                : isShared
+                  ? `${memberAccent}88`
+                  : theme.borderColor,
+            backgroundColor: isHighlighted || isWorking ? `${memberAccent}22` : 'rgba(15, 23, 42, 0.65)',
+            boxShadow: isWorking
+              ? `0 0 14px ${memberAccent}`
+              : isHighlighted
+                ? `0 0 12px ${memberAccent}66`
+                : undefined,
+            opacity: isDormant ? 0.55 : theme.opacity,
+            transition: 'all 0.25s ease',
+            '--avatar-glow': memberAccent,
+            '--glow-color': memberAccent,
+          } as React.CSSProperties
+        }
         className={`group relative flex items-center gap-4px p-2px pr-6px rounded-full select-none cursor-pointer border border-solid backdrop-blur-sm ${
           isHighlighted ? 'scale-108 z-10' : 'hover:scale-105'
         } ${chipGlowClass}`}
@@ -291,10 +301,12 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
         {/* Avatar with animated accent ring when working */}
         <div
           className={`relative rounded-full transition-all duration-300 ${isWorking ? 'org-glow-avatar-working' : ''}`}
-          style={{
-            border: isShared || isWorking ? `1.5px solid ${isError ? '#EF4444' : memberAccent}` : undefined,
-            ['--avatar-glow' as any]: memberAccent,
-          }}
+          style={
+            {
+              border: isShared || isWorking ? `1.5px solid ${isError ? '#EF4444' : memberAccent}` : undefined,
+              '--avatar-glow': memberAccent,
+            } as React.CSSProperties
+          }
         >
           <RobotAvatar
             name={member.name}

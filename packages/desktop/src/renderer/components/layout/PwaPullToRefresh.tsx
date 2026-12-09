@@ -47,9 +47,9 @@ const PwaPullToRefresh: React.FC = () => {
       const nearest = getNearestScrollable(startTarget);
       const values: number[] = [
         typeof window.scrollY === 'number' ? window.scrollY : 0,
-        root && typeof (root as any).scrollTop === 'number' ? (root as any).scrollTop : 0,
-        layout && typeof (layout as any).scrollTop === 'number' ? (layout as any).scrollTop : 0,
-        nearest && typeof (nearest as any).scrollTop === 'number' ? (nearest as any).scrollTop : 0,
+        root && typeof root.scrollTop === 'number' ? root.scrollTop : 0,
+        layout && typeof layout.scrollTop === 'number' ? layout.scrollTop : 0,
+        nearest && typeof nearest.scrollTop === 'number' ? nearest.scrollTop : 0,
       ];
       const topMost = Math.max.apply(null, values);
       return topMost <= 0;

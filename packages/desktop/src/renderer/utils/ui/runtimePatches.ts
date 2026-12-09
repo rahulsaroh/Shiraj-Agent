@@ -39,7 +39,7 @@ const extractMessage = (value: unknown): string | undefined => {
   if (!value) return undefined;
   if (typeof value === 'string') return value;
   if (value instanceof Error) return value.message;
-  if (typeof value === 'object' && 'message' in value && typeof (value as any).message === 'string') {
+  if (typeof value === 'object' && 'message' in value && typeof (value as { message?: unknown }).message === 'string') {
     return (value as { message: string }).message;
   }
   return undefined;
@@ -62,11 +62,16 @@ const patchGlobalErrorListeners = () => {
 
   // Hook the top-level error listeners so we can filter ResizeObserver noise before
   // Arco overlays run (避免在 overlay 触发前就被 ResizeObserver 循环警告刷屏，同时保留真实报错).
-  window.addEventListener = ((type: any, listener: any, options: any) => {
+  window.addEventListener = ((
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions
+  ) => {
     if ((type === 'error' || type === 'unhandledrejection') && listener) {
-      const wrapped: EventListenerOrEventListenerObject = (event: any) => {
+      const wrapped: EventListenerOrEventListenerObject = (event: Event) => {
+        const errEvent = event as ErrorEvent & PromiseRejectionEvent;
         const message =
-          type === 'error' ? (extractMessage(event.error) ?? event.message) : extractMessage(event.reason);
+          type === 'error' ? (extractMessage(errEvent.error) ?? errEvent.message) : extractMessage(errEvent.reason);
         if (shouldSilence(message)) {
           event.preventDefault?.();
           event.stopImmediatePropagation?.();
@@ -83,8 +88,12 @@ const patchGlobalErrorListeners = () => {
     return nativeAdd(type, listener, options);
   }) as typeof window.addEventListener;
 
-  window.removeEventListener = ((type: any, listener: any, options: any) => {
-    if ((type === 'error' || type === 'unhandledrejection') && listenerMap.has(listener)) {
+  window.removeEventListener = ((
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | EventListenerOptions
+  ) => {
+    if ((type === 'error' || type === 'unhandledrejection') && listener && listenerMap.has(listener)) {
       const wrapped = listenerMap.get(listener) as EventListenerOrEventListenerObject;
       listenerMap.delete(listener);
       return nativeRemove(type, wrapped, options);
@@ -143,9 +152,11 @@ const patchGlobalErrorFilters = () => {
   }
 };
 
+let consoleResizeObserverPatched = false;
+
 const patchConsole = () => {
   // Console patch mirrors the listener filters so devtools logs stay clean（控制台同样做拦截，防止被重复警告淹没）.
-  if (typeof console !== 'undefined' && !console.__AionResizeObserverPatched__) {
+  if (typeof console !== 'undefined' && !consoleResizeObserverPatched) {
     const rawError = console.error.bind(console);
     console.error = (...args: unknown[]) => {
       if (args.some((arg) => shouldSilence(extractMessage(arg)))) {
@@ -153,7 +164,7 @@ const patchConsole = () => {
       }
       rawError(...args);
     };
-    console.__AionResizeObserverPatched__ = true;
+    consoleResizeObserverPatched = true;
   }
 };
 

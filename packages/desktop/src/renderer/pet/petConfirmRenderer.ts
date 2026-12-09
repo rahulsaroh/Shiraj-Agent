@@ -6,7 +6,7 @@
 
 import { applyTheme } from '@/renderer/utils/theme/applyTheme';
 
-interface IConfirmation<Option = any> {
+interface IConfirmation<Option = unknown> {
   title?: string;
   id: string;
   action?: string;
@@ -87,7 +87,7 @@ function renderConfirmation(confirmation: IConfirmation): void {
 /**
  * Send response to main process.
  */
-function respond(value: any): void {
+function respond(value: unknown): void {
   if (!currentConfirmation) return;
 
   window.petConfirmAPI.respond({

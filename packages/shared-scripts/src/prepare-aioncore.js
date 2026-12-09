@@ -123,7 +123,7 @@ function prepareManagedResources(binaryPath, targetDir) {
   ensureDirectory(bundleOut);
   ensureDirectory(dataDir);
 
-  console.log(`  Preparing managed resources under ${path.relative(process.cwd(), bundleOut)}`);
+  console.info(`  Preparing managed resources under ${path.relative(process.cwd(), bundleOut)}`);
   execFileSync(binaryPath, ['--data-dir', dataDir, 'prepare-managed-resources', '--bundle-out', bundleOut], {
     stdio: 'inherit',
     env: {
@@ -211,7 +211,7 @@ function getDownloadUrl(assetName, tag) {
 }
 
 function downloadFile(url, outputPath) {
-  console.log(`  Downloading aioncore from ${url}`);
+  console.info(`  Downloading aioncore from ${url}`);
   if (process.platform === 'win32') {
     const ps = `$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri '${url}' -OutFile '${outputPath.replace(/'/g, "''")}'`;
     execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
@@ -378,7 +378,7 @@ function downloadAndExtractActionsArtifact(platform, arch, runId) {
   const downloadUrl =
     artifact.archive_download_url ||
     `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/actions/artifacts/${artifact.id}/zip`;
-  console.log(`  Downloading aioncore from AionCore run ${runId} artifact ${expectedArtifactName}`);
+  console.info(`  Downloading aioncore from AionCore run ${runId} artifact ${expectedArtifactName}`);
   downloadFileWithAuth(downloadUrl, artifactZipPath);
   extractArchive(artifactZipPath, artifactExtractDir, platform);
 
@@ -458,7 +458,7 @@ function prepareAioncore(options) {
         throw new Error('Failed to resolve latest aioncore release tag from GitHub API');
       }
       tag = resolved;
-      console.log(`Resolved aioncore "latest" → ${tag}`);
+      console.info(`Resolved aioncore "latest" → ${tag}`);
     } else {
       tag = version.startsWith('v') ? version : `v${version}`;
     }
@@ -468,7 +468,7 @@ function prepareAioncore(options) {
   const binaryName = getBinaryName(platform);
   const targetBinaryPath = path.join(targetDir, binaryName);
 
-  console.log(
+  console.info(
     `Preparing aioncore for ${runtimeKey} (${actionsRunId ? `actions run: ${actionsRunId}` : `version: ${tag}`})`
   );
 
@@ -499,7 +499,7 @@ function prepareAioncore(options) {
       };
       writeJson(path.join(targetDir, 'manifest.json'), manifest);
       verifyPreparedAioncoreBundle(projectRoot, platform, arch);
-      console.log(`  Using local aioncore bundle: ${resolvedLocalBundleDir}`);
+      console.info(`  Using local aioncore bundle: ${resolvedLocalBundleDir}`);
       return { prepared: true, dir: targetDir, sourceType: 'local-bundle' };
     }
     console.warn(`  Local aioncore bundle is incomplete or missing: ${resolvedLocalBundleDir}`);
@@ -521,7 +521,7 @@ function prepareAioncore(options) {
       artifactName: result.artifactName,
       url: result.url,
     };
-    console.log(`  Downloaded from GitHub Actions artifact`);
+    console.info(`  Downloaded from GitHub Actions artifact`);
   }
 
   // 2. Download from GitHub releases.
@@ -532,7 +532,7 @@ function prepareAioncore(options) {
       tempDir = result.tempDir;
       sourceType = 'download';
       sourceDetail = { url: result.url };
-      console.log(`  Downloaded from GitHub releases`);
+      console.info(`  Downloaded from GitHub releases`);
     } catch (error) {
       console.warn(`  Download failed: ${error.message}`);
     }
@@ -547,7 +547,7 @@ function prepareAioncore(options) {
         sourcePath = resolvedLocalBinary;
         sourceType = 'local-binary';
         sourceDetail = { path: resolvedLocalBinary };
-        console.log(`  Using local aioncore binary: ${resolvedLocalBinary}`);
+        console.info(`  Using local aioncore binary: ${resolvedLocalBinary}`);
       } else {
         console.warn(`  Local aioncore binary not found: ${resolvedLocalBinary}`);
       }
@@ -575,10 +575,10 @@ function prepareAioncore(options) {
 
     writeJson(path.join(targetDir, 'manifest.json'), manifest);
     verifyPreparedAioncoreBundle(projectRoot, platform, arch);
-    console.log(
+    console.info(
       `  Bundled aioncore prepared: resources/bundled-aioncore/${runtimeKey}/${binaryName} [source=${sourceType}]`
     );
-    console.log(`  Bundled managed resources prepared: ${bundledManagedResourcesDir}`);
+    console.info(`  Bundled managed resources prepared: ${bundledManagedResourcesDir}`);
 
     if (tempDir) removeDirectorySafe(tempDir);
     return { prepared: true, dir: targetDir, sourceType };

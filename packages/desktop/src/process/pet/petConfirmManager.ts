@@ -10,6 +10,8 @@ import type { IConfirmation } from '@/common/chat/chatLib';
 import { ipcBridge } from '@/common';
 import i18n from '@process/services/i18n';
 import { getCachedTheme, onThemeChanged } from '@process/bridge/themeBridge';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('petConfirmManager');
 
 // petConfirmManager is dynamically imported → rollup places it in out/main/chunks/,
 // so __dirname is out/main/chunks/ and we need '../..' to reach out/.
@@ -17,9 +19,9 @@ const PRELOAD_DIR = path.join(__dirname, '..', '..', 'preload');
 const RENDERER_DIR = path.join(__dirname, '..', '..', 'renderer', 'pet');
 
 let confirmWindow: BrowserWindow | null = null;
-let currentConfirmations = new Map<string, IConfirmation<any> & { conversation_id: string }>();
+let currentConfirmations = new Map<string, IConfirmation<unknown> & { conversation_id: string }>();
 let anchorBounds: { x: number; y: number; width: number; height: number } | null = null;
-let pendingConfirmations: Array<IConfirmation<any> & { conversation_id: string }> = [];
+let pendingConfirmations: Array<IConfirmation<unknown> & { conversation_id: string }> = [];
 let windowReady = false;
 // User-overridden confirm window position (set when user drags the window).
 // Persists for the current app session only; cleared on destroy.
@@ -198,7 +200,7 @@ function createConfirmWindow(): void {
     windowReady = false;
   });
 
-  console.log('[PetConfirm] Confirm window created');
+  logger.info('[PetConfirm] Confirm window created');
 }
 
 /**
@@ -211,7 +213,7 @@ function destroyConfirmWindow(): void {
   confirmWindow = null;
   windowReady = false;
   pendingConfirmations = [];
-  console.log('[PetConfirm] Confirm window destroyed');
+  logger.info('[PetConfirm] Confirm window destroyed');
 }
 
 /**
@@ -236,7 +238,7 @@ function loadContent(): void {
 /**
  * Show confirmation in window.
  */
-function showConfirmation(confirmation: IConfirmation<any> & { conversation_id: string }): void {
+function showConfirmation(confirmation: IConfirmation<unknown> & { conversation_id: string }): void {
   currentConfirmations.set(confirmation.id, confirmation);
   const translated = translateConfirmation(confirmation);
 
@@ -257,7 +259,7 @@ function showConfirmation(confirmation: IConfirmation<any> & { conversation_id: 
 /**
  * Update confirmation in window.
  */
-function updateConfirmation(confirmation: IConfirmation<any> & { conversation_id: string }): void {
+function updateConfirmation(confirmation: IConfirmation<unknown> & { conversation_id: string }): void {
   currentConfirmations.set(confirmation.id, confirmation);
 
   if (confirmWindow && !confirmWindow.isDestroyed()) {
@@ -327,8 +329,8 @@ function registerIpcHandlers(): void {
 
   ipcMain.on(
     'pet:confirm-respond',
-    (_event, data: { conversation_id: string; msg_id: string; call_id: string; data: any }) => {
-      console.log('[PetConfirm] Received response:', JSON.stringify(data));
+    (_event, data: { conversation_id: string; msg_id: string; call_id: string; data: unknown }) => {
+      logger.info('[PetConfirm] Received response:', JSON.stringify(data));
 
       // Remove from local tracking
       const confirmation = Array.from(currentConfirmations.values()).find(

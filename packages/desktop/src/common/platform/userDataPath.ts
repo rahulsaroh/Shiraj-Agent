@@ -7,6 +7,8 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { createLogger } from '../utils/logger';
+const logger = createLogger('userDataPath');
 
 let configuredUserDataDir: string | null = null;
 
@@ -476,12 +478,12 @@ export function migrateLegacyUserDataIfNeeded(
       // Target directory already contains valid user data — NEVER overwrite or delete existing data
       return;
     }
-    console.log(
+    logger.info(
       `[AionUi:Portable] Target database is empty. Migrating existing user data from ${sourceDir} to ${targetDataDir}...`
     );
   }
 
-  console.log(`[AionUi:Portable] Migrating existing user data from ${sourceDir} to ${targetDataDir}...`);
+  logger.info(`[AionUi:Portable] Migrating existing user data from ${sourceDir} to ${targetDataDir}...`);
   try {
     // Only copy relevant app data: the database directory, config, and auth/settings/browser files
     const ESSENTIAL_ITEMS = [
@@ -506,7 +508,7 @@ export function migrateLegacyUserDataIfNeeded(
         fs.copyFileSync(srcItem, destItem);
       }
     }
-    console.log(`[AionUi:Portable] Migration complete.`);
+    logger.info(`[AionUi:Portable] Migration complete.`);
   } catch (err) {
     console.error(`[AionUi:Portable] Error during user data migration:`, err);
   }
@@ -567,7 +569,7 @@ export function rebasePortableDatabase(targetDataDir: string): void {
   }
 
   if (lastDataDir && path.resolve(lastDataDir) !== path.resolve(currentDataDir)) {
-    console.log(`[AionUi:Portable] Rebasing database paths from "${lastDataDir}" to "${currentDataDir}"...`);
+    logger.info(`[AionUi:Portable] Rebasing database paths from "${lastDataDir}" to "${currentDataDir}"...`);
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const Database = require('better-sqlite3');
@@ -606,7 +608,7 @@ export function rebasePortableDatabase(targetDataDir: string): void {
           `%${oldNorm}%`
         );
 
-        console.log(`[AionUi:Portable] Database paths rebased successfully.`);
+        logger.info(`[AionUi:Portable] Database paths rebased successfully.`);
       } finally {
         db.close();
       }
@@ -664,7 +666,7 @@ export function scanAndPrepareDataDir(targetDataDir: string): void {
     // 1. Check if aionui-backend.db exists at root of targetDataDir (e.g. if user placed DB directly in folder)
     const rootDb = path.join(targetDataDir, 'aionui-backend.db');
     if (fs.existsSync(rootDb) && fs.statSync(rootDb).size > 0) {
-      console.log(
+      logger.info(
         `[AionUi] Found database at root of ${targetDataDir}, copying to ${targetDb} without deleting source...`
       );
       try {
@@ -698,7 +700,7 @@ export function scanAndPrepareDataDir(targetDataDir: string): void {
         }
 
         if (newestBackupDir) {
-          console.log(`[AionUi] Restoring database from backup ${newestBackupDir} without deleting anything...`);
+          logger.info(`[AionUi] Restoring database from backup ${newestBackupDir} without deleting anything...`);
           const backupDb = path.join(newestBackupDir, 'aionui-backend.db');
           fs.copyFileSync(backupDb, targetDb);
           const backupWal = `${backupDb}-wal`;

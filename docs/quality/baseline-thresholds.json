@@ -1,7 +1,7 @@
 {
   "maxFilesOver800Lines": 45,
-  "maxAnyCountNonTest": 199,
-  "maxConsoleLogCountNonTest": 186,
+  "maxAnyCountNonTest": 0,
+  "maxConsoleLogCountNonTest": 0,
   "maxRawInteractiveHtmlCount": 106,
   "maxHardcodedHexColorCount": 421,
   "maxEmojiIconCount": 412,

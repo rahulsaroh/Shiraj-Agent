@@ -41,7 +41,7 @@ import SharedMemberHeaderNode from './components/SharedMemberHeaderNode';
 import OrgCanvasTitleBlock from './components/OrgCanvasTitleBlock';
 import OrgCanvasLegend from './components/OrgCanvasLegend';
 import { layoutOrgChart } from './utils/layoutOrgChart';
-import { createDepartmentShell } from './utils/orgCoherence';
+import { createDepartmentShell, flattenTeams } from './utils/orgCoherence';
 import { requestDepartmentFolder } from './utils/orgPathUtils';
 import { WorkspaceFolderSelect } from '@renderer/components/workspace';
 import './orgGlow.css';
@@ -124,7 +124,12 @@ const CanvasInner: React.FC = () => {
   const [editingDepartmentId, setEditingDepartmentId] = useState<string | null>(null);
   const [editEntity, setEditEntity] = useState<{
     type: 'department' | 'team' | 'member' | 'project' | 'ceo';
-    data: any;
+    data:
+      | OrgAgentMember
+      | import('@/types/organization').OrgTeamNode
+      | import('@/types/organization').OrgDepartmentNode
+      | RootCEO
+      | OrgProject;
     context: { departmentId?: string; teamId?: string };
   } | null>(null);
 
@@ -143,7 +148,7 @@ const CanvasInner: React.FC = () => {
     const memberObjMap: Record<string, OrgAgentMember> = {};
 
     hierarchy.departments.forEach((dept) => {
-      dept.teams.forEach((team) => {
+      flattenTeams(dept.teams).forEach((team) => {
         team.specialistMembers.forEach((spec) => {
           const identity = spec.backendSlotId || spec.id;
           counts[identity] = (counts[identity] || 0) + 1;
@@ -243,7 +248,9 @@ const CanvasInner: React.FC = () => {
       setCollapsedTeamMemberIds(
         new Set(
           hierarchy.departments.flatMap((department) =>
-            department.teams.filter((team) => team.specialistMembers.length > 0).map((team) => team.id)
+            flattenTeams(department.teams)
+              .filter((team) => team.specialistMembers.length > 0)
+              .map((team) => team.id)
           )
         )
       );
@@ -265,7 +272,7 @@ const CanvasInner: React.FC = () => {
         setSelectedTeam(null);
         setSelectedProject(null);
       } else if (nodeType === 'team') {
-        const team = hierarchy.departments.flatMap((d) => d.teams).find((t) => t.id === nodeId);
+        const team = hierarchy.departments.flatMap((d) => flattenTeams(d.teams)).find((t) => t.id === nodeId);
         setSelectedTeam(nodeId);
         if (team) setSelectedDepartment(team.departmentId);
         setSelectedProject(null);
@@ -307,7 +314,7 @@ const CanvasInner: React.FC = () => {
         const dept = hierarchy.departments.find((d) => d.id === nodeId);
         setEditEntity({ type: 'department', data: dept ?? null, context: { departmentId: nodeId } });
       } else if (nodeType === 'team') {
-        const team = hierarchy.departments.flatMap((d) => d.teams).find((t) => t.id === nodeId);
+        const team = hierarchy.departments.flatMap((d) => flattenTeams(d.teams)).find((t) => t.id === nodeId);
         setEditEntity({
           type: 'team',
           data: team ?? null,
@@ -388,8 +395,9 @@ const CanvasInner: React.FC = () => {
           onSelectMember: (memberId: string) => handleSelectNode(memberId, 'member'),
           onSetFolder: (nodeId: string) => handleSetFolder(nodeId, 'department'),
           onEditMember: (memberId: string) => {
-            const member = dept.teams.flatMap((t) => t.specialistMembers).find((m) => m.id === memberId);
-            const team = dept.teams.find((t) => t.specialistMembers.some((m) => m.id === memberId));
+            const deptTeams = flattenTeams(dept.teams);
+            const member = deptTeams.flatMap((t) => t.specialistMembers).find((m) => m.id === memberId);
+            const team = deptTeams.find((t) => t.specialistMembers.some((m) => m.id === memberId));
             setEditEntity({
               type: 'member',
               data: member ?? null,
@@ -613,7 +621,7 @@ const CanvasInner: React.FC = () => {
       }
 
       if (edge.type === 'tether') {
-        const edgeCanonicalId = (edge.data as any)?.canonicalId;
+        const edgeCanonicalId = (edge.data as { canonicalId?: string } | undefined)?.canonicalId;
         const isHighlighted = Boolean(activeSharedAgentId && edgeCanonicalId === activeSharedAgentId);
         const isWorkingTether = propagation.workingEdgeIds.has(edge.id);
         const isDimmed = Boolean(activeSharedAgentId && edgeCanonicalId !== activeSharedAgentId) && !isWorkingTether;
@@ -644,7 +652,7 @@ const CanvasInner: React.FC = () => {
         const member = node.data.member as OrgAgentMember;
         const status = nodeStatuses[member.id] || member.status;
         const appearsInTeams = hierarchy.departments
-          .flatMap((department) => department.teams)
+          .flatMap((department) => flattenTeams(department.teams))
           .filter((team) =>
             [
               team.teamLeadAgent,
@@ -669,7 +677,7 @@ const CanvasInner: React.FC = () => {
         if (computeLifecycleStatus(dept.lastActiveAt, nodeStatuses[dept.id] || dept.status) === 'dormant') {
           matched.add(dept.id);
         }
-        dept.teams.forEach((team) => {
+        flattenTeams(dept.teams).forEach((team) => {
           if (computeLifecycleStatus(team.lastActiveAt, nodeStatuses[team.id] || team.status) === 'dormant') {
             matched.add(team.id);
           }
@@ -695,7 +703,7 @@ const CanvasInner: React.FC = () => {
       return {
         ...node,
         data: {
-          ...(node.data as any),
+          ...(node.data as Record<string, unknown>),
           isDimmed,
         },
         style: {

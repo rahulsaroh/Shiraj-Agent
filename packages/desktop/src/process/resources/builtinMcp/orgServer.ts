@@ -24,14 +24,57 @@ const logDiagnostic = (message: string): void => {
   process.stderr.write(`[builtin-mcp-org] ${message}\n`);
 };
 
-interface OrgLocalDb {
+type OrgMemberRecord = {
+  id: string;
+  canonicalAgentId?: string;
+  name: string;
+  role: string;
+  skills?: string[];
+  systemPrompt?: string;
+  assignedTeamIds?: string[];
+  lastActiveAt?: number;
+  status?: string;
+};
+
+type OrgTeamRecord = {
+  id: string;
+  name: string;
+  parentTeamId?: string | null;
+  specialistMembers?: OrgMemberRecord[];
+  subTeams?: OrgTeamRecord[];
+};
+
+type OrgProjectRecord = {
+  id: string;
+  name: string;
+  departmentId: string;
+  workspacePath?: string;
+  goal?: string;
+  memberIds?: string[];
+  updatedAt?: number;
+};
+
+type OrgDeptRecord = {
+  id: string;
+  name: string;
+  workspacePath?: string;
+  description?: string;
+  teams?: OrgTeamRecord[];
+};
+
+type OrgHierarchyRecord = {
+  rootCeo?: { workspacePath?: string };
+  departments?: OrgDeptRecord[];
+};
+
+type OrgLocalDb = {
   prepare(sql: string): {
-    get(...params: any[]): any;
-    all(...params: any[]): any[];
-    run(...params: any[]): any;
+    get(...params: unknown[]): unknown;
+    all(...params: unknown[]): unknown[];
+    run(...params: unknown[]): unknown;
   };
   exec(sql: string): void;
-}
+};
 
 let orgDb: OrgLocalDb | null = null;
 
@@ -149,7 +192,7 @@ function execLocalOrgTool(
   role: string,
   deptId?: string,
   projectId?: string
-): { success: boolean; result?: any; error?: string } | null {
+): { success: boolean; result?: unknown; error?: string } | null {
   try {
     const db = openOrgDb();
 
@@ -165,18 +208,18 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
 
-        const hierarchy = hierarchyRow ? JSON.parse(hierarchyRow.value) : { rootCeo: {}, departments: [] };
-        const allProjects: any[] = projectsRow ? JSON.parse(projectsRow.value) : [];
-        const allMembers: any[] = membersRow ? JSON.parse(membersRow.value) : [];
+        const hierarchy = (hierarchyRow ? JSON.parse(hierarchyRow.value) : { rootCeo: {}, departments: [] }) as OrgHierarchyRecord;
+        const allProjects = (projectsRow ? JSON.parse(projectsRow.value) : []) as OrgProjectRecord[];
+        const allMembers = (membersRow ? JSON.parse(membersRow.value) : []) as OrgMemberRecord[];
 
         let depts = hierarchy.departments || [];
         let projs = allProjects;
         if ((role === 'department_head' || role === 'team_lead') && deptId) {
-          depts = depts.filter((d: any) => d.id === deptId);
-          projs = projs.filter((p: any) => p.departmentId === deptId);
+          depts = depts.filter((d) => d.id === deptId);
+          projs = projs.filter((p) => p.departmentId === deptId);
         }
 
-        const deptIds = new Set(depts.map((d: any) => d.id));
+        const deptIds = new Set(depts.map((d) => d.id));
 
         const memberMap = new Map<string, { id: string; name: string; role: string; skills?: string[] }>();
         for (const m of allMembers) {
@@ -184,37 +227,55 @@ function execLocalOrgTool(
             memberMap.set(m.id, { id: m.id, name: m.name, role: m.role, skills: m.skills });
           }
         }
-        for (const d of depts) {
-          for (const t of d.teams || []) {
+        const collectMembersFromTeams = (teams: OrgTeamRecord[]) => {
+          for (const t of teams || []) {
             for (const sm of t.specialistMembers || []) {
               if (sm && sm.id && !memberMap.has(sm.id)) {
                 memberMap.set(sm.id, { id: sm.id, name: sm.name, role: sm.role, skills: sm.skills });
               }
             }
+            if (Array.isArray(t.subTeams) && t.subTeams.length > 0) {
+              collectMembersFromTeams(t.subTeams);
+            }
           }
+        };
+        type SerializedTeam = {
+          id: string;
+          name: string;
+          parentTeamId: string | null;
+          specialistMembers: Array<{ id: string; name: string; role: string }>;
+          subTeams?: SerializedTeam[];
+        };
+        const serializeTeams = (teams: OrgTeamRecord[]): SerializedTeam[] =>
+          (teams || []).map((t) => ({
+            id: t.id,
+            name: t.name,
+            parentTeamId: t.parentTeamId ?? null,
+            specialistMembers: (t.specialistMembers || []).map((sm) => ({
+              id: sm.id,
+              name: sm.name,
+              role: sm.role,
+            })),
+            ...(Array.isArray(t.subTeams) && t.subTeams.length > 0 ? { subTeams: serializeTeams(t.subTeams) } : {}),
+          }));
+
+        for (const d of depts) {
+          collectMembersFromTeams(d.teams || []);
         }
 
         return {
           success: true,
           result: {
             masterRoot: hierarchy.rootCeo?.workspacePath || null,
-            departments: depts.map((d: any) => ({
+            departments: depts.map((d) => ({
               id: d.id,
               name: d.name,
               workspacePath: d.workspacePath,
               description: d.description,
-              teams: (d.teams || []).map((t: any) => ({
-                id: t.id,
-                name: t.name,
-                specialistMembers: (t.specialistMembers || []).map((sm: any) => ({
-                  id: sm.id,
-                  name: sm.name,
-                  role: sm.role,
-                })),
-              })),
+              teams: serializeTeams(d.teams || []),
               projects: projs
-                .filter((p: any) => p.departmentId === d.id)
-                .map((p: any) => ({
+                .filter((p) => p.departmentId === d.id)
+                .map((p) => ({
                   id: p.id,
                   name: p.name,
                   workspacePath: p.workspacePath,
@@ -222,7 +283,7 @@ function execLocalOrgTool(
                   memberIds: p.memberIds || [],
                 })),
             })),
-            projects: projs.map((p: any) => ({
+            projects: projs.map((p) => ({
               id: p.id,
               name: p.name,
               departmentId: p.departmentId,
@@ -287,7 +348,7 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
         if (stateRow) {
-          const allProjects: any[] = JSON.parse(stateRow.value);
+          const allProjects = JSON.parse(stateRow.value) as OrgProjectRecord[];
           let changed = false;
           const nextProjects = allProjects.map((p) => {
             if (p.id === pid) {
@@ -346,7 +407,7 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
         if (stateRow) {
-          const allProjects: any[] = JSON.parse(stateRow.value);
+          const allProjects = JSON.parse(stateRow.value) as OrgProjectRecord[];
           let changed = false;
           const nextProjects = allProjects.map((p) => {
             const shouldCheck = pid ? p.id === pid : did ? p.departmentId === did : true;
@@ -370,30 +431,37 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
         if (hierRow) {
-          const hier: any = JSON.parse(hierRow.value);
+          const hier = JSON.parse(hierRow.value) as OrgHierarchyRecord;
           let changed = false;
           if (hier.departments) {
-            hier.departments = hier.departments.map((d: any) => {
-              if (did && d.id !== did) return d;
-              return {
-                ...d,
-                teams: (d.teams || []).map((t: any) => {
-                  if (tid && t.id !== tid) return t;
+            const removeMemberFromTeams = (teams: OrgTeamRecord[]): OrgTeamRecord[] =>
+              (teams || []).map((t) => {
+                let nextTeam = t;
+                if (!tid || t.id === tid) {
                   const hasMem = (t.specialistMembers || []).some(
-                    (m: any) => m.id === mid || m.canonicalAgentId === mid
+                    (m) => m.id === mid || m.canonicalAgentId === mid
                   );
                   if (hasMem) {
                     changed = true;
                     removed = true;
-                    return {
+                    nextTeam = {
                       ...t,
-                      specialistMembers: t.specialistMembers.filter(
-                        (m: any) => m.id !== mid && m.canonicalAgentId !== mid
+                      specialistMembers: (t.specialistMembers || []).filter(
+                        (m) => m.id !== mid && m.canonicalAgentId !== mid
                       ),
                     };
                   }
-                  return t;
-                }),
+                }
+                if (Array.isArray(nextTeam.subTeams) && nextTeam.subTeams.length > 0) {
+                  nextTeam = { ...nextTeam, subTeams: removeMemberFromTeams(nextTeam.subTeams) };
+                }
+                return nextTeam;
+              });
+            hier.departments = hier.departments.map((d) => {
+              if (did && d.id !== did) return d;
+              return {
+                ...d,
+                teams: removeMemberFromTeams(d.teams || []),
               };
             });
           }
@@ -426,8 +494,8 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
         if (membersRow) {
-          const allMembers: any[] = JSON.parse(membersRow.value);
-          const nextMembers = allMembers.filter((m: any) => m.id !== mid && m.canonicalAgentId !== mid);
+          const allMembers = JSON.parse(membersRow.value) as OrgMemberRecord[];
+          const nextMembers = allMembers.filter((m) => m.id !== mid && m.canonicalAgentId !== mid);
           db.prepare('UPDATE org_state SET value = ?, updated_at = ? WHERE key = ?').run(
             JSON.stringify(nextMembers),
             Date.now(),
@@ -459,7 +527,7 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
         if (stateRow) {
-          const allProjects: any[] = JSON.parse(stateRow.value);
+          const allProjects = JSON.parse(stateRow.value) as OrgProjectRecord[];
           const nextProjects = allProjects.map((p) => {
             if (p.memberIds && p.memberIds.includes(mid)) {
               return { ...p, memberIds: p.memberIds.filter((id: string) => id !== mid) };
@@ -477,16 +545,21 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
         if (hierRow) {
-          const hier: any = JSON.parse(hierRow.value);
+          const hier = JSON.parse(hierRow.value) as OrgHierarchyRecord;
           if (hier.departments) {
-            hier.departments = hier.departments.map((d: any) => ({
-              ...d,
-              teams: (d.teams || []).map((t: any) => ({
+            const deleteMemberFromTeams = (teams: OrgTeamRecord[]): OrgTeamRecord[] =>
+              (teams || []).map((t) => ({
                 ...t,
                 specialistMembers: (t.specialistMembers || []).filter(
-                  (m: any) => m.id !== mid && m.canonicalAgentId !== mid
+                  (m) => m.id !== mid && m.canonicalAgentId !== mid
                 ),
-              })),
+                ...(Array.isArray(t.subTeams) && t.subTeams.length > 0
+                  ? { subTeams: deleteMemberFromTeams(t.subTeams) }
+                  : {}),
+              }));
+            hier.departments = hier.departments.map((d) => ({
+              ...d,
+              teams: deleteMemberFromTeams(d.teams || []),
             }));
             db.prepare('UPDATE org_state SET value = ?, updated_at = ? WHERE key = ?').run(
               JSON.stringify(hier),
@@ -547,9 +620,9 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
         if (stateRow) {
-          const allProjects: any[] = JSON.parse(stateRow.value);
+          const allProjects = JSON.parse(stateRow.value) as OrgProjectRecord[];
           let stateChanged = false;
-          const nextProjects = allProjects.map((p: any) => {
+          const nextProjects = allProjects.map((p) => {
             if (p.departmentId !== did) return p;
             const currentIds: string[] = p.memberIds || [];
             const nextIds = currentIds.filter((id) => !midSet.has(id));
@@ -572,18 +645,23 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
         if (hierRow) {
-          const hier: any = JSON.parse(hierRow.value);
+          const hier = JSON.parse(hierRow.value) as OrgHierarchyRecord;
           if (hier.departments) {
-            hier.departments = hier.departments.map((d: any) => {
+            const removeMembersFromTeams = (teams: OrgTeamRecord[]): OrgTeamRecord[] =>
+              (teams || []).map((t) => ({
+                ...t,
+                specialistMembers: (t.specialistMembers || []).filter(
+                  (m) => !midSet.has(m.id) && !midSet.has(m.canonicalAgentId ?? '')
+                ),
+                ...(Array.isArray(t.subTeams) && t.subTeams.length > 0
+                  ? { subTeams: removeMembersFromTeams(t.subTeams) }
+                  : {}),
+              }));
+            hier.departments = hier.departments.map((d) => {
               if (d.id !== did) return d;
               return {
                 ...d,
-                teams: (d.teams || []).map((t: any) => ({
-                  ...t,
-                  specialistMembers: (t.specialistMembers || []).filter(
-                    (m: any) => !midSet.has(m.id) && !midSet.has(m.canonicalAgentId)
-                  ),
-                })),
+                teams: removeMembersFromTeams(d.teams || []),
               };
             });
             db.prepare('UPDATE org_state SET value = ?, updated_at = ? WHERE key = ?').run(
@@ -659,14 +737,14 @@ function execLocalOrgTool(
         const membersRow = db.prepare('SELECT value FROM org_state WHERE key = ?').get('aionui:org-members') as
           | { value: string }
           | undefined;
-        const allMembers: any[] = membersRow ? JSON.parse(membersRow.value) : [];
-        const newMember: any = {
+        const allMembers = (membersRow ? JSON.parse(membersRow.value) : []) as OrgMemberRecord[];
+        const newMember: OrgMemberRecord = {
           id: memId,
           canonicalAgentId: memId,
           name,
           role: roleVal,
-          skills: args.skills || [],
-          systemPrompt: args.systemPrompt || '',
+          skills: Array.isArray(args.skills) ? args.skills.map(String) : [],
+          systemPrompt: typeof args.systemPrompt === 'string' ? args.systemPrompt : '',
           assignedTeamIds: [],
           lastActiveAt: now,
           status: 'idle',
@@ -712,7 +790,7 @@ function execLocalOrgTool(
         const membersRow = db.prepare('SELECT value FROM org_state WHERE key = ?').get('aionui:org-members') as
           | { value: string }
           | undefined;
-        const allMembers: any[] = membersRow ? JSON.parse(membersRow.value) : [];
+        const allMembers = (membersRow ? JSON.parse(membersRow.value) : []) as OrgMemberRecord[];
         const targetIndex = allMembers.findIndex((m) => m.id === memberId || m.canonicalAgentId === memberId);
         if (targetIndex === -1) {
           return { success: false, error: `Member "${memberId}" not found.` };
@@ -768,7 +846,7 @@ function execLocalOrgTool(
             | { value: string }
             | undefined;
           const hierarchy = hierarchyRow ? JSON.parse(hierarchyRow.value) : { departments: [] };
-          const allProjects: any[] = projectsRow ? JSON.parse(projectsRow.value) : [];
+          const allProjects = (projectsRow ? JSON.parse(projectsRow.value) : []) as OrgProjectRecord[];
           deptsCount = (hierarchy.departments || []).length;
           projsCount = allProjects.length;
         }
@@ -800,7 +878,7 @@ async function postToOrgBridge(
   port: string,
   token: string,
   payload: Record<string, unknown>
-): Promise<{ status: number; json?: { success: boolean; result?: any; error?: string }; errorText?: string }> {
+): Promise<{ status: number; json?: { success: boolean; result?: unknown; error?: string }; errorText?: string }> {
   const res = await fetch(`http://127.0.0.1:${port}/api/org-tool`, {
     method: 'POST',
     headers: {
@@ -814,14 +892,14 @@ async function postToOrgBridge(
     return { status: res.status, errorText: await res.text() };
   }
 
-  const json = (await res.json()) as { success: boolean; result?: any; error?: string };
+  const json = (await res.json()) as { success: boolean; result?: unknown; error?: string };
   return { status: res.status, json };
 }
 
 async function callBridgeTool(
   tool: string,
-  args: Record<string, any>
-): Promise<{ success: boolean; result?: any; error?: string }> {
+  args: Record<string, unknown>
+): Promise<{ success: boolean; result?: unknown; error?: string }> {
   let port = process.env.AIONUI_ORG_BRIDGE_PORT;
   let token = process.env.AIONUI_ORG_BRIDGE_TOKEN;
   const role = process.env.AIONUI_ORG_ROLE || 'ceo';
@@ -911,7 +989,7 @@ async function callBridgeTool(
   };
 }
 
-function formatToolResponse(response: { success: boolean; result?: any; error?: string }) {
+function formatToolResponse(response: { success: boolean; result?: unknown; error?: string }) {
   if (!response.success) {
     return {
       content: [
@@ -991,10 +1069,14 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
 
     server.tool(
       'create_team',
-      'Creates a new named team under a department. Reuses an existing team if one with the same name already exists in that department.',
+      'Creates a new named team under a department (or nested sub-team under parentTeamId, up to 5 levels deep). Reuses an existing team if one with the same name already exists at that level.',
       {
         departmentId: z.string().describe('ID of the parent department'),
         name: z.string().describe('Name of the team (e.g. "REA Reverse Engineering", "Flutter Core")'),
+        parentTeamId: z
+          .string()
+          .optional()
+          .describe('Optional parent team ID to create a nested sub-team (max depth 5)'),
       },
       async (args) => {
         const res = await callBridgeTool('create_team', args);
@@ -1307,10 +1389,15 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
 
     server.tool(
       'transfer_team',
-      'Transfers an existing team (and its members, conversations, and scheduled jobs) to another department.',
+      'Transfers an existing team (and its sub-teams, members, conversations, and scheduled jobs) to another department or parent team.',
       {
         teamId: z.string().describe('Existing team ID from list_org'),
         targetDepartmentId: z.string().describe('Destination department ID from list_org'),
+        targetParentTeamId: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('Optional destination parent team ID (null for department root)'),
       },
       async (args) => formatToolResponse(await callBridgeTool('transfer_team', args))
     );

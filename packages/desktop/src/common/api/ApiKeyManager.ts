@@ -6,6 +6,8 @@
 
 import { AuthType } from '@/common/types/provider/authType';
 import { maskApiKey } from '@/common/utils/protocolDetector';
+import { createLogger } from '../utils/logger';
+const logger = createLogger('ApiKeyManager');
 
 /**
  * Multi-API Key Manager with Time-based Blacklisting
@@ -83,13 +85,13 @@ export class ApiKeyManager {
       const previousIndex = this.currentIndex;
       this.currentIndex = availableIndex;
       this.updateEnvironment();
-      console.log(
+      logger.info(
         `[MultiKey] Rotated ${this.authType}: #${previousIndex + 1} → #${this.currentIndex + 1}/${this.keys.length}`
       );
       return true;
     }
 
-    console.log(`[MultiKey] All keys blacklisted for ${this.authType}, falling back`);
+    logger.info(`[MultiKey] All keys blacklisted for ${this.authType}, falling back`);
     return false;
   }
 
@@ -101,7 +103,7 @@ export class ApiKeyManager {
     this.blacklistedUntil.set(this.currentIndex, recoveryTime);
 
     const recoveryDate = new Date(recoveryTime);
-    console.log(
+    logger.info(
       `[MultiKey] Blacklisted ${this.authType} key #${this.currentIndex + 1} until ${recoveryDate.toLocaleTimeString()}`
     );
   }
@@ -116,7 +118,7 @@ export class ApiKeyManager {
     if (Date.now() >= blacklistedUntil) {
       // Blacklist period expired, remove from blacklist
       this.blacklistedUntil.delete(index);
-      console.log(`[MultiKey] ${this.authType} key #${index + 1} recovered from blacklist`);
+      logger.info(`[MultiKey] ${this.authType} key #${index + 1} recovered from blacklist`);
       return true;
     }
 

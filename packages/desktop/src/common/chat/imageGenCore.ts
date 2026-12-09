@@ -303,7 +303,10 @@ export async function executeImageGeneration(
     });
 
     const completion: UnifiedChatCompletionResponse = await rotatingClient.createChatCompletion(
-      { model: provider.use_model, messages: messages as any },
+      {
+        model: provider.use_model,
+        messages: messages as never,
+      },
       { signal, timeout: API_TIMEOUT_MS }
     );
 

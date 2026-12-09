@@ -56,7 +56,12 @@ export const ChatHeaderActions: React.FC<ChatHeaderActionsProps> = ({
   const handleExport = async (format: 'md' | 'json') => {
     if (!conversation?.id) return;
     try {
-      const messagesRes = await (ipcBridge.conversation as any).getMessages?.invoke?.({
+      const convBridge = ipcBridge.conversation as unknown as {
+        getMessages?: {
+          invoke?: (params: { conversation_id: string; page: number; page_size: number }) => Promise<unknown>;
+        };
+      };
+      const messagesRes = await convBridge.getMessages?.invoke?.({
         conversation_id: conversation.id,
         page: 1,
         page_size: 1000,
