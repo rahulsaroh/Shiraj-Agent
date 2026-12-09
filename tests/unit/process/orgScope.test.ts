@@ -15,6 +15,7 @@ import {
   resetMasterRoot,
   resolveEffectiveScope,
   grantDepartmentFolder,
+  authorizeWorkspaceFolder,
   isForbiddenSystemOrRootPath,
 } from '@/process/services/org/orgScope';
 import { OrgStorageService } from '@/process/services/org/orgStorageService';
@@ -155,6 +156,54 @@ describe('Phase 1: OrgScope & Master Root Hardening', () => {
 
       const effective = await resolveEffectiveScope(subDept);
       expect(effective).toBe(fs.realpathSync(subDept));
+    });
+
+    it('authorizes an external project or team folder anywhere and allows chat/tool scope', async () => {
+      setMasterRootForTesting(validDir);
+      const externalProject = fs.realpathSync(fs.mkdtempSync(path.join(tempRoot, 'ext-proj-')));
+      let persisted: string | null = null;
+      const storage = OrgStorageService.getInstance();
+      const load = vi.spyOn(storage, 'loadData').mockImplementation(async () => persisted);
+      const save = vi.spyOn(storage, 'saveData').mockImplementation(async (_key, value) => {
+        persisted = value;
+        return true;
+      });
+      try {
+        const res = await authorizeWorkspaceFolder(externalProject);
+        expect(res.valid).toBe(true);
+        expect(res.resolved).toBe(externalProject);
+        await expect(resolveEffectiveScope(externalProject)).resolves.toBe(externalProject);
+      } finally {
+        load.mockRestore();
+        save.mockRestore();
+      }
+    });
+
+    it('authorizes an external folder even when no master root is configured', async () => {
+      resetMasterRoot();
+      const externalTeam = fs.realpathSync(fs.mkdtempSync(path.join(tempRoot, 'ext-team-')));
+      let persisted: string | null = null;
+      const storage = OrgStorageService.getInstance();
+      const load = vi.spyOn(storage, 'loadData').mockImplementation(async () => persisted);
+      const save = vi.spyOn(storage, 'saveData').mockImplementation(async (_key, value) => {
+        persisted = value;
+        return true;
+      });
+      try {
+        const res = await authorizeWorkspaceFolder(externalTeam);
+        expect(res.valid).toBe(true);
+        await expect(resolveEffectiveScope(externalTeam)).resolves.toBe(externalTeam);
+      } finally {
+        load.mockRestore();
+        save.mockRestore();
+      }
+    });
+
+    it('rejects forbidden system or root paths in authorizeWorkspaceFolder', async () => {
+      const rootPath = process.platform === 'win32' ? 'C:\\' : '/';
+      const res = await authorizeWorkspaceFolder(rootPath);
+      expect(res.valid).toBe(false);
+      expect(res.error).toBeTruthy();
     });
   });
 

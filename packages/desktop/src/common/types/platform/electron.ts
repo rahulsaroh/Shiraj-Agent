@@ -1,3 +1,10 @@
+import type {
+  OrgTelegramConfigSnapshot,
+  OrgTelegramTarget,
+  OrgTelegramTurnRequest,
+  OrgTelegramTurnResult,
+} from '@/common/types/orgTelegram';
+
 // WebUI 状态接口 / WebUI status interface
 export interface WebUIStatus {
   running: boolean;
@@ -406,6 +413,9 @@ export interface ElectronBridgeAPI {
   }) => Promise<{ success: boolean; error?: string; masterRoot?: string }>;
   orgDepartmentFolder?: (params: OrgDepartmentFolderRequest) => Promise<OrgDepartmentFolderResult>;
   orgGetMasterRoot?: () => Promise<string | null>;
+  orgGrantWorkspaceFolder?: (params: {
+    folderPath: string;
+  }) => Promise<{ valid: boolean; resolved?: string; error?: string }>;
   orgAssertWithinScope?: (params: {
     targetPath: string;
     allowedRoot?: string;
@@ -453,6 +463,24 @@ export interface ElectronBridgeAPI {
     targetFilePath: string;
   }) => Promise<{ token: string; targetFilePath: string; expiresInMs: number }>;
   orgCheckRiskyCommand?: (params: { command: string }) => Promise<{ isRisky: boolean; reason?: string }>;
+  orgTelegramGetConfig?: () => Promise<OrgTelegramConfigSnapshot>;
+  orgTelegramTestToken?: (params: { token: string }) => Promise<{
+    success: boolean;
+    botUsername?: string;
+    error?: string;
+  }>;
+  orgTelegramSaveConfig?: (params: {
+    botToken?: string;
+    enabled?: boolean;
+    autoRunTasks?: boolean;
+    defaultTarget?: OrgTelegramTarget;
+  }) => Promise<OrgTelegramConfigSnapshot>;
+  orgTelegramApprovePairing?: (params: { code: string }) => Promise<OrgTelegramConfigSnapshot>;
+  orgTelegramRejectPairing?: (params: { code: string }) => Promise<OrgTelegramConfigSnapshot>;
+  orgTelegramRevokeUser?: (params: { chatId: string }) => Promise<OrgTelegramConfigSnapshot>;
+  orgTelegramSendTurnResult?: (result: OrgTelegramTurnResult) => void;
+  onOrgTelegramTurnRequest?: (callback: (req: OrgTelegramTurnRequest) => void) => () => void;
+  onOrgTelegramStateChanged?: (callback: (snapshot: OrgTelegramConfigSnapshot) => void) => () => void;
   orgRemoteListGrants?: () => Promise<
     Array<{
       id: string;

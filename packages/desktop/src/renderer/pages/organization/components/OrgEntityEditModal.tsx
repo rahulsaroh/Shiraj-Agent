@@ -17,9 +17,8 @@ import { WorkspaceFolderSelect } from '@renderer/components/workspace';
 import { MemberKnowledgePanel, KnowledgeChip } from '@/renderer/components/knowledge';
 import { useModelProviderList } from '@/renderer/hooks/agent/useModelProviderList';
 import {
-  validateWithinMaster,
+  authorizeOrgWorkspaceFolder,
   requestDepartmentFolder,
-  validateOrgFolder,
   getDefaultDeptPath,
   getDefaultTeamPath,
   getDefaultProjectPath,
@@ -58,6 +57,9 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     updateAgentModel,
     removeDepartment,
     removeOrgTeam,
+    transferProject,
+    transferTeam,
+    mergeDepartments,
     removeTeamMember,
     removeMemberFromProject,
     deleteMember,
@@ -85,6 +87,8 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
   const [buildCmd, setBuildCmd] = useState('');
   const [runCmd, setRunCmd] = useState('');
   const [projectDeptId, setProjectDeptId] = useState('');
+  const [teamDeptId, setTeamDeptId] = useState('');
+  const [mergeTargetDeptId, setMergeTargetDeptId] = useState('');
   const [memberAssistantId, setMemberAssistantId] = useState('');
   const [reportsToMemberId, setReportsToMemberId] = useState('');
   const [projectMemberIds, setProjectMemberIds] = useState<string[]>([]);
@@ -111,23 +115,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
   }, [visible]);
 
   useEffect(() => {
-    const paths = (entity === 'team' || entity === 'project' ? folderPaths : [folderPath]).filter((path) =>
-      path.trim()
-    );
-    if (entity === 'department' || paths.length === 0 || !masterRoot) {
-      setPathScopeError(null);
-      return;
-    }
-    let cancelled = false;
-    void Promise.all(paths.map((path) => validateWithinMaster(path, masterRoot))).then((results) => {
-      if (!cancelled) {
-        const invalid = results.find((result) => !result.valid);
-        setPathScopeError(invalid?.error || (invalid ? 'Folder must be inside the organization master folder' : null));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
+    setPathScopeError(null);
   }, [folderPath, folderPaths, entity, masterRoot]);
 
   const { providers, getAvailableModels, formatModelLabel } = useModelProviderList();
@@ -208,6 +196,8 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     setFolderPath('');
     setFolderPaths([]);
     setProjectDeptId('');
+    setTeamDeptId('');
+    setMergeTargetDeptId('');
     setProjectMemberIds([]);
 
     if (entity === 'ceo') {
@@ -231,6 +221,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       const team = data as OrgTeamNode;
       setName(team.name);
       setDescription(team.description ?? '');
+      setTeamDeptId(team.departmentId || context.departmentId || '');
       setHeadName(team.teamLeadAgent.name);
       setHeadPrompt(team.teamLeadAgent.title ?? '');
       setModelId(team.teamLeadAgent.model?.modelId ?? 'claude-3-7-sonnet');
@@ -282,36 +273,16 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     const paths = (entity === 'team' || entity === 'project' ? folderPaths : [folderPath]).filter((path) =>
       path.trim()
     );
-    if (!masterRoot && paths.length > 0 && entity !== 'ceo') {
-      const errMsg = t('team.organization.noMasterRootWarning', {
-        defaultValue: 'Set an Organization Master Folder to bind workspace files inside the department.',
-      });
-      Message.error(errMsg);
-      setPathScopeError(errMsg);
-      return;
-    }
-    if (masterRoot && entity !== 'department') {
+    const authorizedPaths: string[] = [];
+    if (entity === 'team' || entity === 'project') {
       for (const path of paths) {
-        const check = await validateWithinMaster(path, masterRoot);
+        const check = await authorizeOrgWorkspaceFolder(path);
         if (!check.valid) {
-          Message.error(check.error || 'Folder must be inside the organization master folder');
-          setPathScopeError(check.error || 'Folder must be inside the organization master folder');
+          Message.error(check.error || 'Invalid workspace folder');
+          setPathScopeError(check.error || 'Invalid workspace folder');
           return;
         }
-      }
-    }
-    if (entity === 'project' && paths.length > 0) {
-      const parentRoot =
-        hierarchy.departments.find((department) => department.id === projectDeptId)?.workspacePath || masterRoot;
-      if (parentRoot) {
-        for (const path of paths) {
-          const check = await validateOrgFolder(path, parentRoot, 'project');
-          if (!check.valid) {
-            Message.error(check.error || 'Project folders must be inside the department folder');
-            setPathScopeError(check.error || 'Project folders must be inside the department folder');
-            return;
-          }
-        }
+        authorizedPaths.push(check.resolvedPath || path.trim());
       }
     }
 
@@ -377,7 +348,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     if (entity === 'team' && data && context.teamId) {
       const team = data as OrgTeamNode;
       if (!name.trim()) return;
-      const assignedPaths = [...new Set(folderPaths.map((path) => path.trim()).filter(Boolean))];
+      const assignedPaths = [...new Set(authorizedPaths)];
       updateTeamNode(team.id, {
         name: name.trim(),
         description: description.trim() || undefined,
@@ -398,6 +369,13 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
             }
           : {}),
       });
+      if (teamDeptId && teamDeptId !== team.departmentId) {
+        const res = await transferTeam(team.id, teamDeptId);
+        if (!res.success) {
+          Message.error(res.error);
+          return;
+        }
+      }
       onSave?.();
       onClose();
       return;
@@ -454,7 +432,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
 
     if (entity === 'project') {
       if (!name.trim() || !projectDeptId) return;
-      const assignedPaths = [...new Set(folderPaths.map((path) => path.trim()).filter(Boolean))];
+      const assignedPaths = [...new Set(authorizedPaths)];
       const matchedOpt = configuredModelOptions.find((o) => o.value === modelId.trim());
       const selectedModel = modelId.trim()
         ? {
@@ -464,12 +442,16 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           }
         : undefined;
 
-      const resolvedProjectId = (data as OrgProject | null)?.id ?? draftProjectId;
+      const existingProject = data as OrgProject | null;
+      const resolvedProjectId = existingProject?.id ?? draftProjectId;
+      const departmentChanged = Boolean(
+        existingProject && projectDeptId && existingProject.departmentId !== projectDeptId
+      );
       await upsertOrgProject({
         id: resolvedProjectId,
         name: name.trim(),
         departmentId: projectDeptId,
-        teamIds: [],
+        teamIds: existingProject?.teamIds ?? [],
         memberIds: projectMemberIds,
         memberSources: Object.fromEntries(projectMemberIds.map((id) => [id, { direct: true }])),
         path: assignedPaths[0] || undefined,
@@ -486,6 +468,9 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
         leadAssistantId: (data as OrgProject | null)?.leadAssistantId,
         backendTeamId: (data as OrgProject | null)?.backendTeamId,
       });
+      if (departmentChanged) {
+        await transferProject(resolvedProjectId, projectDeptId);
+      }
       onSave?.();
       onClose();
       return;
@@ -788,6 +773,74 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                   <span className='text-10px text-amber-500'>Organization master folder is not set yet.</span>
                 )}
               </div>
+              {data && hierarchy.departments.length > 1 && (
+                <div className='flex flex-col gap-6px pt-8px border-t border-border-2'>
+                  <span className='text-12px text-t-secondary'>
+                    {t('team.organization.mergeDepartment', { defaultValue: 'Merge into another department' })}
+                  </span>
+                  <div className='flex items-center gap-8px'>
+                    <Select
+                      value={mergeTargetDeptId || undefined}
+                      onChange={setMergeTargetDeptId}
+                      placeholder={t('team.organization.mergeDepartmentPlaceholder', {
+                        defaultValue: 'Select target department to consolidate into',
+                      })}
+                      className='flex-1'
+                      allowClear
+                    >
+                      {departmentOptions
+                        .filter((opt) => opt.value !== (data as OrgDepartmentNode).id)
+                        .map((opt) => (
+                          <Select.Option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </Select.Option>
+                        ))}
+                    </Select>
+                    <Button
+                      status='warning'
+                      disabled={!mergeTargetDeptId}
+                      onClick={() => {
+                        const sourceDept = data as OrgDepartmentNode;
+                        const targetDept = hierarchy.departments.find((d) => d.id === mergeTargetDeptId);
+                        if (!targetDept) return;
+                        Modal.confirm({
+                          title: t('team.organization.mergeDepartment', {
+                            defaultValue: 'Merge into another department',
+                          }),
+                          content: t('team.organization.mergeDepartmentConfirm', {
+                            source: sourceDept.name,
+                            target: targetDept.name,
+                            defaultValue: `Merge "${sourceDept.name}" into "${targetDept.name}"? All teams, projects, members, and chats will move to "${targetDept.name}", and "${sourceDept.name}" will be removed.`,
+                          }),
+                          onOk: async () => {
+                            const res = await mergeDepartments(sourceDept.id, targetDept.id);
+                            if (res.success) {
+                              Message.success(
+                                t('team.organization.mergeDepartmentSuccess', {
+                                  source: sourceDept.name,
+                                  target: targetDept.name,
+                                  defaultValue: `Merged "${sourceDept.name}" into "${targetDept.name}".`,
+                                })
+                              );
+                              onSave?.();
+                              onClose();
+                            } else {
+                              Message.error(
+                                t('team.organization.mergeDepartmentFailed', {
+                                  error: res.error,
+                                  defaultValue: `Could not merge departments: ${res.error}`,
+                                })
+                              );
+                            }
+                          },
+                        });
+                      }}
+                    >
+                      {t('team.organization.mergeDepartmentAction', { defaultValue: 'Merge' })}
+                    </Button>
+                  </div>
+                </div>
+              )}
             </>
           )}
 
@@ -796,6 +849,18 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               <div className='flex flex-col gap-4px'>
                 <span className='text-12px text-t-secondary'>Team Name</span>
                 <Input value={name} onChange={setName} autoFocus />
+              </div>
+              <div className='flex flex-col gap-4px'>
+                <span className='text-12px text-t-secondary'>
+                  {t('team.organization.department', { defaultValue: 'Department' })}
+                </span>
+                <Select value={teamDeptId} onChange={setTeamDeptId}>
+                  {departmentOptions.map((opt) => (
+                    <Select.Option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
+                </Select>
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-12px text-t-secondary'>

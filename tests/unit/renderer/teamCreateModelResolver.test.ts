@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getAssistantMock = vi.fn();
 const listProvidersMock = vi.fn();
+const getManagedAgentsMock = vi.fn();
 
 vi.mock('@/common', () => ({
   ipcBridge: {
@@ -21,6 +22,11 @@ vi.mock('@/common', () => ({
         invoke: (...args: unknown[]) => listProvidersMock(...args),
       },
     },
+    acpConversation: {
+      getManagedAgents: {
+        invoke: (...args: unknown[]) => getManagedAgentsMock(...args),
+      },
+    },
   },
 }));
 
@@ -30,6 +36,8 @@ describe('resolveDefaultTeamAgentModel', () => {
   beforeEach(() => {
     getAssistantMock.mockReset();
     listProvidersMock.mockReset();
+    getManagedAgentsMock.mockReset();
+    getManagedAgentsMock.mockResolvedValue([]);
   });
 
   it('prefers the assistant fixed default model over agent-level fallbacks', async () => {
@@ -162,11 +170,30 @@ describe('resolveDefaultTeamAgentModel', () => {
     ).resolves.toBe('default');
   });
 
-  it('keeps the default placeholder for other ACP backends such as claude', async () => {
+  it('keeps the default placeholder for other ACP backends such as claude when no cached models exist', async () => {
     await expect(
       resolveDefaultTeamAgentModel({
         assistant_backend: 'claude',
       })
     ).resolves.toBe('default');
+  });
+
+  it('resolves cached available_models for ACP backends such as codex', async () => {
+    getManagedAgentsMock.mockResolvedValue([
+      {
+        id: '8e1acf31',
+        backend: 'codex',
+        available_models: {
+          current_model_id: null,
+          available_models: [{ id: 'gpt-5.6-luna', label: 'GPT-5.6-Luna' }],
+        },
+      },
+    ]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_backend: 'codex',
+      })
+    ).resolves.toBe('gpt-5.6-luna');
   });
 });

@@ -140,6 +140,37 @@ export async function validateOrgFolder(
   }
 }
 
+/**
+ * Authorizes an arbitrary non-forbidden workspace folder (project, team, or chat)
+ * via the main process, even if it is outside the organization master root.
+ */
+export async function authorizeOrgWorkspaceFolder(
+  folderPath: string
+): Promise<{ valid: boolean; error?: string; resolvedPath?: string }> {
+  const trimmed = folderPath?.trim() || '';
+  if (!trimmed) {
+    return { valid: true };
+  }
+  try {
+    const res = await ipcBridge.org.grantWorkspaceFolder(trimmed);
+    if (!res.valid) {
+      return {
+        valid: false,
+        error: res.error || `Cannot use folder "${trimmed}" as a workspace.`,
+      };
+    }
+    return {
+      valid: true,
+      resolvedPath: res.resolved || trimmed,
+    };
+  } catch (err) {
+    return {
+      valid: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 /** Opens the desktop authorization dialog for a new folder or a department relocation. */
 export function requestDepartmentFolder(folder: string, source?: string, sharedFolders?: string[], moveId?: string) {
   return ipcBridge.org.departmentFolder({ folder, source, sharedFolders, moveId });

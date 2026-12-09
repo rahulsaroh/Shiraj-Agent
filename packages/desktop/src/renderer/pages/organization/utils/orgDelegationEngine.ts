@@ -894,6 +894,12 @@ export class OrgDelegationEngine {
           }
         }
         if (!scopeCheck.allowed) {
+          const grantedCheck = await ipcBridge.org.assertWithinScope(effectiveWorkspace, effectiveWorkspace);
+          if (grantedCheck.allowed) {
+            scopeCheck = grantedCheck;
+          }
+        }
+        if (!scopeCheck.allowed) {
           const reason = scopeCheck.reason || 'path outside allowed root';
           console.warn(
             `[OrgDelegationEngine:pathGuard] Workspace "${effectiveWorkspace}" outside allowed root "${allowedRoot}":`,

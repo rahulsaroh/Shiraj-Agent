@@ -223,7 +223,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
           ? 'Organization staffing uses existing teammates assigned directly to projects. Use list_org to resolve people and projects, assign_member to staff a project, and assign_task to delegate.'
           : '',
         isCeo
-          ? 'For department relocation use move_department. If the user asks to resume a department move, call move_department with resume: true. The desktop resumes its saved move and any unfinished workspace updates.'
+          ? 'For department relocation use move_department, for consolidating departments use merge_departments, and for moving existing projects or teams between departments use transfer_project or transfer_team. If the user asks to resume a department move, call move_department with resume: true. The desktop resumes its saved move and any unfinished workspace updates.'
           : '',
         conversationHistory ? `Previous conversation:\n${conversationHistory}` : '',
       ].filter(Boolean);

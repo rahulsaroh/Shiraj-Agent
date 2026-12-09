@@ -24,8 +24,11 @@ import {
   createDefaultOrgCronJobs,
 } from '../utils/defaultOrgSeed';
 import {
+  applyMergeDepartments,
   applyProjectMutation,
   applyProjectRemoval,
+  applyTransferProject,
+  applyTransferTeam,
   addProjectMemberSource,
   normalizeOrgProject,
   reconcileProjectsWithHierarchy,
@@ -678,24 +681,17 @@ export async function revalidateStoredPaths(
   for (const dept of hierarchy.departments) {
     if (pendingDepartments.has(dept.id)) continue;
     if (dept.workspacePath) {
-      if (!masterRoot) {
+      const check = await validateOrgFolder(dept.workspacePath, masterRoot || dept.workspacePath, 'department');
+      if (!check.valid) {
         dept.status = 'error';
         dept.departmentCeoAgent.status = 'error';
         changed = true;
-      } else {
-        const check = await validateOrgFolder(dept.workspacePath, masterRoot, 'department');
-        if (!check.valid) {
-          dept.status = 'error';
-          dept.departmentCeoAgent.status = 'error';
-          changed = true;
-        } else if (check.resolvedPath && check.resolvedPath !== dept.workspacePath) {
-          dept.workspacePath = check.resolvedPath;
-          dept.departmentCeoAgent.workspacePath = check.resolvedPath;
-          changed = true;
-        }
+      } else if (check.resolvedPath && check.resolvedPath !== dept.workspacePath) {
+        dept.workspacePath = check.resolvedPath;
+        dept.departmentCeoAgent.workspacePath = check.resolvedPath;
+        changed = true;
       }
     }
-    if (!masterRoot) continue;
     for (const team of dept.teams) {
       const requestedPaths = team.workspacePaths?.length
         ? team.workspacePaths
@@ -704,9 +700,10 @@ export async function revalidateStoredPaths(
           : [];
       const validPaths: string[] = [];
       for (const folderPath of requestedPaths) {
-        let check = await validateOrgFolder(folderPath, dept.workspacePath || masterRoot, 'team');
-        for (const root of [masterRoot, ...(dept.retainedWorkspacePaths || [])]) {
+        let check = await validateOrgFolder(folderPath, dept.workspacePath || masterRoot || folderPath, 'team');
+        for (const root of [masterRoot, ...(dept.retainedWorkspacePaths || []), folderPath]) {
           if (check.valid) break;
+          if (!root) continue;
           check = await validateOrgFolder(folderPath, root, 'team');
         }
         if (!check.valid) {
@@ -733,29 +730,27 @@ export async function revalidateStoredPaths(
     if (requestedPaths.length > 0) {
       const dept = hierarchy.departments.find((d) => d.id === proj.departmentId);
       const parentRoot = dept?.workspacePath || masterRoot;
-      if (!parentRoot) {
-        proj.status = 'dormant';
-        changed = true;
-      } else {
-        const validPaths: string[] = [];
-        for (const folderPath of requestedPaths) {
-          let check = await validateOrgFolder(folderPath, parentRoot, 'project');
-          for (const root of dept?.retainedWorkspacePaths || []) {
-            if (check.valid) break;
-            check = await validateOrgFolder(folderPath, root, 'project');
-          }
-          if (!check.valid) {
-            proj.status = 'dormant';
-            changed = true;
-          } else if (check.resolvedPath) {
-            validPaths.push(check.resolvedPath);
-            if (check.resolvedPath !== folderPath) changed = true;
-          }
+      const validPaths: string[] = [];
+      for (const folderPath of requestedPaths) {
+        let check = parentRoot
+          ? await validateOrgFolder(folderPath, parentRoot, 'project')
+          : await validateOrgFolder(folderPath, folderPath, 'project');
+        for (const root of [...(dept?.retainedWorkspacePaths || []), folderPath]) {
+          if (check.valid) break;
+          if (!root) continue;
+          check = await validateOrgFolder(folderPath, root, 'project');
         }
-        proj.workspacePaths = validPaths;
-        proj.workspacePath = validPaths[0] || null;
-        proj.path = validPaths[0] || undefined;
+        if (!check.valid) {
+          proj.status = 'dormant';
+          changed = true;
+        } else if (check.resolvedPath) {
+          validPaths.push(check.resolvedPath);
+          if (check.resolvedPath !== folderPath) changed = true;
+        }
       }
+      proj.workspacePaths = validPaths;
+      proj.workspacePath = validPaths[0] || null;
+      proj.path = validPaths[0] || undefined;
     }
   }
 
@@ -2990,6 +2985,9 @@ export function useOrgStore() {
     removeOrgTeam,
     archiveDepartment,
     updateDepartment,
+    transferProject: transferProjectInStore,
+    transferTeam: transferTeamInStore,
+    mergeDepartments: mergeDepartmentsInStore,
     addSubTeam,
     updateTeamNode,
     addTeamMember: handleAddTeamMember,
@@ -3654,4 +3652,172 @@ export function resetOrgStoreForTesting(): void {
   hydrationPromise = null;
   globalState = createInitialState();
   listeners.clear();
+}
+
+/** Transfer an existing project to another department and persist all affected store slices. */
+export async function transferProjectInStore(projectId: string, targetDepartmentId: string) {
+  return enqueueOrgMutation(async () => {
+    const activeScope = globalState.activeScope;
+    const result = applyTransferProject({
+      hierarchy: globalState.hierarchy,
+      projects: globalState.projects,
+      conversations: globalState.conversations,
+      cronJobs: globalState.cronJobs,
+      projectId,
+      targetDepartmentId,
+    });
+    if (result.ok === false) {
+      return { success: false as const, error: result.error };
+    }
+    if (result.alreadyInDepartment) {
+      return {
+        success: true as const,
+        alreadyInDepartment: true,
+        project: result.project,
+        sourceDepartmentId: result.sourceDepartmentId,
+        targetDepartmentId,
+      };
+    }
+
+    projectsByScope[activeScope] = result.projects;
+    conversationsByScope[activeScope] = result.conversations;
+    globalState = {
+      ...globalState,
+      hierarchy: result.hierarchy,
+      projects: result.projects,
+      conversations: result.conversations,
+      cronJobs: result.cronJobs,
+    };
+    persistHierarchyAndProjects({ hierarchy: result.hierarchy, projects: result.projects }, activeScope);
+    saveScopedConversations(result.conversations);
+    saveStored(STORAGE_KEYS.CRON_JOBS, result.cronJobs);
+    notify();
+
+    return {
+      success: true as const,
+      alreadyInDepartment: false,
+      project: result.project,
+      sourceDepartmentId: result.sourceDepartmentId,
+      targetDepartmentId,
+    };
+  });
+}
+
+/** Transfer an existing team and its members/chats to another department. */
+export async function transferTeamInStore(teamId: string, targetDepartmentId: string) {
+  return enqueueOrgMutation(async () => {
+    const activeScope = globalState.activeScope;
+    const result = applyTransferTeam({
+      hierarchy: globalState.hierarchy,
+      projects: globalState.projects,
+      members: globalState.members,
+      conversations: globalState.conversations,
+      cronJobs: globalState.cronJobs,
+      teamId,
+      targetDepartmentId,
+    });
+    if (result.ok === false) {
+      return { success: false as const, error: result.error };
+    }
+    if (result.alreadyInDepartment) {
+      return {
+        success: true as const,
+        alreadyInDepartment: true,
+        team: result.team,
+        sourceDepartmentId: result.sourceDepartmentId,
+        targetDepartmentId,
+      };
+    }
+
+    conversationsByScope[activeScope] = result.conversations;
+    globalState = {
+      ...globalState,
+      hierarchy: result.hierarchy,
+      members: result.members,
+      conversations: result.conversations,
+      cronJobs: result.cronJobs,
+    };
+    persistHierarchyAndProjects({ hierarchy: result.hierarchy, projects: result.projects }, activeScope);
+    saveStored(STORAGE_KEYS.MEMBERS, result.members);
+    void ipcBridge.org.saveMembers(result.members).catch(() => {});
+    saveScopedConversations(result.conversations);
+    saveStored(STORAGE_KEYS.CRON_JOBS, result.cronJobs);
+    notify();
+
+    return {
+      success: true as const,
+      alreadyInDepartment: false,
+      team: result.team,
+      sourceDepartmentId: result.sourceDepartmentId,
+      targetDepartmentId,
+    };
+  });
+}
+
+/** Consolidate sourceDepartmentId into targetDepartmentId, optionally relocating the merged department folder. */
+export async function mergeDepartmentsInStore(
+  sourceDepartmentId: string,
+  targetDepartmentId: string,
+  options?: { targetFolder?: string }
+) {
+  const mergeResult = await enqueueOrgMutation(async () => {
+    const activeScope = globalState.activeScope;
+    const result = applyMergeDepartments({
+      hierarchy: globalState.hierarchy,
+      projects: globalState.projects,
+      members: globalState.members,
+      conversations: globalState.conversations,
+      cronJobs: globalState.cronJobs,
+      sourceDepartmentId,
+      targetDepartmentId,
+    });
+    if (result.ok === false) {
+      return { success: false as const, error: result.error };
+    }
+
+    projectsByScope[activeScope] = result.projects;
+    conversationsByScope[activeScope] = result.conversations;
+    globalState = {
+      ...globalState,
+      hierarchy: result.hierarchy,
+      projects: result.projects,
+      members: result.members,
+      conversations: result.conversations,
+      cronJobs: result.cronJobs,
+      selectedDepartmentId:
+        globalState.selectedDepartmentId === sourceDepartmentId ? targetDepartmentId : globalState.selectedDepartmentId,
+    };
+    persistHierarchyAndProjects({ hierarchy: result.hierarchy, projects: result.projects }, activeScope);
+    saveStored(STORAGE_KEYS.MEMBERS, result.members);
+    void ipcBridge.org.saveMembers(result.members).catch(() => {});
+    saveScopedConversations(result.conversations);
+    saveStored(STORAGE_KEYS.CRON_JOBS, result.cronJobs);
+    notify();
+
+    return {
+      success: true as const,
+      sourceDepartmentId,
+      targetDepartmentId,
+      targetDepartmentName: result.targetDepartment.name,
+      targetWorkspacePath: result.targetDepartment.workspacePath,
+      movedTeamsCount: result.movedTeamsCount,
+      movedProjectsCount: result.movedProjectsCount,
+      movedMembersCount: result.movedMembersCount,
+      reparentedDepartmentsCount: result.reparentedDepartmentsCount,
+    };
+  });
+
+  if (!mergeResult.success) return mergeResult;
+
+  const requestedFolder = options?.targetFolder?.trim();
+  const currentFolder = mergeResult.targetWorkspacePath?.trim();
+  if (requestedFolder && requestedFolder.toLowerCase() !== currentFolder?.toLowerCase()) {
+    const relocateResult = await relocateDepartmentInStore(targetDepartmentId, requestedFolder);
+    return {
+      ...mergeResult,
+      relocation: relocateResult,
+    };
+  }
+
+  return mergeResult;
 }

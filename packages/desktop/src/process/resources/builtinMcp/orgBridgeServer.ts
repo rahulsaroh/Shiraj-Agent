@@ -38,6 +38,9 @@ const EXECUTION_TOOLS = new Set(['list_dir', 'read_file', 'write_file', 'run_she
 const TOOL_REQUIRED_ROLE: Record<string, string> = {
   create_department: 'Root CEO',
   move_department: 'Root CEO',
+  merge_departments: 'Root CEO',
+  transfer_project: 'Root CEO',
+  transfer_team: 'Root CEO',
   propose_structure: 'Root CEO',
   scan_folder: 'Department Head or Team Lead',
   hire_member: 'Department Head or Team Lead',
@@ -287,7 +290,7 @@ async function forwardToolToRenderer(
 
   const callId = `tool-call-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
 
-  const timeoutSeconds = tool === 'move_department' ? 3600 : 90;
+  const timeoutSeconds = tool === 'move_department' || tool === 'merge_departments' ? 3600 : 90;
   return new Promise<OrgToolExecutionResponse>((resolve, reject) => {
     const timeout = setTimeout(() => {
       pendingCalls.delete(callId);
@@ -829,6 +832,57 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
 
   if (tool === 'move_department' && role !== 'ceo') {
     return { success: false, error: 'Only the Root CEO can move a department.' };
+  }
+
+  if (tool === 'merge_departments') {
+    if (role !== 'ceo') {
+      return { success: false, error: 'Only the Root CEO can merge departments.' };
+    }
+    if (!args.sourceDepartmentId || !args.targetDepartmentId) {
+      return {
+        success: false,
+        error: 'merge_departments requires "sourceDepartmentId" and "targetDepartmentId".',
+      };
+    }
+    broadcastOrgLiveStep({
+      step: `Merging department ${args.sourceDepartmentId} into ${args.targetDepartmentId}`,
+      tool,
+      args,
+    });
+  }
+
+  if (tool === 'transfer_project') {
+    if (role !== 'ceo') {
+      return { success: false, error: 'Only the Root CEO can transfer projects between departments.' };
+    }
+    if (!args.projectId || !args.targetDepartmentId) {
+      return {
+        success: false,
+        error: 'transfer_project requires "projectId" and "targetDepartmentId".',
+      };
+    }
+    broadcastOrgLiveStep({
+      step: `Transferring project ${args.projectId} to ${args.targetDepartmentId}`,
+      tool,
+      args,
+    });
+  }
+
+  if (tool === 'transfer_team') {
+    if (role !== 'ceo') {
+      return { success: false, error: 'Only the Root CEO can transfer teams between departments.' };
+    }
+    if (!args.teamId || !args.targetDepartmentId) {
+      return {
+        success: false,
+        error: 'transfer_team requires "teamId" and "targetDepartmentId".',
+      };
+    }
+    broadcastOrgLiveStep({
+      step: `Transferring team ${args.teamId} to ${args.targetDepartmentId}`,
+      tool,
+      args,
+    });
   }
 
   if (tool === 'create_project') {

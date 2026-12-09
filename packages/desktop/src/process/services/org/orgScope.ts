@@ -17,6 +17,7 @@ export type SetMasterRootResult = {
 };
 
 let inMemoryMasterRoot: string | null = null;
+const inMemoryFolderGrants = new Set<string>();
 
 function getStorage(): OrgStorageService {
   return OrgStorageService.getInstance();
@@ -363,26 +364,26 @@ export function setMasterRootForTesting(root: string | null): void {
  */
 export function resetMasterRoot(): void {
   inMemoryMasterRoot = null;
+  inMemoryFolderGrants.clear();
 }
 
 /**
  * Resolves the effective boundary for an organization file/shell operation.
  *
  * The master root is the default scope. Explicit workspace paths can narrow scope
- * to directories inside the master root or an individually authorized department
- * folder. No workspace access is granted until a master root is configured.
+ * to directories inside the master root or an individually authorized department,
+ * team, or project folder.
  */
 export async function resolveEffectiveScope(clientWorkspace?: string): Promise<string> {
   const masterRoot = await getMasterRoot();
-  if (!masterRoot) {
-    throw new Error('Access denied: No organization master root is configured (fail closed).');
-  }
 
   if (clientWorkspace && typeof clientWorkspace === 'string' && clientWorkspace.trim()) {
-    const narrowingCheck = await assertWithinScope(clientWorkspace.trim(), masterRoot);
-    if (narrowingCheck.allowed) {
-      // Stricter narrowing requested by caller and verified to be within masterRoot
-      return narrowingCheck.resolved;
+    if (masterRoot) {
+      const narrowingCheck = await assertWithinScope(clientWorkspace.trim(), masterRoot);
+      if (narrowingCheck.allowed) {
+        // Stricter narrowing requested by caller and verified to be within masterRoot
+        return narrowingCheck.resolved;
+      }
     }
     const candidate = path.resolve(clientWorkspace.trim());
     const grants = isForbiddenSystemOrRootPath(candidate).forbidden
@@ -394,27 +395,72 @@ export async function resolveEffectiveScope(clientWorkspace?: string): Promise<s
       const scoped = await assertWithinScope(clientWorkspace.trim(), root);
       if (scoped.allowed) return scoped.resolved;
     }
+    if (!masterRoot) {
+      throw new Error('Access denied: No organization master root is configured (fail closed).');
+    }
     throw new Error(
       `Access denied: client workspace "${clientWorkspace}" is not within organization master root "${masterRoot}" (fail closed).`
     );
   }
 
+  if (!masterRoot) {
+    throw new Error('Access denied: No organization master root is configured (fail closed).');
+  }
+
   return masterRoot;
 }
 
-/** Load roots explicitly authorized through the desktop dialog. */
+/** Load roots explicitly authorized through the desktop dialog or workspace grant. */
 async function loadDepartmentFolderGrants(): Promise<string[]> {
-  if (!isStorageAvailable()) return [];
-  const stored = await getStorage().loadData('department_folder_grants', true);
-  const roots: unknown = stored ? JSON.parse(stored) : [];
-  return Array.isArray(roots) ? roots.filter((root): root is string => typeof root === 'string') : [];
+  const merged = new Set<string>(inMemoryFolderGrants);
+  if (isStorageAvailable()) {
+    try {
+      const stored = await getStorage().loadData('department_folder_grants', true);
+      const roots: unknown = stored ? JSON.parse(stored) : [];
+      if (Array.isArray(roots)) {
+        for (const root of roots) {
+          if (typeof root === 'string') merged.add(root);
+        }
+      }
+    } catch {
+      // Ignore storage read errors in isolated environments
+    }
+  }
+  return [...merged];
 }
 
-/** Persist an individually authorized department directory. */
+/** Persist an individually authorized department, team, or project directory. */
 export async function grantDepartmentFolder(root: string): Promise<void> {
+  inMemoryFolderGrants.add(root);
+  if (!isStorageAvailable()) return;
   const roots = new Set(await loadDepartmentFolderGrants());
   roots.add(root);
   if (!(await getStorage().saveData('department_folder_grants', JSON.stringify([...roots]), true))) {
     throw new Error('Could not save the department folder authorization.');
   }
+}
+
+/**
+ * Validates and authorizes an external workspace folder for a project, team, or chat
+ * so it can be used from anywhere outside the organization master root while still
+ * blocking filesystem roots, user home directories, and system directories.
+ */
+export async function authorizeWorkspaceFolder(
+  candidatePath: string
+): Promise<{ valid: boolean; resolved?: string; error?: string }> {
+  const check = validateCandidateMasterRoot(candidatePath);
+  if (!check.valid || !check.canonical) {
+    return { valid: false, error: check.reason };
+  }
+
+  const masterRoot = await getMasterRoot();
+  if (masterRoot) {
+    const insideMaster = await assertWithinScope(check.canonical, masterRoot);
+    if (insideMaster.allowed) {
+      return { valid: true, resolved: insideMaster.resolved };
+    }
+  }
+
+  await grantDepartmentFolder(check.canonical);
+  return { valid: true, resolved: check.canonical };
 }

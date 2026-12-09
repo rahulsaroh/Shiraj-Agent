@@ -200,7 +200,9 @@ export async function startStaticServer(opts: StaticServerOptions): Promise<Stat
       if (req.url.startsWith('/api/org-remote/') || req.url.startsWith('/api/org-remote?')) {
         if (!opts.orgRemotePort) {
           res.writeHead(503, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ error: 'ORG_REMOTE_UNAVAILABLE', message: 'Organization remote server is not active.' }));
+          res.end(
+            JSON.stringify({ error: 'ORG_REMOTE_UNAVAILABLE', message: 'Organization remote server is not active.' })
+          );
           return;
         }
         forwardToBackend(req, res, opts.orgRemotePort);

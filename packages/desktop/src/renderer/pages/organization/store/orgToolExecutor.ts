@@ -9,6 +9,9 @@ import {
   getOrgStoreSnapshot,
   setOrgStoreSnapshot,
   relocateDepartmentInStore,
+  mergeDepartmentsInStore,
+  transferProjectInStore,
+  transferTeamInStore,
   updateApprovedLineupInStore,
   recordApprovedLineupInStore,
   type ApprovedLineupRecord,
@@ -597,6 +600,31 @@ export async function executeOrgToolInStore(
           String(args.folder || ''),
           args.resume === true
         );
+      }
+
+      case 'merge_departments': {
+        if (meta?.role !== 'ceo') throw new Error('Only the Root CEO can merge departments.');
+        const res = await mergeDepartmentsInStore(
+          String(args.sourceDepartmentId || ''),
+          String(args.targetDepartmentId || ''),
+          args.targetFolder ? { targetFolder: String(args.targetFolder) } : undefined
+        );
+        if (!res.success) throw new Error(res.error);
+        return res;
+      }
+
+      case 'transfer_project': {
+        if (meta?.role !== 'ceo') throw new Error('Only the Root CEO can transfer projects.');
+        const res = await transferProjectInStore(String(args.projectId || ''), String(args.targetDepartmentId || ''));
+        if (!res.success) throw new Error(res.error);
+        return res;
+      }
+
+      case 'transfer_team': {
+        if (meta?.role !== 'ceo') throw new Error('Only the Root CEO can transfer teams.');
+        const res = await transferTeamInStore(String(args.teamId || ''), String(args.targetDepartmentId || ''));
+        if (!res.success) throw new Error(res.error);
+        return res;
       }
 
       case 'create_department': {

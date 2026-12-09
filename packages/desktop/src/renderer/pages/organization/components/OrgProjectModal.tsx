@@ -15,7 +15,7 @@ import { WorkspaceFolderSelect } from '@renderer/components/workspace';
 import { useModelProviderList } from '@/renderer/hooks/agent/useModelProviderList';
 import { useTeamAssistantOptions } from '@/renderer/pages/team/hooks/useTeamAssistantOptions';
 import { useOrgStore } from '../store/useOrgStore';
-import { validateWithinMaster, validateOrgFolder, getDefaultProjectPath } from '../utils/orgPathUtils';
+import { authorizeOrgWorkspaceFolder, getDefaultProjectPath } from '../utils/orgPathUtils';
 import { listOrganizationTeammates, listProjectTeamMembers } from '../utils/orgRoster';
 
 type OrgProjectModalProps = {
@@ -49,23 +49,7 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
     null;
 
   useEffect(() => {
-    const paths = folderPaths.filter((folderPath) => folderPath.trim());
-    if (paths.length === 0 || !masterRoot) {
-      setPathScopeError(null);
-      return;
-    }
-    let cancelled = false;
-    void Promise.all(paths.map((folderPath) => validateWithinMaster(folderPath, masterRoot))).then((results) => {
-      if (!cancelled) {
-        const invalid = results.find((result) => !result.valid);
-        setPathScopeError(
-          invalid?.error || (invalid ? 'Project folder must be inside the organization master folder' : null)
-        );
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
+    setPathScopeError(null);
   }, [folderPaths, masterRoot]);
 
   const teammates = useMemo(
@@ -137,32 +121,21 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
   const handleSave = async () => {
     if (!name.trim() || !departmentId || saving) return;
 
-    const effectivePaths = [...new Set(folderPaths.map((folderPath) => folderPath.trim()).filter(Boolean))];
-    if (effectivePaths.length === 0 && masterRoot) effectivePaths.push(getDefaultProjectPath(masterRoot, name.trim()));
-    const effectivePath = effectivePaths[0] || '';
+    const rawPaths = [...new Set(folderPaths.map((folderPath) => folderPath.trim()).filter(Boolean))];
+    if (rawPaths.length === 0 && masterRoot) rawPaths.push(getDefaultProjectPath(masterRoot, name.trim()));
 
-    if (masterRoot) {
-      for (const folderPath of effectivePaths) {
-        const check = await validateWithinMaster(folderPath, masterRoot);
-        if (!check.valid) {
-          Message.error(check.error || 'Project folder must be inside the organization master folder');
-          setPathScopeError(check.error || 'Project folder must be inside the organization master folder');
-          return;
-        }
+    const resolvedPaths: string[] = [];
+    for (const folderPath of rawPaths) {
+      const check = await authorizeOrgWorkspaceFolder(folderPath);
+      if (!check.valid) {
+        Message.error(check.error || 'Invalid project folder');
+        setPathScopeError(check.error || 'Invalid project folder');
+        return;
       }
+      resolvedPaths.push(check.resolvedPath || folderPath);
     }
-    const parentRoot =
-      hierarchy.departments.find((department) => department.id === departmentId)?.workspacePath || masterRoot;
-    if (parentRoot) {
-      for (const folderPath of effectivePaths) {
-        const check = await validateOrgFolder(folderPath, parentRoot, 'project');
-        if (!check.valid) {
-          Message.error(check.error || 'Project folders must be inside the department folder');
-          setPathScopeError(check.error || 'Project folders must be inside the department folder');
-          return;
-        }
-      }
-    }
+    const effectivePaths = [...new Set(resolvedPaths)];
+    const effectivePath = effectivePaths[0] || '';
 
     setSaving(true);
     const backendTeamId = project?.backendTeamId;

@@ -5,7 +5,10 @@
  */
 
 import type {
+  OrgAgentMember,
   OrgAgentModelConfig,
+  OrgConversation,
+  OrgCronJob,
   OrgDepartmentNode,
   OrgHierarchy,
   OrgProject,
@@ -509,4 +512,347 @@ export function computeAutoTitle(prompt: string, currentTitle?: string): string 
   const isNew = !currentTitle || currentTitle.trim() === '' || currentTitle === 'New chat';
   if (!isNew) return undefined;
   return prompt.trim().slice(0, 40);
+}
+
+function reassignTeamDepartment(team: OrgTeamNode, targetDepartmentId: string): OrgTeamNode {
+  const patchAgent = (member: OrgAgentMember): OrgAgentMember => ({
+    ...member,
+    departmentId: targetDepartmentId,
+  });
+  return {
+    ...team,
+    departmentId: targetDepartmentId,
+    teamLeadAgent: patchAgent(team.teamLeadAgent),
+    hrCoordinatorAgent: team.hrCoordinatorAgent ? patchAgent(team.hrCoordinatorAgent) : undefined,
+    members: team.members?.map(patchAgent),
+    specialistMembers: team.specialistMembers.map(patchAgent),
+  };
+}
+
+function collectTeamMemberIds(team: OrgTeamNode): Set<string> {
+  const ids = new Set<string>([team.teamLeadAgent.id]);
+  if (team.hrCoordinatorAgent) ids.add(team.hrCoordinatorAgent.id);
+  for (const m of team.members || []) ids.add(m.id);
+  for (const m of team.specialistMembers) ids.add(m.id);
+  return ids;
+}
+
+export type TransferProjectResult =
+  | {
+      ok: true;
+      hierarchy: OrgHierarchy;
+      projects: OrgProject[];
+      conversations: OrgConversation[];
+      cronJobs: OrgCronJob[];
+      project: OrgProject;
+      sourceDepartmentId: string;
+      alreadyInDepartment: boolean;
+    }
+  | { ok: false; error: string };
+
+/** Transfer an existing project and its linked chats/cron jobs to another department. */
+export function applyTransferProject(params: {
+  hierarchy: OrgHierarchy;
+  projects: OrgProject[];
+  conversations: OrgConversation[];
+  cronJobs: OrgCronJob[];
+  projectId: string;
+  targetDepartmentId: string;
+}): TransferProjectResult {
+  const project = params.projects.find((p) => p.id === params.projectId);
+  if (!project) {
+    return { ok: false, error: `Project "${params.projectId}" not found.` };
+  }
+  const targetDept = params.hierarchy.departments.find((d) => d.id === params.targetDepartmentId);
+  if (!targetDept) {
+    return { ok: false, error: `Target department "${params.targetDepartmentId}" not found.` };
+  }
+  if (project.departmentId === params.targetDepartmentId) {
+    return {
+      ok: true,
+      hierarchy: params.hierarchy,
+      projects: params.projects,
+      conversations: params.conversations,
+      cronJobs: params.cronJobs,
+      project,
+      sourceDepartmentId: project.departmentId,
+      alreadyInDepartment: true,
+    };
+  }
+
+  const updatedProject: OrgProject = {
+    ...project,
+    departmentId: params.targetDepartmentId,
+    updatedAt: Date.now(),
+  };
+  const nextProjects = params.projects.map((p) => (p.id === params.projectId ? updatedProject : p));
+  const nextHierarchy = syncHierarchyProjectReferences({ ...params.hierarchy, lastUpdated: Date.now() }, nextProjects);
+  const nextConversations = params.conversations.map((c) =>
+    c.projectId === params.projectId ? { ...c, departmentId: params.targetDepartmentId } : c
+  );
+  const nextCronJobs = params.cronJobs.map((j) =>
+    j.projectId === params.projectId ? { ...j, departmentId: params.targetDepartmentId } : j
+  );
+
+  return {
+    ok: true,
+    hierarchy: nextHierarchy,
+    projects: nextProjects,
+    conversations: nextConversations,
+    cronJobs: nextCronJobs,
+    project: updatedProject,
+    sourceDepartmentId: project.departmentId,
+    alreadyInDepartment: false,
+  };
+}
+
+export type TransferTeamResult =
+  | {
+      ok: true;
+      hierarchy: OrgHierarchy;
+      projects: OrgProject[];
+      members: OrgAgentMember[];
+      conversations: OrgConversation[];
+      cronJobs: OrgCronJob[];
+      team: OrgTeamNode;
+      sourceDepartmentId: string;
+      alreadyInDepartment: boolean;
+    }
+  | { ok: false; error: string };
+
+/** Transfer an existing team and its members/chats/cron jobs to another department. */
+export function applyTransferTeam(params: {
+  hierarchy: OrgHierarchy;
+  projects: OrgProject[];
+  members: OrgAgentMember[];
+  conversations: OrgConversation[];
+  cronJobs: OrgCronJob[];
+  teamId: string;
+  targetDepartmentId: string;
+}): TransferTeamResult {
+  const sourceDept = params.hierarchy.departments.find((d) => d.teams.some((t) => t.id === params.teamId));
+  if (!sourceDept) {
+    return { ok: false, error: `Team "${params.teamId}" not found.` };
+  }
+  const team = sourceDept.teams.find((t) => t.id === params.teamId);
+  if (!team) {
+    return { ok: false, error: `Team "${params.teamId}" not found.` };
+  }
+  const targetDept = params.hierarchy.departments.find((d) => d.id === params.targetDepartmentId);
+  if (!targetDept) {
+    return { ok: false, error: `Target department "${params.targetDepartmentId}" not found.` };
+  }
+  if (sourceDept.id === params.targetDepartmentId) {
+    return {
+      ok: true,
+      hierarchy: params.hierarchy,
+      projects: params.projects,
+      members: params.members,
+      conversations: params.conversations,
+      cronJobs: params.cronJobs,
+      team,
+      sourceDepartmentId: sourceDept.id,
+      alreadyInDepartment: true,
+    };
+  }
+
+  const updatedTeam = reassignTeamDepartment(team, params.targetDepartmentId);
+  const teamMemberIds = collectTeamMemberIds(updatedTeam);
+
+  const nextDepartments = params.hierarchy.departments.map((dept) => {
+    if (dept.id === sourceDept.id) {
+      return {
+        ...dept,
+        teams: dept.teams.filter((t) => t.id !== params.teamId),
+      };
+    }
+    if (dept.id === params.targetDepartmentId) {
+      const existingIds = new Set(dept.teams.map((t) => t.id));
+      return {
+        ...dept,
+        teams: existingIds.has(updatedTeam.id) ? dept.teams : [...dept.teams, updatedTeam],
+      };
+    }
+    return dept;
+  });
+
+  const nextHierarchy = syncHierarchyProjectReferences(
+    { ...params.hierarchy, departments: nextDepartments, lastUpdated: Date.now() },
+    params.projects
+  );
+  const nextMembers = params.members.map((m) =>
+    teamMemberIds.has(m.id) ? { ...m, departmentId: params.targetDepartmentId } : m
+  );
+  const nextConversations = params.conversations.map((c) =>
+    c.teamId === params.teamId ? { ...c, departmentId: params.targetDepartmentId } : c
+  );
+  const nextCronJobs = params.cronJobs.map((j) =>
+    j.teamId === params.teamId ? { ...j, departmentId: params.targetDepartmentId } : j
+  );
+
+  return {
+    ok: true,
+    hierarchy: nextHierarchy,
+    projects: params.projects,
+    members: nextMembers,
+    conversations: nextConversations,
+    cronJobs: nextCronJobs,
+    team: updatedTeam,
+    sourceDepartmentId: sourceDept.id,
+    alreadyInDepartment: false,
+  };
+}
+
+export type MergeDepartmentsResult =
+  | {
+      ok: true;
+      hierarchy: OrgHierarchy;
+      projects: OrgProject[];
+      members: OrgAgentMember[];
+      conversations: OrgConversation[];
+      cronJobs: OrgCronJob[];
+      sourceDepartment: OrgDepartmentNode;
+      targetDepartment: OrgDepartmentNode;
+      movedTeamsCount: number;
+      movedProjectsCount: number;
+      movedMembersCount: number;
+      reparentedDepartmentsCount: number;
+    }
+  | { ok: false; error: string };
+
+/** Consolidate sourceDepartmentId into targetDepartmentId without losing teams, projects, members, or chats. */
+export function applyMergeDepartments(params: {
+  hierarchy: OrgHierarchy;
+  projects: OrgProject[];
+  members: OrgAgentMember[];
+  conversations: OrgConversation[];
+  cronJobs: OrgCronJob[];
+  sourceDepartmentId: string;
+  targetDepartmentId: string;
+}): MergeDepartmentsResult {
+  const { sourceDepartmentId, targetDepartmentId } = params;
+  if (!sourceDepartmentId || !targetDepartmentId) {
+    return { ok: false, error: 'Both sourceDepartmentId and targetDepartmentId are required.' };
+  }
+  if (sourceDepartmentId === targetDepartmentId) {
+    return { ok: false, error: 'Source and target departments must be different.' };
+  }
+
+  const sourceDept = params.hierarchy.departments.find((d) => d.id === sourceDepartmentId);
+  if (!sourceDept) {
+    return { ok: false, error: `Source department "${sourceDepartmentId}" not found.` };
+  }
+  const targetDept = params.hierarchy.departments.find((d) => d.id === targetDepartmentId);
+  if (!targetDept) {
+    return { ok: false, error: `Target department "${targetDepartmentId}" not found.` };
+  }
+
+  const existingTeamIds = new Set(targetDept.teams.map((t) => t.id));
+  const transferredTeams = sourceDept.teams
+    .filter((t) => !existingTeamIds.has(t.id))
+    .map((t) => reassignTeamDepartment(t, targetDepartmentId));
+
+  const retainedPaths = Array.from(
+    new Set(
+      [
+        ...(targetDept.retainedWorkspacePaths || []),
+        sourceDept.workspacePath,
+        ...(sourceDept.retainedWorkspacePaths || []),
+      ].filter((p): p is string => Boolean(p && p.trim() && p !== targetDept.workspacePath))
+    )
+  );
+
+  const now = Date.now();
+  let movedProjectsCount = 0;
+  const nextProjects = params.projects.map((p) => {
+    if (p.departmentId !== sourceDepartmentId) return p;
+    movedProjectsCount += 1;
+    return { ...p, departmentId: targetDepartmentId, updatedAt: now };
+  });
+
+  const assignedToTeamOrProject = new Set<string>([
+    ...[...targetDept.teams, ...transferredTeams].flatMap((t) => Array.from(collectTeamMemberIds(t))),
+    ...nextProjects.filter((p) => p.departmentId === targetDepartmentId).flatMap((p) => p.memberIds || []),
+  ]);
+
+  let movedMembersCount = 0;
+  const nextMembers: OrgAgentMember[] = [];
+  for (const m of params.members) {
+    if (m.id === sourceDept.departmentCeoAgent.id && !assignedToTeamOrProject.has(m.id)) {
+      continue;
+    }
+    if (m.departmentId === sourceDepartmentId || (assignedToTeamOrProject.has(m.id) && !m.departmentId)) {
+      if (m.departmentId === sourceDepartmentId) movedMembersCount += 1;
+      nextMembers.push({ ...m, departmentId: targetDepartmentId });
+    } else {
+      nextMembers.push(m);
+    }
+  }
+
+  let reparentedDepartmentsCount = 0;
+  const nextDepartments = params.hierarchy.departments
+    .filter((d) => d.id !== sourceDepartmentId)
+    .map((d) => {
+      if (d.id === targetDepartmentId) {
+        return {
+          ...d,
+          parentDepartmentId:
+            d.parentDepartmentId === sourceDepartmentId
+              ? (sourceDept.parentDepartmentId ?? null)
+              : d.parentDepartmentId,
+          teams: [...d.teams, ...transferredTeams],
+          retainedWorkspacePaths: retainedPaths.length > 0 ? retainedPaths : d.retainedWorkspacePaths,
+        };
+      }
+      if (d.parentDepartmentId === sourceDepartmentId) {
+        reparentedDepartmentsCount += 1;
+        return { ...d, parentDepartmentId: targetDepartmentId };
+      }
+      return d;
+    });
+
+  const nextHierarchy = syncHierarchyProjectReferences(
+    { ...params.hierarchy, departments: nextDepartments, lastUpdated: now },
+    nextProjects
+  );
+
+  const nextConversations = params.conversations.map((c) => {
+    const matchesDept =
+      c.departmentId === sourceDepartmentId ||
+      c.targetNodeId === sourceDepartmentId ||
+      c.targetNodeId === sourceDept.departmentCeoAgent.id;
+    if (!matchesDept) return c;
+    let targetNodeId = c.targetNodeId;
+    if (c.targetNodeId === sourceDepartmentId) {
+      targetNodeId = targetDepartmentId;
+    } else if (c.targetNodeId === sourceDept.departmentCeoAgent.id) {
+      targetNodeId = targetDept.departmentCeoAgent.id;
+    }
+    return {
+      ...c,
+      departmentId: targetDepartmentId,
+      targetNodeId,
+    };
+  });
+
+  const nextCronJobs = params.cronJobs.map((j) =>
+    j.departmentId === sourceDepartmentId ? { ...j, departmentId: targetDepartmentId } : j
+  );
+
+  const updatedTargetDept = nextHierarchy.departments.find((d) => d.id === targetDepartmentId) || targetDept;
+
+  return {
+    ok: true,
+    hierarchy: nextHierarchy,
+    projects: nextProjects,
+    members: nextMembers,
+    conversations: nextConversations,
+    cronJobs: nextCronJobs,
+    sourceDepartment: sourceDept,
+    targetDepartment: updatedTargetDept,
+    movedTeamsCount: transferredTeams.length,
+    movedProjectsCount,
+    movedMembersCount,
+    reparentedDepartmentsCount,
+  };
 }

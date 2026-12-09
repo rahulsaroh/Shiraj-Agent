@@ -272,6 +272,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   orgPickMasterRoot: (params?: { defaultPath?: string }) => ipcRenderer.invoke('org:pickMasterRoot', params),
   orgSetMasterRoot: (params: { masterRoot: string }) => ipcRenderer.invoke('org:setMasterRoot', params),
   orgGetMasterRoot: () => ipcRenderer.invoke('org:getMasterRoot'),
+  orgGrantWorkspaceFolder: (params: { folderPath: string }) => ipcRenderer.invoke('org:grantWorkspaceFolder', params),
   orgAssertWithinScope: (params: { targetPath: string; allowedRoot?: string }) =>
     ipcRenderer.invoke('org:assertWithinScope', params),
   orgDiscoverProjects: (params: { folderPath: string; allowedRoot?: string }) =>
@@ -308,6 +309,34 @@ contextBridge.exposeInMainWorld('electronAPI', {
   orgApproveCommand: (params: { command: string; cwd: string }) => ipcRenderer.invoke('org:approveCommand', params),
   orgApproveFileRead: (params: { targetFilePath: string }) => ipcRenderer.invoke('org:approveFileRead', params),
   orgCheckRiskyCommand: (params: { command: string }) => ipcRenderer.invoke('org:checkRiskyCommand', params),
+  orgTelegramGetConfig: () => ipcRenderer.invoke('org:telegram:getConfig'),
+  orgTelegramTestToken: (params: { token: string }) => ipcRenderer.invoke('org:telegram:testToken', params),
+  orgTelegramSaveConfig: (params: {
+    botToken?: string;
+    enabled?: boolean;
+    autoRunTasks?: boolean;
+    defaultTarget?: unknown;
+  }) => ipcRenderer.invoke('org:telegram:saveConfig', params),
+  orgTelegramApprovePairing: (params: { code: string }) => ipcRenderer.invoke('org:telegram:approvePairing', params),
+  orgTelegramRejectPairing: (params: { code: string }) => ipcRenderer.invoke('org:telegram:rejectPairing', params),
+  orgTelegramRevokeUser: (params: { chatId: string }) => ipcRenderer.invoke('org:telegram:revokeUser', params),
+  orgTelegramSendTurnResult: (result: unknown) => {
+    ipcRenderer.send('org:telegram:turnResult', result);
+  },
+  onOrgTelegramTurnRequest: (callback: (req: unknown) => void) => {
+    const subscription = (_event: unknown, req: unknown) => callback(req);
+    ipcRenderer.on('org:telegram:turnRequest', subscription);
+    return () => {
+      ipcRenderer.removeListener('org:telegram:turnRequest', subscription);
+    };
+  },
+  onOrgTelegramStateChanged: (callback: (snapshot: unknown) => void) => {
+    const subscription = (_event: unknown, snapshot: unknown) => callback(snapshot);
+    ipcRenderer.on('org:telegram:stateChanged', subscription);
+    return () => {
+      ipcRenderer.removeListener('org:telegram:stateChanged', subscription);
+    };
+  },
   orgRemoteListGrants: () => ipcRenderer.invoke('org:remote:listGrants'),
   orgRemoteCreateGrant: (params: {
     name: string;

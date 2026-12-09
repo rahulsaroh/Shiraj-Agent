@@ -15,6 +15,7 @@ import type { OrgProject } from '@/types/organization';
 import { assertWithinScope, type ScopeCheckResult } from '../services/org/pathGuard';
 import { orgStorageService, isValidOrgStorageKey, MAX_STORAGE_VALUE_BYTES } from '../services/org/orgStorageService';
 import { registerOrgTaskBridge } from './orgTaskBridge';
+import { registerOrgTelegramBridge } from './orgTelegramBridge';
 import { discoverProjectsInFolder, type DiscoveredProject } from '../services/org/projectDiscovery';
 import { OrgFolderTools, checkRiskyCommand } from '../services/org/folderTools';
 import { issueCommandApprovalToken, issueFileApprovalToken } from '../services/org/orgApproval';
@@ -40,6 +41,7 @@ import {
   type UpdateAccessGrantPatch,
 } from '../services/org/orgAccessControl';
 import {
+  authorizeWorkspaceFolder,
   grantDepartmentFolder,
   isForbiddenSystemOrRootPath,
   validateCandidateMasterRoot,
@@ -275,6 +277,29 @@ export function registerOrgBridge(): void {
     changeDepartmentFolder(params)
   );
   registerOrgTaskBridge();
+  registerOrgTelegramBridge();
+  ipcMain.handle(
+    'org:grantWorkspaceFolder',
+    async (_event, params: { folderPath: string }): Promise<{ valid: boolean; resolved?: string; error?: string }> => {
+      try {
+        if (
+          !params ||
+          typeof params.folderPath !== 'string' ||
+          !params.folderPath.trim() ||
+          params.folderPath.length > 4096
+        ) {
+          return { valid: false, error: 'Invalid or missing folderPath parameter' };
+        }
+        return await authorizeWorkspaceFolder(params.folderPath);
+      } catch (err) {
+        return {
+          valid: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    }
+  );
+
   ipcMain.handle(
     'org:assertWithinScope',
     async (
@@ -667,13 +692,13 @@ export function registerOrgBridge(): void {
     ) {
       throw new Error('Invalid arguments for org:approveCommand');
     }
-    const masterRoot = await getMasterRoot();
-    if (!masterRoot) {
-      throw new Error('No master root configured');
+    const effectiveRoot = await resolveEffectiveScope(params.cwd).catch((): null => null);
+    if (!effectiveRoot) {
+      throw new Error(`Cannot approve command outside authorized scope: ${params.cwd}`);
     }
-    const check = await assertWithinScope(params.cwd, masterRoot);
+    const check = await assertWithinScope(params.cwd, effectiveRoot);
     if (!check.allowed) {
-      throw new Error(`Cannot approve command outside master root: ${params.cwd}`);
+      throw new Error(`Cannot approve command outside authorized scope: ${params.cwd}`);
     }
     const token = issueCommandApprovalToken(params.command, params.cwd);
     return { token, command: params.command, cwd: params.cwd, expiresInMs: 60000 };
@@ -688,13 +713,15 @@ export function registerOrgBridge(): void {
     ) {
       throw new Error('Invalid arguments for org:approveFileRead');
     }
-    const masterRoot = await getMasterRoot();
-    if (!masterRoot) {
-      throw new Error('No master root configured');
+    const effectiveRoot = await resolveEffectiveScope(params.targetFilePath)
+      .catch(() => resolveEffectiveScope(path.dirname(params.targetFilePath)))
+      .catch((): null => null);
+    if (!effectiveRoot) {
+      throw new Error(`Cannot approve file read outside authorized scope: ${params.targetFilePath}`);
     }
-    const check = await assertWithinScope(params.targetFilePath, masterRoot, { isReadOnly: true });
+    const check = await assertWithinScope(params.targetFilePath, effectiveRoot, { isReadOnly: true });
     if (!check.allowed) {
-      throw new Error(`Cannot approve file read outside master root: ${params.targetFilePath}`);
+      throw new Error(`Cannot approve file read outside authorized scope: ${params.targetFilePath}`);
     }
     const token = issueFileApprovalToken(params.targetFilePath);
     return { token, targetFilePath: params.targetFilePath, expiresInMs: 60000 };

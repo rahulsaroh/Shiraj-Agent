@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { ipcBridge } from '@/common';
+import { useApprovalsInbox } from '@/common/autonomy';
 import { TEAM_MODE_ENABLED } from '@/common/config/constants';
 import ConversationSearchPopover from '@renderer/pages/conversation/GroupedHistory/ConversationSearchPopover';
 import MobileConversationBrand from './MobileConversationBrand';
@@ -123,9 +124,35 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const lastNonSettingsPathRef = useRef('/guid');
+  const lastNonApprovalsPathRef = useRef<string | null>(null);
 
+  const { pendingCount } = useApprovalsInbox();
   const { activeScope } = useOrgStore();
   const isOrgActive = (getStaticRouteMode(location.pathname) ?? activeScope) === 'organization';
+  const isApprovalsRoute = location.pathname.startsWith('/approvals');
+
+  useEffect(() => {
+    if (!isApprovalsRoute) {
+      lastNonApprovalsPathRef.current = `${location.pathname}${location.search}${location.hash}`;
+    }
+  }, [isApprovalsRoute, location.pathname, location.search, location.hash]);
+
+  const handleToggleApprovals = useCallback(() => {
+    if (isApprovalsRoute) {
+      const target = lastNonApprovalsPathRef.current;
+      if (target && !target.startsWith('/approvals')) {
+        void navigate(target);
+        return;
+      }
+      if (navigationHistory?.canBack) {
+        navigationHistory.back();
+        return;
+      }
+      void navigate(isOrgActive ? '/organization' : getWorkplaceReturnRoute());
+      return;
+    }
+    void navigate('/approvals');
+  }, [isApprovalsRoute, isOrgActive, navigate, navigationHistory]);
 
   const handleSelectScope = useCallback(
     (scope: 'workplace' | 'organization') => {
@@ -497,20 +524,24 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
           />
         )}
 
-        {/* Notifications / Approvals Bell with glowing green dot badge */}
+        {/* Notifications / Approvals Bell with pending badge */}
         <Tooltip content={t('titlebar.notifications', { defaultValue: 'Notifications & Approvals' })}>
           <button
             type='button'
             className='app-titlebar__button relative'
-            onClick={() => void navigate('/approvals')}
+            onClick={handleToggleApprovals}
             onMouseEnter={() => preloadRouteForPath('/approvals')}
-            aria-label='Notifications'
+            aria-label={t('titlebar.notifications', { defaultValue: 'Notifications & Approvals' })}
+            aria-pressed={isApprovalsRoute}
           >
             <Remind theme='outline' size={iconSize} fill='currentColor' strokeWidth={desktopIconStroke} />
-            <span
-              className='absolute top-8px right-8px size-6px rounded-full bg-[#00e676] shadow-[0_0_6px_#00e676]'
-              aria-hidden='true'
-            />
+            {pendingCount > 0 && (
+              <span
+                data-testid='titlebar-notifications-dot'
+                className='absolute top-8px right-8px size-6px rounded-full bg-[#00e676] shadow-[0_0_6px_#00e676]'
+                aria-hidden='true'
+              />
+            )}
           </button>
         </Tooltip>
 

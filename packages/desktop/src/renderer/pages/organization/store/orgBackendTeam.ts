@@ -13,7 +13,7 @@ import type { ICreateTeamParams, TeamAssistantInput } from '@/common/adapter/tea
 import { assistantRuntimeKey, type Assistant } from '@/common/types/agent/assistantTypes';
 import { resolveDefaultTeamAgentModel } from '@renderer/pages/team/components/teamCreateModelResolver';
 import { resolveCurrentUserId } from '@renderer/hooks/system/currentUserId';
-import { validateWithinMaster } from '../utils/orgPathUtils';
+import { authorizeOrgWorkspaceFolder } from '../utils/orgPathUtils';
 
 export type CreateProjectBackendTeamParams = {
   name: string;
@@ -94,14 +94,12 @@ export async function createProjectBackendTeam(params: CreateProjectBackendTeamP
     throw new Error('Project workspace path is required to create a backend team.');
   }
 
-  // Validate workspace is within the organization master root
-  const masterRoot = params.masterRoot ?? (await ipcBridge.org.getMasterRoot());
-  if (masterRoot) {
-    const check = await validateWithinMaster(trimmedPath, masterRoot);
-    if (!check.valid) {
-      throw new Error(`Project workspace is outside the master root: ${check.error || trimmedPath}`);
-    }
+  // Authorize workspace folder (inside master root or any valid non-forbidden external folder)
+  const check = await authorizeOrgWorkspaceFolder(trimmedPath);
+  if (!check.valid) {
+    throw new Error(`Invalid project workspace: ${check.error || trimmedPath}`);
   }
+  const authorizedPath = check.resolvedPath || trimmedPath;
 
   const lead = await pickLeadAssistant(params.preferredAssistantId, params.preferredBackend);
   let model: string;
@@ -126,7 +124,7 @@ export async function createProjectBackendTeam(params: CreateProjectBackendTeamP
   const createPayload: ICreateTeamParams = {
     user_id: userId,
     name: trimmedName,
-    workspace: trimmedPath,
+    workspace: authorizedPath,
     workspace_mode: 'shared',
     description: params.description?.trim(),
     agents: [agentInput],

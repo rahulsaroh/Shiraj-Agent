@@ -56,8 +56,18 @@ describe('orgRemoteServer', () => {
         ],
       },
       projects: [
-        { id: 'proj-eng', name: 'App', departmentId: 'dept-eng', workspacePath: engDir } as OrgStorageBundle['projects'][number],
-        { id: 'proj-design', name: 'Brand', departmentId: 'dept-design', workspacePath: designDir } as OrgStorageBundle['projects'][number],
+        {
+          id: 'proj-eng',
+          name: 'App',
+          departmentId: 'dept-eng',
+          workspacePath: engDir,
+        } as OrgStorageBundle['projects'][number],
+        {
+          id: 'proj-design',
+          name: 'Brand',
+          departmentId: 'dept-design',
+          workspacePath: designDir,
+        } as OrgStorageBundle['projects'][number],
       ],
       members: [],
       cronJobs: [],

@@ -81,7 +81,26 @@ function resolveBackendDefaultModel(assistant_backend?: string): Promise<string>
   return resolveAcpDefaultModel(assistant_backend ?? 'acp');
 }
 
-async function resolveAcpDefaultModel(_assistant_backend: string): Promise<string> {
+async function resolveAcpDefaultModel(assistant_backend: string): Promise<string> {
+  try {
+    const agents = (await ipcBridge.acpConversation?.getManagedAgents?.invoke()) ?? [];
+    const agent = agents.find((item) => item.backend === assistant_backend || item.id === assistant_backend);
+    const modelData = (agent?.available_models ?? agent?.handshake?.available_models) as
+      | { current_model_id?: string | null; available_models?: Array<{ id?: string }> }
+      | undefined;
+    if (modelData) {
+      const current = modelData.current_model_id?.trim();
+      if (current && current !== 'open' && current !== 'default') {
+        return current;
+      }
+      const firstValid = modelData.available_models?.find((m) => m.id && m.id !== 'default' && m.id !== 'auto')?.id;
+      if (firstValid) {
+        return firstValid;
+      }
+    }
+  } catch (err) {
+    console.warn('[teamCreateModelResolver] Failed to resolve ACP default model:', err);
+  }
   return 'default';
 }
 

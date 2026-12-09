@@ -30,6 +30,7 @@ import { PreviewPanel } from '@renderer/pages/conversation/Preview';
 import { LayoutContext } from '@renderer/hooks/context/LayoutContext';
 import { NavigationHistoryProvider } from '@renderer/hooks/context/NavigationHistoryContext';
 import { useDeepLink } from '@renderer/hooks/system/useDeepLink';
+import { useOrgTelegramBridge } from '@renderer/hooks/system/useOrgTelegramBridge';
 import { useNotificationClick } from '@renderer/hooks/system/notification/useNotificationClick';
 import { useBrowserNotification } from '@renderer/hooks/system/notification/useBrowserNotification';
 import { useDesktopTurnNotification } from '@renderer/hooks/system/notification/useDesktopTurnNotification';
@@ -208,6 +209,7 @@ const Layout: React.FC<{
   );
   const { onClick } = useDebug();
   useDeepLink();
+  useOrgTelegramBridge();
   useNotificationClick();
   useBrowserNotification();
   useDesktopTurnNotification();

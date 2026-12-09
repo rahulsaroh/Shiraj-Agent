@@ -3007,6 +3007,15 @@ export const org = {
     }
     return null;
   },
+  grantWorkspaceFolder: async (folderPath: string): Promise<{ valid: boolean; resolved?: string; error?: string }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgGrantWorkspaceFolder) {
+      return window.electronAPI.orgGrantWorkspaceFolder({ folderPath });
+    }
+    if (!folderPath || !folderPath.trim()) {
+      return { valid: false, error: 'Folder path cannot be empty.' };
+    }
+    return { valid: true, resolved: folderPath.trim() };
+  },
   assertWithinScope: async (targetPath: string, allowedRoot?: string) => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgAssertWithinScope) {
       return window.electronAPI.orgAssertWithinScope({ targetPath, allowedRoot });
@@ -3293,6 +3302,55 @@ export const org = {
     typeof window !== 'undefined' && window.electronAPI?.orgGenerateFinalReport
       ? window.electronAPI.orgGenerateFinalReport(params)
       : Promise.resolve({ report: null, markdown: '' }),
+
+  telegram: {
+    getConfig: () =>
+      typeof window !== 'undefined' && window.electronAPI?.orgTelegramGetConfig
+        ? window.electronAPI.orgTelegramGetConfig()
+        : Promise.resolve(null),
+    testToken: (token: string) =>
+      typeof window !== 'undefined' && window.electronAPI?.orgTelegramTestToken
+        ? window.electronAPI.orgTelegramTestToken({ token })
+        : Promise.resolve({ success: false, error: 'Organization Telegram is only supported in desktop mode' }),
+    saveConfig: (params: {
+      botToken?: string;
+      enabled?: boolean;
+      autoRunTasks?: boolean;
+      defaultTarget?: import('@/common/types/orgTelegram').OrgTelegramTarget;
+    }) =>
+      typeof window !== 'undefined' && window.electronAPI?.orgTelegramSaveConfig
+        ? window.electronAPI.orgTelegramSaveConfig(params)
+        : Promise.resolve(null),
+    approvePairing: (code: string) =>
+      typeof window !== 'undefined' && window.electronAPI?.orgTelegramApprovePairing
+        ? window.electronAPI.orgTelegramApprovePairing({ code })
+        : Promise.resolve(null),
+    rejectPairing: (code: string) =>
+      typeof window !== 'undefined' && window.electronAPI?.orgTelegramRejectPairing
+        ? window.electronAPI.orgTelegramRejectPairing({ code })
+        : Promise.resolve(null),
+    revokeUser: (chatId: string) =>
+      typeof window !== 'undefined' && window.electronAPI?.orgTelegramRevokeUser
+        ? window.electronAPI.orgTelegramRevokeUser({ chatId })
+        : Promise.resolve(null),
+    sendTurnResult: (result: import('@/common/types/orgTelegram').OrgTelegramTurnResult) => {
+      if (typeof window !== 'undefined' && window.electronAPI?.orgTelegramSendTurnResult) {
+        window.electronAPI.orgTelegramSendTurnResult(result);
+      }
+    },
+    onTurnRequest: (callback: (req: import('@/common/types/orgTelegram').OrgTelegramTurnRequest) => void) => {
+      if (typeof window !== 'undefined' && window.electronAPI?.onOrgTelegramTurnRequest) {
+        return window.electronAPI.onOrgTelegramTurnRequest(callback);
+      }
+      return () => {};
+    },
+    onStateChanged: (callback: (snapshot: import('@/common/types/orgTelegram').OrgTelegramConfigSnapshot) => void) => {
+      if (typeof window !== 'undefined' && window.electronAPI?.onOrgTelegramStateChanged) {
+        return window.electronAPI.onOrgTelegramStateChanged(callback);
+      }
+      return () => {};
+    },
+  },
 };
 
 export const orgTasks = {

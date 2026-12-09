@@ -176,7 +176,10 @@ export const ApprovalsInboxPage: React.FC = () => {
   const isAllSelected = filteredItems.length > 0 && selectedIds.length === filteredItems.length;
 
   return (
-    <div className='flex flex-col h-full w-full bg-bg-1 overflow-y-auto p-24px' data-testid='approvals-inbox-page'>
+    <div
+      className='flex flex-col h-full w-full bg-bg-1 overflow-y-auto p-24px box-border'
+      data-testid='approvals-inbox-page'
+    >
       {/* Header */}
       <div className='flex items-center justify-between pb-16px border-b border-border-1 mb-20px'>
         <div className='flex items-center gap-12px'>

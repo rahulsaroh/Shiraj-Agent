@@ -27,7 +27,7 @@ import { ipcBridge } from '@/common';
 import { ORG_THEME_PALETTE, computeLifecycleStatus } from '../utils/orgTheme';
 import { resolveProjectHead } from '../utils/openOrgChat';
 import { OrgDelegationEngine } from '../utils/orgDelegationEngine';
-import { requestDepartmentFolder, validateWithinMaster } from '../utils/orgPathUtils';
+import { authorizeOrgWorkspaceFolder, requestDepartmentFolder } from '../utils/orgPathUtils';
 import { OrgModelSelector } from './OrgModelSelector';
 import { MemberKnowledgePanel, KnowledgeChip } from '@/renderer/components/knowledge';
 import { HandbookStatusRow } from '@/renderer/components/memberHandbook';
@@ -382,12 +382,14 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
         return;
       }
 
-      if (hierarchy.rootCeo.workspacePath && selectedNodeType !== 'department') {
-        const check = await validateWithinMaster(chosenPath, hierarchy.rootCeo.workspacePath);
+      let resolvedChosenPath = chosenPath;
+      if (selectedNodeType !== 'department') {
+        const check = await authorizeOrgWorkspaceFolder(chosenPath);
         if (!check.valid) {
-          Message.error(check.error || 'Folder must be inside the organization master folder');
+          Message.error(check.error || 'Invalid workspace folder');
           return;
         }
+        resolvedChosenPath = check.resolvedPath || chosenPath;
       }
 
       if (selectedNodeType === 'department') {
@@ -406,8 +408,11 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
           const teamNode = d.teams.find((t) => t.id === selectedNodeId);
           if (teamNode) {
             // eslint-disable-next-line no-await-in-loop
-            await updateTeamNode(teamNode.id, { workspacePath: chosenPath, workspacePaths: [chosenPath] });
-            Message.success(`Team workspace folder set to: ${chosenPath}`);
+            await updateTeamNode(teamNode.id, {
+              workspacePath: resolvedChosenPath,
+              workspacePaths: [resolvedChosenPath],
+            });
+            Message.success(`Team workspace folder set to: ${resolvedChosenPath}`);
             break;
           }
         }
@@ -416,12 +421,12 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
         if (proj) {
           upsertOrgProject({
             ...proj,
-            workspacePath: chosenPath,
-            workspacePaths: [chosenPath],
-            path: chosenPath,
-            context: { ...proj.context, workspacePaths: [chosenPath] },
+            workspacePath: resolvedChosenPath,
+            workspacePaths: [resolvedChosenPath],
+            path: resolvedChosenPath,
+            context: { ...proj.context, workspacePaths: [resolvedChosenPath] },
           });
-          Message.success(`Project workspace folder set to: ${chosenPath}`);
+          Message.success(`Project workspace folder set to: ${resolvedChosenPath}`);
         }
       }
     } catch (err) {

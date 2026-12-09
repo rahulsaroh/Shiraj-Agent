@@ -1282,6 +1282,40 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
     );
 
     server.tool(
+      'merge_departments',
+      'Merges sourceDepartmentId into targetDepartmentId without losing teams, projects, members, or chat history, and optionally relocates the consolidated department to targetFolder.',
+      {
+        sourceDepartmentId: z.string().describe('Department ID to merge from and remove after consolidation'),
+        targetDepartmentId: z.string().describe('Department ID to keep and consolidate everything into'),
+        targetFolder: z
+          .string()
+          .optional()
+          .describe('Optional absolute destination folder for the consolidated department'),
+      },
+      async (args) => formatToolResponse(await callBridgeTool('merge_departments', args))
+    );
+
+    server.tool(
+      'transfer_project',
+      'Transfers an existing project (and its linked conversations and scheduled jobs) to another department.',
+      {
+        projectId: z.string().describe('Existing project ID from list_org'),
+        targetDepartmentId: z.string().describe('Destination department ID from list_org'),
+      },
+      async (args) => formatToolResponse(await callBridgeTool('transfer_project', args))
+    );
+
+    server.tool(
+      'transfer_team',
+      'Transfers an existing team (and its members, conversations, and scheduled jobs) to another department.',
+      {
+        teamId: z.string().describe('Existing team ID from list_org'),
+        targetDepartmentId: z.string().describe('Destination department ID from list_org'),
+      },
+      async (args) => formatToolResponse(await callBridgeTool('transfer_team', args))
+    );
+
+    server.tool(
       'propose_structure',
       'Proposes organizational structure (departments, projects, suggested members) to the user for review. Renders an interactive proposal card with Approve/Edit/Reject. Creates NOTHING until the user approves.',
       {

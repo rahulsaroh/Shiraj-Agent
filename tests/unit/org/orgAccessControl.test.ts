@@ -119,7 +119,11 @@ describe('orgAccessControl', () => {
             name: 'Engineering',
             workspacePath: engDir,
             teams: [
-              { id: 'team-eng', departmentId: 'dept-eng', name: 'Eng Team' } as OrgStorageBundle['hierarchy']['departments'][number]['teams'][number],
+              {
+                id: 'team-eng',
+                departmentId: 'dept-eng',
+                name: 'Eng Team',
+              } as OrgStorageBundle['hierarchy']['departments'][number]['teams'][number],
             ],
           } as OrgStorageBundle['hierarchy']['departments'][number],
           {
@@ -127,7 +131,11 @@ describe('orgAccessControl', () => {
             name: 'Design',
             workspacePath: designDir,
             teams: [
-              { id: 'team-design', departmentId: 'dept-design', name: 'Design Team' } as OrgStorageBundle['hierarchy']['departments'][number]['teams'][number],
+              {
+                id: 'team-design',
+                departmentId: 'dept-design',
+                name: 'Design Team',
+              } as OrgStorageBundle['hierarchy']['departments'][number]['teams'][number],
             ],
           } as OrgStorageBundle['hierarchy']['departments'][number],
         ],
@@ -172,8 +180,12 @@ describe('orgAccessControl', () => {
       ],
       cronJobs: [],
       conversations: [
-        { id: 'conv-1', projectId: 'proj-app', departmentId: 'dept-eng' } as NonNullable<OrgStorageBundle['conversations']>[number],
-        { id: 'conv-2', projectId: 'proj-brand', departmentId: 'dept-design' } as NonNullable<OrgStorageBundle['conversations']>[number],
+        { id: 'conv-1', projectId: 'proj-app', departmentId: 'dept-eng' } as NonNullable<
+          OrgStorageBundle['conversations']
+        >[number],
+        { id: 'conv-2', projectId: 'proj-brand', departmentId: 'dept-design' } as NonNullable<
+          OrgStorageBundle['conversations']
+        >[number],
       ],
     };
 

@@ -188,6 +188,15 @@ const MessageText: React.FC<{
     [conversationContext?.workspace, files]
   );
 
+  const messageId = (message.msg_id ?? message.id) || '';
+  const [isPinned, setIsPinned] = useState<boolean>(() => {
+    try {
+      return Boolean(messageId && localStorage.getItem(`pinned_msg_${messageId}`) === 'true');
+    } catch {
+      return false;
+    }
+  });
+
   // 过滤空内容，避免渲染空DOM
   if (!message.content.content || (typeof message.content.content === 'string' && !message.content.content.trim())) {
     return null;
@@ -227,14 +236,6 @@ const MessageText: React.FC<{
   const showForkButton = isForkEnabled(conversationContext?.forkCapability, {
     isLastMessage,
     hasTurnAnchor: hasForkAnchor,
-  });
-  const messageId = (message.msg_id ?? message.id) || '';
-  const [isPinned, setIsPinned] = useState<boolean>(() => {
-    try {
-      return Boolean(messageId && localStorage.getItem(`pinned_msg_${messageId}`) === 'true');
-    } catch {
-      return false;
-    }
   });
 
   const handleTogglePin = () => {
