@@ -71,6 +71,8 @@
     "test:smoke:installer:rstrtmgr-ui": "node scripts/smoke-installer-rstrtmgr-ui.js",
     "prepare": "husky",
     "postinstall": "node scripts/postinstall.js",
+    "quality:report": "bun scripts/quality/report.ts",
+    "quality:check": "bun scripts/quality/report.ts --check",
     "test:bun": "bun test packages/desktop/src/process/services/database/drivers/*.bun.test.ts"
   },
   "dependencies": {

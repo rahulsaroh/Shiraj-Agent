@@ -1,0 +1,214 @@
+{
+  "timestamp": "2026-12-09T09:34:15.745Z",
+  "tsTsxLoc": 267768,
+  "tsTsxFileCount": 1200,
+  "filesOver800LinesCount": 45,
+  "filesOver800Lines": [
+    {
+      "file": "packages/desktop/src/renderer/pages/organization/store/useOrgStore.ts",
+      "lines": 3884
+    },
+    {
+      "file": "packages/desktop/src/common/adapter/ipcBridge.ts",
+      "lines": 3594
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/organization/utils/orgDelegationEngine.ts",
+      "lines": 3354
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/organization/components/OrgChatView.tsx",
+      "lines": 3073
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/organization/store/orgToolExecutor.ts",
+      "lines": 2504
+    },
+    {
+      "file": "packages/desktop/src/renderer/components/chat/SendBox/index.tsx",
+      "lines": 2259
+    },
+    {
+      "file": "packages/desktop/src/process/services/database/migrations.ts",
+      "lines": 2039
+    },
+    {
+      "file": "packages/desktop/src/renderer/components/layout/Sider/OrganizationSiderContent.tsx",
+      "lines": 1765
+    },
+    {
+      "file": "packages/desktop/src/process/resources/builtinMcp/orgServer.ts",
+      "lines": 1682
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/conversation/Preview/context/PreviewContext.tsx",
+      "lines": 1452
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/team/TeamPage.tsx",
+      "lines": 1449
+    },
+    {
+      "file": "packages/desktop/src/process/services/knowledgeRepo/knowledgeRepoService.ts",
+      "lines": 1304
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/conversation/Preview/components/PreviewPanel/PreviewPanel.tsx",
+      "lines": 1300
+    },
+    {
+      "file": "packages/desktop/src/index.ts",
+      "lines": 1245
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/organization/components/OrgEntityEditModal.tsx",
+      "lines": 1223
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/organization/components/OrgInspectorDrawer.tsx",
+      "lines": 1192
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/conversation/platforms/useConversationCommandQueue.ts",
+      "lines": 1187
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/conversation/Messages/hooks.ts",
+      "lines": 1181
+    },
+    {
+      "file": "packages/desktop/src/process/services/org/orgTaskService.ts",
+      "lines": 1169
+    },
+    {
+      "file": "packages/desktop/src/common/chat/chatLib.ts",
+      "lines": 1143
+    },
+    {
+      "file": "packages/desktop/src/process/resources/builtinMcp/orgBridgeServer.ts",
+      "lines": 1143
+    },
+    {
+      "file": "packages/web-host/src/backend-launcher.ts",
+      "lines": 1102
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/settings/SkillsSettings/SkillsHubSettings.tsx",
+      "lines": 1093
+    },
+    {
+      "file": "packages/desktop/src/renderer/components/settings/SettingsModal/contents/SystemModalContent/index.tsx",
+      "lines": 1069
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/conversation/platforms/aionrs/AionrsSendBox.tsx",
+      "lines": 1060
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/conversation/platforms/acp/AcpSendBox.tsx",
+      "lines": 1049
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/team/utils/teamMemoryManager.ts",
+      "lines": 1045
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/organization/utils/orgCoherence.ts",
+      "lines": 1030
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/team/components/TeamTabs.tsx",
+      "lines": 1028
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/conversation/GroupedHistory/ConversationSearchPopover.tsx",
+      "lines": 1027
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/cron/ScheduledTasksPage/CreateTaskDialog.tsx",
+      "lines": 1009
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/settings/components/AddPlatformModal.tsx",
+      "lines": 993
+    },
+    {
+      "file": "packages/desktop/src/renderer/components/settings/SettingsModal/contents/channels/ChannelModalContent.tsx",
+      "lines": 989
+    },
+    {
+      "file": "packages/desktop/src/renderer/components/settings/SettingsModal/contents/WebuiModalContent.tsx",
+      "lines": 966
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/organization/OrganizationCanvasView.tsx",
+      "lines": 957
+    },
+    {
+      "file": "packages/desktop/src/process/bridge/orgBridge.ts",
+      "lines": 951
+    },
+    {
+      "file": "packages/desktop/src/renderer/pages/conversation/platforms/acp/useAcpMessage.ts",
+      "lines": 927
+    },
+    {
+      "file": "packages/desktop/src/process/services/autoUpdaterService.ts",
+      "lines": 918
+    },
+    {
+      "file": "packages/desktop/src/process/services/org/orgTelegramService.ts",
+      "lines": 901
+    },
+    {
+      "file": "packages/desktop/src/process/bridge/updateBridge.ts",
+      "lines": 873
+    },
+    {
+      "file": "packages/desktop/src/process/services/org/orgStorageService.ts",
+      "lines": 850
+    },
+    {
+      "file": "packages/desktop/src/common/platform/userDataPath.ts",
+      "lines": 845
+    },
+    {
+      "file": "packages/desktop/src/renderer/components/settings/SettingsModal/contents/channels/LarkConfigForm.tsx",
+      "lines": 844
+    },
+    {
+      "file": "packages/desktop/src/renderer/components/media/WebviewHost.tsx",
+      "lines": 815
+    },
+    {
+      "file": "packages/desktop/src/common/types/platform/electron.ts",
+      "lines": 811
+    }
+  ],
+  "anyCountNonTest": 199,
+  "consoleLogCountNonTest": 186,
+  "rawInteractiveHtmlCount": 106,
+  "hardcodedHexColorCount": 421,
+  "emojiIconCount": 412,
+  "filesContainingAionUi": 992,
+  "filesContainingShiraj": 34,
+  "i18nMissingKeysTotal": 2838,
+  "i18nMissingByLocale": {
+    "zh-CN": 187,
+    "ja-JP": 241,
+    "zh-TW": 241,
+    "ko-KR": 241,
+    "tr-TR": 241,
+    "ru-RU": 241,
+    "uk-UA": 241,
+    "pt-BR": 241,
+    "de-DE": 241,
+    "es-ES": 241,
+    "fr-FR": 241,
+    "fa-IR": 241
+  },
+  "rendererBundleSizeBytes": 155296910,
+  "coverageOverallPct": null,
+  "coverageOrgRendererPct": null,
+  "coverageOrgProcessPct": null
+}
