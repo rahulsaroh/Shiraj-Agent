@@ -52,7 +52,7 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
 
   const greenBorder = TIER_NEON_THEMES.team.border;
   const greenGlow = isWorking
-    ? '0 0 20px rgba(16, 185, 129, 0.65), 0 0 3px #10B981'
+    ? '0 0 20px rgba(16, 185, 129, 0.65), 0 0 3px var(--org-team)'
     : '0 0 14px rgba(16, 185, 129, 0.35)';
 
   const targetHandlePos = orientation === 'LR' ? Position.Left : Position.Top;
@@ -165,7 +165,7 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
                   title={`${spec.name} (${spec.title || spec.role})`}
                 >
                   <div className='flex items-center gap-5px truncate min-w-0 mr-4px'>
-                    <span className='size-6px rounded-full bg-emerald-400 shrink-0 shadow-[0_0_6px_#10B981]' />
+                    <span className='size-6px rounded-full bg-org-team shrink-0 shadow-[0_0_6px_var(--org-team)]' />
                     <span className='font-medium text-slate-200 truncate group-hover/spec:text-emerald-300'>
                       {formatAgentName(spec.name)}
                     </span>

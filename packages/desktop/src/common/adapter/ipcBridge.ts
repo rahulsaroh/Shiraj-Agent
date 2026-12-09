@@ -1545,6 +1545,10 @@ export const theme = {
 export const systemSettings = {
   getCloseToTray: bridge.buildProvider<boolean, void>('system-settings:get-close-to-tray'),
   setCloseToTray: bridge.buildProvider<void, { enabled: boolean }>('system-settings:set-close-to-tray'),
+  getOrgBackgroundExecution: bridge.buildProvider<boolean, void>('system-settings:get-org-background-execution'),
+  setOrgBackgroundExecution: bridge.buildProvider<void, { enabled: boolean }>(
+    'system-settings:set-org-background-execution'
+  ),
   getNotificationEnabled: httpGetClientSetting<boolean>('notificationEnabled'),
   setNotificationEnabled: httpPut<void, { enabled: boolean }>('/api/settings/client', (p) => ({
     notificationEnabled: p.enabled,
@@ -2973,6 +2977,35 @@ export const knowledgeRepo = {
   },
 };
 
+/** Safe access to the org main-process execution APIs exposed by the preload.
+ *
+ * Typed through a local interface so the renderer does not depend on the exact
+ * shape of the global `ElectronBridgeAPI` augmentation.
+ */
+type OrgElectronApi = {
+  orgRunDirective?: (params: {
+    fromNodeId: string;
+    toNodeId: string;
+    directive: string;
+    depth: number;
+    projectId?: string;
+    departmentId?: string;
+    teamId?: string;
+    priority?: 'low' | 'normal' | 'high' | 'urgent';
+    idempotencyKey: string;
+  }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+  orgResumeRun?: (params: { runId: string }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+  orgRecoverRuns?: () => Promise<{ ok: boolean; data?: { interrupted: number; resumed: number }; error?: string }>;
+  orgGetRunState?: (params?: { runId?: string }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+  orgExportLocalStorage?: (params: { bundle: unknown }) => Promise<{ ok: boolean; error?: string }>;
+  onOrgEvent?: (callback: (event: unknown) => void) => () => void;
+};
+
+function getOrgElectronApi(): OrgElectronApi | null {
+  if (typeof window === 'undefined' || !window.electronAPI) return null;
+  return window.electronAPI as unknown as OrgElectronApi;
+}
+
 export const org = {
   departmentFolder: async (
     params: import('../types/platform/electron').OrgDepartmentFolderRequest
@@ -3103,6 +3136,53 @@ export const org = {
       }>;
     }
     throw new Error('scanFolder is only supported in desktop mode');
+  },
+  analyzeDepartmentFolder: async (params: {
+    departmentId: string;
+    options?: { depth?: number; maxEntries?: number };
+  }): Promise<{
+    success: boolean;
+    departmentId: string;
+    departmentName: string;
+    folderPath: string;
+    proposals: Array<{
+      name: string;
+      folder: string;
+      description: string;
+      projects: Array<{
+        name: string;
+        folder: string;
+        description: string;
+        typeHint?: string;
+        recommendedMembers: string[];
+      }>;
+      recommendedMembers: string[];
+    }>;
+    error?: string;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgAnalyzeDepartmentFolder) {
+      return window.electronAPI.orgAnalyzeDepartmentFolder(params) as Promise<{
+        success: boolean;
+        departmentId: string;
+        departmentName: string;
+        folderPath: string;
+        proposals: Array<{
+          name: string;
+          folder: string;
+          description: string;
+          projects: Array<{
+            name: string;
+            folder: string;
+            description: string;
+            typeHint?: string;
+            recommendedMembers: string[];
+          }>;
+          recommendedMembers: string[];
+        }>;
+        error?: string;
+      }>;
+    }
+    throw new Error('analyzeDepartmentFolder is only supported in desktop mode');
   },
   readFile: async (
     targetFilePath: string,
@@ -3253,13 +3333,17 @@ export const org = {
     if (typeof window !== 'undefined' && window.electronAPI?.onOrgApprovalRequest) {
       return window.electronAPI.onOrgApprovalRequest(callback);
     }
-    return () => {};
+    // WebUI/mobile mode: approval requests arrive as bridge emitter events
+    // relayed by the main process to WebSocket clients.
+    return bridge.on('org:approval-request', callback as (...args: unknown[]) => void);
   },
 
   sendApprovalDecision: (params: { requestId: string; decision: 'allow' | 'allow_always' | 'deny' }): void => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgApprovalDecision) {
       window.electronAPI.orgApprovalDecision(params);
+      return;
     }
+    bridge.emit('org:approval-decision', params);
   },
 
   createCheckpoint: (params: { projectId: string; projectFolder: string }) =>
@@ -3385,6 +3469,62 @@ export const org = {
         return window.electronAPI.onOrgTelegramStateChanged(callback);
       }
       return () => {};
+    },
+    onOrgEvent: (callback: (event: unknown) => void) => {
+      const api = getOrgElectronApi();
+      if (api?.onOrgEvent) {
+        return api.onOrgEvent(callback);
+      }
+      return () => {};
+    },
+    runDirective: async (params: {
+      fromNodeId: string;
+      toNodeId: string;
+      directive: string;
+      depth: number;
+      projectId?: string;
+      departmentId?: string;
+      teamId?: string;
+      priority?: 'low' | 'normal' | 'high' | 'urgent';
+      idempotencyKey: string;
+    }): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+      const api = getOrgElectronApi();
+      if (api?.orgRunDirective) {
+        return api.orgRunDirective(params);
+      }
+      return { ok: false, error: 'org.runDirective is only supported in desktop mode' };
+    },
+    resumeRun: async (params: { runId: string }): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+      const api = getOrgElectronApi();
+      if (api?.orgResumeRun) {
+        return api.orgResumeRun(params);
+      }
+      return { ok: false, error: 'org.resumeRun is only supported in desktop mode' };
+    },
+    recoverRuns: async (): Promise<{
+      ok: boolean;
+      data?: { interrupted: number; resumed: number };
+      error?: string;
+    }> => {
+      const api = getOrgElectronApi();
+      if (api?.orgRecoverRuns) {
+        return api.orgRecoverRuns();
+      }
+      return { ok: false, error: 'org.recoverRuns is only supported in desktop mode' };
+    },
+    getRunState: async (params?: { runId?: string }): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+      const api = getOrgElectronApi();
+      if (api?.orgGetRunState) {
+        return api.orgGetRunState(params);
+      }
+      return { ok: false, error: 'org.getRunState is only supported in desktop mode' };
+    },
+    exportLocalStorage: async (params: { bundle: unknown }): Promise<{ ok: boolean; error?: string }> => {
+      const api = getOrgElectronApi();
+      if (api?.orgExportLocalStorage) {
+        return api.orgExportLocalStorage(params);
+      }
+      return { ok: false, error: 'org.exportLocalStorage is only supported in desktop mode' };
     },
   },
 };

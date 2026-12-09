@@ -351,7 +351,13 @@
     "idle": "íŒ€ì´ ìœ íœ´ ìƒíƒœìž…ë‹ˆë‹¤. ìž¬ì‹œë„í•  í”„ë¡œì„¸ìŠ¤ê°€ ì—†ìŠµë‹ˆë‹¤.",
     "maxRetriesReached": "í”„ë¡œì„¸ìŠ¤ê°€ ë°˜ë³µí•´ì„œ ë©ˆì·„ìŠµë‹ˆë‹¤. ìžë™ ë³µêµ¬ë¥¼ ì¤‘ë‹¨í–ˆìŠµë‹ˆë‹¤. ì—ì´ì „íŠ¸ êµ¬ì„±ì„ í™•ì¸í•˜ì„¸ìš”."
   },
+  "navigation": {
+    "workplace": "작업 공간",
+    "organization": "조직"
+  },
   "organization": {
+    "showAll": "모두 보기 ({{count}})",
+    "showLess": "접기",
     "memberAssistants": "Assistants ({{total}})",
     "memberAssistantsLabel": "Assistants for {{name}}",
     "chatsTab": "Chats",

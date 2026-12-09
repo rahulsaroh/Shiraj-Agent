@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ThemedText } from '../ui/ThemedText';
 import { useTranslation } from 'react-i18next';
 import { useThemeColor } from '../../hooks/useThemeColor';
+import i18n from '../../i18n';
 
 type ToolCallBlockProps = {
   content: any;
@@ -103,7 +104,7 @@ export function ToolCallBlock({ content, type }: ToolCallBlockProps) {
     const update = content.update;
     const acpStatus = mapAcpStatus(update.status || 'pending');
     const title = update.title || update.kind || t('chat.toolCall');
-    const info = statusIcons[acpStatus] || statusIcons.pending;
+    const info = statusIcons[acpStatus as keyof typeof statusIcons] || statusIcons.pending;
 
     return (
       <View style={[styles.container, { backgroundColor: surface }]}>
@@ -232,7 +233,7 @@ function parseDiffStats(unifiedDiff: string): { fileName: string; insertions: nu
     fileName = parts[parts.length - 1];
   }
 
-  return { fileName: fileName || t('files.defaultFile'), insertions, deletions };
+  return { fileName: fileName || i18n.t('files.defaultFile'), insertions, deletions };
 }
 
 export function DiffBlock({ content }: { content: any }) {
@@ -301,6 +302,7 @@ export function ToolItem({
   border: string;
   iconColor: string;
 }) {
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const statusIcons = useStatusIcons();
   const status = tool.status || 'Executing';

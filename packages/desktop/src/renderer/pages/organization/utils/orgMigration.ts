@@ -29,10 +29,18 @@ import type {
   OrgProject,
   OrgTeamNode,
 } from '@/types/organization';
-import { addProjectMemberSource, normalizeOrgProject } from './orgCoherence';
+import { addProjectMemberSource, flattenTeams, normalizeOrgProject } from './orgCoherence';
 
-export const ORG_STORAGE_VERSION = 8;
+export const ORG_STORAGE_VERSION = 9;
 export const ORG_STORAGE_VERSION_KEY = 'aionui:org-storage-version';
+
+export function normalizeTeamTree(teams: OrgTeamNode[], parentTeamId: string | null = null): OrgTeamNode[] {
+  return teams.map((team) => ({
+    ...team,
+    parentTeamId: team.parentTeamId ?? parentTeamId,
+    subTeams: team.subTeams && team.subTeams.length > 0 ? normalizeTeamTree(team.subTeams, team.id) : [],
+  }));
+}
 
 export interface OrgMigrationReport {
   step: 'pm-agent' | 'team-project' | 'reparent-chat' | 'normalize' | 'membership-sources';
@@ -174,7 +182,7 @@ export function migrateOrgStorageV2(
   if (storedVersion < 8) {
     const teamsByMember = new Map<string, Set<string>>();
     for (const department of nextHierarchy.departments)
-      for (const team of department.teams) {
+      for (const team of flattenTeams(department.teams)) {
         for (const member of [...(team.specialistMembers ?? []), ...(team.members ?? [])]) {
           const teamIds = teamsByMember.get(member.id) ?? new Set<string>();
           teamIds.add(team.id);
@@ -195,10 +203,21 @@ export function migrateOrgStorageV2(
     report.push({ step: 'membership-sources', detail: 'Added project membership sources' });
   }
 
+  if (storedVersion < 9) {
+    nextHierarchy = {
+      ...nextHierarchy,
+      departments: nextHierarchy.departments.map((department) => ({
+        ...department,
+        teams: normalizeTeamTree(department.teams),
+      })),
+    };
+    report.push({ step: 'normalize', detail: 'Normalized team hierarchy (parentTeamId and subTeams)' });
+  }
+
   // Index teams by id with their parent department.
   const teamById = new Map<string, { department: OrgDepartmentNode; team: OrgTeamNode }>();
   for (const department of nextHierarchy.departments) {
-    for (const team of department.teams) {
+    for (const team of flattenTeams(department.teams)) {
       teamById.set(team.id, { department, team });
     }
   }
@@ -287,7 +306,7 @@ export function reconcileConversationsWithProjects(
   // Build team -> department map
   const teamToDept = new Map<string, OrgDepartmentNode>();
   for (const dept of hierarchy.departments) {
-    for (const team of dept.teams) {
+    for (const team of flattenTeams(dept.teams)) {
       teamToDept.set(team.id, dept);
     }
   }

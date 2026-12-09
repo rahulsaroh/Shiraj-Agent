@@ -38,7 +38,11 @@ vi.mock('react-router-dom', () => ({
 const openDevTools = vi.fn(() => Promise.resolve());
 vi.mock('@/common', () => ({
   ipcBridge: {
-    org: { onApprovalRequest: vi.fn(() => () => {}) },
+    org: {
+      onApprovalRequest: vi.fn(() => () => {}),
+      loadData: { invoke: vi.fn(async () => null) },
+      telegram: { onTurnRequest: vi.fn(() => () => {}) },
+    },
     application: {
       openDevTools: { invoke: () => openDevTools() },
       logStream: { on: () => () => {} },
@@ -122,8 +126,17 @@ describe('Layout and Titlebar brand navigation', () => {
     currentPathname = '/settings/about';
     renderLayout();
 
-    fireEvent.click(screen.getByText('Shiraj Agent'));
+    fireEvent.click(screen.getByRole('button', { name: 'Shiraj Agent' }));
     expect(navigate).toHaveBeenCalledWith('/guid');
+  });
+
+  it('switches to Organization using the labeled icon', () => {
+    renderLayout();
+
+    const organization = screen.getByRole('button', { name: 'team.navigation.organization', pressed: false });
+    expect(organization).toHaveTextContent(/^$/);
+    fireEvent.click(organization);
+    expect(navigate).toHaveBeenCalledWith('/organization', { state: { requestedMode: 'organization' } });
   });
 
   it('shows mobile back-to-chat button on settings routes and navigates to recorded last non-settings path', () => {
@@ -161,7 +174,7 @@ describe('Layout and Titlebar brand navigation', () => {
     renderLayout();
 
     expect(screen.queryByLabelText(BACK_KEY)).toBeNull();
-    expect(screen.getByText('Shiraj Agent')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Shiraj Agent' })).toHaveTextContent(/^$/);
   });
 
   it('provides common shortcuts with a functional sider toggle', () => {

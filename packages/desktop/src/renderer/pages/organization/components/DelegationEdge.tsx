@@ -58,7 +58,7 @@ export const DelegationEdge: React.FC<EdgeProps> = ({
   const isWorking = Boolean(edgeData.isWorkingPath) || isInFlight;
 
   // Department-tinted color with soft glow
-  let strokeColor = isCompleted ? '#10B981' : baseColor;
+  let strokeColor = isCompleted ? 'var(--org-team)' : baseColor;
   let strokeWidth = isHighlighted || isWorking ? 3 : 2;
   let filterGlow =
     isHighlighted || isWorking ? `drop-shadow(0 0 8px ${baseColor})` : `drop-shadow(0 0 3px ${deptAccent.glow})`;

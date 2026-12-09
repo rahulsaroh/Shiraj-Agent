@@ -34,7 +34,8 @@
   "tabs": {
     "chat": "Чат",
     "files": "Файли",
-    "settings": "Налаштування"
+    "settings": "Налаштування",
+    "organization": "Organization"
   },
   "conversations": {
     "title": "Діалоги",
@@ -138,5 +139,46 @@
     "about": "Про програму",
     "version": "Версія",
     "language": "Мова"
+  },
+  "organization": {
+    "title": "Organization",
+    "description": "Manage your AI organization, view running tasks, and approve commands from your phone.",
+    "quickActions": "Quick Actions",
+    "approvalsInbox": "Approvals Inbox",
+    "approvalsInboxDesc": "Approve or deny shell commands and file operations",
+    "status": "Org Status",
+    "statusDesc": "View departments, running tasks, and budget",
+    "createTask": "Create Task",
+    "createTaskDesc": "Send a directive to the Root CEO",
+    "runningTasks": "Running Tasks",
+    "noRunningTasks": "No tasks currently running",
+    "departments": "Departments",
+    "projects": "Projects",
+    "budget": "Budget",
+    "spend": "Spend",
+    "limit": "Limit",
+    "approvalRequest": "Approval Request",
+    "command": "Command",
+    "filePath": "File Path",
+    "project": "Project",
+    "kind": "Kind",
+    "shell": "Shell Command",
+    "fileRead": "File Read",
+    "fileWrite": "File Write",
+    "approve": "Approve",
+    "deny": "Deny",
+    "approved": "Approved",
+    "denied": "Denied",
+    "pending": "Pending",
+    "expired": "Expired",
+    "noApprovals": "No pending approvals",
+    "sendDirective": "Send Directive",
+    "directivePlaceholder": "Enter a task for the Root CEO...",
+    "directiveSent": "Directive sent successfully",
+    "directiveFailed": "Failed to send directive",
+    "offline": "Offline",
+    "online": "Online",
+    "syncStatus": "Sync Status",
+    "lastSync": "Last sync"
   }
 }

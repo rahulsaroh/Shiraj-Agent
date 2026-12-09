@@ -7,7 +7,8 @@
 import type { SpeechToTextConfig } from '@/common/types/provider/speech';
 import { getSpeechInputErrorMessageKey, useSpeechInput } from '@/renderer/hooks/system/useSpeechInput';
 import { setClientBusinessSetting } from '@/renderer/services/clientBusinessSettings';
-import { Alert, Button } from '@arco-design/web-react';
+import { Alert, Button, Upload } from '@arco-design/web-react';
+import type { UploadItem } from '@arco-design/web-react/es/Upload';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isValidHttpUrl, type SpeechSource } from './speechSettingsUtils';
@@ -27,7 +28,7 @@ type TestResult = {
 
 const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => {
   const { t } = useTranslation();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadRef = useRef<any>(null);
   const startedAtRef = useRef(0);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [result, setResult] = useState<TestResult | null>(null);
@@ -94,16 +95,16 @@ const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => 
 
     startedAtRef.current = Date.now();
     if (availability === 'file') {
-      fileInputRef.current?.click();
+      uploadRef.current?.current?.click?.();
       return;
     }
     await startRecording();
   }, [availability, clearError, config, isRecording, startRecording, stopRecording, validate]);
 
   const handleFileChange = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      event.target.value = '';
+    (fileList: UploadItem[]) => {
+      const item = fileList[fileList.length - 1];
+      const file = item?.originFile as File | undefined;
       if (!file) {
         return;
       }
@@ -124,7 +125,15 @@ const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => 
 
   return (
     <div className='mt-16px flex flex-col gap-8px'>
-      <input ref={fileInputRef} type='file' accept='audio/*' className='hidden' onChange={handleFileChange} />
+      <Upload
+        action='/dev/null'
+        listType='picture-card'
+        accept='audio/*'
+        autoUpload={false}
+        onChange={handleFileChange}
+        className='hidden'
+        ref={uploadRef}
+      />
       <div className='flex items-center gap-12px'>
         <Button type='outline' shape='round' loading={isTranscribing} onClick={() => void handleTestClick()}>
           {buttonLabel}

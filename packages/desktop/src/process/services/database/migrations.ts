@@ -1865,6 +1865,58 @@ const migration_v39: IMigration = {
 };
 
 /**
+ * Migration v39 -> v40: Add org_run_state and org_directives tables for
+ * main-process-owned org execution, resumability and idempotency (Phase 2).
+ */
+const migration_v40: IMigration = {
+  version: 40,
+  name: 'Add org_run_state and org_directives tables',
+  up: (db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS org_directives (
+      directive_id TEXT PRIMARY KEY,
+      from_node_id TEXT NOT NULL,
+      to_node_id TEXT NOT NULL,
+      directive TEXT NOT NULL,
+      depth INTEGER NOT NULL DEFAULT 0,
+      priority TEXT,
+      status TEXT NOT NULL DEFAULT 'planned',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER,
+      completed_at INTEGER,
+      parent_directive_id TEXT
+    )`);
+    db.exec('CREATE INDEX IF NOT EXISTS idx_org_directives_status ON org_directives(status)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_org_directives_created ON org_directives(created_at DESC)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_org_directives_parent ON org_directives(parent_directive_id)');
+
+    db.exec(`CREATE TABLE IF NOT EXISTS org_run_state (
+      run_id TEXT PRIMARY KEY,
+      directive_id TEXT NOT NULL,
+      directive TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('running','interrupted','completed','failed','cancelled')),
+      target_node_id TEXT,
+      project_id TEXT,
+      department_id TEXT,
+      team_id TEXT,
+      depth INTEGER NOT NULL DEFAULT 0,
+      started_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      completed_at INTEGER,
+      result_payload TEXT,
+      idempotency_key TEXT UNIQUE NOT NULL,
+      recovered INTEGER NOT NULL DEFAULT 0
+    )`);
+    db.exec('CREATE INDEX IF NOT EXISTS idx_org_run_state_status ON org_run_state(status)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_org_run_state_directive ON org_run_state(directive_id)');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_org_run_state_idempotency ON org_run_state(idempotency_key)');
+    logger.info('[Migration v40] Added org_directives and org_run_state tables');
+  },
+  down: (_db) => {
+    console.warn('[Migration v40] Rollback skipped: Cannot safely drop org run tables');
+  },
+};
+
+/**
  * All migrations in order
  */
 // prettier-ignore
@@ -1875,7 +1927,7 @@ export const ALL_MIGRATIONS: IMigration[] = [
   migration_v19, migration_v20, migration_v21, migration_v22, migration_v23, migration_v24,
   migration_v25, migration_v26, migration_v27, migration_v28, migration_v29, migration_v30,
   migration_v31, migration_v32, migration_v33, migration_v34, migration_v35, migration_v36,
-  migration_v37, migration_v38, migration_v39,
+  migration_v37, migration_v38, migration_v39, migration_v40,
 ];
 
 /**

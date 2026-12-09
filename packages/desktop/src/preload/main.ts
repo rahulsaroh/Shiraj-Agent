@@ -291,6 +291,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     allowedWorkspace: string;
     options?: { depth?: number; maxEntries?: number };
   }) => ipcRenderer.invoke('org:scanFolder', params),
+  orgAnalyzeDepartmentFolder: (params: { departmentId: string; options?: { depth?: number; maxEntries?: number } }) =>
+    ipcRenderer.invoke('org:analyzeDepartmentFolder', params),
   orgReadFile: (params: {
     targetFilePath: string;
     allowedWorkspace: string;
@@ -512,6 +514,29 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('desktopControl:approvalRequested', handler);
     return () => {
       ipcRenderer.off('desktopControl:approvalRequested', handler);
+    };
+  },
+  // Org main-process execution commands + event stream
+  orgRunDirective: (params: {
+    fromNodeId: string;
+    toNodeId: string;
+    directive: string;
+    depth: number;
+    projectId?: string;
+    departmentId?: string;
+    teamId?: string;
+    priority?: 'low' | 'normal' | 'high' | 'urgent';
+    idempotencyKey: string;
+  }) => ipcRenderer.invoke('org:runDirective', params),
+  orgResumeRun: (params: { runId: string }) => ipcRenderer.invoke('org:resumeRun', params),
+  orgRecoverRuns: () => ipcRenderer.invoke('org:recoverRuns'),
+  orgGetRunState: (params?: { runId?: string }) => ipcRenderer.invoke('org:getRunState', params ?? {}),
+  orgExportLocalStorage: (params: { bundle: unknown }) => ipcRenderer.invoke('org:exportLocalStorage', params),
+  onOrgEvent: (callback: (event: unknown) => void) => {
+    const handler = (_event: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on('org:event', handler);
+    return () => {
+      ipcRenderer.off('org:event', handler);
     };
   },
   // Local Jarvis Voice & Adaptive Memory APIs

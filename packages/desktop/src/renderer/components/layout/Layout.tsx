@@ -663,11 +663,11 @@ const Layout: React.FC<{
               />
             )}
           </ArcoLayout>
+          <HandyDictationOverlay />
         </div>
         <KeyboardShortcutMapModal />
         <DesktopControlApprovalModal />
         <OrganizationApprovalModal />
-        <HandyDictationOverlay />
       </NavigationHistoryProvider>
     </LayoutContext.Provider>
   );

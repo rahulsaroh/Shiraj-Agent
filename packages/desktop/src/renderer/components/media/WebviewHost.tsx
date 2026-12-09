@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Left, Right, Refresh, Loading } from '@icon-park/react';
+import { Button, Input } from '@arco-design/web-react';
 import { ipcBridge } from '@/common';
 import { InternalNavTracker, shouldResetHistoryForUrlProp } from './webviewHistory';
 import { createLogger } from '@/common/utils/logger';
@@ -736,45 +737,67 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
       {/* Navigation bar (optional) */}
       {showNavBar && (
         <div className='aion-url-viewer-toolbar flex items-center gap-6px h-40px px-10px bg-bg-2 border-b border-border-1 flex-shrink-0'>
-          <button
+          <Button
+            type='text'
+            size='mini'
             onClick={handleGoBack}
             disabled={!canGoBack}
             className='toolbar-btn icon-btn'
-            title={t('common.historyBack')}
+            aria-label={t('common.back')}
           >
             <Left theme='outline' size={16} />
-          </button>
-          <button
+          </Button>
+          <Button
+            type='text'
+            size='mini'
             onClick={handleGoForward}
             disabled={!canGoForward}
             className='toolbar-btn icon-btn'
-            title={t('common.forward')}
+            aria-label={t('common.forward')}
           >
             <Right theme='outline' size={16} />
-          </button>
-          <button onClick={handleRefresh} className='toolbar-btn icon-btn' title={t('common.refresh')}>
+          </Button>
+          <Button
+            type='text'
+            size='mini'
+            onClick={handleRefresh}
+            className='toolbar-btn icon-btn'
+            aria-label={t('common.refresh')}
+          >
             {isLoading ? (
               <Loading theme='outline' size={16} className='animate-spin' />
             ) : (
               <Refresh theme='outline' size={16} />
             )}
-          </button>
+          </Button>
           {isStarOffice && (
             <div className='flex items-center gap-6px ms-2px'>
-              <button onClick={handleZoomReset} className='toolbar-btn' title='Reset zoom'>
+              <Button
+                type='text'
+                size='mini'
+                onClick={handleZoomReset}
+                className='toolbar-btn'
+                aria-label={t('common.resetZoom', { defaultValue: 'Reset zoom' })}
+              >
                 100%
-              </button>
-              <button onClick={handleZoomFit} className='toolbar-btn' title='Fit'>
+              </Button>
+              <Button
+                type='text'
+                size='mini'
+                onClick={handleZoomFit}
+                className='toolbar-btn'
+                aria-label={t('common.fit', { defaultValue: 'Fit' })}
+              >
                 Fit
-              </button>
+              </Button>
               <span className='toolbar-chip'>{Math.round(zoomFactor * 100)}%</span>
             </div>
           )}
           <form onSubmit={handleUrlSubmit} className='flex-1 ms-2px'>
-            <input
+            <Input
               type='text'
               value={inputUrl}
-              onChange={(e) => setInputUrl(e.target.value)}
+              onChange={setInputUrl}
               onKeyDown={handleUrlKeyDown}
               onFocus={(e) => e.target.select()}
               className='toolbar-input'

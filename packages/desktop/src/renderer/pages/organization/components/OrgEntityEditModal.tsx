@@ -9,7 +9,14 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Input, Modal, Select, Tag, InputNumber, Message } from '@arco-design/web-react';
 import { Edit, FolderOpen, Setting, Terminal, LinkOne } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
-import type { OrgAgentMember, OrgDepartmentNode, OrgProject, OrgTeamNode } from '@/types/organization';
+import {
+  MAX_TEAM_DEPTH,
+  type OrgAgentMember,
+  type OrgDepartmentNode,
+  type OrgProject,
+  type OrgTeamNode,
+} from '@/types/organization';
+import { flattenTeams, getTeamSubtreeHeight, isTeamDescendant } from '../utils/orgCoherence';
 import type { Assistant } from '@/common/types/agent/assistantTypes';
 import { ipcBridge } from '@/common';
 import { useOrgStore } from '../store/useOrgStore';
@@ -88,6 +95,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
   const [runCmd, setRunCmd] = useState('');
   const [projectDeptId, setProjectDeptId] = useState('');
   const [teamDeptId, setTeamDeptId] = useState('');
+  const [teamParentId, setTeamParentId] = useState('');
   const [mergeTargetDeptId, setMergeTargetDeptId] = useState('');
   const [memberAssistantId, setMemberAssistantId] = useState('');
   const [reportsToMemberId, setReportsToMemberId] = useState('');
@@ -161,6 +169,31 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     [hierarchy.departments]
   );
 
+  const parentTeamOptions = useMemo(() => {
+    const targetDept = hierarchy.departments.find((d) => d.id === teamDeptId);
+    if (!targetDept) return [];
+    const currentTeam = entity === 'team' ? (data as OrgTeamNode | null) : null;
+    const subtreeHeight = currentTeam ? getTeamSubtreeHeight(currentTeam) : 1;
+    const result: Array<{ label: string; value: string; disabled: boolean }> = [];
+    const walk = (teams: OrgTeamNode[], depth: number) => {
+      for (const candidate of teams) {
+        const isCycle = currentTeam ? isTeamDescendant(currentTeam, candidate.id) : false;
+        const exceedsDepth = depth + subtreeHeight > MAX_TEAM_DEPTH;
+        const prefix = depth > 1 ? `${'  '.repeat(depth - 1)}↳ ` : '';
+        result.push({
+          label: `${prefix}${candidate.name} (L${depth})`,
+          value: candidate.id,
+          disabled: isCycle || exceedsDepth,
+        });
+        if (candidate.subTeams && candidate.subTeams.length > 0) {
+          walk(candidate.subTeams, depth + 1);
+        }
+      }
+    };
+    walk(targetDept.teams, 1);
+    return result;
+  }, [hierarchy.departments, teamDeptId, entity, data]);
+
   const teammates = useMemo(
     () => listOrganizationTeammates(hierarchy.departments, members ?? []),
     [hierarchy.departments, members]
@@ -197,6 +230,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     setFolderPaths([]);
     setProjectDeptId('');
     setTeamDeptId('');
+    setTeamParentId('');
     setMergeTargetDeptId('');
     setProjectMemberIds([]);
 
@@ -222,6 +256,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setName(team.name);
       setDescription(team.description ?? '');
       setTeamDeptId(team.departmentId || context.departmentId || '');
+      setTeamParentId(team.parentTeamId ?? '');
       setHeadName(team.teamLeadAgent.name);
       setHeadPrompt(team.teamLeadAgent.title ?? '');
       setModelId(team.teamLeadAgent.model?.modelId ?? 'claude-3-7-sonnet');
@@ -369,8 +404,11 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
             }
           : {}),
       });
-      if (teamDeptId && teamDeptId !== team.departmentId) {
-        const res = await transferTeam(team.id, teamDeptId);
+      const nextDeptId = teamDeptId || team.departmentId;
+      const nextParentId = teamParentId || null;
+      const currentParentId = team.parentTeamId ?? null;
+      if (nextDeptId !== team.departmentId || nextParentId !== currentParentId) {
+        const res = await transferTeam(team.id, nextDeptId, nextParentId);
         if (!res.success) {
           Message.error(res.error);
           return;
@@ -529,7 +567,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     isMember &&
     context.teamId &&
     hierarchy.departments.some((department) =>
-      department.teams.some(
+      flattenTeams(department.teams).some(
         (team) => team.id === context.teamId && team.specialistMembers.some((member) => member.id === data?.id)
       )
     )
@@ -854,9 +892,35 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 <span className='text-12px text-t-secondary'>
                   {t('team.organization.department', { defaultValue: 'Department' })}
                 </span>
-                <Select value={teamDeptId} onChange={setTeamDeptId}>
+                <Select
+                  value={teamDeptId}
+                  onChange={(val) => {
+                    setTeamDeptId(val);
+                    setTeamParentId('');
+                  }}
+                >
                   {departmentOptions.map((opt) => (
                     <Select.Option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </div>
+              <div className='flex flex-col gap-4px'>
+                <span className='text-12px text-t-secondary'>
+                  {t('team.organization.parentTeam', { defaultValue: 'Parent Team (optional)' })}
+                </span>
+                <Select
+                  value={teamParentId}
+                  onChange={(val) => setTeamParentId(val ?? '')}
+                  allowClear
+                  placeholder={t('team.organization.topLevelTeam', { defaultValue: 'Department root (Level 1)' })}
+                >
+                  <Select.Option value=''>
+                    {t('team.organization.topLevelTeam', { defaultValue: 'Department root (Level 1)' })}
+                  </Select.Option>
+                  {parentTeamOptions.map((opt) => (
+                    <Select.Option key={opt.value} value={opt.value} disabled={opt.disabled}>
                       {opt.label}
                     </Select.Option>
                   ))}

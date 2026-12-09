@@ -70,12 +70,16 @@ vi.mock('@/common', () => ({
       loadData: vi.fn(async () => null),
       getProjects: vi.fn(async () => []),
       getMembers: vi.fn(async () => []),
+      grantWorkspaceFolder: vi.fn(async (path: string) => ({ valid: true, resolvedPath: path })),
     },
     database: {
       getConversationMessages: { invoke: getConversationMessagesMock },
     },
     conversation: {
       update: { invoke: conversationUpdateMock },
+    },
+    mode: {
+      listProviders: { invoke: vi.fn(async () => []) },
     },
   },
 }));

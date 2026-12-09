@@ -2,6 +2,7 @@ import loginLogo from '@renderer/assets/logos/brand/app.png';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { Button } from '@arco-design/web-react';
 import AppLoader from '@renderer/components/layout/AppLoader';
 import { useAuth } from '../../hooks/context/AuthContext';
 import './LoginPage.css';
@@ -275,24 +276,9 @@ const LoginPage: React.FC = () => {
             <label htmlFor='remember-me'>{t('login.rememberMe')}</label>
           </div>
 
-          <button type='submit' className='login-page__submit' disabled={loading}>
-            {loading && (
-              <svg className='login-page__spinner' viewBox='0 0 24 24' width='18' height='18'>
-                <circle
-                  cx='12'
-                  cy='12'
-                  r='10'
-                  stroke='currentColor'
-                  strokeWidth='3'
-                  fill='none'
-                  strokeDasharray='50'
-                  strokeDashoffset='25'
-                  strokeLinecap='round'
-                />
-              </svg>
-            )}
+          <Button type='primary' htmlType='submit' className='login-page__submit' disabled={loading} loading={loading}>
             <span>{loading ? t('login.submitting') : t('login.submit')}</span>
-          </button>
+          </Button>
 
           <div
             role='alert'

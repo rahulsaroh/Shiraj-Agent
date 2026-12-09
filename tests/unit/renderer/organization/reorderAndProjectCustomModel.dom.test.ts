@@ -19,6 +19,7 @@ vi.mock('@/common', () => ({
       saveProjects: vi.fn(async () => true),
       getMasterRoot: vi.fn(async () => '/root'),
       assertWithinScope: vi.fn(async (p: string) => ({ allowed: true, resolved: p })),
+      grantWorkspaceFolder: vi.fn(async (path: string) => ({ valid: true, resolvedPath: path })),
     },
     assistants: {
       list: { invoke: vi.fn(async () => []) },
@@ -30,6 +31,9 @@ vi.mock('@/common', () => ({
     },
     conversation: {
       update: { invoke: vi.fn(async () => true) },
+    },
+    mode: {
+      listProviders: { invoke: vi.fn(async () => []) },
     },
   },
 }));

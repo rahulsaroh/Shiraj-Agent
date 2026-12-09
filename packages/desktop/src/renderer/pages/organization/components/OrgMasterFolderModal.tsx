@@ -161,9 +161,17 @@ export const OrgMasterFolderModal: React.FC<OrgMasterFolderModalProps> = ({ visi
             <Info size={13} className='text-primary' /> Automatic Subfolder Scaffolding:
           </span>
           <div className='font-mono text-10px flex flex-col gap-2px text-t-tertiary pl-16px'>
-            <div>📁 [Master Folder] /</div>
-            <div>&nbsp;&nbsp;├── 📁 departments / (Department specific codebases)</div>
-            <div>&nbsp;&nbsp;└── 📁 projects / (Assigned project repositories)</div>
+            <div>
+              <FolderClose size={12} className='text-t-secondary shrink-0' /> [Master Folder] /
+            </div>
+            <div>
+              &nbsp;&nbsp;├── <FolderClose size={12} className='text-t-secondary shrink-0' /> departments / (Department
+              specific codebases)
+            </div>
+            <div>
+              &nbsp;&nbsp;└── <FolderClose size={12} className='text-t-secondary shrink-0' /> projects / (Assigned
+              project repositories)
+            </div>
           </div>
           <span className='text-10px text-t-tertiary'>
             Subsequent department, team, and project folders will be verified against this master root to guarantee

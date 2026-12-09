@@ -220,6 +220,18 @@ export const ROOT_CEO_TOOLS: CeoToolDefinition[] = [
       required: ['departmentId', 'proposals'],
     },
   },
+  {
+    name: 'scan_master_folder',
+    description:
+      'Scans the organization master folder to analyze its structure and discover potential departments and projects. Returns a hierarchical folder tree with file counts, types, and README snippets.',
+    parameters: {
+      type: 'object',
+      properties: {
+        depth: { type: 'number', description: 'Scan depth (default: 3)' },
+        maxEntries: { type: 'number', description: 'Maximum entries to return (default: 500)' },
+      },
+    },
+  },
 ];
 
 export interface ProposalCardData {
@@ -240,7 +252,7 @@ EXECUTION RULES:
 1. Always call list_org before changing anything to inspect existing departments, projects, and members.
 2. Use the Organization Directory (injected with this prompt) to route work to the owning department. When the owner is unclear, call \`find_owner\` with the topic, artifact name, or folder path before scanning any folder.
 3. When the user asks to "analyze folders", "suggest departments", "scan", or organize the workspaces:
-   - FIRST: call \`scan_folder\` on the master root workspace and its subfolders to analyze the filesystem tree and project-type hints.
+   - FIRST: call \`scan_master_folder\` on the master root workspace to analyze the filesystem tree and project-type hints.
    - THEN: call \`propose_structure\` with the proposed departments, sub-projects, and suggested specialists.
    - THEN: WAIT for user approval. DO NOT call create_department, create_project, hire_member, or assign_member until the user explicitly approves!
 4. Only AFTER user approval (or when the user explicitly commands creation directly):
@@ -334,6 +346,7 @@ Always inspect your tools before responding. When a tool call is needed, invoke 
       'propose_bulk_projects',
       'run_shell',
       'write_file',
+      'scan_master_folder',
     ];
     if (this.hasReadFiles && filesystemChangingTools.includes(name) && !args.confirmedByUser) {
       return {
@@ -585,6 +598,69 @@ Always inspect your tools before responding. When a tool call is needed, invoke 
           },
           formattedSummary,
         };
+      }
+
+      case 'scan_master_folder': {
+        const masterRoot = this.hierarchy.rootCeo.workspacePath;
+        if (!masterRoot) {
+          return {
+            error: 'No organization master root is configured.',
+            formattedSummary: 'Error: No organization master root is configured.',
+          };
+        }
+        const depth = typeof args.depth === 'number' ? args.depth : 3;
+        const maxEntries = typeof args.maxEntries === 'number' ? args.maxEntries : 500;
+
+        try {
+          const result = await ipcBridge.org.scanFolder(masterRoot, masterRoot, { depth, maxEntries });
+
+          // Convert flat entries to tree-like summary
+          const buildTreeSummary = (
+            entries: Array<{ name: string; relativePath: string; isDirectory: boolean }>
+          ): string[] => {
+            const lines: string[] = [];
+            const dirs = entries
+              .filter((e) => e.isDirectory)
+              .toSorted((a, b) => a.relativePath.localeCompare(b.relativePath));
+            const files = entries
+              .filter((e) => !e.isDirectory)
+              .toSorted((a, b) => a.relativePath.localeCompare(b.relativePath));
+
+            for (const dir of dirs) {
+              const depth = dir.relativePath.split('/').length;
+              const indent = '  '.repeat(depth);
+              lines.push(`${indent}📁 ${dir.name}/`);
+            }
+            for (const file of files.slice(0, 20)) {
+              const depth = file.relativePath.split('/').length;
+              const indent = '  '.repeat(depth);
+              lines.push(`${indent}📄 ${file.name}`);
+            }
+            if (files.length > 20) {
+              lines.push(`  ... and ${files.length - 20} more files`);
+            }
+            return lines;
+          };
+
+          const treeLines =
+            result.entries && result.entries.length > 0 ? buildTreeSummary(result.entries) : ['(empty)'];
+          const summary = `Scanned master folder: ${masterRoot}\n${treeLines.join('\n')}\n\nTotal scanned: ${result.entries?.length || 0} entries`;
+
+          return {
+            result: {
+              rootPath: masterRoot,
+              totalEntries: result.entries?.length || 0,
+              entries: result.entries,
+              truncated: result.truncated,
+            },
+            formattedSummary: summary,
+          };
+        } catch (err) {
+          return {
+            error: err instanceof Error ? err.message : 'Scan failed',
+            formattedSummary: `Error scanning master folder: ${err instanceof Error ? err.message : 'Unknown error'}`,
+          };
+        }
       }
 
       case 'get_status': {

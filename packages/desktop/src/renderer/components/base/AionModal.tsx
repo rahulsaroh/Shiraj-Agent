@@ -377,9 +377,15 @@ const AionModal: React.FC<AionModalProps> = ({
             {headerConfig.subtitle ? <p className={STD_SUBTITLE_CLASS}>{headerConfig.subtitle}</p> : null}
           </div>
           {headerConfig.showClose && (
-            <button onClick={onCancel} className={STD_CLOSE_BTN_CLASS} aria-label='Close'>
+            <Button
+              type='text'
+              size='mini'
+              onClick={onCancel}
+              className={STD_CLOSE_BTN_CLASS}
+              aria-label={t('common.close', { defaultValue: 'Close' })}
+            >
               {headerConfig.closeIcon || <Close size={20} fill='currentColor' />}
-            </button>
+            </Button>
           )}
         </div>
       );
@@ -397,9 +403,15 @@ const AionModal: React.FC<AionModalProps> = ({
       <div className={headerClassName} style={headerStyle}>
         {headerConfig.title && <h3 className={TITLE_BASE_CLASS}>{headerConfig.title}</h3>}
         {headerConfig.showClose && (
-          <button onClick={onCancel} className={CLOSE_BUTTON_CLASS} aria-label='Close'>
+          <Button
+            type='text'
+            size='mini'
+            onClick={onCancel}
+            className={CLOSE_BUTTON_CLASS}
+            aria-label={t('common.close', { defaultValue: 'Close' })}
+          >
             {headerConfig.closeIcon || <Close size={20} fill='var(--bg-6)' />}
-          </button>
+          </Button>
         )}
       </div>
     );

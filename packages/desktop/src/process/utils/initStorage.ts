@@ -72,7 +72,7 @@ const migrateLegacyData = async () => {
         try {
           return existsSync(newDir) && readdirSync(newDir).length === 0;
         } catch (error) {
-          console.warn('[AionUi] Warning: Could not read new directory during migration check:', error);
+          logger.warn('Could not read new directory during migration check:', error);
           return false; // 假设非空以避免迁移覆盖
         }
       })();
@@ -93,7 +93,7 @@ const migrateLegacyData = async () => {
           try {
             await fs.rm(oldDir, { recursive: true });
           } catch (cleanupError) {
-            console.warn('[AionUi] 原目录清理失败，请手动删除:', oldDir, cleanupError);
+            logger.warn('原目录清理失败，请手动删除:', oldDir, cleanupError);
           }
         }
       }
@@ -140,7 +140,7 @@ const JsonFileBuilder = <S extends object = Record<string, unknown>>(file_path: 
       if (!decoded || decoded.trim() === '') return {} as S;
       const parsed = JSON.parse(decoded) as S;
       if (file_path.includes('chat.txt') && Object.keys(parsed).length === 0) {
-        console.warn(`[Storage] Chat history file appears to be empty: ${file_path}`);
+        logger.warn(`Chat history file appears to be empty: ${file_path}`);
       }
       return parsed;
     } catch {
@@ -168,7 +168,7 @@ const JsonFileBuilder = <S extends object = Record<string, unknown>>(file_path: 
     return writeOp.then(
       () => data,
       (err) => {
-        console.error(`[Storage] Failed to persist ${file_path}:`, err);
+        logger.error(`Failed to persist ${file_path}:`, err);
         throw err;
       }
     );
@@ -317,7 +317,7 @@ const cleanupLegacyBuiltinSkillsDir = () => {
   const legacyDir = path.join(cacheDir, LEGACY_BUILTIN_SKILLS_DIR);
   if (!existsSync(legacyDir)) return;
   fs.rm(legacyDir, { recursive: true, force: true })
-    .then(() => logger.info('[AionUi] Cleaned up legacy builtin-skills cache'))
+    .then(() => logger.info('Cleaned up legacy builtin-skills cache'))
     .catch(() => {
       /* swallow — cleanup is not critical */
     });
@@ -395,7 +395,7 @@ const initStorage = async () => {
     await ensureAssistantDirs();
     mark('5. ensureAssistantDirs');
   } catch (error) {
-    console.error('[AionUi] Failed to ensure assistant dirs:', error);
+    logger.error('Failed to ensure assistant dirs:', error);
   }
 
   // 5b. Best-effort cleanup of the legacy builtin-skills cache left behind

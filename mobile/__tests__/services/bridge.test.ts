@@ -25,12 +25,18 @@ describe('BridgeService', () => {
   describe('emit', () => {
     it('sends a fire-and-forget message via WebSocket', () => {
       bridge.emit('chat:send', { text: 'hello' });
-      expect(mockSend).toHaveBeenCalledWith('chat:send', { text: 'hello' });
+      expect(mockSend).toHaveBeenCalledWith('subscribe-chat:send', {
+        id: expect.any(String),
+        data: { text: 'hello' },
+      });
     });
 
     it('sends without data', () => {
       bridge.emit('ping');
-      expect(mockSend).toHaveBeenCalledWith('ping', undefined);
+      expect(mockSend).toHaveBeenCalledWith('subscribe-ping', {
+        id: expect.any(String),
+        data: undefined,
+      });
     });
   });
 
@@ -97,22 +103,35 @@ describe('BridgeService', () => {
   });
 
   describe('request', () => {
+    // Extract the request id from the last wsService.send call and simulate
+    // the server's subscribe.callback-<name><id> response.
+    function respondToLastRequest(name: string, data: unknown) {
+      const lastCall = mockSend.mock.calls[mockSend.mock.calls.length - 1];
+      const id = (lastCall?.[1] as { id?: string })?.id;
+      simulateMessage(`subscribe.callback-${name}${id}`, data);
+    }
+
     it('sends request and resolves when server responds', async () => {
       const promise = bridge.request('get:sessions');
 
-      expect(mockSend).toHaveBeenCalledWith('get:sessions', undefined);
+      expect(mockSend).toHaveBeenCalledWith('subscribe-get:sessions', {
+        id: expect.any(String),
+        data: undefined,
+      });
 
-      // Simulate server response
-      simulateMessage('get:sessions', [{ id: 1 }]);
+      respondToLastRequest('get:sessions', [{ id: 1 }]);
 
       await expect(promise).resolves.toEqual([{ id: 1 }]);
     });
 
     it('sends request with data', async () => {
       const promise = bridge.request('create:session', { name: 'test' });
-      expect(mockSend).toHaveBeenCalledWith('create:session', { name: 'test' });
+      expect(mockSend).toHaveBeenCalledWith('subscribe-create:session', {
+        id: expect.any(String),
+        data: { name: 'test' },
+      });
 
-      simulateMessage('create:session', { id: 2 });
+      respondToLastRequest('create:session', { id: 2 });
       await expect(promise).resolves.toEqual({ id: 2 });
     });
 
@@ -130,10 +149,10 @@ describe('BridgeService', () => {
 
     it('cleans up listener after response', async () => {
       const promise = bridge.request('cleanup-test');
-      simulateMessage('cleanup-test', 'result');
+      respondToLastRequest('cleanup-test', 'result');
       await promise;
 
-      // Subsequent messages for same name should not cause issues
+      // Subsequent messages for same name should reach only new listeners
       const handler = jest.fn();
       bridge.on('cleanup-test', handler);
       simulateMessage('cleanup-test', 'later');

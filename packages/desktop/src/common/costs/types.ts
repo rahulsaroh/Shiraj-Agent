@@ -30,7 +30,7 @@ export type UsageLedgerEntry = {
   created_at: number;
 };
 
-export type BudgetScopeType = 'run' | 'team_daily' | 'department_monthly';
+export type BudgetScopeType = 'run' | 'team_daily' | 'department_monthly' | 'org' | 'agent';
 
 export type BudgetRecord = {
   id: string;

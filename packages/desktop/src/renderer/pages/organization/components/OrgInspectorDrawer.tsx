@@ -28,6 +28,7 @@ import { ORG_THEME_PALETTE, computeLifecycleStatus } from '../utils/orgTheme';
 import { resolveProjectHead } from '../utils/openOrgChat';
 import { OrgDelegationEngine } from '../utils/orgDelegationEngine';
 import { authorizeOrgWorkspaceFolder, requestDepartmentFolder } from '../utils/orgPathUtils';
+import { findTeamInList, flattenTeams } from '../utils/orgCoherence';
 import { OrgModelSelector } from './OrgModelSelector';
 import { MemberKnowledgePanel, KnowledgeChip } from '@/renderer/components/knowledge';
 import { HandbookStatusRow } from '@/renderer/components/memberHandbook';
@@ -223,7 +224,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
       nodeWorkspacePath = dept.workspacePath ?? null;
       targetAgentMember = dept.departmentCeoAgent;
       linkedProjects = dept.linkedProjects;
-      dept.teams.forEach((teamNode) => {
+      flattenTeams(dept.teams).forEach((teamNode) => {
         specialists.push({
           id: teamNode.teamLeadAgent.id,
           name: teamNode.teamLeadAgent.name,
@@ -240,10 +241,13 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
     }
   } else if (selectedNodeType === 'team') {
     for (const d of hierarchy.departments) {
-      const teamNode = d.teams.find((team) => team.id === selectedNodeId);
-      if (teamNode) {
+      const teamFound = findTeamInList(d.teams, selectedNodeId);
+      const teamNode = teamFound?.team;
+      if (teamNode && teamFound) {
         nodeTitle = teamNode.name;
-        nodeRole = `Sub-Team (${d.name})`;
+        nodeRole = teamFound.parentTeam
+          ? `Sub-Team L${teamFound.depth} (${d.name} › ${teamFound.parentTeam.name})`
+          : `Sub-Team L${teamFound.depth} (${d.name})`;
         lastActiveAt = teamNode.lastActiveAt;
         leaderName = teamNode.teamLeadAgent.name;
         leaderTitle = teamNode.teamLeadAgent.title || 'Team Manager';
@@ -280,7 +284,9 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
       linkedProjects = [{ id: proj.id, name: proj.name, path: proj.path || proj.workspacePath || undefined }];
 
       const parentDept = hierarchy.departments.find((d) => d.id === proj.departmentId);
-      const parentTeam = parentDept?.teams.find((t) => proj.teamIds?.includes(t.id));
+      const parentTeam = parentDept
+        ? flattenTeams(parentDept.teams).find((t) => proj.teamIds?.includes(t.id))
+        : undefined;
 
       if (parentTeam) {
         leaderName = parentTeam.teamLeadAgent.name;
@@ -317,7 +323,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
           foundWorkspace = d.workspacePath ?? null;
           break;
         }
-        for (const t of d.teams) {
+        for (const t of flattenTeams(d.teams)) {
           if (t.teamLeadAgent?.id === selectedNodeId) {
             foundMember = t.teamLeadAgent;
             foundTeamName = t.name;
@@ -405,7 +411,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
         }
       } else if (selectedNodeType === 'team') {
         for (const d of hierarchy.departments) {
-          const teamNode = d.teams.find((t) => t.id === selectedNodeId);
+          const teamNode = findTeamInList(d.teams, selectedNodeId)?.team;
           if (teamNode) {
             // eslint-disable-next-line no-await-in-loop
             await updateTeamNode(teamNode.id, {
@@ -1098,7 +1104,9 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                       type='secondary'
                       icon={<Plus size={12} />}
                       onClick={() => {
-                        const team = hierarchy.departments.flatMap((d) => d.teams).find((t) => t.id === selectedNodeId);
+                        const team = hierarchy.departments
+                          .flatMap((d) => flattenTeams(d.teams))
+                          .find((t) => t.id === selectedNodeId);
                         if (team) {
                           setSelectedTeamForCatalog(team);
                           setAddFromCatalogVisible(true);
@@ -1170,7 +1178,8 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
           }}
           team={selectedTeamForCatalog}
           departmentId={
-            hierarchy.departments.find((d) => d.teams.some((t) => t.id === selectedTeamForCatalog!.id))?.id || ''
+            hierarchy.departments.find((d) => flattenTeams(d.teams).some((t) => t.id === selectedTeamForCatalog!.id))
+              ?.id || ''
           }
           onAdded={() => {
             // Modal handles closing itself

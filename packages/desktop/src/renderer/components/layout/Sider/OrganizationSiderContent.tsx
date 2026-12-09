@@ -6,21 +6,22 @@
 
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import classNames from 'classnames';
-import { Tooltip, Modal, Input, Message, Dropdown, Menu, Button } from '@arco-design/web-react';
+import { Tooltip, Modal, Input, Message, Button } from '@arco-design/web-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 import { OrgDelegationEngine } from '@/renderer/pages/organization/utils/orgDelegationEngine';
 import { computeLifecycleStatus } from '@/renderer/pages/organization/utils/orgTheme';
-import { createDepartmentShell, createTeamShell } from '@/renderer/pages/organization/utils/orgCoherence';
-import type {
-  OrgConversation,
-  OrgNodeStatus,
-  OrgProject,
-  OrgDepartmentNode,
-  OrgTeamNode,
-  OrgAgentMember,
+import { createDepartmentShell, createTeamShell, flattenTeams } from '@/renderer/pages/organization/utils/orgCoherence';
+import {
+  MAX_TEAM_DEPTH,
+  type OrgConversation,
+  type OrgNodeStatus,
+  type OrgProject,
+  type OrgDepartmentNode,
+  type OrgTeamNode,
+  type OrgAgentMember,
 } from '@/types/organization';
 import OrgProjectModal from '@/renderer/pages/organization/components/OrgProjectModal';
 import OrgDepartmentModal from '@/renderer/pages/organization/components/OrgDepartmentModal';
@@ -45,7 +46,9 @@ import SiderEmptyState from './SiderEmptyState';
 import OrgCronJobManager from '@/renderer/pages/organization/components/OrgCronJobManager';
 import type { DepartmentRowAction } from './SiderDepartmentHeader';
 
-import { NetworkTree, AlarmClock, SunOne, Finance, Checklist, Plus } from '@icon-park/react';
+import { NetworkTree, AlarmClock, SunOne, Finance, Checklist, Plus, Lightning } from '@icon-park/react';
+
+const RECENT_CEO_CHAT_COUNT = 2;
 
 type OrganizationSiderContentProps = {
   collapsed: boolean;
@@ -114,6 +117,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const [expandedDeptChats, setExpandedDeptChats] = useState<Set<string>>(new Set());
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
   const [targetDeptIdForTeam, setTargetDeptIdForTeam] = useState<string | null>(null);
+  const [targetParentTeamIdForTeam, setTargetParentTeamIdForTeam] = useState<string | null>(null);
   const [newSubTeamName, setNewSubTeamName] = useState('');
   const [createDeptModalVisible, setCreateDeptModalVisible] = useState(false);
   const [newDeptName, setNewDeptName] = useState('');
@@ -140,14 +144,13 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   );
 
   const isCanvasActive = location.pathname === '/organization' && orgViewMode === 'canvas';
-  const isAutomationsActive = location.pathname === '/scheduled';
+  const isAutomationsActive = location.pathname === '/automation';
   const isTodayActive = location.pathname === '/today';
   const isCostsActive = location.pathname === '/costs';
-  const isTasksActive =
-    location.pathname === '/organization' && orgViewMode === 'command_center' && commandCenterTab === 'tasks';
+  const isTasksActive = location.pathname === '/tasks';
   const organizationMembers = useMemo(() => {
     const fromTeams = hierarchy.departments.flatMap((department) =>
-      department.teams.flatMap((team) => {
+      flattenTeams(department.teams).flatMap((team) => {
         const roster = [
           team.teamLeadAgent,
           ...(team.hrCoordinatorAgent ? [team.hrCoordinatorAgent] : []),
@@ -178,9 +181,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   }, [hierarchy.departments, storeMembers]);
 
   const toggleDept = (deptId: string) => {
-    const teamIds = new Set(
-      hierarchy.departments.find((department) => department.id === deptId)?.teams.map(({ id }) => id)
-    );
+    const dept = hierarchy.departments.find((department) => department.id === deptId);
+    const teamIds = new Set(dept ? flattenTeams(dept.teams).map(({ id }) => id) : []);
     const projectIds = new Set(projects.filter((project) => project.departmentId === deptId).map(({ id }) => id));
     const memberScopes = [deptId, ...teamIds];
     setExpandedTeamIds((previous) => new Set([...previous].filter((id) => !teamIds.has(id))));
@@ -268,7 +270,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     for (const department of hierarchy.departments) {
       if (department.departmentCeoAgent) membersList.push(department.departmentCeoAgent);
       if (department.pmAgent) membersList.push(department.pmAgent);
-      for (const team of department.teams) membersList.push(...teamRoster(team));
+      for (const team of flattenTeams(department.teams)) membersList.push(...teamRoster(team));
     }
     const seenIds = new Set(membersList.map((m) => m.id));
     for (const m of storeMembers || []) {
@@ -316,9 +318,18 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
 
   const handleConfirmAddTeam = () => {
     if (!targetDeptIdForTeam || !newSubTeamName.trim()) return;
-    addSubTeam(targetDeptIdForTeam, createTeamShell(targetDeptIdForTeam, newSubTeamName));
+    const res = addSubTeam(
+      targetDeptIdForTeam,
+      createTeamShell(targetDeptIdForTeam, newSubTeamName, undefined, targetParentTeamIdForTeam),
+      targetParentTeamIdForTeam
+    );
+    if (res && res.ok === false) {
+      Message.error(res.error);
+      return;
+    }
     setNewSubTeamName('');
     setTargetDeptIdForTeam(null);
+    setTargetParentTeamIdForTeam(null);
     Message.success(t('team.organization.teamSaved', { defaultValue: 'Sub-team saved' }));
   };
 
@@ -340,7 +351,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     [hierarchy.departments, selectedDepartmentId]
   );
 
-  const allTeams = useMemo(() => hierarchy.departments.flatMap((d) => d.teams), [hierarchy.departments]);
+  const allTeams = useMemo(() => hierarchy.departments.flatMap((d) => flattenTeams(d.teams)), [hierarchy.departments]);
 
   const deptStatus = useCallback(
     (dept: OrgDepartmentNode): OrgNodeStatus =>
@@ -428,7 +439,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
 
   const teamsInSelectedDept = useMemo(() => {
     if (selectedDepartmentId) {
-      return hierarchy.departments.find((d) => d.id === selectedDepartmentId)?.teams ?? [];
+      const dept = hierarchy.departments.find((d) => d.id === selectedDepartmentId);
+      return dept ? flattenTeams(dept.teams) : [];
     }
     return allTeams;
   }, [hierarchy.departments, selectedDepartmentId, allTeams]);
@@ -854,16 +866,16 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         </Tooltip>
         <Tooltip
           {...siderTooltipProps}
-          content={t('team.organization.automations', { defaultValue: 'Org Automations' })}
+          content={t('team.organization.automation', { defaultValue: 'Automation' })}
           position='right'
         >
           <SiderNavRow
-            icon={<AlarmClock size={16} theme='outline' fill='currentColor' />}
+            icon={<Lightning size={16} theme='outline' fill='currentColor' />}
             label=''
             selected={isAutomationsActive}
             onClick={() => {
               onSessionClick?.();
-              setShowOrgCronJobManager(true);
+              void navigate('/automation');
             }}
           />
         </Tooltip>
@@ -924,8 +936,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       <div className='flex-1 overflow-y-auto custom-scrollbar'>
         {/* Primary Actions */}
         <div className='px-8px mb-4px flex flex-col gap-2px'>
-          {/* CEO button + "+ New" dropdown in a flex row */}
-          <div className='flex items-center gap-4px'>
+          <div className='flex items-center gap-8px'>
             <div className='flex-1 min-w-0'>
               <SiderCommandCard
                 onNewChat={handleNewCeoChat}
@@ -933,74 +944,24 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 selected={orgViewMode === 'chat' && !selectedProjectId && !selectedTeamId && !selectedDepartmentId}
               />
             </div>
-            <Dropdown
-              trigger='click'
-              position='br'
-              droplist={
-                <Menu>
-                  <Menu.Item key='dept' onClick={() => setCreateDeptModalVisible(true)}>
-                    {t('team.organization.newDepartment', { defaultValue: 'Department' })}
-                  </Menu.Item>
-                  <Menu.Item key='project' onClick={() => openProjectModal(selectedDepartmentId ?? undefined)}>
-                    {t('team.organization.newProject', { defaultValue: 'Project' })}
-                  </Menu.Item>
-                  <Menu.Item
-                    key='member'
-                    onClick={() => {
-                      const dept = selectedDepartmentId
-                        ? hierarchy.departments.find((d) => d.id === selectedDepartmentId)
-                        : hierarchy.departments[0];
-                      const targetTeam = dept?.teams[0] || hierarchy.departments[0]?.teams[0];
-                      handleOpenEntityEdit('member', null, {
-                        departmentId: dept?.id || hierarchy.departments[0]?.id,
-                        teamId: targetTeam?.id,
-                      });
-                    }}
-                  >
-                    {t('team.organization.newMember', { defaultValue: 'Member' })}
-                  </Menu.Item>
-                  <Menu.Item
-                    key='chat'
-                    onClick={() => {
-                      if (selectedProjectId) {
-                        const proj = projects.find((p) => p.id === selectedProjectId);
-                        if (proj) handleNewChat(proj.departmentId, proj);
-                      } else {
-                        handleNewCeoChat();
-                      }
-                    }}
-                  >
-                    {t('team.organization.newChat', { defaultValue: 'New chat' })}
-                  </Menu.Item>
-                </Menu>
-              }
-            >
-              <Tooltip
-                {...siderTooltipProps}
-                content={t('team.organization.newMenuLabel', { defaultValue: 'New…' })}
-                position='right'
-              >
-                <Button
-                  type='text'
-                  size='mini'
-                  aria-label={t('team.organization.newMenuLabel', { defaultValue: 'New…' })}
-                  className={classNames(
-                    '!flex items-center justify-center !size-36px !p-0 shrink-0 cursor-pointer',
-                    styles.commandAddBtn
-                  )}
-                >
-                  <Plus size={14} theme='outline' fill='currentColor' />
-                </Button>
-              </Tooltip>
-            </Dropdown>
+            <Tooltip {...siderTooltipProps} content={t('team.organization.newCeoChat')} position='right'>
+              <Button
+                type='text'
+                size='mini'
+                aria-label={t('team.organization.newCeoChat')}
+                icon={<Plus size={12} theme='outline' />}
+                onClick={handleNewCeoChat}
+                className={classNames('!size-28px !p-0 shrink-0', styles.commandAddBtn)}
+              />
+            </Tooltip>
           </div>
           <Button size='mini' type='text' className='!justify-start' onClick={() => setAllMembersVisible(true)}>
             {t('team.allMembers', { defaultValue: 'All members' })} ({organizationMembers.length})
           </Button>
-          {/* CEO chat threads (last 3, with Show all) */}
+          {/* Recent CEO chats */}
           {ceoConversations.length > 0 && (
             <div className='flex flex-col gap-1px pl-6px pr-2px py-1px'>
-              {(showAllCeoChats ? ceoConversations : ceoConversations.slice(0, 3)).map((conv) => {
+              {(showAllCeoChats ? ceoConversations : ceoConversations.slice(0, RECENT_CEO_CHAT_COUNT)).map((conv) => {
                 const isChatSelected = selectedConversationId === conv.id;
                 return (
                   <SiderChatRow
@@ -1019,14 +980,21 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   />
                 );
               })}
-              {ceoConversations.length > 3 && (
-                <button
-                  type='button'
-                  onClick={() => setShowAllCeoChats(!showAllCeoChats)}
-                  className='text-10px text-primary hover:underline self-start px-4px py-2px bg-transparent border-none cursor-pointer'
+              {ceoConversations.length > RECENT_CEO_CHAT_COUNT && (
+                <Button
+                  type='text'
+                  size='mini'
+                  aria-expanded={showAllCeoChats}
+                  onClick={() => setShowAllCeoChats((visible) => !visible)}
+                  className='text-10px text-t-primary self-start px-4px py-2px bg-transparent border-none cursor-pointer shrink-0 hover:bg-fill-2'
                 >
-                  {showAllCeoChats ? 'Show less' : `Show all (${ceoConversations.length})`}
-                </button>
+                  {showAllCeoChats
+                    ? t('team.organization.showLess', { defaultValue: 'Show less' })
+                    : t('team.organization.showAll', {
+                        defaultValue: 'Show all ({{count}})',
+                        count: ceoConversations.length,
+                      })}
+                </Button>
               )}
             </div>
           )}
@@ -1047,7 +1015,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           <div className='grid grid-cols-4 gap-4px pt-2px'>
             <Tooltip
               {...siderTooltipProps}
-              content={t('team.organization.automations', { defaultValue: 'Org Automations' })}
+              content={t('team.organization.automation', { defaultValue: 'Automation' })}
               position='top'
             >
               <Button
@@ -1055,7 +1023,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 size='mini'
                 onClick={() => {
                   onSessionClick?.();
-                  setShowOrgCronJobManager(true);
+                  void navigate('/automation');
                 }}
                 className={classNames(
                   '!w-full !h-auto !px-4px !py-6px flex flex-col items-center justify-center gap-3px relative min-w-0',
@@ -1063,15 +1031,10 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   isAutomationsActive && styles.quickLinkPillActive
                 )}
               >
-                <AlarmClock size={14} theme='outline' fill='currentColor' />
+                <Lightning size={14} theme='outline' fill='currentColor' />
                 <span className='text-10px leading-none truncate w-full text-center'>
-                  {t('team.organization.automationsShort', { defaultValue: 'Jobs' })}
+                  {t('team.organization.automationShort', { defaultValue: 'Automation' })}
                 </span>
-                {cronJobs.length > 0 && (
-                  <span className='absolute top-2px right-4px text-9px font-semibold text-primary leading-none'>
-                    {cronJobs.length}
-                  </span>
-                )}
               </Button>
             </Tooltip>
             <Tooltip
@@ -1122,33 +1085,6 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 </span>
               </Button>
             </Tooltip>
-            <Tooltip
-              {...siderTooltipProps}
-              content={t('team.organization.tasks', { defaultValue: 'Tasks' })}
-              position='top'
-            >
-              <Button
-                type='text'
-                size='mini'
-                onClick={() => {
-                  setCommandCenterTab('tasks');
-                  setOrgViewMode('command_center');
-                  clearOrgSelection();
-                  onSessionClick?.();
-                  void navigate('/organization');
-                }}
-                className={classNames(
-                  '!w-full !h-auto !px-4px !py-6px flex flex-col items-center justify-center gap-3px min-w-0',
-                  styles.quickLinkPill,
-                  isTasksActive && styles.quickLinkPillActive
-                )}
-              >
-                <Checklist size={14} theme='outline' fill='currentColor' />
-                <span className='text-10px leading-none truncate w-full text-center'>
-                  {t('team.organization.tasks', { defaultValue: 'Tasks' })}
-                </span>
-              </Button>
-            </Tooltip>
           </div>
         </div>
 
@@ -1188,14 +1124,16 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           collapsed={collapsedSections.has('departments')}
           onToggle={() => toggleSection('departments')}
           action={
-            <Button
-              size='mini'
-              type='text'
-              className='!px-4px !h-20px text-10px text-t-secondary hover:text-primary'
-              onClick={() => setCreateDeptModalVisible(true)}
-            >
-              <span>{t('team.organization.addDepartment', { defaultValue: 'Add Department' })}</span>
-            </Button>
+            <Tooltip {...siderTooltipProps} content={t('team.organization.addDepartment')}>
+              <Button
+                size='mini'
+                type='text'
+                aria-label={t('team.organization.addDepartment')}
+                icon={<Plus size={14} theme='outline' />}
+                className='!size-24px !p-0 text-t-secondary hover:text-primary'
+                onClick={() => setCreateDeptModalVisible(true)}
+              />
+            </Tooltip>
           }
         />
 
@@ -1259,22 +1197,29 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   return proj.status === 'active';
                 });
 
-                const filteredTeams = deptTeams.filter((team) => {
-                  if (query) {
-                    const matchesName = team.name.toLowerCase().includes(query);
-                    const matchesMember = teamRoster(team).some((m) => m.name.toLowerCase().includes(query));
-                    if (!matchesName && !matchesMember) return false;
-                  }
-                  if (activeFilter === 'all') return true;
-                  if (activeFilter === 'shared') {
-                    return team.specialistMembers.some((m) => m.assignedTeamIds.length > 1);
-                  }
-                  return teamStatus(team) === activeFilter;
-                });
+                const teamMatchesFilter = (team: OrgTeamNode): boolean => {
+                  const selfMatches = (() => {
+                    if (query) {
+                      const matchesName = team.name.toLowerCase().includes(query);
+                      const matchesMember = teamRoster(team).some((m) => m.name.toLowerCase().includes(query));
+                      if (!matchesName && !matchesMember) return false;
+                    }
+                    if (activeFilter === 'all') return true;
+                    if (activeFilter === 'shared') {
+                      return team.specialistMembers.some((m) => m.assignedTeamIds.length > 1);
+                    }
+                    return teamStatus(team) === activeFilter;
+                  })();
+                  if (selfMatches) return true;
+                  return (team.subTeams ?? []).some(teamMatchesFilter);
+                };
 
+                const filteredTeams = deptTeams.filter(teamMatchesFilter);
+
+                const allDeptTeams = flattenTeams(deptTeams);
                 const unassignedMembers = departmentMembers.filter(
                   (m) =>
-                    !deptTeams.some((t) =>
+                    !allDeptTeams.some((t) =>
                       teamRoster(t).some((tm) => tm.id === m.id || tm.canonicalAgentId === m.canonicalAgentId)
                     )
                 );
@@ -1397,104 +1342,132 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                                     : t('team.organization.noMatchingTeams', { defaultValue: 'No matching teams.' })}
                                 </div>
                               ) : (
-                                filteredTeams.map((team) => {
-                                  const tStatus = teamStatus(team);
-                                  const isTeamSelected = selectedTeamId === team.id;
-                                  const isTeamExpanded = expandedTeamIds.has(team.id);
-                                  const teamMembers = teamRoster(team).filter(memberVisible);
-                                  const assistants = teamMembers.filter((member) => member.role === 'specialist');
-                                  const leads = teamMembers.filter((member) => member.role !== 'specialist');
-                                  const assistantsKey = `${team.id}:assistants`;
-                                  const showAssistants = expandedMemberIds.has(assistantsKey) || Boolean(query);
-                                  const renderTeamMember = (member: OrgAgentMember) =>
-                                    renderMemberThread(
-                                      member,
-                                      chatsWithMember(conversations, member, allAgentMembers, {
-                                        departments: hierarchy.departments,
-                                      }).filter(
-                                        (chat) => chat.messages.length > 0 || chat.id === selectedConversationId
-                                      ),
-                                      team.id
+                                filteredTeams.map((rootTeam) => {
+                                  const renderTeamNode = (team: OrgTeamNode, depth: number): React.ReactNode => {
+                                    const tStatus = teamStatus(team);
+                                    const isTeamSelected = selectedTeamId === team.id;
+                                    const isTeamExpanded = expandedTeamIds.has(team.id);
+                                    const teamMembers = teamRoster(team).filter(memberVisible);
+                                    const assistants = teamMembers.filter((member) => member.role === 'specialist');
+                                    const leads = teamMembers.filter((member) => member.role !== 'specialist');
+                                    const assistantsKey = `${team.id}:assistants`;
+                                    const showAssistants = expandedMemberIds.has(assistantsKey) || Boolean(query);
+                                    const childTeams = (team.subTeams ?? []).filter(teamMatchesFilter);
+                                    const canAddSubTeam = depth < MAX_TEAM_DEPTH;
+                                    const renderTeamMember = (member: OrgAgentMember) =>
+                                      renderMemberThread(
+                                        member,
+                                        chatsWithMember(conversations, member, allAgentMembers, {
+                                          departments: hierarchy.departments,
+                                        }).filter(
+                                          (chat) => chat.messages.length > 0 || chat.id === selectedConversationId
+                                        ),
+                                        team.id
+                                      );
+                                    return (
+                                      <div
+                                        key={team.id}
+                                        className={classNames(
+                                          'flex flex-col',
+                                          depth > 1 && 'pl-12px border-l border-[var(--color-border-2)]/20 ml-8px'
+                                        )}
+                                      >
+                                        <SiderTeamRow
+                                          team={team}
+                                          loading={openingTeamId === team.id}
+                                          status={tStatus}
+                                          isSelected={isTeamSelected}
+                                          isExpanded={isTeamExpanded}
+                                          onToggleExpand={() => toggleTeam(team.id)}
+                                          onSelect={() => handleSelectTeam(team.id)}
+                                          onEdit={(e) => {
+                                            e?.stopPropagation();
+                                            handleOpenEntityEdit('team', team, {
+                                              departmentId: dept.id,
+                                              teamId: team.id,
+                                            });
+                                          }}
+                                          onNewChat={(e) => {
+                                            e?.stopPropagation();
+                                            handleNewTeamChat(dept.id, team);
+                                          }}
+                                          canAddSubTeam={canAddSubTeam}
+                                          onAddSubTeam={(e) => {
+                                            e?.stopPropagation();
+                                            if (!canAddSubTeam) return;
+                                            setNewSubTeamName('');
+                                            setTargetDeptIdForTeam(dept.id);
+                                            setTargetParentTeamIdForTeam(team.id);
+                                          }}
+                                          siderTooltipProps={siderTooltipProps}
+                                        />
+                                        {isTeamExpanded && (
+                                          <>
+                                            <div className='flex flex-col gap-1px pl-16px'>
+                                              {conversations
+                                                .filter(
+                                                  (chat) =>
+                                                    chat.teamId === team.id &&
+                                                    !chat.projectId &&
+                                                    chat.type !== 'agent_direct'
+                                                )
+                                                .toSorted((a, b) => b.timestamp - a.timestamp)
+                                                .map((chat) => (
+                                                  <SiderChatRow
+                                                    key={chat.id}
+                                                    conversation={chat}
+                                                    isSelected={selectedConversationId === chat.id}
+                                                    relativeTime={formatChatTime(chat.timestamp)}
+                                                    onSelect={() => handleSelectConversation(chat.id)}
+                                                    {...getChatRowProps(chat)}
+                                                  />
+                                                ))}
+                                            </div>
+                                            {teamMembers.length === 0 && childTeams.length === 0 ? (
+                                              <div className='h-24px px-6px flex items-center text-11px text-t-tertiary pl-16px pr-4px border-l border-[var(--color-border-2)]/20 ml-10px'>
+                                                {t('team.organization.noProjectMembers', {
+                                                  defaultValue: 'No team members on this team.',
+                                                })}
+                                              </div>
+                                            ) : (
+                                              <>
+                                                {teamMembers.length > 0 && (
+                                                  <div className='flex flex-col gap-0.5px pl-16px pr-4px py-1px border-l border-[var(--color-border-2)]/20 ml-10px'>
+                                                    {leads.map(renderTeamMember)}
+                                                    {assistants.length > 0 && (
+                                                      <>
+                                                        <Button
+                                                          type='text'
+                                                          size='mini'
+                                                          className='self-start'
+                                                          aria-expanded={showAssistants}
+                                                          aria-label={t('team.organization.memberAssistantsLabel', {
+                                                            name: team.teamLeadAgent.name,
+                                                          })}
+                                                          onClick={() => toggleMemberCollapse(assistantsKey)}
+                                                        >
+                                                          {t('team.organization.memberAssistants', {
+                                                            total: assistants.length,
+                                                          })}
+                                                        </Button>
+                                                        {showAssistants && assistants.map(renderTeamMember)}
+                                                      </>
+                                                    )}
+                                                  </div>
+                                                )}
+                                                {childTeams.length > 0 && (
+                                                  <div className='flex flex-col gap-1px'>
+                                                    {childTeams.map((child) => renderTeamNode(child, depth + 1))}
+                                                  </div>
+                                                )}
+                                              </>
+                                            )}
+                                          </>
+                                        )}
+                                      </div>
                                     );
-                                  return (
-                                    <div key={team.id} className='flex flex-col'>
-                                      <SiderTeamRow
-                                        team={team}
-                                        loading={openingTeamId === team.id}
-                                        status={tStatus}
-                                        isSelected={isTeamSelected}
-                                        isExpanded={isTeamExpanded}
-                                        onToggleExpand={() => toggleTeam(team.id)}
-                                        onSelect={() => handleSelectTeam(team.id)}
-                                        onEdit={(e) => {
-                                          e?.stopPropagation();
-                                          handleOpenEntityEdit('team', team, {
-                                            departmentId: dept.id,
-                                            teamId: team.id,
-                                          });
-                                        }}
-                                        onNewChat={(e) => {
-                                          e?.stopPropagation();
-                                          handleNewTeamChat(dept.id, team);
-                                        }}
-                                        siderTooltipProps={siderTooltipProps}
-                                      />
-                                      {isTeamExpanded && (
-                                        <>
-                                          <div className='flex flex-col gap-1px pl-16px'>
-                                            {conversations
-                                              .filter(
-                                                (chat) =>
-                                                  chat.teamId === team.id &&
-                                                  !chat.projectId &&
-                                                  chat.type !== 'agent_direct'
-                                              )
-                                              .toSorted((a, b) => b.timestamp - a.timestamp)
-                                              .map((chat) => (
-                                                <SiderChatRow
-                                                  key={chat.id}
-                                                  conversation={chat}
-                                                  isSelected={selectedConversationId === chat.id}
-                                                  relativeTime={formatChatTime(chat.timestamp)}
-                                                  onSelect={() => handleSelectConversation(chat.id)}
-                                                  {...getChatRowProps(chat)}
-                                                />
-                                              ))}
-                                          </div>
-                                          {teamMembers.length === 0 ? (
-                                            <div className='h-24px px-6px flex items-center text-11px text-t-tertiary pl-16px pr-4px border-l border-[var(--color-border-2)]/20 ml-10px'>
-                                              {t('team.organization.noProjectMembers', {
-                                                defaultValue: 'No team members on this team.',
-                                              })}
-                                            </div>
-                                          ) : (
-                                            <div className='flex flex-col gap-0.5px pl-16px pr-4px py-1px border-l border-[var(--color-border-2)]/20 ml-10px'>
-                                              {leads.map(renderTeamMember)}
-                                              {assistants.length > 0 && (
-                                                <>
-                                                  <Button
-                                                    type='text'
-                                                    size='mini'
-                                                    className='self-start'
-                                                    aria-expanded={showAssistants}
-                                                    aria-label={t('team.organization.memberAssistantsLabel', {
-                                                      name: team.teamLeadAgent.name,
-                                                    })}
-                                                    onClick={() => toggleMemberCollapse(assistantsKey)}
-                                                  >
-                                                    {t('team.organization.memberAssistants', {
-                                                      total: assistants.length,
-                                                    })}
-                                                  </Button>
-                                                  {showAssistants && assistants.map(renderTeamMember)}
-                                                </>
-                                              )}
-                                            </div>
-                                          )}
-                                        </>
-                                      )}
-                                    </div>
-                                  );
+                                  };
+                                  return renderTeamNode(rootTeam, 1);
                                 })
                               )}
                               {unassignedMembers.length > 0 && (
@@ -1647,7 +1620,10 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         title={t('team.organization.addTeam', { defaultValue: 'Add Sub-Team' })}
         visible={Boolean(targetDeptIdForTeam)}
         onOk={handleConfirmAddTeam}
-        onCancel={() => setTargetDeptIdForTeam(null)}
+        onCancel={() => {
+          setTargetDeptIdForTeam(null);
+          setTargetParentTeamIdForTeam(null);
+        }}
         okText={t('team.organization.save', { defaultValue: 'Save' })}
         okButtonProps={{ disabled: !newSubTeamName.trim() }}
       >

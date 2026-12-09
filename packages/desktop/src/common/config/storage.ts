@@ -119,6 +119,8 @@ export interface ILegacyConfigStorageRefer extends IConfigStorageRefer {
   };
   'tools.speechToText'?: SpeechToTextConfig;
   'model.config'?: unknown;
+  /** Whether org runs continue when all windows are closed (default: true). */
+  'org.backgroundExecution'?: boolean;
 }
 
 export interface IEnvStorageRefer {

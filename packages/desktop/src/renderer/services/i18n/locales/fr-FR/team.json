@@ -351,7 +351,13 @@
     "idle": "L'Ã©quipe est inactive. Aucun processus actif Ã  relancer.",
     "maxRetriesReached": "Le processus s'est bloquÃ© Ã  plusieurs reprises. ArrÃªt de la rÃ©cupÃ©ration automatique. Veuillez vÃ©rifier la configuration de l'agent."
   },
+  "navigation": {
+    "workplace": "Espace de travail",
+    "organization": "Organisation"
+  },
   "organization": {
+    "showAll": "Tout afficher ({{count}})",
+    "showLess": "Afficher moins",
     "memberAssistants": "Assistants ({{total}})",
     "memberAssistantsLabel": "Assistants for {{name}}",
     "chatsTab": "Chats",

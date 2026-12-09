@@ -351,7 +351,13 @@
     "idle": "TakÄ±m boÅŸta. Yeniden denenecek aktif iÅŸlem yok.",
     "maxRetriesReached": "Ä°ÅŸlem defalarca takÄ±ldÄ±. Otomatik kurtarma durduruldu. LÃ¼tfen ajan yapÄ±landÄ±rmasÄ±nÄ± kontrol edin."
   },
+  "navigation": {
+    "workplace": "Çalışma Alanı",
+    "organization": "Organizasyon"
+  },
   "organization": {
+    "showAll": "Tümünü göster ({{count}})",
+    "showLess": "Daha az göster",
     "memberAssistants": "Assistants ({{total}})",
     "memberAssistantsLabel": "Assistants for {{name}}",
     "chatsTab": "Chats",

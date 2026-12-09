@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { OrgConversation, OrgHierarchy, OrgProject } from '@/types/organization';
 import {
@@ -156,6 +156,24 @@ describe('Auto-approve permissions & Queue in OrgChatView', () => {
   });
 
   describe('Queue handling in OrgChatView', () => {
+    it('shows the active agent in the window title bar and permissions beside the model', () => {
+      const { container, unmount } = render(
+        <MemoryRouter>
+          <div id='app-titlebar-org-chat' />
+          <OrgChatView />
+        </MemoryRouter>
+      );
+
+      const titlebar = container.querySelector<HTMLElement>('#app-titlebar-org-chat')!;
+      expect(within(titlebar).getAllByText('CEO')).toHaveLength(2);
+      const modelControls = screen.getByTestId('org-model-selector').parentElement!;
+      expect(
+        within(modelControls).getByRole('button', { name: 'Auto-approve agent tool permissions' })
+      ).toBeInTheDocument();
+      unmount();
+      expect(titlebar).toBeEmptyDOMElement();
+    });
+
     it('shows two simultaneous requests in order, never dropping or overwriting', async () => {
       render(
         <MemoryRouter>

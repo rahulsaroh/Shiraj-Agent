@@ -88,12 +88,16 @@ export interface OrgAgentMember {
 export interface OrgTeamNode {
   id: string;
   departmentId: string;
+  /** Optional parent team ID for nested sub-teams (null/undefined = level 1 under department). */
+  parentTeamId?: string | null;
   name: string;
   teamLeadAgent: OrgAgentMember;
   hrCoordinatorAgent?: OrgAgentMember | null;
   specialistMembers: OrgAgentMember[];
   /** Flat team membership (includes leads, HR and specialists). */
   members?: OrgAgentMember[];
+  /** Nested child sub-teams (up to MAX_TEAM_DEPTH levels deep). */
+  subTeams?: OrgTeamNode[];
   linkedProjectId?: string;
   linkedProjectName?: string;
   lastActiveAt: number | null;
@@ -294,10 +298,12 @@ export interface OrgDirectoryMemberEntry {
 export interface OrgDirectoryTeamEntry {
   id: string;
   name: string;
+  parentTeamId?: string | null;
   workspacePath?: string | null;
   workspacePaths?: string[];
   lead?: OrgDirectoryMemberEntry;
   members: OrgDirectoryMemberEntry[];
+  subTeams?: OrgDirectoryTeamEntry[];
   description?: string;
 }
 
@@ -358,5 +364,6 @@ export interface OrgDelegationPayload {
 }
 
 export const MAX_DELEGATION_DEPTH = 6;
+export const MAX_TEAM_DEPTH = 5;
 
 export * from './orgTasks';

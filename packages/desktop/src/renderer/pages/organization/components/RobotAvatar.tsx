@@ -19,7 +19,7 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
   name = 'Agent',
   icon,
   size = 32,
-  accentColor = '#38BDF8',
+  accentColor = 'var(--org-department)',
   isWorking = false,
   className = '',
 }) => {

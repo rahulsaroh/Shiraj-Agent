@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ThemedText } from '../ui/ThemedText';
 import { useThemeColor } from '../../hooks/useThemeColor';
 import type { Conversation } from '../../context/ConversationContext';
+import i18n from '../../i18n';
 
 type ConversationItemProps = {
   conversation: Conversation;
@@ -30,7 +31,7 @@ function formatTime(timestamp: number): string {
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) {
-    return t('workspace.yesterday');
+    return i18n.t('workspace.yesterday');
   }
 
   return date.toLocaleDateString([], { month: 'short', day: 'numeric' });

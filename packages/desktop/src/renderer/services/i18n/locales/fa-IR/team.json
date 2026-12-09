@@ -351,7 +351,13 @@
     "idle": "ØªÛŒÙ… Ø¢Ù…Ø§Ø¯Ù‡â€ŒØ¨Ù‡â€ŒÚ©Ø§Ø± Ø§Ø³Øª. Ù‡ÛŒÚ† ÙØ±Ø¢ÛŒÙ†Ø¯ ÙØ¹Ø§Ù„ÛŒ Ø¨Ø±Ø§ÛŒ ØªÙ„Ø§Ø´ Ù…Ø¬Ø¯Ø¯ ÙˆØ¬ÙˆØ¯ Ù†Ø¯Ø§Ø±Ø¯.",
     "maxRetriesReached": "ÙØ±Ø§ÛŒÙ†Ø¯ Ù…Ú©Ø±Ø±Ø§Ù‹ Ù…ØªÙˆÙ‚Ù Ø´Ø¯. Ø¨Ø§Ø²ÛŒØ§Ø¨ÛŒ Ø®ÙˆØ¯Ú©Ø§Ø± Ù…ØªÙˆÙ‚Ù Ø´Ø¯. Ù„Ø·ÙØ§Ù‹ Ù¾ÛŒÚ©Ø±Ø¨Ù†Ø¯ÛŒ Ø¹Ø§Ù…Ù„ Ø±Ø§ Ø¨Ø±Ø±Ø³ÛŒ Ú©Ù†ÛŒØ¯."
   },
+  "navigation": {
+    "workplace": "فضای کاری",
+    "organization": "سازمان"
+  },
   "organization": {
+    "showAll": "نمایش همه ({{count}})",
+    "showLess": "نمایش کمتر",
     "memberAssistants": "Assistants ({{total}})",
     "memberAssistantsLabel": "Assistants for {{name}}",
     "chatsTab": "Chats",

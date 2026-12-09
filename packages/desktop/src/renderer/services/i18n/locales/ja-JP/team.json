@@ -351,7 +351,13 @@
     "idle": "ãƒãƒ¼ãƒ ã¯ã‚¢ã‚¤ãƒ‰ãƒ«çŠ¶æ…‹ã§ã™ã€‚å†è©¦è¡Œã™ã‚‹ãƒ—ãƒ­ã‚»ã‚¹ã¯ã‚ã‚Šã¾ã›ã‚“ã€‚",
     "maxRetriesReached": "ãƒ—ãƒ­ã‚»ã‚¹ãŒç¹°ã‚Šè¿”ã—åœæ­¢ã—ã¾ã—ãŸã€‚è‡ªå‹•å›žå¾©ã‚’åœæ­¢ã—ã¾ã—ãŸã€‚ã‚¨ãƒ¼ã‚¸ã‚§ãƒ³ãƒˆã®è¨­å®šã‚’ç¢ºèªã—ã¦ãã ã•ã„ã€‚"
   },
+  "navigation": {
+    "workplace": "ワークプレイス",
+    "organization": "組織"
+  },
   "organization": {
+    "showAll": "すべて表示（{{count}}件）",
+    "showLess": "折りたたむ",
     "memberAssistants": "Assistants ({{total}})",
     "memberAssistantsLabel": "Assistants for {{name}}",
     "chatsTab": "Chats",

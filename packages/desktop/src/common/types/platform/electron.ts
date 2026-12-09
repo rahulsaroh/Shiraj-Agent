@@ -441,6 +441,10 @@ export interface ElectronBridgeAPI {
     allowedWorkspace: string;
     options?: { depth?: number; maxEntries?: number };
   }) => Promise<unknown>;
+  orgAnalyzeDepartmentFolder?: (params: {
+    departmentId: string;
+    options?: { depth?: number; maxEntries?: number };
+  }) => Promise<unknown>;
   orgReadFile?: (params: {
     targetFilePath: string;
     allowedWorkspace: string;
@@ -780,6 +784,22 @@ export interface BackendStartupFailureInfo {
    * startup failure is recorded. Lets dialogs reference the user's version
    * (e.g. the downgrade dialog: "data needs something newer than vX.Y.Z"). */
   appVersion?: string;
+  orgRunDirective?: (params: {
+    fromNodeId: string;
+    toNodeId: string;
+    directive: string;
+    depth: number;
+    projectId?: string;
+    departmentId?: string;
+    teamId?: string;
+    priority?: 'low' | 'normal' | 'high' | 'urgent';
+    idempotencyKey: string;
+  }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+  orgResumeRun?: (params: { runId: string }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+  orgRecoverRuns?: () => Promise<{ ok: boolean; data?: { interrupted: number; resumed: number }; error?: string }>;
+  orgGetRunState?: (params?: { runId?: string }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+  orgExportLocalStorage?: (params: { bundle: unknown }) => Promise<{ ok: boolean; error?: string }>;
+  onOrgEvent?: (callback: (event: unknown) => void) => () => void;
 }
 
 declare global {

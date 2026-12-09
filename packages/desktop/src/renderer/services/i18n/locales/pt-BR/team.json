@@ -351,7 +351,13 @@
     "idle": "A equipe estÃ¡ ociosa. Nenhum processo ativo para tentar novamente.",
     "maxRetriesReached": "O processo travou repetidamente. RecuperaÃ§Ã£o automÃ¡tica interrompida. Verifique a configuraÃ§Ã£o do agente."
   },
+  "navigation": {
+    "workplace": "Área de trabalho",
+    "organization": "Organização"
+  },
   "organization": {
+    "showAll": "Mostrar tudo ({{count}})",
+    "showLess": "Mostrar menos",
     "memberAssistants": "Assistants ({{total}})",
     "memberAssistantsLabel": "Assistants for {{name}}",
     "chatsTab": "Chats",

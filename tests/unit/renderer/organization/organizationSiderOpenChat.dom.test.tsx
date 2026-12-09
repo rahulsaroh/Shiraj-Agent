@@ -421,7 +421,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
   it('opens Add Department modal from the inline section header action and creates department with optional folder', async () => {
     storeState.addDepartment = vi.fn(async () => undefined);
     renderSider();
-    fireEvent.click(screen.getByText('Add Department'));
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.addDepartment' }));
     const nameInput = screen.getByPlaceholderText('Department name');
     expect(nameInput).toBeInTheDocument();
     fireEvent.change(nameInput, { target: { value: 'Mobile Studio' } });
@@ -443,6 +443,39 @@ describe('OrganizationSiderContent openChat wiring', () => {
     renderSider();
     fireEvent.click(screen.getByLabelText('Clear filter'));
     expect(storeState.setSelectedDepartment).toHaveBeenCalledWith('dept-1');
+  });
+
+  it('creates a Root CEO chat directly from the new chat button', () => {
+    renderSider();
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.newCeoChat' }));
+
+    expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'ceo_directive', targetAgentId: 'agent-root-ceo', messages: [] })
+    );
+    expect(storeState.setSelectedConversationId).toHaveBeenCalledWith(expect.stringMatching(/^conv-ceo-/));
+  });
+
+  it('shows the two newest Root CEO chats and expands to show older chats', () => {
+    storeState.conversations = [1, 2, 3].map((index) => ({
+      id: `conv-ceo-${index}`,
+      title: `CEO thread ${index}`,
+      type: 'ceo_directive',
+      sourceNodeId: 'root-ceo',
+      targetNodeId: 'root-ceo',
+      timestamp: index,
+      summary: '',
+      messages: [{ id: 'm1', sender: 'User', role: 'user', content: 'Task', timestamp: index }],
+    }));
+    renderSider();
+
+    expect(screen.queryAllByText(/^CEO thread/).map((row) => row.textContent)).toEqual([
+      'CEO thread 3',
+      'CEO thread 2',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all (3)' }));
+    expect(screen.getByText('CEO thread 1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.queryByText('CEO thread 1')).toBeNull();
   });
 
   it('shows recent Root CEO chats and displays working/stopped status', () => {

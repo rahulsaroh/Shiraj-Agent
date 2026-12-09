@@ -9,6 +9,13 @@
   min-height: 0;
 }
 
+.app-shell:has([data-org-canvas-active]) > [data-handy-dictation-overlay] {
+  position: static;
+  align-self: flex-end;
+  flex-shrink: 0;
+  margin: 0 8px 6px;
+}
+
 html,
 body,
 #root,

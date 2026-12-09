@@ -40,7 +40,7 @@ export const ProjectNode: React.FC<{ data: ProjectNodeData; selected?: boolean }
 
   const purpleBorder = TIER_NEON_THEMES.project.border;
   const purpleGlow = isWorking
-    ? '0 0 20px rgba(168, 85, 247, 0.65), 0 0 3px #A855F7'
+    ? '0 0 20px rgba(168, 85, 247, 0.65), 0 0 3px var(--org-project)'
     : '0 0 14px rgba(168, 85, 247, 0.35)';
 
   const targetHandlePos = orientation === 'LR' ? Position.Left : Position.Top;
@@ -108,8 +108,8 @@ export const ProjectNode: React.FC<{ data: ProjectNodeData; selected?: boolean }
           size='small'
           style={{
             borderColor: purpleBorder,
-            color: '#D8B4FE',
-            backgroundColor: 'rgba(168, 85, 247, 0.15)',
+            color: 'rgba(var(--org-project), 0.8)',
+            backgroundColor: 'rgba(var(--org-project), 0.15)',
           }}
           className='text-9px font-semibold px-4px py-0 rounded font-mono shrink-0'
         >

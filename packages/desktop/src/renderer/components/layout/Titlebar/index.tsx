@@ -12,7 +12,7 @@ import {
   Remind,
   Search,
 } from '@icon-park/react';
-import { Tooltip } from '@arco-design/web-react';
+import { Button, Tooltip } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -259,7 +259,7 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
     }
 
     if (location.pathname.startsWith('/organization')) {
-      setMobileCenterTitle('Organization');
+      setMobileCenterTitle(t('team.navigation.organization'));
       return;
     }
 
@@ -308,7 +308,7 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
     return () => {
       cancelled = true;
     };
-  }, [appTitle, layout?.isMobile, location.pathname]);
+  }, [appTitle, layout?.isMobile, location.pathname, t]);
 
   useEffect(() => {
     if (!layout?.isMobile) {
@@ -390,13 +390,16 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
           </div>
         )}
 
-        <div
-          className='flex items-center gap-8px cursor-pointer select-none mr-10px'
+        <Button
+          type='text'
+          size='small'
+          className='!size-30px !p-0 shrink-0'
           onClick={() => void navigate('/guid')}
-          title='Shiraj Agent'
+          aria-label={appTitle}
+          title={appTitle}
         >
           <div className='shrink-0 size-22px rounded-6px bg-[#00e676]/15 border border-[#00e676]/40 flex items-center justify-center shadow-[0_0_8px_rgba(0,230,118,0.25)]'>
-            <svg className='w-3.5 h-3.5' viewBox='0 0 80 80' fill='none'>
+            <svg aria-hidden='true' className='w-3.5 h-3.5' viewBox='0 0 80 80' fill='none'>
               <path
                 d='M40 20 Q38 22 25 40 Q23 42 26 42 L30 42 Q32 40 40 30 Q48 40 50 42 L54 42 Q57 42 55 40 Q42 22 40 20'
                 fill='#00e676'
@@ -405,47 +408,31 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
               <path d='M18 50 Q40 70 62 50' stroke='#00e676' strokeWidth='3.5' fill='none' strokeLinecap='round' />
             </svg>
           </div>
-          <span className='font-semibold text-14px text-white tracking-wide select-none'>Shiraj Agent</span>
-        </div>
+        </Button>
 
-        {/* Workplace & Organization segmented capsule toggle */}
-        <div className='flex items-center p-2px rounded-full bg-[#0a120e] border border-[#16241d] ml-4px mr-6px select-none'>
-          <button
-            type='button'
+        <div className='flex items-center gap-2px p-2px rounded-full bg-fill-2 border border-[var(--color-border-2)] ml-4px mr-6px'>
+          <Button
+            type='text'
+            size='small'
             onClick={() => handleSelectScope('workplace')}
             onMouseEnter={() => preloadRouteForPath(getWorkplaceReturnRoute())}
-            className={classNames(
-              'flex items-center gap-6px px-12px py-3px rounded-full text-12px font-medium transition-all duration-200 cursor-pointer border-none',
-              !isOrgActive
-                ? 'bg-[#00e676]/15 text-[#00e676] shadow-[0_0_10px_rgba(0,230,118,0.25)] ring-1 ring-[#00e676]/50'
-                : 'bg-transparent text-[#8ea396] hover:text-white'
-            )}
-          >
-            <Briefcase
-              theme={!isOrgActive ? 'filled' : 'outline'}
-              size={13}
-              fill={!isOrgActive ? '#00e676' : 'currentColor'}
-            />
-            <span>Workplace</span>
-          </button>
-          <button
-            type='button'
+            aria-label={t('team.navigation.workplace')}
+            title={t('team.navigation.workplace')}
+            aria-pressed={!isOrgActive}
+            className='app-titlebar__scope'
+            icon={<Briefcase theme={!isOrgActive ? 'filled' : 'outline'} size={14} />}
+          />
+          <Button
+            type='text'
+            size='small'
             onClick={() => handleSelectScope('organization')}
             onMouseEnter={() => preloadRouteForPath('/organization')}
-            className={classNames(
-              'flex items-center gap-6px px-12px py-3px rounded-full text-12px font-medium transition-all duration-200 cursor-pointer border-none',
-              isOrgActive
-                ? 'bg-[#00e676]/15 text-[#00e676] shadow-[0_0_10px_rgba(0,230,118,0.25)] ring-1 ring-[#00e676]/50'
-                : 'bg-transparent text-[#8ea396] hover:text-white'
-            )}
-          >
-            <NetworkTree
-              theme={isOrgActive ? 'filled' : 'outline'}
-              size={13}
-              fill={isOrgActive ? '#00e676' : 'currentColor'}
-            />
-            <span>Organization</span>
-          </button>
+            aria-label={t('team.navigation.organization')}
+            title={t('team.navigation.organization')}
+            aria-pressed={isOrgActive}
+            className='app-titlebar__scope'
+            icon={<NetworkTree theme={isOrgActive ? 'filled' : 'outline'} size={14} />}
+          />
         </div>
 
         {showBackToChatButton && (
@@ -473,9 +460,10 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
         className={classNames('app-titlebar__brand', {
           'app-titlebar__brand--centered': layout?.isMobile || !location.pathname.match(/^\/(conversation|team)\//),
         })}
-        aria-label={layout?.isMobile ? mobileCenterTitle : appTitle}
-        title={layout?.isMobile ? mobileCenterTitle : appTitle}
+        aria-label={layout?.isMobile ? mobileCenterTitle : undefined}
+        title={layout?.isMobile ? mobileCenterTitle : undefined}
       >
+        {!layout?.isMobile && <div id='app-titlebar-org-chat' className='app-titlebar__org-chat' />}
         {layout?.isMobile &&
           (() => {
             const conversationMatch = location.pathname.match(/^\/conversation\/([^/]+)/);

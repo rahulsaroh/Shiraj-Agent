@@ -194,7 +194,7 @@ async function backendSupportsAssistantDefinitions(): Promise<boolean> {
       detail && typeof detail === 'object' && 'profile' in detail && 'defaults' in detail && 'preferences' in detail
     );
   } catch (error) {
-    console.warn('[AionUi] Failed to probe unified assistant detail support:', error);
+    logger.warn('Failed to probe unified assistant detail support:', error);
     return false;
   }
 }
@@ -210,7 +210,7 @@ async function markAssistantsMigrationDone(configFile: ConfigFile): Promise<void
   try {
     await accessor.set(ASSISTANTS_MIGRATION_FLAG, true);
   } catch (err) {
-    console.warn('[AionUi] failed to persist assistants migration flag', err);
+    logger.warn('Failed to persist assistants migration flag', err);
   }
 }
 
@@ -268,15 +268,15 @@ async function applyBuiltinOverrides(overrides: BuiltinOverride[]): Promise<numb
         return;
       }
       failed += 1;
-      console.error(`[AionUi] Failed to apply builtin override for ${overrides[i].id}:`, reason);
+      logger.error(`Failed to apply builtin override for ${overrides[i].id}:`, reason);
     }
   });
   const applied = overrides.length - failed - skipped;
   if (failed === 0) {
-    logger.info(`[AionUi] Applied ${applied} builtin disabled-state override(s) (skipped ${skipped} retired id(s))`);
+    logger.info(`Applied ${applied} builtin disabled-state override(s) (skipped ${skipped} retired id(s))`);
   } else {
-    console.error(
-      `[AionUi] Builtin override partial: ${failed}/${overrides.length} failed, ${skipped} skipped, ${applied} applied`
+    logger.error(
+      `Builtin override partial: ${failed}/${overrides.length} failed, ${skipped} skipped, ${applied} applied`
     );
   }
   return failed;

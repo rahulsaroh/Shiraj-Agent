@@ -25,6 +25,7 @@ import {
   type OrgProject,
 } from '@/types/organization';
 import { createDepartmentShell, createTeamShell, createMemberShell } from './orgCoherence';
+import { getDefaultModelSync } from './modelConfig';
 import { getDefaultDeptPath, getDefaultTeamPath, getDefaultProjectPath, validateOrgFolder } from './orgPathUtils';
 import { getCeoToolSystemPrompt } from './rootCeoAgent';
 import { getOrgStoreSnapshot, type AutoApprovePermissionsMode } from '../store/useOrgStore';
@@ -1156,6 +1157,19 @@ export class OrgDelegationEngine {
             );
             if (matchedProvider) {
               resolvedModel = { id: matchedProvider.id, use_model: ceoModel.modelId, provider_id: matchedProvider.id };
+              pushNotice(`[Using Root CEO's model: ${ceoModel.modelId}]\n`);
+            }
+          }
+          // Final fallback: use the first available model from Settings
+          if (!resolvedModel) {
+            const defaultModel = getDefaultModelSync();
+            if (defaultModel) {
+              resolvedModel = {
+                id: defaultModel.providerId,
+                use_model: defaultModel.modelId,
+                provider_id: defaultModel.providerId,
+              };
+              pushNotice(`[Using default model from Settings: ${defaultModel.modelId}]\n`);
             }
           }
           // Fall back to first available model from user's enabled providers

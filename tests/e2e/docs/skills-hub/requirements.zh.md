@@ -676,7 +676,7 @@ useEffect(() => {
 | `addCustomPath`             | 添加自定义路径按钮     | "Add Custom Skill Path"                                  |
 | `customPathNamePlaceholder` | 自定义路径名称占位符   | "e.g. My Custom Skills"                                  |
 | `customPathLabel`           | 自定义路径输入框标签   | "Skill Directory Path"                                   |
-| `customPathPlaceholder`     | 自定义路径输入框占位符 | "e.g. C:\\Users\\me\\.mytools\\skills"                   |
+| `customPathPlaceholder`     | 自定义路径输入框占位符 | "e.g. ~/.mytools/skills"                                 |
 | `manageInHub`               | 跳转技能中心链接       | "Manage in Skills Hub"                                   |
 | `recommend`                 | 推荐技能按钮           | "Recommend Skills"                                       |
 | `recommendSuccess`          | 推荐成功提示           | "Recommended successfully: {{count}} skills selected..." |

@@ -18,6 +18,8 @@ import {
   Play,
   AllApplication,
   DashboardOne,
+  Down,
+  Up,
 } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { useOrgStore } from '../store/useOrgStore';
@@ -46,6 +48,9 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
 }) => {
   const { t } = useTranslation();
   const [minimized, setMinimized] = useState(false);
+  const toggleLabel = minimized
+    ? t('team.organization.restoreCommandCenter', { defaultValue: 'Restore controls' })
+    : t('team.organization.minimizeCommandCenter', { defaultValue: 'Minimize' });
   const {
     hierarchy,
     nodeStatuses,
@@ -159,35 +164,36 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
   );
 
   return (
-    <div className='absolute bottom-20px left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-8px select-none pointer-events-auto w-[min(960px,calc(100vw-24px))]'>
-      <div className='overflow-hidden rounded-20px border border-solid border-primary/60 bg-[var(--color-bg-2)]/95 shadow-2xl backdrop-blur-md'>
-        <div className='flex items-center justify-between gap-12px px-18px py-14px border-b border-[var(--color-border-2)] bg-gradient-to-r from-primary-light-1/60 via-transparent to-primary-light-1/30'>
-          <div className='flex min-w-0 items-center gap-10px'>
-            <span className='size-42px shrink-0 rounded-12px bg-primary-light-1 text-primary flex items-center justify-center'>
-              <NetworkTree size={25} theme='outline' fill='currentColor' />
-            </span>
-            <div className='min-w-0'>
-              <div className='font-bold text-20px leading-tight text-t-primary'>
-                {t('team.organization.canvasCommandCenter', { defaultValue: '2D Org Command Center' })}
-              </div>
-              {!minimized && <div className='mt-2px text-12px text-t-secondary'>Visualize · Plan · Organize</div>}
+    <div className='z-10 mx-auto box-border flex max-h-[48%] w-full max-w-960px shrink-0 flex-col gap-4px px-8px pb-8px'>
+      <div className='flex min-h-0 flex-col overflow-hidden rounded-12px border border-primary/60 bg-[var(--color-bg-2)] shadow-sm'>
+        <div className='flex shrink-0 items-center justify-between gap-8px px-8px py-4px border-b border-[var(--color-border-2)]'>
+          <div className='flex min-w-0 items-center gap-6px text-t-primary'>
+            <NetworkTree size={15} className='shrink-0 text-primary' />
+            <div
+              className='min-w-0 truncate text-13px font-semibold'
+              title={t('team.organization.canvasCommandCenter')}
+            >
+              {t('team.organization.canvasCommandCenter', { defaultValue: '2D Org Command Center' })}
             </div>
           </div>
           <Button
-            size='small'
+            size='mini'
             type='text'
-            className='!text-primary'
+            className='shrink-0 text-t-secondary'
+            icon={minimized ? <Up size={14} /> : <Down size={14} />}
+            aria-label={toggleLabel}
+            title={toggleLabel}
             onClick={() => setMinimized((value) => !value)}
             aria-expanded={!minimized}
-          >
-            {minimized
-              ? t('team.organization.restoreCommandCenter', { defaultValue: 'Restore controls' })
-              : t('team.organization.minimizeCommandCenter', { defaultValue: 'Minimize' })}
-          </Button>
+          />
         </div>
         <div
           hidden={minimized}
-          className={minimized ? 'hidden' : 'flex flex-wrap items-center gap-8px px-16px py-12px'}
+          className={
+            minimized
+              ? 'hidden'
+              : 'flex min-h-0 flex-wrap content-start items-center gap-4px overflow-y-auto p-6px [&_.arco-btn]:max-w-full [&_.arco-btn]:!h-auto [&_.arco-btn]:min-h-24px [&_.arco-btn]:!whitespace-normal [&_.arco-btn]:[overflow-wrap:anywhere]'
+          }
         >
           {/* Back to Chat button */}
           <Button
@@ -230,33 +236,31 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             {t('team.organization.commandCenter.title', { defaultValue: 'Command Center' })}
           </Button>
 
-          <div className='flex items-center gap-6px'>
+          <div className='contents'>
             <Tooltip
               content={direction === 'TB' ? 'Switch to Horizontal (LR)' : 'Switch to Vertical (TB)'}
-              position='bottom'
+              position='top'
             >
               <Button size='small' type='secondary' onClick={onToggleDirection} className='text-12px'>
                 {direction === 'TB' ? 'Vertical (TB)' : 'Horizontal (LR)'}
               </Button>
             </Tooltip>
 
-            <Tooltip content='Fit Viewport to content' position='bottom'>
+            <Tooltip content='Fit Viewport to content' position='top'>
               <Button size='small' type='secondary' icon={<FullScreen size={13} />} onClick={onFitView}>
                 Fit View
               </Button>
             </Tooltip>
 
-            <Tooltip content={isAllExpanded ? 'Collapse All Branches' : 'Expand All Branches'} position='bottom'>
+            <Tooltip content={isAllExpanded ? 'Collapse All Branches' : 'Expand All Branches'} position='top'>
               <Button size='small' type='secondary' onClick={onToggleExpandAll} className='text-12px'>
                 {isAllExpanded ? 'Collapse All' : 'Expand All'}
               </Button>
             </Tooltip>
           </div>
 
-          <div className='h-16px w-1px bg-[var(--color-border-2)] mx-2px' />
-
           {/* Canvas Filter Chips: All / Active / Dormant / Shared */}
-          <div className='flex items-center gap-2px bg-fill-2 p-2px rounded-8px border border-[var(--color-border-2)]'>
+          <div className='flex min-w-0 max-w-full flex-wrap items-center gap-2px bg-fill-2 p-2px rounded-8px border border-[var(--color-border-2)]'>
             {(['all', 'active', 'dormant', 'shared'] as const).map((filterKey) => {
               const isSelected = activeFilter === filterKey;
               return (
@@ -275,34 +279,27 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             })}
           </div>
 
-          <div className='h-16px w-1px bg-[var(--color-border-2)] mx-2px' />
-
           {/* Organization actions */}
-          <div className='flex items-center gap-6px pr-8px border-r border-[var(--color-border-2)]'>
-            <Tooltip
-              content={t('team.organization.addDepartment', { defaultValue: 'Add Department' })}
-              position='bottom'
-            >
+          <div className='contents'>
+            <Tooltip content={t('team.organization.addDepartment', { defaultValue: 'Add Department' })} position='top'>
               <Button size='small' type='outline' icon={<Plus size={13} />} onClick={onNewRootDepartment}>
                 {t('team.organization.addDepartment', { defaultValue: 'Add Department' })}
               </Button>
             </Tooltip>
 
-            <Tooltip content={t('team.organization.addProject', { defaultValue: 'Add Project' })} position='bottom'>
+            <Tooltip content={t('team.organization.addProject', { defaultValue: 'Add Project' })} position='top'>
               <Button size='small' type='outline' icon={<FolderPlus size={13} />} onClick={onNewProject}>
                 {t('team.organization.addProject', { defaultValue: 'Add Project' })}
               </Button>
             </Tooltip>
 
-            <Tooltip content='Import / Export Org Seed JSON' position='bottom'>
+            <Tooltip content='Import / Export Org Seed JSON' position='top'>
               <Button size='small' type='text' icon={<Upload size={13} />} onClick={onOpenSeedModal} />
             </Tooltip>
           </div>
 
-          <div className='h-16px w-1px bg-[var(--color-border-2)] mx-2px' />
-
           {/* Dev Status Simulation Control (Gated to development builds only) */}
-          <div className='flex items-center gap-6px'>
+          <div className='contents'>
             {import.meta.env.DEV && (
               <Dropdown droplist={simulationMenu} position='top'>
                 <Button
@@ -316,7 +313,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
               </Dropdown>
             )}
 
-            <Tooltip content='Demo autonomous delegation flow' position='bottom'>
+            <Tooltip content='Demo autonomous delegation flow' position='top'>
               <Button
                 size='small'
                 type='primary'
@@ -329,7 +326,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
               </Button>
             </Tooltip>
 
-            <Tooltip content='Clear organization data and return to a blank canvas' position='bottom'>
+            <Tooltip content='Clear organization data and return to a blank canvas' position='top'>
               <Button
                 size='small'
                 type='secondary'
@@ -356,7 +353,9 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
       {isSimulating && (
         <div className='flex items-center gap-8px px-12px py-6px rounded-8px bg-slate-900/90 border border-emerald-500/50 shadow-lg backdrop-blur-md animate-fade-in'>
           <span className='size-8px rounded-full bg-emerald-400 animate-ping' />
-          <span className='text-11px font-mono text-emerald-200 font-medium'>{simulationMessage}</span>
+          <span className='min-w-0 truncate text-11px font-mono text-emerald-200 font-medium' title={simulationMessage}>
+            {simulationMessage}
+          </span>
         </div>
       )}
     </div>

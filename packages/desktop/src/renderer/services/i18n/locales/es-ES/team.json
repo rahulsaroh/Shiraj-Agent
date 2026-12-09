@@ -351,7 +351,13 @@
     "idle": "El equipo estÃ¡ inactivo. No hay proceso activo que reintentar.",
     "maxRetriesReached": "El proceso se bloqueÃ³ repetidamente. RecuperaciÃ³n automÃ¡tica finalizada. Verifique la configuraciÃ³n del agente."
   },
+  "navigation": {
+    "workplace": "Espacio de trabajo",
+    "organization": "Organización"
+  },
   "organization": {
+    "showAll": "Mostrar todo ({{count}})",
+    "showLess": "Mostrar menos",
     "memberAssistants": "Assistants ({{total}})",
     "memberAssistantsLabel": "Assistants for {{name}}",
     "chatsTab": "Chats",

@@ -5,6 +5,7 @@
  */
 
 import type { OrgAgentMember, OrgConversation, OrgDepartmentNode, OrgProject, OrgTeamNode } from '@/types/organization';
+import { flattenTeams } from './orgCoherence';
 
 /**
  * Computes the derived roster for a department as the union of all members
@@ -109,7 +110,7 @@ export function listOrganizationTeammates(
 ): OrgAgentMember[] {
   const byId = new Map<string, OrgAgentMember>();
   for (const department of departments) {
-    for (const team of department.teams) {
+    for (const team of flattenTeams(department.teams)) {
       for (const member of teamRoster(team)) {
         if (!byId.has(member.id)) {
           byId.set(member.id, {
@@ -149,7 +150,7 @@ export function belongsToProjectRoster(memberId: string, roster: OrgAgentMember[
 
 /** One row per person in a department, even when they sit on more than one team. */
 export function listDepartmentTeamMembers(department: OrgDepartmentNode): OrgAgentMember[] {
-  return uniqueMembersByCanonical(department.teams.flatMap((team) => teamRoster(team)));
+  return uniqueMembersByCanonical(flattenTeams(department.teams).flatMap((team) => teamRoster(team)));
 }
 
 /**
@@ -168,7 +169,7 @@ export function listProjectTeamMembers(
     return [...new Map(matched.map((member) => [member.id, member])).values()];
   }
   const teamIds = new Set(project.teamIds ?? []);
-  const teams = (department?.teams ?? []).filter((team) => teamIds.has(team.id));
+  const teams = flattenTeams(department?.teams ?? []).filter((team) => teamIds.has(team.id));
   return uniqueMembersByCanonical(teams.flatMap((team) => teamRoster(team)));
 }
 
@@ -245,7 +246,7 @@ function conversationRefs(conversation: OrgConversation): string[] {
 function leadTeamIdsFor(member: OrgAgentMember, departments: OrgDepartmentNode[]): string[] {
   const ids: string[] = [];
   for (const department of departments) {
-    for (const team of department.teams) {
+    for (const team of flattenTeams(department.teams)) {
       const lead = team.teamLeadAgent;
       if (!lead) continue;
       const samePerson =

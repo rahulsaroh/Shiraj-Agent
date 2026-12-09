@@ -32,6 +32,8 @@ import {
 } from '@process/services/org/orgExecution';
 import { normalizeApprovalPolicy } from '@process/services/org/orgApprovalPolicy';
 import { readOrgDirectory } from '@process/services/org/orgDirectory';
+import { bridge } from '@/common/platform/bridge';
+import { orgMobilePushService } from '@process/services/org/orgMobilePush';
 
 const EXECUTION_TOOLS = new Set(['list_dir', 'read_file', 'write_file', 'run_shell']);
 
@@ -131,16 +133,42 @@ const pendingCalls = new Map<
 
 let ipcRegistered = false;
 
-// Pending approval requests awaiting a renderer decision (org:approval-decision).
+// Pending approval requests awaiting a decision (org:approval-decision).
+// senderId is the Electron webContents id for desktop decisions, or null when
+// the request was issued with no desktop window (remote/mobile-only flow).
 const pendingApprovals = new Map<
   string,
-  { senderId: number; finish: (decision: 'allow' | 'allow_always' | 'deny') => void }
+  { senderId: number | null; finish: (decision: 'allow' | 'allow_always' | 'deny') => void }
 >();
 
+function normalizeApprovalDecision(raw: unknown): 'allow' | 'allow_always' | 'deny' | null {
+  if (raw === 'allow' || raw === 'allow_always' || raw === 'deny') return raw;
+  return null;
+}
+
 /**
- * Approval broker for process-side shell/file execution. Forwards the request to the
- * renderer (which shows a blocking approval card) and resolves with the user's decision.
- * Fails closed (deny) if no window is available or the request times out.
+ * Resolve a pending approval from a remote (WebUI/mobile WebSocket) decision.
+ * Only authenticated WebSocket clients reach the bridge emitter, so — like the
+ * WebUI itself — the decision is trusted once the requestId matches a pending,
+ * unexpired request. Invalid decisions and unknown/expired ids are ignored.
+ * Returns true when a pending request was resolved.
+ */
+export function resolvePendingOrgApproval(requestId: unknown, decisionRaw: unknown): boolean {
+  if (typeof requestId !== 'string' || !requestId) return false;
+  const decision = normalizeApprovalDecision(decisionRaw);
+  if (!decision) return false;
+  const pending = pendingApprovals.get(requestId);
+  if (!pending) return false;
+  pending.finish(decision);
+  return true;
+}
+
+/**
+ * Approval broker for process-side shell/file execution. Forwards the request to
+ * the desktop renderer (blocking approval card) AND to WebUI/mobile clients via
+ * the bridge emitter, then resolves with whoever decides first. Fails closed
+ * (deny) on timeout. With no desktop window the request still goes to remote
+ * clients and the Expo push service, so approvals work headless/backgrounded.
  */
 async function rendererApprovalBroker(req: ApprovalRequest): Promise<'allow' | 'allow_always' | 'deny'> {
   ensureIpcRegistered();
@@ -150,31 +178,48 @@ async function rendererApprovalBroker(req: ApprovalRequest): Promise<'allow' | '
   } catch {
     targetWindow = null;
   }
-  if (!targetWindow || targetWindow.isDestroyed() || targetWindow.webContents.isDestroyed()) {
-    return 'deny';
-  }
+  const sender =
+    targetWindow && !targetWindow.isDestroyed() && !targetWindow.webContents.isDestroyed()
+      ? targetWindow.webContents
+      : null;
 
-  const sender = targetWindow.webContents;
   const requestId = crypto.randomUUID();
   const timeoutMs = 120000;
   const expiresAt = Date.now() + timeoutMs;
   return new Promise<'allow' | 'allow_always' | 'deny'>((resolve) => {
     const finish = (decision: 'allow' | 'allow_always' | 'deny') => {
-      clearTimeout(timer);
-      sender.removeListener('destroyed', onDestroyed);
+      if (!pendingApprovals.has(requestId)) return;
       pendingApprovals.delete(requestId);
+      clearTimeout(timer);
+      sender?.removeListener('destroyed', onDestroyed);
       resolve(decision);
     };
     const onDestroyed = () => finish('deny');
     const timer = setTimeout(() => finish('deny'), timeoutMs);
 
-    sender.once('destroyed', onDestroyed);
-    pendingApprovals.set(requestId, { senderId: sender.id, finish });
-    try {
-      sender.send('org:approval-request', { requestId, expiresAt, ...req });
-    } catch {
-      finish('deny');
+    pendingApprovals.set(requestId, { senderId: sender?.id ?? null, finish });
+    if (sender) {
+      sender.once('destroyed', onDestroyed);
+      try {
+        sender.send('org:approval-request', { requestId, expiresAt, ...req });
+      } catch {
+        // Fall through: remote clients may still decide.
+      }
     }
+    // Relay to WebUI/mobile WebSocket clients (adapter broadcasts to both
+    // Electron windows and WS clients; Electron renderer dedupes by preferring
+    // the preload channel, so this is a no-op duplicate there).
+    try {
+      bridge.emit('org:approval-request', { requestId, expiresAt, ...req });
+    } catch {
+      // Remote relay is best-effort; desktop decision path is unaffected.
+    }
+    void orgMobilePushService.notifyApprovalRequest({
+      projectId: req.projectId,
+      kind: req.kind,
+      reason: req.reason,
+      requestId,
+    });
   });
 }
 
@@ -211,6 +256,15 @@ function ensureIpcRegistered(): void {
         }
       }
     );
+
+    // Remote (WebUI/mobile) decisions arrive as direct bridge emitter events
+    // from authenticated WebSocket clients — same single-use requestId flow.
+    bridge.on('org:approval-decision', (payload: unknown) => {
+      const p = payload as { requestId?: unknown; decision?: unknown } | null;
+      if (p && typeof p === 'object') {
+        resolvePendingOrgApproval(p.requestId, p.decision);
+      }
+    });
   } catch {
     // ipcMain might not be available in non-electron test environments
   }

@@ -21,13 +21,14 @@ import { useOrgStore } from './store/useOrgStore';
 import { startOrgAutomationScheduler } from './store/orgTaskAutoRunner';
 import { syncAssignmentRoster } from './store/orgBackendTeam';
 import { ORG_THEME_PALETTE } from './utils/orgTheme';
+import { flattenTeams } from './utils/orgCoherence';
 
 const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ conversationId }) => {
   const { hierarchy, conversations, openTeamChat, recordTeamChatPrompt } = useOrgStore();
   const { t } = useTranslation();
   const chat = conversations.find((item) => item.id === conversationId);
   const orgTeam = hierarchy.departments
-    .flatMap((department) => department.teams)
+    .flatMap((department) => flattenTeams(department.teams))
     .find((team) => team.id === chat?.teamId);
   const backendTeamId = chat?.backendTeamId || null;
 
@@ -95,7 +96,7 @@ export const OrganizationPage: React.FC = () => {
   const { t } = useTranslation();
   const selectedChat = conversations.find((chat) => chat.id === selectedConversationId);
   const orgTeam = hierarchy.departments
-    .flatMap((department) => department.teams)
+    .flatMap((department) => flattenTeams(department.teams))
     .find((team) => team.id === (selectedChat?.teamId || selectedTeamId));
   const [masterModalDismissed, setMasterModalDismissed] = useState(false);
   const [hasMountedCanvas, setHasMountedCanvas] = useState(() => orgViewMode === 'canvas' || orgViewMode === 'split');

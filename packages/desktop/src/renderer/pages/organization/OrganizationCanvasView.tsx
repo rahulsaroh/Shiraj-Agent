@@ -791,35 +791,19 @@ const CanvasInner: React.FC = () => {
   return (
     <div
       ref={canvasContainerRef}
-      className='org-canvas-container relative size-full overflow-hidden'
+      data-org-canvas-active={orgViewMode === 'split' || orgViewMode === 'canvas' ? '' : undefined}
+      className='org-canvas-container relative flex size-full min-w-0 flex-col overflow-hidden'
       style={{
         background: 'radial-gradient(ellipse at 50% 15%, #0d1a38 0%, #070c1a 60%, #030712 100%)',
       }}
     >
-      {/* Top Left Title Block */}
-      <OrgCanvasTitleBlock />
-
-      {/* Top Right Legend Box */}
-      <OrgCanvasLegend />
-
-      {/* Bottom Floating Canvas Toolbar */}
-      <OrgCanvasToolbar
-        direction={direction}
-        onToggleDirection={() => setDirection((d) => (d === 'TB' ? 'LR' : 'TB'))}
-        onFitView={() => void fitView({ padding: 0.25, duration: 400 })}
-        onToggleExpandAll={handleToggleExpandAll}
-        isAllExpanded={
-          !isRootCollapsed &&
-          collapsedBranchIds.size === 0 &&
-          collapsedTeamMemberIds.size === 0 &&
-          collapsedCardIds.size === 0
-        }
-        onNewRootDepartment={() => setCreateDeptModalVisible(true)}
-        onNewProject={() => openProjectModal(hierarchy.departments[0]?.id)}
-        onOpenSeedModal={() => setIsSeedModalOpen(true)}
-      />
+      <div className='flex max-h-[30%] shrink-0 flex-wrap items-start justify-between gap-8px overflow-y-auto p-8px'>
+        <OrgCanvasTitleBlock />
+        <OrgCanvasLegend />
+      </div>
 
       <ReactFlow
+        className='min-h-0 min-w-0 flex-1'
         nodes={displayNodes}
         edges={displayEdges}
         onNodesChange={onNodesChange}
@@ -837,20 +821,40 @@ const CanvasInner: React.FC = () => {
         proOptions={{ hideAttribution: true }}
       >
         <Background color='rgba(99, 102, 241, 0.15)' gap={24} size={1} />
-        <Controls className='!bg-slate-900/90 !border-slate-700 !rounded-10px shadow-lg text-slate-200' />
+        <Controls
+          orientation='horizontal'
+          className='!max-w-[calc(70%-30px)] flex-wrap !bg-slate-900/90 !border-slate-700 !rounded-10px shadow-lg text-slate-200'
+        />
         <MiniMap
+          style={{ width: 120, height: 72 }}
           nodeStrokeWidth={3}
           nodeColor={(n) => {
-            if (n.type === 'rootCeo') return '#06B6D4';
-            if (n.type === 'department') return '#38BDF8';
-            if (n.type === 'project') return '#A855F7';
-            if (n.type === 'team') return '#10B981';
-            if (n.type === 'sharedMember') return '#818CF8';
-            return '#64748B';
+            if (n.type === 'rootCeo') return 'var(--org-root-ceo)';
+            if (n.type === 'department') return 'var(--org-department)';
+            if (n.type === 'project') return 'var(--org-project)';
+            if (n.type === 'team') return 'var(--org-team)';
+            if (n.type === 'sharedMember') return 'var(--org-shared)';
+            return 'var(--org-default)';
           }}
-          className='!bg-slate-900/90 !border-slate-700 !rounded-10px shadow-lg'
+          className='!w-[min(30%,120px)] !h-auto [&>svg]:block [&>svg]:w-full [&>svg]:h-auto !bg-slate-900/90 !border-slate-700 !rounded-10px shadow-lg'
         />
       </ReactFlow>
+
+      <OrgCanvasToolbar
+        direction={direction}
+        onToggleDirection={() => setDirection((d) => (d === 'TB' ? 'LR' : 'TB'))}
+        onFitView={() => void fitView({ padding: 0.25, duration: 400 })}
+        onToggleExpandAll={handleToggleExpandAll}
+        isAllExpanded={
+          !isRootCollapsed &&
+          collapsedBranchIds.size === 0 &&
+          collapsedTeamMemberIds.size === 0 &&
+          collapsedCardIds.size === 0
+        }
+        onNewRootDepartment={() => setCreateDeptModalVisible(true)}
+        onNewProject={() => openProjectModal(hierarchy.departments[0]?.id)}
+        onOpenSeedModal={() => setIsSeedModalOpen(true)}
+      />
 
       <OrgInspectorDrawer
         selectedNodeId={selectedNodeId}

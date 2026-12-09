@@ -49,7 +49,7 @@ function writeConfig(cfg: GpuConfig): void {
   try {
     fs.writeFileSync(getConfigPath(), JSON.stringify(cfg, null, 2), 'utf-8');
   } catch (err) {
-    console.warn('[GPU] Failed to write gpu config:', err);
+    logger.warn('Failed to write gpu config:', err);
   }
 }
 
@@ -145,13 +145,12 @@ export function installGpuCrashHandler(): void {
 
     if (nextCount >= GPU_CRASH_THRESHOLD && cfg.userOverride !== 'force-on') {
       next.disableHardwareAcceleration = true;
-      console.warn(
-        `[GPU] crashed ${nextCount} times (reason=${details.reason}, exitCode=${details.exitCode}); ` +
-          'hardware acceleration will be disabled on next launch.'
+      logger.warn(
+        `crashed ${nextCount} times (reason=${details.reason}, exitCode=${details.exitCode}); hardware acceleration will be disabled on next launch.`
       );
     } else {
-      console.warn(
-        `[GPU] crashed ${nextCount}/${GPU_CRASH_THRESHOLD} (reason=${details.reason}, exitCode=${details.exitCode})`
+      logger.warn(
+        `crashed ${nextCount}/${GPU_CRASH_THRESHOLD} (reason=${details.reason}, exitCode=${details.exitCode})`
       );
     }
 

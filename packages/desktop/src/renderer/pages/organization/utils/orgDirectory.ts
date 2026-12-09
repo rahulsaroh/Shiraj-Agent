@@ -77,21 +77,39 @@ function collectTeamMembers(team: OrgDirectoryTeamEntry): OrgDirectoryMemberEntr
   const entries: OrgDirectoryMemberEntry[] = [];
   if (team.lead) entries.push(team.lead);
   entries.push(...team.members);
+  for (const subTeam of team.subTeams || []) {
+    entries.push(...collectTeamMembers(subTeam));
+  }
   return dedupeMembers(entries);
 }
 
+function flattenDirectoryTeams(teams: OrgDirectoryTeamEntry[]): OrgDirectoryTeamEntry[] {
+  const result: OrgDirectoryTeamEntry[] = [];
+  for (const team of teams) {
+    result.push(team);
+    if (team.subTeams && team.subTeams.length > 0) {
+      result.push(...flattenDirectoryTeams(team.subTeams));
+    }
+  }
+  return result;
+}
+
+type TeamEntryInput = {
+  id: string;
+  name: string;
+  parentTeamId?: string | null;
+  teamLeadAgent?: OrgAgentMember;
+  hrCoordinatorAgent?: OrgAgentMember;
+  specialistMembers?: OrgAgentMember[];
+  members?: OrgAgentMember[];
+  subTeams?: TeamEntryInput[];
+  workspacePath?: string | null;
+  workspacePaths?: string[];
+  description?: string;
+};
+
 function buildTeamEntry(
-  team: {
-    id: string;
-    name: string;
-    teamLeadAgent?: OrgAgentMember;
-    hrCoordinatorAgent?: OrgAgentMember;
-    specialistMembers?: OrgAgentMember[];
-    members?: OrgAgentMember[];
-    workspacePath?: string | null;
-    workspacePaths?: string[];
-    description?: string;
-  },
+  team: TeamEntryInput,
   knowledgeReposByMemberId?: Record<string, string[]>
 ): OrgDirectoryTeamEntry {
   const lead = toMemberEntry(team.teamLeadAgent, knowledgeReposByMemberId);
@@ -108,14 +126,17 @@ function buildTeamEntry(
   const flatMembers = (team.members || [])
     .map((m) => toMemberEntry(m, knowledgeReposByMemberId))
     .filter((m): m is OrgDirectoryMemberEntry => Boolean(m));
+  const subTeams = (team.subTeams || []).map((sub) => buildTeamEntry(sub, knowledgeReposByMemberId));
 
   return {
     id: team.id,
     name: team.name,
+    parentTeamId: team.parentTeamId ?? null,
     workspacePath: team.workspacePath ?? null,
     workspacePaths: team.workspacePaths && team.workspacePaths.length > 0 ? team.workspacePaths : undefined,
     lead,
     members: dedupeMembers([...roleMembers, ...flatMembers]),
+    ...(subTeams.length > 0 ? { subTeams } : {}),
     description: team.description,
   };
 }
@@ -248,15 +269,22 @@ export function renderOrgDirectoryMarkdown(doc: OrgDirectoryDoc, generatedAt = n
 
     if (dept.teams.length > 0) {
       lines.push('- Teams:');
-      for (const team of dept.teams) {
+      const renderTeamLines = (team: OrgDirectoryTeamEntry, depth: number) => {
+        const indent = '  '.repeat(depth);
         const folder = team.workspacePath ? ` | folder: ${team.workspacePath}` : '';
         const lead = team.lead ? ` | lead: ${formatMember(team.lead)}` : '';
         lines.push(
-          `  - ${team.name} (id: ${team.id})${folder}${lead}${team.description ? ` — ${team.description}` : ''}`
+          `${indent}- ${team.name} (id: ${team.id})${folder}${lead}${team.description ? ` — ${team.description}` : ''}`
         );
         if (team.members.length > 0) {
-          lines.push(`    - Members: ${team.members.map(formatMember).join('; ')}`);
+          lines.push(`${indent}  - Members: ${team.members.map(formatMember).join('; ')}`);
         }
+        for (const subTeam of team.subTeams || []) {
+          renderTeamLines(subTeam, depth + 1);
+        }
+      };
+      for (const team of dept.teams) {
+        renderTeamLines(team, 1);
       }
     }
 
@@ -332,14 +360,15 @@ export function buildOrgDirectoryPromptBlock(doc: OrgDirectoryDoc, maxChars = 60
   }
 
   for (const dept of doc.departments) {
-    const folders = [dept.workspacePath, ...dept.teams.map((t) => t.workspacePath)].filter(Boolean);
+    const allDeptTeams = flattenDirectoryTeams(dept.teams);
+    const folders = [dept.workspacePath, ...allDeptTeams.map((t) => t.workspacePath)].filter(Boolean);
     const projects = dept.projects.map(
       (p) =>
         `${p.name} [id: ${p.id}${p.backendTeamId ? '' : ', no team yet'}]${p.workspacePath ? ` at ${p.workspacePath}` : ''}${
           p.knowledgeRepos && p.knowledgeRepos.length > 0 ? ` (knowledge: ${p.knowledgeRepos.join(', ')})` : ''
         }`
     );
-    const teams = dept.teams.map((t) => `${t.name}${t.lead ? ` (lead: ${t.lead.name})` : ''}`);
+    const teams = allDeptTeams.map((t) => `${t.name}${t.lead ? ` (lead: ${t.lead.name})` : ''}`);
     const contact = dept.head || dept.projectManager;
     const contactText = contact ? `${contact.name} (${contact.role})` : 'no named owner';
     const details = [
@@ -389,7 +418,12 @@ export function computeOrgDirectorySignature(doc: OrgDirectoryDoc): string {
       name: dept.name,
       folder: dept.workspacePath,
       head: dept.head?.id,
-      teams: dept.teams.map((team) => ({ id: team.id, folder: team.workspacePath, lead: team.lead?.id })),
+      teams: flattenDirectoryTeams(dept.teams).map((team) => ({
+        id: team.id,
+        parentTeamId: team.parentTeamId ?? null,
+        folder: team.workspacePath,
+        lead: team.lead?.id,
+      })),
       projects: dept.projects.map((project) => ({
         id: project.id,
         folder: project.workspacePath,
@@ -462,9 +496,10 @@ export function findOrgOwners(doc: OrgDirectoryDoc, query: string, limit = 5): O
     let score = 0;
     const reasons: string[] = [];
 
+    const allDeptTeams = flattenDirectoryTeams(dept.teams);
     const deptName = dept.name.toLowerCase();
     const deptDescription = (dept.description || '').toLowerCase();
-    const workspacePaths = [dept.workspacePath, ...dept.teams.map((t) => t.workspacePath)].filter(
+    const workspacePaths = [dept.workspacePath, ...allDeptTeams.map((t) => t.workspacePath)].filter(
       (value): value is string => Boolean(value)
     );
 
@@ -508,7 +543,7 @@ export function findOrgOwners(doc: OrgDirectoryDoc, query: string, limit = 5): O
       }
     }
 
-    for (const team of dept.teams) {
+    for (const team of allDeptTeams) {
       for (const token of tokens) {
         if (team.name.toLowerCase().includes(token)) {
           score += 25;
@@ -532,7 +567,7 @@ export function findOrgOwners(doc: OrgDirectoryDoc, query: string, limit = 5): O
       reasons.push('requested path is inside this department folder');
     }
 
-    const contact = dept.head || dept.projectManager || dept.teams.map((t) => t.lead).find(Boolean);
+    const contact = dept.head || dept.projectManager || allDeptTeams.map((t) => t.lead).find(Boolean);
     return {
       departmentId: dept.id,
       departmentName: dept.name,

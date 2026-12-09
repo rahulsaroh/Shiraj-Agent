@@ -442,6 +442,20 @@ export function filterBundleForGrant(bundle: OrgStorageBundle, grant: OrgAccessG
 
   const visibleProjectTeamIds = new Set(visibleProjects.flatMap((p) => p.teamIds || []));
 
+  const filterVisibleTeams = (teams: NonNullable<OrgStorageBundle['hierarchy']>['departments'][number]['teams']) => {
+    const result: typeof teams = [];
+    for (const team of teams || []) {
+      const filteredSubs = filterVisibleTeams(team.subTeams || []);
+      if (visibleProjectTeamIds.has(team.id) || filteredSubs.length > 0) {
+        result.push({ ...team, subTeams: filteredSubs });
+      }
+    }
+    return result;
+  };
+  const collectTeamIds = (
+    teams: NonNullable<OrgStorageBundle['hierarchy']>['departments'][number]['teams']
+  ): string[] => (teams || []).flatMap((t) => [t.id, ...collectTeamIds(t.subTeams || [])]);
+
   const visibleDepartments = (bundle.hierarchy?.departments || [])
     .filter((d) => canGrantAccessDepartment(grant, d.id, visibleProjects))
     .map((d) => {
@@ -450,11 +464,11 @@ export function filterBundleForGrant(bundle: OrgStorageBundle, grant: OrgAccessG
       }
       return {
         ...d,
-        teams: (d.teams || []).filter((t) => visibleProjectTeamIds.has(t.id)),
+        teams: filterVisibleTeams(d.teams || []),
       };
     });
   const visibleDepartmentIds = new Set(visibleDepartments.map((d) => d.id));
-  const visibleTeamIds = new Set(visibleDepartments.flatMap((d) => (d.teams || []).map((t) => t.id)));
+  const visibleTeamIds = new Set(visibleDepartments.flatMap((d) => collectTeamIds(d.teams || [])));
 
   const visibleMembers = (bundle.members || []).filter(
     (m) =>

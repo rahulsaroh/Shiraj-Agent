@@ -216,4 +216,27 @@ describe('Organization 2D Canvas side-by-side split view', () => {
     fireEvent.click(screen.getByRole('button', { name: /2D Org View/i }));
     expect(setOrgViewModeMock).toHaveBeenCalledWith('canvas');
   });
+
+  it('restores the canvas controls after minimizing the toolbar', () => {
+    storeState = makeStoreState('split');
+    const onFitView = vi.fn();
+    render(
+      <OrgCanvasToolbar
+        direction='TB'
+        onToggleDirection={vi.fn()}
+        onFitView={onFitView}
+        onToggleExpandAll={vi.fn()}
+        isAllExpanded={true}
+        onNewRootDepartment={vi.fn()}
+        onNewProject={vi.fn()}
+        onOpenSeedModal={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize' }));
+    expect(screen.queryByRole('button', { name: 'Fit View' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore controls' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fit View' }));
+    expect(onFitView).toHaveBeenCalledOnce();
+  });
 });

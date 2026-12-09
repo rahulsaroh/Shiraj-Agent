@@ -120,11 +120,11 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
             backgroundColor: isWorking
               ? memberAccent
               : isError
-                ? '#EF4444'
+                ? 'var(--danger)'
                 : isQueued
-                  ? '#F59E0B'
+                  ? 'var(--warning)'
                   : isFinished
-                    ? '#10B981'
+                    ? 'var(--success)'
                     : theme.borderColor,
           }}
         />
@@ -152,7 +152,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
           }}
           style={
             {
-              borderColor: isError ? '#EF4444' : isWorking || isHighlighted ? memberAccent : `${memberAccent}88`,
+              borderColor: isError ? 'var(--danger)' : isWorking || isHighlighted ? memberAccent : `${memberAccent}88`,
               boxShadow: isWorking
                 ? `0 0 22px ${memberAccent}, inset 0 0 8px ${memberAccent}33`
                 : isHighlighted
@@ -183,7 +183,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
               }`}
               style={
                 {
-                  border: `1.5px solid ${isError ? '#EF4444' : memberAccent}`,
+                  border: `1.5px solid ${isError ? 'var(--danger)' : memberAccent}`,
                   boxShadow: isWorking ? `0 0 12px ${memberAccent}` : undefined,
                   '--avatar-glow': memberAccent,
                 } as React.CSSProperties
@@ -193,7 +193,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
                 name={member.name}
                 icon={member.icon}
                 size={28}
-                accentColor={isError ? '#EF4444' : memberAccent}
+                accentColor={isError ? 'var(--danger)' : memberAccent}
                 isWorking={isWorking}
               />
             </div>
@@ -276,7 +276,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
         style={
           {
             borderColor: isError
-              ? '#EF4444'
+              ? 'var(--danger)'
               : isWorking || isHighlighted
                 ? memberAccent
                 : isShared
@@ -303,7 +303,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
           className={`relative rounded-full transition-all duration-300 ${isWorking ? 'org-glow-avatar-working' : ''}`}
           style={
             {
-              border: isShared || isWorking ? `1.5px solid ${isError ? '#EF4444' : memberAccent}` : undefined,
+              border: isShared || isWorking ? `1.5px solid ${isError ? 'var(--danger)' : memberAccent}` : undefined,
               '--avatar-glow': memberAccent,
             } as React.CSSProperties
           }
@@ -312,7 +312,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
             name={member.name}
             icon={member.icon}
             size={20}
-            accentColor={isError ? '#EF4444' : memberAccent}
+            accentColor={isError ? 'var(--danger)' : memberAccent}
             isWorking={isWorking}
           />
         </div>

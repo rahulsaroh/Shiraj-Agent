@@ -5,16 +5,17 @@
  */
 
 import { useEffect, useCallback, useSyncExternalStore } from 'react';
-import type {
-  OrgHierarchy,
-  OrgDepartmentNode,
-  OrgTeamNode,
-  OrgAgentMember,
-  OrgNodeStatus,
-  OrgProject,
-  OrgConversation,
-  OrgCronJob,
-  OrgScope,
+import {
+  MAX_TEAM_DEPTH,
+  type OrgHierarchy,
+  type OrgDepartmentNode,
+  type OrgTeamNode,
+  type OrgAgentMember,
+  type OrgNodeStatus,
+  type OrgProject,
+  type OrgConversation,
+  type OrgCronJob,
+  type OrgScope,
 } from '@/types/organization';
 import type { OrgCommandCenterTab } from '@/types/orgTasks';
 import {
@@ -30,9 +31,15 @@ import {
   applyTransferProject,
   applyTransferTeam,
   addProjectMemberSource,
+  findTeamInHierarchy,
+  findTeamInList,
+  flattenTeams,
+  insertSubTeamInTree,
+  mapTeamsRecursive,
   normalizeOrgProject,
   reconcileProjectsWithHierarchy,
   removeProjectMemberSource,
+  removeTeamFromTree,
   syncHierarchyProjectReferences,
   updateDepartmentInHierarchy,
   updateTeamInHierarchy,
@@ -367,7 +374,7 @@ function reconcileMembersWithHierarchy(
   });
   const nextDepartments = hierarchy.departments.map((dept) => {
     let deptModified = false;
-    const nextTeams = dept.teams.map((team) => {
+    const nextTeams = mapTeamsRecursive(dept.teams, (team) => {
       let teamModified = false;
       let teamLeadAgent = team.teamLeadAgent;
       if (teamLeadAgent) {
@@ -655,6 +662,46 @@ function saveScopedProjects(projects: OrgProject[], scope = globalState.activeSc
 function notify() {
   globalState = { ...globalState };
   listeners.forEach((listener) => listener());
+}
+
+let unsubscribeOrgEvent: (() => void) | null = null;
+
+function mapRunStatusToNodeStatus(status: string): OrgNodeStatus {
+  switch (status) {
+    case 'running':
+      return 'working';
+    case 'completed':
+      return 'recently_finished';
+    case 'failed':
+      return 'error';
+    case 'cancelled':
+      return 'idle';
+    case 'interrupted':
+      return 'idle';
+    default:
+      return 'idle';
+  }
+}
+
+/**
+ * Apply a main-process org event to the renderer read-model state.
+ * Pure reducer: returns a new state reference only when something changed.
+ */
+function applyOrgEvent(state: OrgStoreState, event: { type: string; payload: unknown }): OrgStoreState {
+  switch (event.type) {
+    case 'org.runProgress': {
+      const p = event.payload as { nodeId?: string; status?: string } | undefined;
+      if (!p?.nodeId) return state;
+      const nextStatus = mapRunStatusToNodeStatus(p.status ?? 'idle');
+      if (state.nodeStatuses[p.nodeId] === nextStatus) return state;
+      return {
+        ...state,
+        nodeStatuses: { ...state.nodeStatuses, [p.nodeId]: nextStatus },
+      };
+    }
+    default:
+      return state;
+  }
 }
 
 function persistHierarchyAndProjects(next: Pick<OrgStoreState, 'hierarchy' | 'projects'>, mode: OrgScope) {
@@ -1070,7 +1117,7 @@ export async function runOrgCronJobImperative(jobId: string): Promise<void> {
   }
 
   const proj = job.projectId ? globalState.projects.find((p) => p.id === job.projectId) : undefined;
-  const orgTeam = job.teamId ? dept.teams.find((t) => t.id === job.teamId) : undefined;
+  const orgTeam = job.teamId ? findTeamInList(dept.teams, job.teamId)?.team : undefined;
 
   const affectedIds = new Set<string>();
   affectedIds.add(globalState.hierarchy.rootCeo.id);
@@ -1222,7 +1269,7 @@ export function updateMemberBackendSlotId(memberId: string, slotId: string): voi
       deptChanged = true;
     }
 
-    const nextTeams = dept.teams.map((team) => {
+    const nextTeams = mapTeamsRecursive(dept.teams, (team) => {
       let teamChanged = false;
       let lead = team.teamLeadAgent;
       let hr = team.hrCoordinatorAgent;
@@ -1308,7 +1355,7 @@ export function addTeamMember(teamId: string, member: OrgAgentMember): void {
   let modified = false;
   const nextDepartments = globalState.hierarchy.departments.map((department) => ({
     ...department,
-    teams: department.teams.map((team) => {
+    teams: mapTeamsRecursive(department.teams, (team) => {
       if (team.id === teamId || team.backendTeamId === teamId) {
         const alreadyExists = (team.specialistMembers || []).some(
           (m) =>
@@ -1362,7 +1409,7 @@ export function removeTeamMember(teamId: string, slotOrMemberId: string): boolea
   let modified = false;
   const nextDepartments = globalState.hierarchy.departments.map((department) => ({
     ...department,
-    teams: department.teams.map((team) => {
+    teams: mapTeamsRecursive(department.teams, (team) => {
       if (team.id === teamId || team.backendTeamId === teamId) {
         const remainingSpecs = (team.specialistMembers || []).filter((m) => {
           const match =
@@ -1531,6 +1578,26 @@ export function useOrgStore() {
     if (!hydrationPromise) {
       hydrationPromise = syncFromPersistentStore();
     }
+    // Subscribe to main-process org events (read-model). Events are applied
+    // to globalState and broadcast to subscribers via notify().
+    const orgApi = ipcBridge.org as {
+      onOrgEvent?: (callback: (event: unknown) => void) => () => void;
+    };
+    unsubscribeOrgEvent = orgApi.onOrgEvent?.((rawEvent) => {
+      const event = rawEvent as { type?: string; payload?: unknown } | undefined;
+      if (!event?.type) return;
+      const next = applyOrgEvent(globalState, { type: event.type, payload: event.payload });
+      if (next !== globalState) {
+        globalState = next;
+        notify();
+      }
+    });
+    return () => {
+      if (unsubscribeOrgEvent) {
+        unsubscribeOrgEvent();
+        unsubscribeOrgEvent = null;
+      }
+    };
   }, []);
 
   const setActiveScope = useCallback((scope: OrgScope) => {
@@ -1920,26 +1987,36 @@ export function useOrgStore() {
   }, []);
 
   const removeOrgTeam = useCallback((teamId: string): boolean => {
-    const department = globalState.hierarchy.departments.find((item) => item.teams.some((team) => team.id === teamId));
-    if (!department) return false;
+    const found = findTeamInHierarchy(globalState.hierarchy, teamId);
+    if (!found) return false;
+    const removedTeamIds = new Set(flattenTeams([found.team]).map((t) => t.id));
     const nextHierarchy = {
       ...globalState.hierarchy,
       departments: globalState.hierarchy.departments.map((item) => ({
         ...item,
-        teams: item.teams.filter((team) => team.id !== teamId),
+        teams: removeTeamFromTree(item.teams, teamId).teams,
       })),
       lastUpdated: Date.now(),
     };
     const nextProjects = globalState.projects.map((project) => {
-      const withoutTeam = { ...project, teamIds: (project.teamIds ?? []).filter((id) => id !== teamId) };
+      const withoutTeam = {
+        ...project,
+        teamIds: (project.teamIds ?? []).filter((id) => !removedTeamIds.has(id)),
+      };
       const memberSources = withoutTeam.memberSources;
       if (!memberSources) return withoutTeam;
-      return Object.keys(memberSources).reduce(
-        (next, memberId) => removeProjectMemberSource(next, memberId, teamId),
-        withoutTeam
-      );
+      let nextProject = withoutTeam;
+      for (const removedId of removedTeamIds) {
+        nextProject = Object.keys(nextProject.memberSources ?? {}).reduce(
+          (next, memberId) => removeProjectMemberSource(next, memberId, removedId),
+          nextProject
+        );
+      }
+      return nextProject;
     });
-    const nextConversations = globalState.conversations.filter((conversation) => conversation.teamId !== teamId);
+    const nextConversations = globalState.conversations.filter(
+      (conversation) => !conversation.teamId || !removedTeamIds.has(conversation.teamId)
+    );
     const nextSelection = nextConversations.some(
       (conversation) => conversation.id === globalState.selectedConversationId
     )
@@ -1952,7 +2029,10 @@ export function useOrgStore() {
       projects: nextProjects,
       conversations: nextConversations,
       selectedConversationId: nextSelection,
-      selectedTeamId: globalState.selectedTeamId === teamId ? null : globalState.selectedTeamId,
+      selectedTeamId:
+        globalState.selectedTeamId && removedTeamIds.has(globalState.selectedTeamId)
+          ? null
+          : globalState.selectedTeamId,
       selectedProjectId:
         globalState.selectedProjectId && !nextProjects.some((project) => project.id === globalState.selectedProjectId)
           ? null
@@ -2018,12 +2098,40 @@ export function useOrgStore() {
     });
   }, []);
 
-  const addSubTeam = useCallback((departmentId: string, team: OrgTeamNode) => {
+  const addSubTeam = useCallback((departmentId: string, team: OrgTeamNode, parentTeamId?: string | null) => {
     const targetDept = globalState.hierarchy.departments.find((d) => d.id === departmentId);
-    if (targetDept?.teams.some((t) => t.name.trim().toLowerCase() === team.name.trim().toLowerCase())) {
-      console.warn(`[useOrgStore] Team "${team.name}" already exists in department "${departmentId}".`);
-      return;
+    if (!targetDept) {
+      console.warn(`[useOrgStore] Department "${departmentId}" not found.`);
+      return { ok: false as const, error: `Department "${departmentId}" not found.` };
     }
+    const resolvedParentId = parentTeamId ?? team.parentTeamId ?? null;
+    if (resolvedParentId) {
+      const parentFound = findTeamInList(targetDept.teams, resolvedParentId);
+      if (!parentFound) {
+        console.warn(`[useOrgStore] Parent team "${resolvedParentId}" not found in department "${departmentId}".`);
+        return { ok: false as const, error: `Parent team "${resolvedParentId}" not found.` };
+      }
+      if (parentFound.depth >= MAX_TEAM_DEPTH) {
+        console.warn(`[useOrgStore] Cannot create sub-team beyond max depth ${MAX_TEAM_DEPTH}.`);
+        return { ok: false as const, error: `Maximum team nesting depth of ${MAX_TEAM_DEPTH} reached.` };
+      }
+      const siblingConflict = (parentFound.team.subTeams ?? []).some(
+        (t) => t.name.trim().toLowerCase() === team.name.trim().toLowerCase()
+      );
+      if (siblingConflict) {
+        console.warn(`[useOrgStore] Sub-team "${team.name}" already exists under "${parentFound.team.name}".`);
+        return { ok: false as const, error: `Sub-team "${team.name}" already exists.` };
+      }
+    } else if (targetDept.teams.some((t) => t.name.trim().toLowerCase() === team.name.trim().toLowerCase())) {
+      console.warn(`[useOrgStore] Team "${team.name}" already exists in department "${departmentId}".`);
+      return { ok: false as const, error: `Team "${team.name}" already exists in department.` };
+    }
+    const normalizedTeam: OrgTeamNode = {
+      ...team,
+      departmentId,
+      parentTeamId: resolvedParentId,
+      subTeams: team.subTeams ?? [],
+    };
     const nextHierarchy = syncHierarchyProjectReferences(
       {
         ...globalState.hierarchy,
@@ -2032,7 +2140,9 @@ export function useOrgStore() {
           d.id === departmentId
             ? {
                 ...d,
-                teams: [...d.teams, team],
+                teams: resolvedParentId
+                  ? insertSubTeamInTree(d.teams, resolvedParentId, normalizedTeam)
+                  : [...d.teams, normalizedTeam],
                 lastActiveAt: Date.now(),
               }
             : d
@@ -2043,12 +2153,11 @@ export function useOrgStore() {
     globalState = { ...globalState, hierarchy: nextHierarchy };
     saveStored(STORAGE_KEYS.HIERARCHY, nextHierarchy);
     notify();
+    return { ok: true as const };
   }, []);
 
   const updateTeamNode = useCallback((teamId: string, patch: Partial<OrgTeamNode>) => {
-    const previousTeam = globalState.hierarchy.departments
-      .flatMap((department) => department.teams)
-      .find((team) => team.id === teamId);
+    const previousTeam = findTeamInHierarchy(globalState.hierarchy, teamId)?.team;
     const nextHierarchy = syncHierarchyProjectReferences(
       updateTeamInHierarchy(globalState.hierarchy, teamId, patch),
       globalState.projects
@@ -2159,7 +2268,7 @@ export function useOrgStore() {
       lastUpdated: Date.now(),
       departments: globalState.hierarchy.departments.map((department) => ({
         ...department,
-        teams: department.teams.map((team) => {
+        teams: mapTeamsRecursive(department.teams, (team) => {
           if (team.id !== teamId) return team;
           const isLead = team.teamLeadAgent.id === memberId || team.teamLeadAgent.canonicalAgentId === memberId;
           const isHr =
@@ -2206,7 +2315,7 @@ export function useOrgStore() {
       lastUpdated: Date.now(),
       departments: globalState.hierarchy.departments.map((department) => ({
         ...department,
-        teams: department.teams.map((team) => {
+        teams: mapTeamsRecursive(department.teams, (team) => {
           const isLead = team.teamLeadAgent.id === memberId || team.teamLeadAgent.canonicalAgentId === memberId;
           const isHr =
             team.hrCoordinatorAgent &&
@@ -2255,10 +2364,10 @@ export function useOrgStore() {
       if (pending) return pending;
       const operation = enqueueOrgMutation(async () => {
         if (globalState.activeScope !== 'organization') return;
-        const department = globalState.hierarchy.departments.find((dept) =>
-          dept.teams.some((team) => team.id === teamId)
-        );
-        const team = department?.teams.find((item) => item.id === teamId);
+        const found = findTeamInHierarchy(globalState.hierarchy, teamId);
+        const department = found?.department;
+        const team = found?.team;
+        const parentTeam = found?.parentTeam;
         if (!team || !department) throw new Error('Team no longer exists.');
         const getChats = () =>
           globalState.activeScope === 'organization'
@@ -2298,7 +2407,11 @@ export function useOrgStore() {
             : await createProjectBackendTeam({
                 name: team.name,
                 workspacePath:
-                  team.workspacePath || department.workspacePath || globalState.hierarchy.rootCeo.workspacePath || '',
+                  team.workspacePath ||
+                  parentTeam?.workspacePath ||
+                  department.workspacePath ||
+                  globalState.hierarchy.rootCeo.workspacePath ||
+                  '',
                 preferredBackend: team.teamLeadAgent.assistant_backend || team.teamLeadAgent.executionEngine,
                 preferredModel: team.teamLeadAgent.model,
                 masterRoot: department.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
@@ -3069,7 +3182,7 @@ export function getOrganizationTeamIdForBackend(backendTeamId: string): string |
 export function getOrganizationBackendTeamIds(): Set<string> {
   const ids = new Set<string>();
   for (const dept of globalState.hierarchy.departments) {
-    for (const team of dept.teams) {
+    for (const team of flattenTeams(dept.teams)) {
       if (team.backendTeamId) ids.add(team.backendTeamId);
     }
   }
@@ -3121,13 +3234,15 @@ export async function commitOrganizationImport(payload: OrganizationImportPayloa
       for (const entry of payload.addedTeams) {
         nextHierarchy.departments = nextHierarchy.departments.map((dept) => {
           if (dept.id !== entry.departmentId) return dept;
-          const alreadyExists = dept.teams.some(
+          const alreadyExists = flattenTeams(dept.teams).some(
             (t) => t.id === entry.team.id || (entry.team.backendTeamId && t.backendTeamId === entry.team.backendTeamId)
           );
           if (alreadyExists) return dept;
           return {
             ...dept,
-            teams: [...dept.teams, entry.team],
+            teams: entry.team.parentTeamId
+              ? insertSubTeamInTree(dept.teams, entry.team.parentTeamId, entry.team)
+              : [...dept.teams, entry.team],
             lastActiveAt: now,
             updatedAt: now,
           };
@@ -3704,7 +3819,11 @@ export async function transferProjectInStore(projectId: string, targetDepartment
 }
 
 /** Transfer an existing team and its members/chats to another department. */
-export async function transferTeamInStore(teamId: string, targetDepartmentId: string) {
+export async function transferTeamInStore(
+  teamId: string,
+  targetDepartmentId: string,
+  targetParentTeamId?: string | null
+) {
   return enqueueOrgMutation(async () => {
     const activeScope = globalState.activeScope;
     const result = applyTransferTeam({
@@ -3715,6 +3834,7 @@ export async function transferTeamInStore(teamId: string, targetDepartmentId: st
       cronJobs: globalState.cronJobs,
       teamId,
       targetDepartmentId,
+      targetParentTeamId,
     });
     if (result.ok === false) {
       return { success: false as const, error: result.error };

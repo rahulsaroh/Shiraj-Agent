@@ -11,11 +11,14 @@ import i18n, { i18nReady } from '../services/i18n';
 import type { OrgDepartmentFolderRequest, OrgDepartmentFolderResult } from '@/common/types/platform/electron';
 import { createReadStream, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import type { OrgProject } from '@/types/organization';
+import { createLogger } from '@/common/utils/logger';
+const logger = createLogger('orgBridge');
 import { assertWithinScope, type ScopeCheckResult } from '../services/org/pathGuard';
-import { orgStorageService, isValidOrgStorageKey, MAX_STORAGE_VALUE_BYTES } from '../services/org/orgStorageService';
+import { orgStorageService } from '../services/org/orgStorageService';
 import { registerOrgTaskBridge } from './orgTaskBridge';
 import { registerOrgTelegramBridge } from './orgTelegramBridge';
+import { registerOrgStorageBridge } from './orgStorageBridge';
+import { registerOrgExecutionBridge } from './orgExecutionBridge';
 import { discoverProjectsInFolder, type DiscoveredProject } from '../services/org/projectDiscovery';
 import { OrgFolderTools, checkRiskyCommand } from '../services/org/folderTools';
 import { issueCommandApprovalToken, issueFileApprovalToken } from '../services/org/orgApproval';
@@ -28,8 +31,8 @@ import {
   untrackCommand,
   mapAutoApproveToPolicy,
 } from '../services/org/orgRunningCommands';
-import { buildMemberFinalReport, formatReportAsMarkdown, type MemberFinalReport } from '../services/org/orgReporting';
 import { getOrgDirectoryFilePath, readOrgDirectory, writeOrgDirectory } from '../services/org/orgDirectory';
+import { analyzeDepartmentFolder, type CEOFolderAnalysisResult } from '../services/org/ceoFolderAnalysis';
 import {
   createAccessGrant,
   createPairingCode,
@@ -427,123 +430,9 @@ export function registerOrgBridge(): void {
     }
   );
 
-  ipcMain.handle('org:saveData', async (_event, params: { key: string; value: string }): Promise<boolean> => {
-    try {
-      if (!params || typeof params.key !== 'string' || typeof params.value !== 'string') {
-        return false;
-      }
-      if (params.key === 'master_root' || params.key === 'master_root_configured') {
-        console.error('[OrgBridge] Rejected reserved key for external saveData:', params.key);
-        return false;
-      }
-      if (!isValidOrgStorageKey(params.key, false)) {
-        console.error('[OrgBridge] Rejected unwhitelisted storage key:', params.key);
-        return false;
-      }
-      if (Buffer.byteLength(params.value, 'utf8') > MAX_STORAGE_VALUE_BYTES) {
-        console.error('[OrgBridge] Value exceeds 10 MB limit for saveData key:', params.key);
-        return false;
-      }
-      return await orgStorageService.saveData(params.key, params.value, false);
-    } catch (err) {
-      console.error('[OrgBridge] saveData failed:', err);
-      return false;
-    }
-  });
-
-  ipcMain.handle('org:loadData', async (_event, params: { key: string }): Promise<string | null> => {
-    try {
-      if (!params || typeof params.key !== 'string') {
-        return null;
-      }
-      if (params.key === 'master_root' || params.key === 'master_root_configured') {
-        console.error('[OrgBridge] Rejected reserved key for external loadData:', params.key);
-        return null;
-      }
-      if (!isValidOrgStorageKey(params.key, false)) {
-        console.error('[OrgBridge] Rejected unwhitelisted storage key:', params.key);
-        return null;
-      }
-      return await orgStorageService.loadData(params.key, false);
-    } catch (err) {
-      console.error('[OrgBridge] loadData failed:', err);
-      return null;
-    }
-  });
-
-  ipcMain.handle('org:getFullBundle', async (): Promise<unknown> => {
-    try {
-      return await orgStorageService.getFullBundle();
-    } catch (err) {
-      console.error('[OrgBridge] getFullBundle failed:', err);
-      return null;
-    }
-  });
-
-  ipcMain.handle('org:saveFullBundle', async (_event, bundle: unknown): Promise<boolean> => {
-    try {
-      if (!bundle || typeof bundle !== 'object') {
-        return false;
-      }
-      return await orgStorageService.saveFullBundle(bundle as import('@/types/organization').OrgStorageBundle);
-    } catch (err) {
-      console.error('[OrgBridge] saveFullBundle failed:', err);
-      return false;
-    }
-  });
-
-  ipcMain.handle('org:getMembers', async (): Promise<unknown[]> => {
-    try {
-      return await orgStorageService.getMembers();
-    } catch (err) {
-      console.error('[OrgBridge] getMembers failed:', err);
-      return [];
-    }
-  });
-
-  ipcMain.handle('org:saveMembers', async (_event, members: unknown[]): Promise<boolean> => {
-    try {
-      if (!Array.isArray(members)) {
-        return false;
-      }
-      return await orgStorageService.saveMembers(members as import('@/types/organization').OrgAgentMember[]);
-    } catch (err) {
-      console.error('[OrgBridge] saveMembers failed:', err);
-      return false;
-    }
-  });
-
-  ipcMain.handle(
-    'org:getProjects',
-    async (_event, params?: { mode?: 'workplace' | 'organization' }): Promise<unknown[]> => {
-      try {
-        return await orgStorageService.getProjects(params?.mode);
-      } catch (err) {
-        console.error('[OrgBridge] getProjects failed:', err);
-        return [];
-      }
-    }
-  );
-
-  ipcMain.handle(
-    'org:saveProjects',
-    async (
-      _event,
-      params: { projects: OrgProject[]; mode?: 'workplace' | 'organization'; deletedProjectId?: string }
-    ): Promise<boolean> => {
-      try {
-        if (!Array.isArray(params.projects)) {
-          return false;
-        }
-        return await orgStorageService.saveProjects(params.projects, params.mode, params.deletedProjectId);
-      } catch (err) {
-        console.error('[OrgBridge] saveProjects failed:', err);
-        return false;
-      }
-    }
-  );
-
-  // Folder & Shell execution tools with boundary enforcement
+  // Delegate storage + execution to sub-bridges.
+  registerOrgStorageBridge();
+  registerOrgExecutionBridge();
   ipcMain.handle(
     'org:scanFolder',
     async (
@@ -880,40 +769,6 @@ export function registerOrgBridge(): void {
     }
   );
 
-  ipcMain.handle(
-    'org:generateFinalReport',
-    async (
-      _event,
-      params: {
-        memberId: string;
-        memberName: string;
-        role: string;
-        projectId: string;
-        projectName: string;
-        projectFolder: string;
-        taskDescription: string;
-        startedAt: number;
-        toolExecutions: Array<{
-          tool: string;
-          args: Record<string, unknown>;
-          success: boolean;
-          error?: string;
-          durationMs?: number;
-          timestamp: number;
-        }>;
-      }
-    ) => {
-      if (!params || typeof params.memberId !== 'string') {
-        throw new Error('Invalid arguments for org:generateFinalReport');
-      }
-      const report = await buildMemberFinalReport(params);
-      return {
-        report,
-        markdown: formatReportAsMarkdown(report),
-      };
-    }
-  );
-
   // Remote Team Access management (Host PC only)
   ipcMain.handle('org:remote:listGrants', async () => listAccessGrants());
 
@@ -949,4 +804,60 @@ export function registerOrgBridge(): void {
   });
 
   ipcMain.handle('org:remote:listDailyUsage', async () => listDailyUsageSummary());
+
+  // CEO Folder Analysis (Main-process owned)
+  ipcMain.handle(
+    'org:analyzeDepartmentFolder',
+    async (
+      _event,
+      params: { departmentId: string; options?: { depth?: number; maxEntries?: number } }
+    ): Promise<CEOFolderAnalysisResult> => {
+      if (!params || typeof params.departmentId !== 'string') {
+        return {
+          success: false,
+          departmentId: '',
+          departmentName: '',
+          folderPath: '',
+          proposals: [],
+          error: 'Invalid departmentId',
+        };
+      }
+
+      // We need to fetch the department from storage
+      const { orgStorageService } = await import('../services/org/orgStorageService');
+      const rawDepartments = await orgStorageService.getDepartments();
+      const department = rawDepartments.find((d) => d.id === params.departmentId);
+
+      if (!department) {
+        return {
+          success: false,
+          departmentId: params.departmentId,
+          departmentName: '',
+          folderPath: '',
+          proposals: [],
+          error: 'Department not found',
+        };
+      }
+
+      // Convert to the format expected by analyzeDepartmentFolder
+      const deptForAnalysis = {
+        id: department.id,
+        name: department.name,
+        workspacePath: department.workspacePath,
+        headAgentId: department.headAgentId,
+        parentDepartmentId: department.parentDepartmentId,
+        description: department.description,
+        icon: department.icon,
+        color: department.color,
+        orderIndex: department.orderIndex,
+        status: department.status,
+      };
+
+      const result = await analyzeDepartmentFolder(deptForAnalysis, params.options);
+      return result;
+    }
+  );
+
+  // Delegate execution + storage + event broadcast to sub-bridges.
+  registerOrgExecutionBridge();
 }

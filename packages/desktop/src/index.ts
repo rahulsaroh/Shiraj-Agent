@@ -511,6 +511,10 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       webviewTag: true, // 启用 webview 标签用于 HTML 预览 / Enable webview tag for HTML preview
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
     },
   });
   logger.info(`[AionUi] Main window created (id=${mainWindow.id})`);
@@ -1185,8 +1189,13 @@ if (shouldRegisterBackendStartup(gotTheLock)) {
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
-  // 当关闭到托盘启用时，不退出应用 / Don't quit when close-to-tray is enabled
+  // Don't quit when close-to-tray is enabled
   if (getCloseToTrayEnabled()) {
+    return;
+  }
+  // Don't quit when org background execution is enabled (runs continue in tray)
+  const orgBackgroundExecution = ProcessConfig.getSync('org.backgroundExecution');
+  if (orgBackgroundExecution !== false) {
     return;
   }
   // In WebUI mode, don't quit when windows are closed since we're running a web server

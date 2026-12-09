@@ -49,14 +49,16 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
   const sourceHandlePos = orientation === 'LR' ? Position.Right : Position.Bottom;
 
   const cyanBorder = TIER_NEON_THEMES.ceo.border;
-  const cyanGlow = isWorking ? '0 0 24px rgba(6, 182, 212, 0.65), 0 0 4px #06B6D4' : '0 0 16px rgba(6, 182, 212, 0.35)';
+  const cyanGlow = isWorking
+    ? '0 0 24px rgba(6, 182, 212, 0.65), 0 0 4px var(--org-root-ceo)'
+    : '0 0 16px rgba(6, 182, 212, 0.35)';
 
   return (
     <div
       onClick={() => onSelectNode?.(rootCeo.id, 'ceo')}
       style={{
         borderColor: cyanBorder,
-        boxShadow: selected ? `0 0 0 2px #06B6D4, ${cyanGlow}` : cyanGlow,
+        boxShadow: selected ? `0 0 0 2px var(--org-root-ceo), ${cyanGlow}` : cyanGlow,
         backgroundColor: 'rgba(15, 23, 42, 0.85)',
       }}
       className={`group/ceo relative w-360px rounded-16px cursor-pointer text-slate-100 backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
@@ -71,7 +73,7 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
             className='relative rounded-full p-2px transition-all duration-300'
             style={{
               border: `2px solid ${cyanBorder}`,
-              boxShadow: isWorking ? '0 0 14px #06B6D4' : '0 0 8px rgba(6, 182, 212, 0.4)',
+              boxShadow: isWorking ? '0 0 14px var(--org-root-ceo)' : '0 0 8px rgba(6, 182, 212, 0.4)',
             }}
           >
             <RobotAvatar
@@ -89,8 +91,8 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
                 size='small'
                 style={{
                   borderColor: cyanBorder,
-                  color: '#67E8F9',
-                  backgroundColor: 'rgba(6, 182, 212, 0.15)',
+                  color: 'rgba(var(--org-root-ceo), 0.8)',
+                  backgroundColor: 'rgba(var(--org-root-ceo), 0.15)',
                 }}
                 className='font-bold text-10px px-5px py-0 rounded font-mono'
               >
@@ -211,7 +213,7 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
         <div className='flex items-center gap-6px truncate'>
           <span
             className='size-6px rounded-full shrink-0'
-            style={{ backgroundColor: isWorking ? '#06B6D4' : theme.borderColor }}
+            style={{ backgroundColor: isWorking ? 'var(--org-root-ceo)' : theme.borderColor }}
           />
           <span className='truncate text-slate-300'>
             {isSimulating

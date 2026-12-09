@@ -24,6 +24,8 @@ type SiderTeamRowProps = {
   onSelect: () => void;
   onEdit: (e?: React.MouseEvent | Event) => void;
   onNewChat?: (e?: React.MouseEvent | Event) => void;
+  onAddSubTeam?: (e?: React.MouseEvent | Event) => void;
+  canAddSubTeam?: boolean;
   siderTooltipProps: SiderTooltipProps;
 };
 
@@ -37,6 +39,8 @@ export const SiderTeamRow: React.FC<SiderTeamRowProps> = ({
   onSelect,
   onEdit,
   onNewChat,
+  onAddSubTeam,
+  canAddSubTeam = true,
   siderTooltipProps,
 }) => {
   const { t } = useTranslation();
@@ -47,6 +51,11 @@ export const SiderTeamRow: React.FC<SiderTeamRowProps> = ({
       {onNewChat && (
         <Menu.Item key='new-chat' onClick={() => onNewChat()}>
           {t('team.organization.newChat', { defaultValue: 'New Chat' })}
+        </Menu.Item>
+      )}
+      {onAddSubTeam && (
+        <Menu.Item key='add-sub-team' disabled={!canAddSubTeam} onClick={() => onAddSubTeam()}>
+          {t('team.organization.addSubTeam', { defaultValue: '+ Sub-team' })}
         </Menu.Item>
       )}
       <Menu.Item key='edit' onClick={() => onEdit()}>

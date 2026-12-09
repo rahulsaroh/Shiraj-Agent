@@ -361,7 +361,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                   {isUser ? (
                     <User size={13} theme='outline' />
                   ) : isLeader ? (
-                    '👑'
+                    <Crown size={13} theme='outline' className='text-primary' />
                   ) : isHr ? (
                     <Peoples size={13} theme='outline' />
                   ) : (

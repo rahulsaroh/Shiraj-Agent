@@ -1,18 +1,11 @@
 import React from 'react';
-import {
-  View,
-  Modal,
-  TouchableOpacity,
-  FlatList,
-  StyleSheet,
-  ActionSheetIOS,
-  Platform,
-} from 'react-native';
+import { View, Modal, TouchableOpacity, FlatList, StyleSheet, ActionSheetIOS, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { ThemedText } from '../ui/ThemedText';
 import { useThemeColor } from '../../hooks/useThemeColor';
 import type { AgentModeOption } from '../../constants/agentModes';
+import i18n from '../../i18n';
 
 type ModePickerSheetProps = {
   visible: boolean;
@@ -22,34 +15,21 @@ type ModePickerSheetProps = {
   onClose: () => void;
 };
 
-export function showModeActionSheet(
-  modes: AgentModeOption[],
-  currentMode: string,
-  onSelect: (value: string) => void,
-) {
+export function showModeActionSheet(modes: AgentModeOption[], currentMode: string, onSelect: (value: string) => void) {
   if (Platform.OS === 'ios') {
-    const options = [...modes.map((m) => m.label), t('common.cancel')];
+    const options = [...modes.map((m) => m.label), i18n.t('common.cancel')];
     const cancelButtonIndex = options.length - 1;
-    ActionSheetIOS.showActionSheetWithOptions(
-      { options, cancelButtonIndex },
-      (index) => {
-        if (index !== cancelButtonIndex) {
-          onSelect(modes[index].value);
-        }
-      },
-    );
+    ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex }, (index) => {
+      if (index !== cancelButtonIndex) {
+        onSelect(modes[index].value);
+      }
+    });
     return true;
   }
   return false;
 }
 
-export function ModePickerSheet({
-  visible,
-  modes,
-  currentMode,
-  onSelect,
-  onClose,
-}: ModePickerSheetProps) {
+export function ModePickerSheet({ visible, modes, currentMode, onSelect, onClose }: ModePickerSheetProps) {
   const { t } = useTranslation();
   const background = useThemeColor({}, 'background');
   const border = useThemeColor({}, 'border');
@@ -86,16 +66,10 @@ export function ModePickerSheet({
           <View style={[styles.header, { borderBottomColor: border }]}>
             <ThemedText style={styles.title}>{t('chat.selectMode')}</ThemedText>
             <TouchableOpacity onPress={onClose}>
-              <ThemedText style={[styles.closeButton, { color: tint }]}>
-                {t('common.close')}
-              </ThemedText>
+              <ThemedText style={[styles.closeButton, { color: tint }]}>{t('common.close')}</ThemedText>
             </TouchableOpacity>
           </View>
-          <FlatList
-            data={modes}
-            renderItem={renderItem}
-            keyExtractor={(item) => item.value}
-          />
+          <FlatList data={modes} renderItem={renderItem} keyExtractor={(item) => item.value} />
         </View>
       </View>
     </Modal>

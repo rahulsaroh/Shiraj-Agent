@@ -83,6 +83,12 @@ const componentColors = {
   'message-user': 'var(--message-user-bg)',
   'message-tips': 'var(--message-tips-bg)',
   'workspace-btn': 'var(--workspace-btn-bg)',
+  'org-root-ceo': 'var(--org-root-ceo)',
+  'org-department': 'var(--org-department)',
+  'org-project': 'var(--org-project)',
+  'org-team': 'var(--org-team)',
+  'org-shared': 'var(--org-shared)',
+  'org-default': 'var(--org-default)',
 };
 
 // ==================== 特殊颜色 / Special Colors ====================

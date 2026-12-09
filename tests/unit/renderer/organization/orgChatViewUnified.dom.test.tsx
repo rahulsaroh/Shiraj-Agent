@@ -276,8 +276,7 @@ describe('OrgChatView unified agent turn', () => {
     expect(screen.queryByText(/All Teammates/)).not.toBeInTheDocument();
     expect(screen.queryByText('Parallel')).not.toBeInTheDocument();
 
-    const permissions = screen.getByTitle('Auto-approve agent tool permissions');
-    expect(permissions).toHaveTextContent('Permission');
+    const permissions = screen.getByRole('button', { name: 'Auto-approve agent tool permissions' });
     fireEvent.click(permissions);
     fireEvent.click(await screen.findByText('Read-only tools only'));
     expect(setAutoApprovePermissions).toHaveBeenCalledWith('read_only');
@@ -628,7 +627,6 @@ describe('OrgChatView unified agent turn', () => {
     expect(assistant).toBeInTheDocument();
     expect(legacy.className).toBe(assistant.className);
     expect(screen.getAllByText('CEO').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('👑').length).toBeGreaterThanOrEqual(2);
   });
 
   it('updates model on backend conversation when changed, or resets backendConversationId if update fails', async () => {

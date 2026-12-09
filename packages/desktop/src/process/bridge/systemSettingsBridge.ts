@@ -21,6 +21,7 @@ import { readCloseToTraySetting, writeCloseToTraySetting } from '@process/utils/
 
 type LanguageChangeListener = () => void;
 let _languageChangeListener: LanguageChangeListener | null = null;
+let _backgroundExecutionBlockerId: number | null = null;
 
 /**
  * 注册语言变更监听器（供主进程 index.ts 使用）
@@ -30,7 +31,25 @@ export function onLanguageChanged(listener: LanguageChangeListener): void {
   _languageChangeListener = listener;
 }
 
+function getBackgroundExecutionEnabled(): boolean {
+  const value = ProcessConfig.getSync('org.backgroundExecution');
+  return value ?? true;
+}
+
+function setBackgroundExecutionBlocker(enabled: boolean): void {
+  const { electronPowerSaveBlocker } = require('@/common/electronSafe');
+  if (enabled && _backgroundExecutionBlockerId === null && electronPowerSaveBlocker) {
+    _backgroundExecutionBlockerId = electronPowerSaveBlocker.start('prevent-app-suspension');
+  } else if (!enabled && _backgroundExecutionBlockerId !== null && electronPowerSaveBlocker) {
+    electronPowerSaveBlocker.stop(_backgroundExecutionBlockerId);
+    _backgroundExecutionBlockerId = null;
+  }
+}
+
 export function initSystemSettingsBridge(): void {
+  // Initialize background execution blocker on startup
+  setBackgroundExecutionBlocker(getBackgroundExecutionEnabled());
+
   ipcBridge.systemSettings.getCloseToTray.provider(async () => readCloseToTraySetting());
 
   ipcBridge.systemSettings.setCloseToTray.provider(async ({ enabled }) => {
@@ -102,5 +121,13 @@ export function initSystemSettingsBridge(): void {
     await ProcessConfig.set('pet.confirmEnabled', enabled);
     const { setPetConfirmEnabled } = await import('@process/pet/petManager');
     setPetConfirmEnabled(enabled);
+  });
+
+  // Org background execution setting
+  ipcBridge.systemSettings.getOrgBackgroundExecution.provider(async () => getBackgroundExecutionEnabled());
+
+  ipcBridge.systemSettings.setOrgBackgroundExecution.provider(async ({ enabled }) => {
+    await ProcessConfig.set('org.backgroundExecution', enabled);
+    setBackgroundExecutionBlocker(enabled);
   });
 }

@@ -13,6 +13,9 @@ export interface DepartmentHeadCallbacks {
   onCreateProject?: (project: OrgProject) => void;
   onAssignMember?: (projectId: string, memberId: string) => void;
   onHireMember?: (member: OrgAgentMember) => void;
+  onProposeBulkProjects?: (
+    proposals: Array<{ name: string; folder: string; description?: string; recommendedMemberIds: string[] }>
+  ) => void;
 }
 
 /**
@@ -100,6 +103,22 @@ Mandate:
       discovered,
       summary: `Discovered ${discovered.length} potential project subfolders under ${this.department.name}.`,
     };
+  }
+
+  /**
+   * Scans the department folder and proposes projects for user approval via propose_bulk_projects.
+   */
+  public async scanAndProposeProjects(): Promise<void> {
+    const scanResult = await this.analyzeFolderAndMapProjects();
+    if (scanResult.discovered.length > 0) {
+      const proposals = scanResult.discovered.map((d) => ({
+        name: d.name,
+        folder: d.folder,
+        description: `Project for ${d.name} folder`,
+        recommendedMemberIds: d.recommendedMemberIds,
+      }));
+      this.callbacks.onProposeBulkProjects?.(proposals);
+    }
   }
 
   /**

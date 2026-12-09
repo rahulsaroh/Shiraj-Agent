@@ -43,6 +43,14 @@ export default function TabLayout() {
           }}
         />
         <Tabs.Screen
+          name='organization'
+          options={{
+            title: t('tabs.organization'),
+            headerShown: false,
+            tabBarIcon: ({ color, size }) => <Ionicons name='business-outline' size={size} color={color} />,
+          }}
+        />
+        <Tabs.Screen
           name='files'
           options={{
             title: t('tabs.files'),

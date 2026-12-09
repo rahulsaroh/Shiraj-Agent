@@ -208,7 +208,9 @@ function execLocalOrgTool(
           | { value: string }
           | undefined;
 
-        const hierarchy = (hierarchyRow ? JSON.parse(hierarchyRow.value) : { rootCeo: {}, departments: [] }) as OrgHierarchyRecord;
+        const hierarchy = (
+          hierarchyRow ? JSON.parse(hierarchyRow.value) : { rootCeo: {}, departments: [] }
+        ) as OrgHierarchyRecord;
         const allProjects = (projectsRow ? JSON.parse(projectsRow.value) : []) as OrgProjectRecord[];
         const allMembers = (membersRow ? JSON.parse(membersRow.value) : []) as OrgMemberRecord[];
 
@@ -438,9 +440,7 @@ function execLocalOrgTool(
               (teams || []).map((t) => {
                 let nextTeam = t;
                 if (!tid || t.id === tid) {
-                  const hasMem = (t.specialistMembers || []).some(
-                    (m) => m.id === mid || m.canonicalAgentId === mid
-                  );
+                  const hasMem = (t.specialistMembers || []).some((m) => m.id === mid || m.canonicalAgentId === mid);
                   if (hasMem) {
                     changed = true;
                     removed = true;

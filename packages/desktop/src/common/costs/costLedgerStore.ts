@@ -363,6 +363,60 @@ export function getSpendByModel(): Record<
   return map;
 }
 
+/** Org-wide spend: total of every ledger entry (org has no narrower scope key). */
+export function getSpendForOrg(): {
+  totalSpend: number;
+  hasUnknown: boolean;
+  entryCount: number;
+} {
+  initStorage();
+  const all = Array.from(inMemoryLedger.values());
+  let totalSpend = 0;
+  let hasUnknown = false;
+
+  for (const e of all) {
+    if (e.estimated_cost === null) {
+      hasUnknown = true;
+    } else {
+      totalSpend += e.estimated_cost;
+    }
+    if (e.input_tokens === null || e.output_tokens === null) hasUnknown = true;
+  }
+
+  return {
+    totalSpend: Math.round(totalSpend * 1_000_000) / 1_000_000,
+    hasUnknown,
+    entryCount: all.length,
+  };
+}
+
+/** Agent spend: total of ledger entries performed by a given agent_role. */
+export function getSpendForAgent(agentRole: string): {
+  totalSpend: number;
+  hasUnknown: boolean;
+  entryCount: number;
+} {
+  initStorage();
+  const all = Array.from(inMemoryLedger.values()).filter((e) => e.agent_role === agentRole);
+  let totalSpend = 0;
+  let hasUnknown = false;
+
+  for (const e of all) {
+    if (e.estimated_cost === null) {
+      hasUnknown = true;
+    } else {
+      totalSpend += e.estimated_cost;
+    }
+    if (e.input_tokens === null || e.output_tokens === null) hasUnknown = true;
+  }
+
+  return {
+    totalSpend: Math.round(totalSpend * 1_000_000) / 1_000_000,
+    hasUnknown,
+    entryCount: all.length,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Budgets Management
 // ---------------------------------------------------------------------------

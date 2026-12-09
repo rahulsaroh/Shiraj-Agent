@@ -505,6 +505,46 @@ export function initSchema(db: ISqliteDriver): void {
   db.exec('CREATE INDEX IF NOT EXISTS idx_org_task_events_task ON org_task_events(task_id, timestamp DESC)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_org_task_events_type_ts ON org_task_events(type, timestamp DESC)');
 
+  // Organization durable directive log (one row per CEO/dept/project directive)
+  db.exec(`CREATE TABLE IF NOT EXISTS org_directives (
+    directive_id TEXT PRIMARY KEY,
+    from_node_id TEXT NOT NULL,
+    to_node_id TEXT NOT NULL,
+    directive TEXT NOT NULL,
+    depth INTEGER NOT NULL DEFAULT 0,
+    priority TEXT,
+    status TEXT NOT NULL DEFAULT 'planned',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER,
+    completed_at INTEGER,
+    parent_directive_id TEXT
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_org_directives_status ON org_directives(status)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_org_directives_created ON org_directives(created_at DESC)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_org_directives_parent ON org_directives(parent_directive_id)');
+
+  // Organization run state (in-flight / resumable runs)
+  db.exec(`CREATE TABLE IF NOT EXISTS org_run_state (
+    run_id TEXT PRIMARY KEY,
+    directive_id TEXT NOT NULL,
+    directive TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('running','interrupted','completed','failed','cancelled')),
+    target_node_id TEXT,
+    project_id TEXT,
+    department_id TEXT,
+    team_id TEXT,
+    depth INTEGER NOT NULL DEFAULT 0,
+    started_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    completed_at INTEGER,
+    result_payload TEXT,
+    idempotency_key TEXT UNIQUE NOT NULL,
+    recovered INTEGER NOT NULL DEFAULT 0
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_org_run_state_status ON org_run_state(status)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_org_run_state_directive ON org_run_state(directive_id)');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_org_run_state_idempotency ON org_run_state(idempotency_key)');
+
   logger.info('[Database] Schema initialized successfully');
 }
 
@@ -533,4 +573,4 @@ export function setDatabaseVersion(db: ISqliteDriver, version: number): void {
  * Current database schema version
  * Update this when adding new migrations in migrations.ts
  */
-export const CURRENT_DB_VERSION = 39;
+export const CURRENT_DB_VERSION = 40;

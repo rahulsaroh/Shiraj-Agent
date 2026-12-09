@@ -6,6 +6,8 @@
 
 import { isRootCeoConversation, resolveProjectHead } from '../utils/openOrgChat';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import { Button, Input, Message, Dropdown, Menu, Popover, Radio, Tooltip } from '@arco-design/web-react';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
 import {
@@ -27,6 +29,8 @@ import {
   Copy,
   PlayOne,
   Refresh,
+  Attention,
+  Crown,
 } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -1764,6 +1768,14 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   }, []);
 
   const isTeamChat = !isCeoChat && Boolean(activeTeam) && teamMembers.length > 1;
+  const isMobileLayout = useLayoutContext()?.isMobile;
+  const [chatTitleSlot, setChatTitleSlot] = useState<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    setChatTitleSlot(
+      isMobileLayout || isSideBySidePane || isTeamChat ? null : document.getElementById('app-titlebar-org-chat')
+    );
+  }, [isMobileLayout, isSideBySidePane, isTeamChat]);
 
   if (isTeamChat && activeTeam) {
     return (
@@ -1994,8 +2006,26 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     );
   }
 
+  const chatTitle =
+    activeProject && activeProject.name !== currentTargetAgent.name
+      ? `${activeProject.name} · ${currentTargetAgent.name}`
+      : currentTargetAgent.name;
+  const agentRole = currentTargetAgent.title || currentTargetAgent.role;
+
   return (
     <div className={teamChatStyles.directShell}>
+      {chatTitleSlot &&
+        createPortal(
+          <>
+            <span className='truncate text-13px font-semibold' title={chatTitle}>
+              {chatTitle}
+            </span>
+            <span className='truncate text-11px font-normal text-t-secondary' title={agentRole}>
+              {agentRole}
+            </span>
+          </>,
+          chatTitleSlot
+        )}
       <div className={classNames(teamChatStyles.slot, 'flex-1 select-text')}>
         {/* Header */}
         <div
@@ -2008,26 +2038,28 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               {activeProject ? (
                 <FolderClose size={18} theme='outline' />
               ) : isCeoChat ? (
-                '👑'
+                <Crown size={18} theme='outline' className='text-primary' />
               ) : (
                 <Robot size={18} theme='outline' className='text-primary' />
               )}
             </span>
             <div className='flex flex-col min-w-0 gap-2px'>
-              {activeProject && (
+              {!chatTitleSlot && activeProject && (
                 <h2 className='m-0 truncate text-14px font-bold text-t-primary' title={activeProject.name}>
                   {activeProject.name}
                 </h2>
               )}
               <div className='flex items-center gap-8px min-w-0'>
-                {activeProject?.name !== currentTargetAgent.name && (
+                {!chatTitleSlot && activeProject?.name !== currentTargetAgent.name && (
                   <span className='font-bold text-14px text-t-primary truncate' title={currentTargetAgent.name}>
                     {currentTargetAgent.name}
                   </span>
                 )}
-                <span className='text-12px text-t-secondary px-6px py-0.5px rounded-full bg-fill-2 border border-[var(--color-border-2)] truncate'>
-                  {currentTargetAgent.title || currentTargetAgent.role}
-                </span>
+                {!chatTitleSlot && (
+                  <span className='text-12px text-t-secondary px-6px py-0.5px rounded-full bg-fill-2 border border-[var(--color-border-2)] truncate'>
+                    {agentRole}
+                  </span>
+                )}
                 {!isCeoChat && (
                   <>
                     <Tooltip content={t('team.knowledgeRepos.chipLabel', { defaultValue: 'Knowledge & Documents' })}>
@@ -2253,105 +2285,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               }}
             />
 
-            <Popover
-              trigger='click'
-              position='br'
-              title={
-                <div className='font-semibold text-13px text-t-primary'>
-                  {t('team.organization.autoApprovePermissionsTitle', {
-                    defaultValue: 'Auto-approve agent tool permissions',
-                  })}
-                </div>
-              }
-              content={
-                <div className='flex flex-col gap-12px max-w-320px p-4px'>
-                  <div className='text-12px text-t-secondary leading-snug'>
-                    {t('team.organization.autoApprovePermissionsHelp', {
-                      defaultValue:
-                        'When on, agent tool requests (including shell commands) are allowed without asking. Folder and shell guards still apply.',
-                    })}
-                  </div>
-                  <Radio.Group
-                    direction='vertical'
-                    value={autoApprovePermissions}
-                    onChange={(val: string) => setAutoApprovePermissions(val as AutoApprovePermissionsMode)}
-                    className='flex flex-col gap-8px'
-                  >
-                    <Radio value='off'>
-                      <div className='flex flex-col'>
-                        <span className='text-12px font-medium text-t-primary'>
-                          {t('team.organization.autoApproveModeOff', { defaultValue: 'Off' })}
-                        </span>
-                        <span className='text-11px text-t-tertiary'>
-                          {t('team.organization.autoApproveModeOffDesc', {
-                            defaultValue: 'Ask for confirmation on all agent tool requests',
-                          })}
-                        </span>
-                      </div>
-                    </Radio>
-                    <Radio value='read_only'>
-                      <div className='flex flex-col'>
-                        <span className='text-12px font-medium text-t-primary'>
-                          {t('team.organization.autoApproveModeReadOnly', {
-                            defaultValue: 'Read-only tools only',
-                          })}
-                        </span>
-                        <span className='text-11px text-t-tertiary'>
-                          {t('team.organization.autoApproveModeReadOnlyDesc', {
-                            defaultValue: 'Auto-approve scan_folder, list_org, get_status, list_project_tasks',
-                          })}
-                        </span>
-                      </div>
-                    </Radio>
-                    <Radio value='all'>
-                      <div className='flex flex-col'>
-                        <span className='text-12px font-medium text-t-primary'>
-                          {t('team.organization.autoApproveModeAll', { defaultValue: 'All tools' })}
-                        </span>
-                        <span className='text-11px text-t-tertiary'>
-                          {t('team.organization.autoApproveModeAllDesc', {
-                            defaultValue: 'Auto-approve all tool and shell requests',
-                          })}
-                        </span>
-                      </div>
-                    </Radio>
-                  </Radio.Group>
-                </div>
-              }
-            >
-              <Button
-                size='small'
-                type={autoApprovePermissions !== 'off' ? 'primary' : 'secondary'}
-                icon={<Setting size={13} theme='outline' />}
-                className='!rounded-8px !text-12px'
-                title={t('team.organization.autoApprovePermissionsTitle', {
-                  defaultValue: 'Auto-approve agent tool permissions',
-                })}
-                aria-label={t('team.organization.autoApprovePermissionsTitle', {
-                  defaultValue: 'Auto-approve agent tool permissions',
-                })}
-              >
-                {activeProject && t('agentMode.permission', { defaultValue: 'Permission' })}
-              </Button>
-            </Popover>
-
-            <Button
-              size='small'
-              type={autoResumeOnError ? 'primary' : 'secondary'}
-              icon={<PlayOne size={13} theme='outline' />}
-              aria-pressed={autoResumeOnError}
-              title={t('team.organization.autoResumeTooltip', {
-                defaultValue: 'Automatically resume interrupted or errored tasks (up to 3 attempts)',
-              })}
-              aria-label={
-                autoResumeOnError
-                  ? t('team.organization.autoResumeOn', { defaultValue: 'Auto-resume: On' })
-                  : t('team.organization.autoResumeOff', { defaultValue: 'Auto-resume: Off' })
-              }
-              onClick={() => setAutoResumeOnError(!autoResumeOnError)}
-              className='!rounded-8px !text-12px'
-            />
-
             <Button
               size='small'
               type={orgViewMode === 'split' ? 'secondary' : 'primary'}
@@ -2395,7 +2328,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 ) : activeTargetAgent ? (
                   <Robot size={32} theme='outline' className='text-primary' />
                 ) : (
-                  '👑'
+                  <Crown size={32} theme='outline' className='text-primary' />
                 )}
               </span>
               <div className='flex flex-col gap-6px'>
@@ -2538,7 +2471,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       ) : activeTargetAgent ? (
                         <Robot size={16} theme='outline' className='text-primary' />
                       ) : (
-                        '👑'
+                        <Crown size={16} theme='outline' className='text-primary' />
                       )}
                     </div>
 
@@ -2638,8 +2571,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               {/* Active structure proposal card */}
               {activeProposal && (
                 <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
-                    👑
+                  <div className='size-32px rounded-full bg-amber-500/20                   text-amber-300 border border-amber-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
+                    <Crown size={14} theme='outline' className='text-primary' />
                   </div>
                   <div className='flex flex-col gap-4px min-w-0 max-w-[90%]'>
                     <div className='text-11px text-t-tertiary px-2px'>Root CEO • Proposed Organization Structure</div>
@@ -2689,8 +2622,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               {/* Active lineup confirmation card */}
               {activeAskLineup && (
                 <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
-                    👥
+                  <div className='size-32px rounded-full bg-blue-500/20                   text-blue-300 border border-blue-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
+                    <Peoples size={14} theme='outline' className='text-primary' />
                   </div>
                   <div className='flex flex-col gap-6px p-12px rounded-lg bg-[var(--color-bg-2)] border border-[var(--color-border-2)] text-13px max-w-[90%] shadow-sm'>
                     <div className='text-11px font-mono text-t-tertiary px-2px'>
@@ -2748,8 +2681,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               {/* Active permission request card */}
               {activePermission && (
                 <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-orange-500/20 text-orange-400 border border-orange-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
-                    ⚠️
+                  <div className='size-32px rounded-full bg-orange-500/20 text-orange-400                   border border-orange-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
+                    <Attention size={14} theme='outline' className='text-orange-400' />
                   </div>
                   <div className='flex flex-col gap-4px min-w-0 max-w-[90%]'>
                     <div className='text-11px font-mono text-t-tertiary px-2px flex items-center gap-6px'>
@@ -2825,7 +2758,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     ) : activeTargetAgent ? (
                       <Robot size={16} theme='outline' className='text-primary' />
                     ) : (
-                      '👑'
+                      <Crown size={16} theme='outline' className='text-primary' />
                     )}
                   </div>
                   <div className='flex flex-col gap-4px min-w-0 flex-1 max-w-[85%]'>
@@ -2962,11 +2895,111 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               />
 
               <div className={teamChatStyles.composerToolbar}>
-                <OrgModelSelector
-                  currentModel={currentAgentModel}
-                  onSelectModel={(model) => void handleSelectChatModel(currentTargetAgent, activeConversation, model)}
-                  disabled={isExecuting || changingModelIds.includes(currentTargetAgent.id)}
-                />
+                <div className='flex items-center gap-6px flex-wrap min-w-0'>
+                  <OrgModelSelector
+                    currentModel={currentAgentModel}
+                    onSelectModel={(model) => void handleSelectChatModel(currentTargetAgent, activeConversation, model)}
+                    disabled={isExecuting || changingModelIds.includes(currentTargetAgent.id)}
+                  />
+                  <div className='flex items-center gap-4px ps-6px border-s border-[var(--color-border-2)]'>
+                    <Popover
+                      trigger='click'
+                      position='tl'
+                      title={
+                        <div className='font-semibold text-13px text-t-primary'>
+                          {t('team.organization.autoApprovePermissionsTitle', {
+                            defaultValue: 'Auto-approve agent tool permissions',
+                          })}
+                        </div>
+                      }
+                      content={
+                        <div className='flex flex-col gap-12px max-w-320px p-4px'>
+                          <div className='text-12px text-t-secondary leading-snug'>
+                            {t('team.organization.autoApprovePermissionsHelp', {
+                              defaultValue:
+                                'When on, agent tool requests (including shell commands) are allowed without asking. Folder and shell guards still apply.',
+                            })}
+                          </div>
+                          <Radio.Group
+                            direction='vertical'
+                            value={autoApprovePermissions}
+                            onChange={(val: string) => setAutoApprovePermissions(val as AutoApprovePermissionsMode)}
+                            className='flex flex-col gap-8px'
+                          >
+                            <Radio value='off'>
+                              <div className='flex flex-col'>
+                                <span className='text-12px font-medium text-t-primary'>
+                                  {t('team.organization.autoApproveModeOff', { defaultValue: 'Off' })}
+                                </span>
+                                <span className='text-11px text-t-tertiary'>
+                                  {t('team.organization.autoApproveModeOffDesc', {
+                                    defaultValue: 'Ask for confirmation on all agent tool requests',
+                                  })}
+                                </span>
+                              </div>
+                            </Radio>
+                            <Radio value='read_only'>
+                              <div className='flex flex-col'>
+                                <span className='text-12px font-medium text-t-primary'>
+                                  {t('team.organization.autoApproveModeReadOnly', {
+                                    defaultValue: 'Read-only tools only',
+                                  })}
+                                </span>
+                                <span className='text-11px text-t-tertiary'>
+                                  {t('team.organization.autoApproveModeReadOnlyDesc', {
+                                    defaultValue: 'Auto-approve scan_folder, list_org, get_status, list_project_tasks',
+                                  })}
+                                </span>
+                              </div>
+                            </Radio>
+                            <Radio value='all'>
+                              <div className='flex flex-col'>
+                                <span className='text-12px font-medium text-t-primary'>
+                                  {t('team.organization.autoApproveModeAll', { defaultValue: 'All tools' })}
+                                </span>
+                                <span className='text-11px text-t-tertiary'>
+                                  {t('team.organization.autoApproveModeAllDesc', {
+                                    defaultValue: 'Auto-approve all tool and shell requests',
+                                  })}
+                                </span>
+                              </div>
+                            </Radio>
+                          </Radio.Group>
+                        </div>
+                      }
+                    >
+                      <Button
+                        size='small'
+                        type={autoApprovePermissions !== 'off' ? 'primary' : 'secondary'}
+                        icon={<Setting size={13} theme='outline' />}
+                        className='!rounded-8px !size-28px !p-0'
+                        title={t('team.organization.autoApprovePermissionsTitle', {
+                          defaultValue: 'Auto-approve agent tool permissions',
+                        })}
+                        aria-label={t('team.organization.autoApprovePermissionsTitle', {
+                          defaultValue: 'Auto-approve agent tool permissions',
+                        })}
+                      />
+                    </Popover>
+
+                    <Button
+                      size='small'
+                      type={autoResumeOnError ? 'primary' : 'secondary'}
+                      icon={<PlayOne size={13} theme='outline' />}
+                      aria-pressed={autoResumeOnError}
+                      title={t('team.organization.autoResumeTooltip', {
+                        defaultValue: 'Automatically resume interrupted or errored tasks (up to 3 attempts)',
+                      })}
+                      aria-label={
+                        autoResumeOnError
+                          ? t('team.organization.autoResumeOn', { defaultValue: 'Auto-resume: On' })
+                          : t('team.organization.autoResumeOff', { defaultValue: 'Auto-resume: Off' })
+                      }
+                      onClick={() => setAutoResumeOnError(!autoResumeOnError)}
+                      className='!rounded-8px !size-28px !p-0'
+                    />
+                  </div>
+                </div>
 
                 <div className='flex items-center gap-4px shrink-0'>
                   {canResumeInterruptedTask && currentAgentModel && (

@@ -4,16 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type {
-  OrgAgentMember,
-  OrgAgentModelConfig,
-  OrgConversation,
-  OrgCronJob,
-  OrgDepartmentNode,
-  OrgHierarchy,
-  OrgProject,
-  OrgTeamNode,
+import {
+  MAX_TEAM_DEPTH,
+  type OrgAgentMember,
+  type OrgAgentModelConfig,
+  type OrgConversation,
+  type OrgCronJob,
+  type OrgDepartmentNode,
+  type OrgHierarchy,
+  type OrgProject,
+  type OrgTeamNode,
 } from '@/types/organization';
+import { getDefaultModelSync } from './modelConfig';
 
 export type OrgProjectPatch = Partial<Omit<OrgProject, 'id'>> & Pick<OrgProject, 'id'>;
 export type OrgDepartmentPatch = Partial<Omit<OrgDepartmentNode, 'id'>> & Pick<OrgDepartmentNode, 'id'>;
@@ -111,6 +113,138 @@ export function normalizeOrgProject(project: OrgProject): OrgProject {
   });
 }
 
+/** Flatten a tree of teams (depth-first pre-order). */
+export function flattenTeams(teams: OrgTeamNode[]): OrgTeamNode[] {
+  const result: OrgTeamNode[] = [];
+  for (const team of teams) {
+    result.push(team);
+    if (team.subTeams && team.subTeams.length > 0) {
+      result.push(...flattenTeams(team.subTeams));
+    }
+  }
+  return result;
+}
+
+/** Find a team within a nested team list, returning its 1-based depth and parent team. */
+export function findTeamInList(
+  teams: OrgTeamNode[],
+  teamId: string,
+  depth = 1,
+  parentTeam?: OrgTeamNode
+): { team: OrgTeamNode; depth: number; parentTeam?: OrgTeamNode } | undefined {
+  for (const team of teams) {
+    if (team.id === teamId) {
+      return { team, depth, parentTeam };
+    }
+    if (team.subTeams && team.subTeams.length > 0) {
+      const found = findTeamInList(team.subTeams, teamId, depth + 1, team);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
+/** Find a team anywhere in the organization hierarchy (including nested sub-teams). */
+export function findTeamInHierarchy(
+  hierarchy: OrgHierarchy,
+  teamId: string
+): { department: OrgDepartmentNode; team: OrgTeamNode; depth: number; parentTeam?: OrgTeamNode } | undefined {
+  for (const department of hierarchy.departments) {
+    const found = findTeamInList(department.teams, teamId);
+    if (found) return { department, ...found };
+  }
+  return undefined;
+}
+
+/** Get the 1-based depth of a team in a team list (1 = root team under department). */
+export function getTeamDepthInList(teams: OrgTeamNode[], teamId: string, depth = 1): number | undefined {
+  return findTeamInList(teams, teamId, depth)?.depth;
+}
+
+/** Get the 1-based depth of a team in the organization hierarchy (1 = root team under department). */
+export function getTeamDepth(hierarchy: OrgHierarchy, teamId: string): number | undefined {
+  return findTeamInHierarchy(hierarchy, teamId)?.depth;
+}
+
+/** Height of the subtree rooted at `team` (1 for a leaf team). */
+export function getTeamSubtreeHeight(team: OrgTeamNode): number {
+  if (!team.subTeams || team.subTeams.length === 0) return 1;
+  let maxChildHeight = 0;
+  for (const child of team.subTeams) {
+    const childHeight = getTeamSubtreeHeight(child);
+    if (childHeight > maxChildHeight) maxChildHeight = childHeight;
+  }
+  return 1 + maxChildHeight;
+}
+
+/** Check whether `candidateId` is a descendant of `ancestor` (or equal to `ancestor.id`). */
+export function isTeamDescendant(ancestor: OrgTeamNode, candidateId: string): boolean {
+  if (ancestor.id === candidateId) return true;
+  if (!ancestor.subTeams || ancestor.subTeams.length === 0) return false;
+  return ancestor.subTeams.some((child) => isTeamDescendant(child, candidateId));
+}
+
+/** Check whether reparenting `teamId` under `targetParentTeamId` would create a cycle. */
+export function wouldCreateTeamCycle(hierarchy: OrgHierarchy, teamId: string, targetParentTeamId: string): boolean {
+  if (teamId === targetParentTeamId) return true;
+  const found = findTeamInHierarchy(hierarchy, teamId);
+  if (!found) return false;
+  return isTeamDescendant(found.team, targetParentTeamId);
+}
+
+/** Recursively transform every team in a team tree. */
+export function mapTeamsRecursive(teams: OrgTeamNode[], fn: (team: OrgTeamNode) => OrgTeamNode): OrgTeamNode[] {
+  return teams.map((team) => {
+    const updatedSubTeams =
+      team.subTeams && team.subTeams.length > 0 ? mapTeamsRecursive(team.subTeams, fn) : team.subTeams;
+    const withSubTeams = updatedSubTeams !== team.subTeams ? { ...team, subTeams: updatedSubTeams } : team;
+    return fn(withSubTeams);
+  });
+}
+
+/** Remove a team (and its subtree) from a nested team list. */
+export function removeTeamFromTree(
+  teams: OrgTeamNode[],
+  teamId: string
+): { teams: OrgTeamNode[]; removed?: OrgTeamNode } {
+  let removed: OrgTeamNode | undefined;
+  const nextTeams: OrgTeamNode[] = [];
+  for (const team of teams) {
+    if (team.id === teamId) {
+      removed = team;
+      continue;
+    }
+    if (team.subTeams && team.subTeams.length > 0) {
+      const childResult = removeTeamFromTree(team.subTeams, teamId);
+      if (childResult.removed) {
+        removed = childResult.removed;
+        nextTeams.push({ ...team, subTeams: childResult.teams });
+        continue;
+      }
+    }
+    nextTeams.push(team);
+  }
+  return { teams: nextTeams, removed };
+}
+
+/** Insert `childTeam` into `parentTeamId.subTeams` anywhere in a nested team list. */
+export function insertSubTeamInTree(teams: OrgTeamNode[], parentTeamId: string, childTeam: OrgTeamNode): OrgTeamNode[] {
+  return teams.map((team) => {
+    if (team.id === parentTeamId) {
+      const existing = team.subTeams ?? [];
+      if (existing.some((t) => t.id === childTeam.id)) return team;
+      return { ...team, subTeams: [...existing, childTeam] };
+    }
+    if (team.subTeams && team.subTeams.length > 0) {
+      const nextSubTeams = insertSubTeamInTree(team.subTeams, parentTeamId, childTeam);
+      if (nextSubTeams !== team.subTeams) {
+        return { ...team, subTeams: nextSubTeams };
+      }
+    }
+    return team;
+  });
+}
+
 export function findDepartment(hierarchy: OrgHierarchy, departmentId: string): OrgDepartmentNode | undefined {
   return hierarchy.departments.find((department) => department.id === departmentId);
 }
@@ -119,11 +253,8 @@ export function findTeam(
   hierarchy: OrgHierarchy,
   teamId: string
 ): { department: OrgDepartmentNode; team: OrgTeamNode } | undefined {
-  for (const department of hierarchy.departments) {
-    const team = department.teams.find((item) => item.id === teamId);
-    if (team) return { department, team };
-  }
-  return undefined;
+  const found = findTeamInHierarchy(hierarchy, teamId);
+  return found ? { department: found.department, team: found.team } : undefined;
 }
 
 export function assertProjectAssignment(hierarchy: OrgHierarchy, project: OrgProject): void {
@@ -135,7 +266,7 @@ export function assertProjectAssignment(hierarchy: OrgHierarchy, project: OrgPro
   if (!department) {
     throw new Error(`Department not found: ${normalized.departmentId}`);
   }
-  const validTeamIds = new Set(department.teams.map((item) => item.id));
+  const validTeamIds = new Set(flattenTeams(department.teams).map((item) => item.id));
   for (const teamId of normalized.teamIds) {
     if (!validTeamIds.has(teamId)) {
       throw new Error(`Team ${teamId} does not belong to department ${normalized.departmentId}`);
@@ -175,9 +306,8 @@ function syncTeamLinkedProjects(departments: OrgDepartmentNode[], projects: OrgP
   }
   return departments.map((department) => ({
     ...department,
-    teams: department.teams.map((team) => {
-      const projects = projectsByTeam.get(team.id);
-      const linked = projects?.[0];
+    teams: mapTeamsRecursive(department.teams, (team) => {
+      const linked = projectsByTeam.get(team.id)?.[0];
       if (!linked) {
         if (!team.linkedProjectId && !team.linkedProjectName) return team;
         return { ...team, linkedProjectId: undefined, linkedProjectName: undefined };
@@ -268,16 +398,17 @@ export function updateTeamInHierarchy(
     lastUpdated: Date.now(),
     departments: hierarchy.departments.map((department) => ({
       ...department,
-      teams: department.teams.map((team) =>
+      teams: mapTeamsRecursive(department.teams, (team) =>
         team.id === teamId
           ? {
               ...team,
               ...patch,
               id: team.id,
-              departmentId: team.departmentId,
+              departmentId: patch.departmentId ?? team.departmentId,
               teamLeadAgent: patch.teamLeadAgent ?? team.teamLeadAgent,
               hrCoordinatorAgent: patch.hrCoordinatorAgent ?? team.hrCoordinatorAgent,
               specialistMembers: patch.specialistMembers ?? team.specialistMembers,
+              subTeams: patch.subTeams ?? team.subTeams,
             }
           : team
       ),
@@ -376,7 +507,8 @@ export function reconcileProjectsWithHierarchy(
   const reconciled = normalized.map((project) => {
     const updatedTeamIds = project.teamIds.map((tid) => rewrittenTeamIds.get(tid) || tid);
     const department = findDepartment(updatedHierarchy, project.departmentId);
-    const validTeamIds = updatedTeamIds.filter((teamId) => department?.teams.some((team) => team.id === teamId));
+    const allDeptTeamIds = new Set(department ? flattenTeams(department.teams).map((team) => team.id) : []);
+    const validTeamIds = updatedTeamIds.filter((teamId) => allDeptTeamIds.has(teamId));
     return validTeamIds.length > 0 ? { ...project, teamIds: validTeamIds } : { ...project, teamIds: updatedTeamIds };
   });
 
@@ -391,6 +523,13 @@ export function createDepartmentShell(name: string, defaultModel?: OrgAgentModel
   const id = `dept-${Date.now()}`;
   const trimmed = name.trim();
   const now = Date.now();
+
+  // Determine model: use provided defaultModel, otherwise use first available from Settings
+  let resolvedModel = defaultModel;
+  if (!resolvedModel) {
+    resolvedModel = getDefaultModelSync();
+  }
+
   return {
     id,
     name: trimmed,
@@ -405,7 +544,7 @@ export function createDepartmentShell(name: string, defaultModel?: OrgAgentModel
       lastActiveAt: now,
       status: 'idle',
       assistant_backend: 'aionrs',
-      model: defaultModel || undefined,
+      model: resolvedModel,
       systemPrompt: `You are ${trimmed} Head, Department Head for "${trimmed}". You are an autonomous organizational leader with full tool access.
 
 TOOLS AVAILABLE TO YOU — call them yourself, never ask the user to run them:
@@ -437,12 +576,26 @@ MANDATE — when asked to search, scan, find, or add projects under your departm
   };
 }
 
-export function createTeamShell(departmentId: string, name: string, defaultModel?: OrgAgentModelConfig): OrgTeamNode {
+export function createTeamShell(
+  departmentId: string,
+  name: string,
+  defaultModel?: OrgAgentModelConfig,
+  parentTeamId: string | null = null
+): OrgTeamNode {
   const id = `team-${Date.now()}`;
+
+  // Determine model: use provided defaultModel, otherwise use first available from Settings
+  let resolvedModel = defaultModel;
+  if (!resolvedModel) {
+    resolvedModel = getDefaultModelSync();
+  }
+
   return {
     id,
     departmentId,
+    parentTeamId,
     name: name.trim(),
+    subTeams: [],
     lastActiveAt: Date.now(),
     status: 'idle',
     teamLeadAgent: {
@@ -455,7 +608,7 @@ export function createTeamShell(departmentId: string, name: string, defaultModel
       lastActiveAt: Date.now(),
       status: 'idle',
       assistant_backend: 'aionrs',
-      model: defaultModel || undefined,
+      model: resolvedModel,
       systemPrompt: `You are Team Lead for "${name.trim()}". You are an autonomous organizational manager with full tool access.
 
 TOOLS AVAILABLE TO YOU — call them yourself, never ask the user to run them:
@@ -494,6 +647,15 @@ export function createMemberShell(
   modelId?: string
 ): import('@/types/organization').OrgAgentMember {
   const id = `agent-spec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+  // Determine model: use explicit modelId if provided, otherwise use default from Settings
+  let resolvedModel: OrgAgentModelConfig | undefined;
+  if (modelId && modelId !== 'claude-3-7-sonnet') {
+    resolvedModel = { modelId, providerId: 'anthropic' };
+  } else {
+    resolvedModel = getDefaultModelSync();
+  }
+
   return {
     id,
     canonicalAgentId: `canonical-${id}`,
@@ -504,7 +666,7 @@ export function createMemberShell(
     lastActiveAt: Date.now(),
     status: 'idle',
     assistant_backend: 'aionrs',
-    model: modelId && modelId !== 'claude-3-7-sonnet' ? { modelId, providerId: 'anthropic' } : undefined,
+    model: resolvedModel,
   };
 }
 
@@ -526,6 +688,7 @@ function reassignTeamDepartment(team: OrgTeamNode, targetDepartmentId: string): 
     hrCoordinatorAgent: team.hrCoordinatorAgent ? patchAgent(team.hrCoordinatorAgent) : undefined,
     members: team.members?.map(patchAgent),
     specialistMembers: team.specialistMembers.map(patchAgent),
+    subTeams: team.subTeams?.map((sub) => reassignTeamDepartment(sub, targetDepartmentId)),
   };
 }
 
@@ -534,6 +697,9 @@ function collectTeamMemberIds(team: OrgTeamNode): Set<string> {
   if (team.hrCoordinatorAgent) ids.add(team.hrCoordinatorAgent.id);
   for (const m of team.members || []) ids.add(m.id);
   for (const m of team.specialistMembers) ids.add(m.id);
+  for (const sub of team.subTeams || []) {
+    for (const id of collectTeamMemberIds(sub)) ids.add(id);
+  }
   return ids;
 }
 
@@ -620,7 +786,7 @@ export type TransferTeamResult =
     }
   | { ok: false; error: string };
 
-/** Transfer an existing team and its members/chats/cron jobs to another department. */
+/** Transfer an existing team (and its sub-teams/members/chats/cron jobs) to another department or parent team. */
 export function applyTransferTeam(params: {
   hierarchy: OrgHierarchy;
   projects: OrgProject[];
@@ -629,20 +795,24 @@ export function applyTransferTeam(params: {
   cronJobs: OrgCronJob[];
   teamId: string;
   targetDepartmentId: string;
+  targetParentTeamId?: string | null;
 }): TransferTeamResult {
-  const sourceDept = params.hierarchy.departments.find((d) => d.teams.some((t) => t.id === params.teamId));
-  if (!sourceDept) {
+  const found = findTeamInHierarchy(params.hierarchy, params.teamId);
+  if (!found) {
     return { ok: false, error: `Team "${params.teamId}" not found.` };
   }
-  const team = sourceDept.teams.find((t) => t.id === params.teamId);
-  if (!team) {
-    return { ok: false, error: `Team "${params.teamId}" not found.` };
-  }
+  const { department: sourceDept, team } = found;
   const targetDept = params.hierarchy.departments.find((d) => d.id === params.targetDepartmentId);
   if (!targetDept) {
     return { ok: false, error: `Target department "${params.targetDepartmentId}" not found.` };
   }
-  if (sourceDept.id === params.targetDepartmentId) {
+
+  const nextParentId = params.targetParentTeamId === undefined ? null : params.targetParentTeamId;
+  const currentParentId = team.parentTeamId ?? null;
+  if (
+    sourceDept.id === params.targetDepartmentId &&
+    (params.targetParentTeamId === undefined || currentParentId === nextParentId)
+  ) {
     return {
       ok: true,
       hierarchy: params.hierarchy,
@@ -656,24 +826,49 @@ export function applyTransferTeam(params: {
     };
   }
 
-  const updatedTeam = reassignTeamDepartment(team, params.targetDepartmentId);
+  let targetParentDepth = 0;
+  if (nextParentId) {
+    if (wouldCreateTeamCycle(params.hierarchy, params.teamId, nextParentId)) {
+      return { ok: false, error: `Cannot move team "${team.name}" under itself or one of its sub-teams.` };
+    }
+    const targetParentFound = findTeamInList(targetDept.teams, nextParentId);
+    if (!targetParentFound) {
+      return {
+        ok: false,
+        error: `Target parent team "${nextParentId}" not found in department "${targetDept.name}".`,
+      };
+    }
+    targetParentDepth = targetParentFound.depth;
+  }
+
+  const subtreeHeight = getTeamSubtreeHeight(team);
+  if (targetParentDepth + subtreeHeight > MAX_TEAM_DEPTH) {
+    return {
+      ok: false,
+      error: `Moving team "${team.name}" would exceed maximum team nesting depth of ${MAX_TEAM_DEPTH}.`,
+    };
+  }
+
+  const updatedTeam: OrgTeamNode = {
+    ...reassignTeamDepartment(team, params.targetDepartmentId),
+    parentTeamId: nextParentId,
+  };
+  const movedTeamIds = new Set(flattenTeams([updatedTeam]).map((t) => t.id));
   const teamMemberIds = collectTeamMemberIds(updatedTeam);
 
   const nextDepartments = params.hierarchy.departments.map((dept) => {
+    let nextTeams = dept.teams;
     if (dept.id === sourceDept.id) {
-      return {
-        ...dept,
-        teams: dept.teams.filter((t) => t.id !== params.teamId),
-      };
+      nextTeams = removeTeamFromTree(nextTeams, params.teamId).teams;
     }
     if (dept.id === params.targetDepartmentId) {
-      const existingIds = new Set(dept.teams.map((t) => t.id));
-      return {
-        ...dept,
-        teams: existingIds.has(updatedTeam.id) ? dept.teams : [...dept.teams, updatedTeam],
-      };
+      if (nextParentId) {
+        nextTeams = insertSubTeamInTree(nextTeams, nextParentId, updatedTeam);
+      } else if (!nextTeams.some((t) => t.id === updatedTeam.id)) {
+        nextTeams = [...nextTeams, updatedTeam];
+      }
     }
-    return dept;
+    return nextTeams !== dept.teams ? { ...dept, teams: nextTeams } : dept;
   });
 
   const nextHierarchy = syncHierarchyProjectReferences(
@@ -684,10 +879,10 @@ export function applyTransferTeam(params: {
     teamMemberIds.has(m.id) ? { ...m, departmentId: params.targetDepartmentId } : m
   );
   const nextConversations = params.conversations.map((c) =>
-    c.teamId === params.teamId ? { ...c, departmentId: params.targetDepartmentId } : c
+    c.teamId && movedTeamIds.has(c.teamId) ? { ...c, departmentId: params.targetDepartmentId } : c
   );
   const nextCronJobs = params.cronJobs.map((j) =>
-    j.teamId === params.teamId ? { ...j, departmentId: params.targetDepartmentId } : j
+    j.teamId && movedTeamIds.has(j.teamId) ? { ...j, departmentId: params.targetDepartmentId } : j
   );
 
   return {

@@ -7,6 +7,7 @@ import { ToolCallBlock } from './ToolCallBlock';
 import { useThemeColor } from '../../hooks/useThemeColor';
 import { isGroupComplete, countSteps, countErrors, getCurrentStepName } from '../../hooks/useProcessedMessages';
 import type { TMessage } from '../../utils/messageAdapter';
+import i18n from '../../i18n';
 
 type ToolCallSummaryProps = {
   messages: TMessage[];
@@ -179,14 +180,14 @@ type StepItem = { name: string; status: 'executing' | 'success' | 'error' | 'pen
 function getStepItems(msg: TMessage): StepItem[] {
   if (msg.type === 'tool_group' && Array.isArray(msg.content)) {
     return msg.content.map((t: any) => ({
-      name: t.description || t.name || t('chat.toolCall'),
+      name: t.description || t.name || i18n.t('chat.toolCall'),
       status: normalizeStatus(t.status),
     }));
   }
   if (msg.type === 'tool_call') {
     return [
       {
-        name: msg.content?.name || t('chat.toolCall'),
+        name: msg.content?.name || i18n.t('chat.toolCall'),
         status: normalizeStatus(msg.content?.status),
       },
     ];
@@ -195,7 +196,7 @@ function getStepItems(msg: TMessage): StepItem[] {
     const update = msg.content?.update;
     return [
       {
-        name: update?.title || update?.kind || t('chat.toolCall'),
+        name: update?.title || update?.kind || i18n.t('chat.toolCall'),
         status: normalizeAcpStatus(update?.status),
       },
     ];
@@ -203,12 +204,12 @@ function getStepItems(msg: TMessage): StepItem[] {
   if (msg.type === 'codex_tool_call') {
     return [
       {
-        name: msg.content?.title || msg.content?.description || msg.content?.kind || t('chat.toolCall'),
+        name: msg.content?.title || msg.content?.description || msg.content?.kind || i18n.t('chat.toolCall'),
         status: normalizeStatus(msg.content?.status),
       },
     ];
   }
-  return [{ name: t('chat.toolCall'), status: 'pending' }];
+  return [{ name: i18n.t('chat.toolCall'), status: 'pending' }];
 }
 
 function normalizeStatus(s: string | undefined): StepItem['status'] {

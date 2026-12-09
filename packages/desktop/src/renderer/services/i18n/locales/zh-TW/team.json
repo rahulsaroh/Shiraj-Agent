@@ -351,7 +351,13 @@
     "idle": "åœ˜éšŠè™•æ–¼ç©ºé–’ç‹€æ…‹ï¼Œç„¡é‹è¡Œä¸­çš„ä»»å‹™ã€‚",
     "maxRetriesReached": "å¤šæ¬¡é‡è©¦ä»å¡æ­»ï¼Œå·²åœæ­¢è‡ªå‹•æ¢å¾©ã€‚è«‹æª¢æŸ¥æ™ºæ…§é«”é…ç½®ã€‚"
   },
+  "navigation": {
+    "workplace": "工作區",
+    "organization": "組織"
+  },
   "organization": {
+    "showAll": "顯示全部（{{count}}）",
+    "showLess": "收合",
     "memberAssistants": "Assistants ({{total}})",
     "memberAssistantsLabel": "Assistants for {{name}}",
     "chatsTab": "Chats",
