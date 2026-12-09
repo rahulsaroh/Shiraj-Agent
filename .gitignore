@@ -165,6 +165,7 @@ specs/**/draft-*
 specs/**/work-*
 .spec-cache/
 .tmp/
+.tmp-out-backup*/
 my-video
 ${env.ELECTRON_CACHE}/
 

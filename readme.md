@@ -239,6 +239,18 @@ bun run test           # Run Vitest test suite
 
 ---
 
+## Acknowledgements / Built on AionUi
+
+**Shiraj Agent** is built on top of **[AionUi](https://github.com/iOfficeAI/AionUi)** (licensed under Apache-2.0). We gratefully acknowledge the AionUi authors and contributors for the core multi-agent desktop/WebUI architecture, ACP/aionrs/Gemini runtime integration, MCP management, skills hub, cron scheduler, and office/document preview capabilities.
+
+**Shiraj Agent original additions include:**
+
+- **Organization Command** — Root CEO, Departments, Teams, Projects, 2D Org-Chart Canvas, and Command Center
+- **Organization Security & Folder Scoping** — Main-process master root isolation, approval tokens, and sandboxed folder tools
+- **Organization Telegram & Automation Integrations** — Org-level channel routing and workflow orchestration
+
+---
+
 ## License
 
 This project is licensed under the [Apache-2.0 License](LICENSE).

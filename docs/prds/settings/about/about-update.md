@@ -598,7 +598,7 @@ Marker schema:
   "updated": true,
   "retryCount": 3,
   "instDir": "C:\\Program Files\\AionUi",
-  "logPath": "C:\\Users\\user\\AppData\\Local\\Temp\\aionui-installer-process-check.log",
+  "logPath": "<temp-dir>/aionui-installer-process-check.log",
   "at": "2026-07-01T00:00:00.0000000+08:00"
 }
 ```

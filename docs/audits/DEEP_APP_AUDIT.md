@@ -1,6 +1,8 @@
 # AionUi Deep App Audit — Feature Opportunities
 
-**Date**: 2026-11-30
+> **Status:** Superseded in part by the phase-wise improvement plan (`audit report 09.12.2026.md`) and `docs/quality/BASELINE.md`. Retained for historical reference.
+
+**Date**: 2026-11-02
 **Scope**: Desktop (Electron/React), Mobile (Expo), WebUI, organization/team, gateway, skills/tools, conversation runtime.
 
 ## A. Executive Summary

@@ -2,7 +2,7 @@
 
 ## 1. Executive Summary & Problem Analysis
 
-Based on the review of the current sidebar implementation in [`OrganizationSiderContent.tsx`](file:///e:/Rahul/Personal/AIonUI/packages/desktop/src/renderer/components/layout/Sider/OrganizationSiderContent.tsx) and [`ScopeSegmentedToggle.tsx`](file:///e:/Rahul/Personal/AIonUI/packages/desktop/src/renderer/components/layout/Sider/ScopeSegmentedToggle.tsx), several key visual and structural defects cause the sidebar to appear unpolished and amateurish:
+Based on the review of the current sidebar implementation in [`OrganizationSiderContent.tsx`](../../packages/desktop/src/renderer/components/layout/Sider/OrganizationSiderContent.tsx) and [`ScopeSegmentedToggle.tsx`](../../packages/desktop/src/renderer/components/layout/Sider/ScopeSegmentedToggle.tsx), several key visual and structural defects cause the sidebar to appear unpolished and amateurish:
 
 1. **Unstyled Raw `<button>` Elements**:
    - Violates project rules in `AGENTS.md` (no raw HTML interactive elements).

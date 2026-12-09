@@ -1,0 +1,15 @@
+Shiraj Agent
+Copyright 2026 Shiraj Agent Contributors
+
+This product is a derivative work based on AionUi (https://github.com/iOfficeAI/AionUi),
+licensed under the Apache License, Version 2.0.
+
+Original work:
+  AionUi
+  Copyright iOfficeAI / AionUi Contributors
+  https://github.com/iOfficeAI/AionUi
+
+Shiraj Agent additions and modifications:
+  - Organization Command (Root CEO, Departments, Teams, Projects, Org Canvas, Command Center)
+  - Organization security boundaries, folder scoping, and Telegram org integration
+  - Companion mobile integration and desktop enhancements

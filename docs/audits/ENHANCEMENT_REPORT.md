@@ -1,5 +1,7 @@
 # AionUi Enhancement Report & Implementation Roadmap
 
+> **Status:** Superseded by the phase-wise improvement plan (`audit report 09.12.2026.md`, Phases 4–5). Retained for historical reference.
+
 **Date**: 2026-11-02  
 **Target Platform**: Electron Desktop (React 19 / TypeScript / Arco Design / UnoCSS)
 

@@ -1,32 +1,20 @@
-# AionUi Docs
+# Documentation Index
 
-Documentation is organized by reader intent, not by document type.
-
-| Directory                       | For whom                 | What lives here                                                                                                               |
-| ------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| [`guides/`](guides)             | Users & operators        | How to deploy, test, and run the product. Server deployment, WebUI, Hub testing, CDP debugging.                               |
-| [`contributing/`](contributing) | Contributors             | Dev environment setup, file-structure conventions, PR automation workflow.                                                    |
-| [`architecture/`](architecture) | Engineers & architects   | System architecture overview, subsystem deep-dives (ACP, queue, team mode), and supporting research notes.                    |
-| `specs/`                        | Engineering-driven specs | Feature design docs, requirements, implementation plans (ACP rewrite, extension market, remote agent, wake prompt, PR notes). |
-| [`prds/`](prds)                 | Product team             | Formal Product Requirement Documents maintained by the product team. **Do not reorganize without their consent.**             |
-| [`readme/`](readme)             | Global users             | Translated copies of the root `readme.md` (Chinese, Japanese, Korean, Spanish, etc.).                                         |
-| [`theming/`](theming)           | Designers & engineers    | Theme tokens, palette definitions, and guidance for styling components consistently.                                          |
-
-## Quick pointers
-
-- New to the project? Start with [`architecture/overview.md`](architecture/overview.md).
-- Setting up a dev environment? See [`contributing/development.md`](contributing/development.md).
-- Writing code? The entry point for code-style, linting, formatting, and commit rules is [`AGENTS.md`](../AGENTS.md) at the repo root.
-- Deploying a server? [`guides/deploy-server.md`](guides/deploy-server.md).
-
-## Where to put new docs
-
-| Content type                                               | Destination                 |
-| ---------------------------------------------------------- | --------------------------- |
-| User/ops-facing how-to                                     | `guides/`                   |
-| Contributor convention, workflow, or tooling rule          | `contributing/`             |
-| System or subsystem design, technical analysis             | `architecture/`             |
-| Exploratory research, analysis reports                     | `architecture/research/`    |
-| Feature requirements / design drafts driven by engineering | `specs/<feature-name>/`     |
-| Formal PRD owned by product team                           | `prds/` (coordinate first)  |
-| README translation                                         | `readme/readme_<locale>.md` |
+- **Architecture**
+  - [`architecture/overview.md`](architecture/overview.md) — Three-runtime architecture (Renderer, Main process, aioncore) and IPC/HTTP boundaries
+  - [`organization-canvas.md`](organization-canvas.md) — Organization Canvas layout and node design
+  - [`browser-automation.md`](browser-automation.md) — Browser automation runtime notes
+- **Audits & Quality**
+  - [`quality/BASELINE.md`](quality/BASELINE.md) — Phase 0 measurable baseline metrics & ratchet thresholds
+  - [`audits/ORG_WORKFLOW_REPORT.md`](audits/ORG_WORKFLOW_REPORT.md) — Organization Mode QA audit (baseline for Phase 3 & Phase 9)
+  - [`audits/DEEP_APP_AUDIT.md`](audits/DEEP_APP_AUDIT.md) — Historical feature opportunities audit (superseded in part)
+  - [`audits/ENHANCEMENT_REPORT.md`](audits/ENHANCEMENT_REPORT.md) — Historical enhancement roadmap (superseded)
+- **Branding & Planning**
+  - [`branding-migration.md`](branding-migration.md) — Staged rebranding plan (AionUi → Shiraj Agent)
+  - [`future-plans/Sidebar Redesign Plan.md`](future-plans/Sidebar%20Redesign%20Plan.md) — Organization Sidebar UI/UX redesign specification
+- **Contributing & Guides**
+  - [`contributing/development.md`](contributing/development.md) — Local environment setup
+  - [`contributing/file-structure.md`](contributing/file-structure.md) — Directory size and naming rules
+  - [`guides/`](guides/) — Deployment, WebUI, and troubleshooting guides
+  - [`prds/`](prds/) — Product requirements documents
+  - [`theming/`](theming/) — Theme tokens and styling docs
