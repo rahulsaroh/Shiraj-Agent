@@ -48,10 +48,17 @@ Delete (not leave dead copies):
 - `orgTaskAutoRunner.ts` - auto-runner logic
 - Keep only: `useOrgStore` (as read-model), presentational components
 
-### Step 5: Persistence Migration (localStorage → SQLite)
+### Step 5: Persistence migration from localStorage to SQLite
 
-- One-time, versioned migration with automatic backup
-- Show plan and wait for approval before running
+1. Resolve the active profile and database through the application's profile configuration. Obtain a read-only inventory of the existing Organization bundle in the profile's `Local Storage/leveldb` directory and the configured database. The legacy database path, when applicable, is `<data-directory>/aionui.db`.
+2. Stop Organization writes during the import. Take a consistent SQLite backup using the database driver and export the allowlisted Organization localStorage keys to a versioned backup. Record the profile, resolved database, backup files, content hashes, and record counts in a manifest. Leave the original localStorage keys intact.
+3. Validate hierarchy, members, projects, conversations, cron jobs, and active scope. Check workspace assignments using the existing main-process scope guard. Exclude approval grants, master-root authority, credentials, and unrelated settings from the migration payload.
+4. Import through the main process in one SQLite transaction. Preserve stable IDs and existing database rows on conflicts. Record a completed migration marker in the same transaction. A completed marker makes repeat execution a no-op. Any validation or write error aborts the transaction.
+5. Verify row counts and IDs, read the bundle back through normal IPC, and compare Organization and Workplace records before switching the renderer to the database read model. Rehearse verification, interrupted imports, and repeat execution on a copied profile first.
+
+The implementation touches `useOrgStore.ts` for export and read-model cutover, `orgExecutionBridge.ts` for the command boundary, and `orgStorageService.ts` for validation and transactional import. The existing `org:exportLocalStorage` channel calls `saveFullBundle` and lacks the backup, version marker, conflict policy, and rollback checks this migration requires.
+
+Rollback uses the consistent pre-import SQLite backup with the application stopped. Retain a separate copy of the post-import database before restoring and return the renderer to the original localStorage read path. Confirm records through normal startup before removing a backup. Reconcile any records created after the import before restoring an older backup.
 
 ### Step 6: Resumability Implementation
 
