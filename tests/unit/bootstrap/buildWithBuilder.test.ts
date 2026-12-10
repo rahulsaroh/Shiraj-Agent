@@ -6,12 +6,12 @@
 
 import { spawnSync } from 'node:child_process';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -48,11 +48,18 @@ function resolveAppBuilderInstallUtil(): string {
   return resolve(appBuilderDir, 'templates/nsis/include/installUtil.nsh');
 }
 
+function stageBuildProject(projectDir: string): string {
+  const scriptPath = resolve(projectDir, 'scripts/build-with-builder.js');
+  mkdirSync(resolve(projectDir, 'scripts'), { recursive: true });
+  copyFileSync(resolve(repoRoot, 'scripts/build-with-builder.js'), scriptPath);
+  copyFileSync(resolve(repoRoot, 'package.json'), resolve(projectDir, 'package.json'));
+  return scriptPath;
+}
+
 describe('build-with-builder', () => {
   it('rejects skip-vite when renderer output is only a source html shell', () => {
-    const outDir = resolve(repoRoot, 'out');
-    const backupOutDir = resolve(repoRoot, `.tmp-out-backup-${process.pid}-${Date.now()}`);
     const tempDir = mkdtempSync(join(tmpdir(), 'aionui-build-skip-vite-test-'));
+    const outDir = resolve(tempDir, 'out');
     const hookPath = join(tempDir, 'hook.cjs');
 
     writeFileSync(
@@ -66,12 +73,8 @@ childProcess.execSync = function mockedExecSync(command) {
       'utf8'
     );
 
-    let movedExistingOut = false;
     try {
-      if (existsSync(outDir)) {
-        renameSync(outDir, backupOutDir);
-        movedExistingOut = true;
-      }
+      const scriptPath = stageBuildProject(tempDir);
       mkdirSync(resolve(outDir, 'main'), { recursive: true });
       mkdirSync(resolve(outDir, 'renderer'), { recursive: true });
       writeFileSync(resolve(outDir, 'main/index.js'), 'console.log("main placeholder");\n', 'utf8');
@@ -81,26 +84,18 @@ childProcess.execSync = function mockedExecSync(command) {
         'utf8'
       );
 
-      const result = spawnSync(
-        process.execPath,
-        ['scripts/build-with-builder.js', 'x64', '--skip-vite', '--pack-only'],
-        {
-          cwd: repoRoot,
-          encoding: 'utf8',
-          env: {
-            ...process.env,
-            NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${hookPath}`].filter(Boolean).join(' '),
-          },
-        }
-      );
+      const result = spawnSync(process.execPath, [scriptPath, 'x64', '--skip-vite', '--pack-only'], {
+        cwd: tempDir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${hookPath}`].filter(Boolean).join(' '),
+        },
+      });
 
       expect(result.status).not.toBe(0);
       expect(result.stderr + result.stdout).toContain('Renderer build output is incomplete');
     } finally {
-      rmSync(outDir, { recursive: true, force: true });
-      if (movedExistingOut) {
-        renameSync(backupOutDir, outDir);
-      }
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
@@ -272,8 +267,6 @@ childProcess.execSync = function mockedExecSync(command) {
     const tempDir = mkdtempSync(join(tmpdir(), 'aionui-build-test-'));
     const hookPath = join(tempDir, 'hook.cjs');
     const callsPath = join(tempDir, 'prepare-calls.json');
-    const outDir = resolve(repoRoot, 'out');
-    const backupOutDir = resolve(repoRoot, `.tmp-out-backup-${process.pid}-${Date.now()}-${expectedArch}`);
 
     writeFileSync(
       hookPath,
@@ -309,9 +302,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 
-// Satisfy build-with-builder's output checks without clobbering real build
-// artifacts: out/ lives in the actual repo (the script resolves it from its
-// own __dirname), so only create empty placeholders when nothing is there.
+// Satisfy build-with-builder's output checks inside the temporary project.
 function ensurePlaceholder(relativePath) {
   const target = path.join(process.cwd(), relativePath);
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -338,15 +329,17 @@ childProcess.execSync = function mockedExecSync(command) {
       'utf8'
     );
 
-    let movedExistingOut = false;
     try {
-      if (existsSync(outDir)) {
-        renameSync(outDir, backupOutDir);
-        movedExistingOut = true;
+      const scriptPath = stageBuildProject(tempDir);
+      const installUtilPath = resolve(tempDir, 'node_modules/app-builder-lib/templates/nsis/include/installUtil.nsh');
+      if (args.includes('--win')) {
+        mkdirSync(resolve(tempDir, 'node_modules/app-builder-lib/templates/nsis/include'), { recursive: true });
+        writeFileSync(resolve(tempDir, 'node_modules/app-builder-lib/package.json'), '{}');
+        copyFileSync(resolveAppBuilderInstallUtil(), installUtilPath);
       }
 
-      const result = spawnSync(process.execPath, ['scripts/build-with-builder.js', ...args], {
-        cwd: repoRoot,
+      const result = spawnSync(process.execPath, [scriptPath, ...args], {
+        cwd: tempDir,
         encoding: 'utf8',
         env: {
           ...process.env,
@@ -356,24 +349,23 @@ childProcess.execSync = function mockedExecSync(command) {
       });
 
       expect(result.status, result.stderr || result.stdout).toBe(0);
-      expect(readFileSync(resolve(repoRoot, 'resources/windows/support/_sentry-dsn.generated.nsh'), 'utf8')).toBe(
+      expect(readFileSync(resolve(tempDir, 'resources/windows/support/_sentry-dsn.generated.nsh'), 'utf8')).toBe(
         '!define AIONUI_SENTRY_DSN ""\n'
       );
 
       if (args.includes('--win')) {
-        const installUtil = readFileSync(resolveAppBuilderInstallUtil(), 'utf8');
+        const installUtil = readFileSync(installUtilPath, 'utf8');
         expect(installUtil).toContain('AionUi-bundled-uninstaller override source');
         expect(installUtil).toContain('$PLUGINSDIR\\AionUi-fixed-uninstaller.exe');
         expect(installUtil.match(/AionUi-bundled-uninstaller override source/g)).toHaveLength(1);
       }
 
-      const calls = JSON.parse(readFileSync(callsPath, 'utf8')) as Array<{ arch?: string } | null>;
-      expect(calls).toContainEqual(expect.objectContaining({ arch: expectedArch }));
+      const calls = JSON.parse(readFileSync(callsPath, 'utf8')) as Array<{
+        arch?: string;
+        projectRoot?: string;
+      } | null>;
+      expect(calls).toContainEqual(expect.objectContaining({ arch: expectedArch, projectRoot: tempDir }));
     } finally {
-      rmSync(outDir, { recursive: true, force: true });
-      if (movedExistingOut) {
-        renameSync(backupOutDir, outDir);
-      }
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
