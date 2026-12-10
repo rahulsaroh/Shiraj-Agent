@@ -40,7 +40,7 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
     onSetFolder,
     onEditCeo,
   } = data;
-  const { nodeStatuses, isSimulating, updateAgentModel } = useOrgStore();
+  const { nodeStatuses, updateAgentModel } = useOrgStore();
 
   const currentStatus: OrgNodeStatus = nodeStatuses[rootCeo.id] || rootCeo.status || 'idle';
   const effectiveStatus = computeLifecycleStatus(rootCeo.lastActiveAt, currentStatus);
@@ -216,11 +216,7 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
             style={{ backgroundColor: isWorking ? 'var(--org-root-ceo)' : theme.borderColor }}
           />
           <span className='truncate text-slate-300'>
-            {isSimulating
-              ? 'Autonomous delegation in flight'
-              : isWorking
-                ? 'Coordinating Organization'
-                : 'Ready for directives'}
+            {isWorking ? 'Coordinating Organization' : 'Ready for directives'}
           </span>
         </div>
         <span className='text-slate-500 shrink-0'>

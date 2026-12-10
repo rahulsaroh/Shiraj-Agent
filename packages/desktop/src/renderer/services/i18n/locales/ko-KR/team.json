@@ -356,6 +356,10 @@
     "organization": "조직"
   },
   "organization": {
+    "resetTitle": "조직 초기화",
+    "resetAction": "초기화",
+    "resetExport": "백업 내보내기",
+    "resetDetails": "조직 계층, 프로젝트, 채팅 및 예약 작업을 기본값으로 되돌립니다. 사본이 필요하면 먼저 백업을 내보내세요.",
     "showAll": "모두 보기 ({{count}})",
     "showLess": "접기",
     "memberAssistants": "Assistants ({{total}})",

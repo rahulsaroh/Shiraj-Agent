@@ -96,11 +96,11 @@ function statusBadge(status: HealthStatus): React.ReactNode {
 function statusIcon(status: HealthStatus): React.ReactNode {
   switch (status) {
     case 'ok':
-      return <CheckOne theme='filled' style={{ color: '#52c41a' }} />;
+      return <CheckOne theme='filled' style={{ color: 'rgb(var(--success-6))' }} />;
     case 'warn':
-      return <Attention theme='filled' style={{ color: '#fa8c16' }} />;
+      return <Attention theme='filled' style={{ color: 'rgb(var(--warning-6))' }} />;
     case 'error':
-      return <CloseOne theme='filled' style={{ color: '#f5222d' }} />;
+      return <CloseOne theme='filled' style={{ color: 'rgb(var(--danger-6))' }} />;
     default:
       return null;
   }

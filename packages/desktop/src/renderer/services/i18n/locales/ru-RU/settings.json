@@ -346,6 +346,7 @@
   "startOnBootDesc": "Автоматически запускать Shiraj Agent при входе в macOS или Windows.",
   "startOnBootUnsupported": "Доступно только в упакованных приложениях macOS и Windows.",
   "startOnBootUpdateFailed": "Не удалось обновить настройку автозапуска",
+  "orgBackgroundExecution": "Оставлять службу организации в фоновом режиме",
   "closeToTray": "Сворачивать в трей",
   "hardwareAcceleration": "Аппаратное ускорение",
   "hardwareAccelerationDesc": "Использовать GPU для отрисовки интерфейса. Отключите при сбоях запуска или артефактах изображения.",

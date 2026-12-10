@@ -356,6 +356,10 @@
     "organization": "Organización"
   },
   "organization": {
+    "resetTitle": "Restablecer organización",
+    "resetAction": "Restablecer",
+    "resetExport": "Exportar copia de seguridad",
+    "resetDetails": "El restablecimiento devuelve la jerarquía, los proyectos, los chats y las tareas programadas de la organización a su estado predeterminado. Exporta una copia de seguridad primero si la necesitas.",
     "showAll": "Mostrar todo ({{count}})",
     "showLess": "Mostrar menos",
     "memberAssistants": "Assistants ({{total}})",

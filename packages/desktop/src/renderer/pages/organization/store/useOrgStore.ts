@@ -301,9 +301,6 @@ type OrgStoreState = {
   selectedTeamId: string | null;
   selectedProjectId: string | null;
   focusedNodeId: string | null;
-  isSimulating: boolean;
-  simulationStep: number;
-  simulationMessage: string;
   orgViewMode: 'chat' | 'canvas' | 'split' | 'command_center';
   commandCenterTab: OrgCommandCenterTab;
   activeFilter: 'all' | 'active' | 'dormant' | 'shared';
@@ -583,9 +580,6 @@ function createInitialState(): OrgStoreState {
     selectedTeamId: null,
     selectedProjectId: null,
     focusedNodeId: initialScope === 'organization' ? 'root-ceo' : null,
-    isSimulating: false,
-    simulationStep: 0,
-    simulationMessage: '',
     orgViewMode: 'chat',
     commandCenterTab: 'tasks',
     activeFilter: 'all',
@@ -1867,9 +1861,6 @@ export function useOrgStore() {
         : {}),
       cronJobs: defCron,
       nodeStatuses: {},
-      isSimulating: false,
-      simulationStep: 0,
-      simulationMessage: '',
     };
     persistHierarchyAndProjects(reconciled, 'organization');
     saveScopedConversations(defConversations, 'organization');
@@ -2806,133 +2797,6 @@ export function useOrgStore() {
     await processOrgTaskQueueImperative();
   }, []);
 
-  // Interactive CEO Delegation Simulation
-  const runSimulation = useCallback(async () => {
-    if (globalState.isSimulating) return;
-
-    const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-    if (globalState.hierarchy.departments.length === 0) {
-      globalState = {
-        ...globalState,
-        isSimulating: true,
-        simulationStep: 1,
-        simulationMessage: 'Step 1/3: Root CEO receives high-level strategic directive at Global Executive HQ...',
-        nodeStatuses: {
-          'root-ceo': 'working',
-        },
-      };
-      notify();
-
-      await delay(1600);
-
-      globalState = {
-        ...globalState,
-        simulationStep: 2,
-        simulationMessage: 'Step 2/3: Root CEO evaluates organizational topology and formulates department roadmap...',
-        nodeStatuses: {
-          'root-ceo': 'working',
-        },
-      };
-      notify();
-
-      await delay(1800);
-
-      globalState = {
-        ...globalState,
-        simulationStep: 3,
-        simulationMessage:
-          'Step 3/3: Strategic plan established! Ready for department instantiation via chat or + Add Department.',
-        nodeStatuses: {
-          'root-ceo': 'recently_finished',
-        },
-      };
-      notify();
-
-      await delay(2000);
-
-      globalState = {
-        ...globalState,
-        isSimulating: false,
-        simulationStep: 0,
-        simulationMessage: '',
-        nodeStatuses: {},
-      };
-      notify();
-      return;
-    }
-
-    const firstDept = globalState.hierarchy.departments[0];
-    const firstTeam = firstDept?.teams?.[0];
-
-    globalState = {
-      ...globalState,
-      isSimulating: true,
-      simulationStep: 1,
-      simulationMessage: 'Step 1/4: Root CEO receives high-level directive...',
-      nodeStatuses: {
-        'root-ceo': 'working',
-      },
-    };
-    notify();
-
-    await delay(1600);
-
-    globalState = {
-      ...globalState,
-      simulationStep: 2,
-      simulationMessage: `Step 2/4: Root CEO delegates to ${firstDept.name}. Department Head begins sprint planning...`,
-      nodeStatuses: {
-        'root-ceo': 'department_standby',
-        [firstDept.id]: 'working',
-        [firstDept.departmentCeoAgent.id]: 'working',
-      },
-    };
-    notify();
-
-    await delay(1800);
-
-    if (firstTeam) {
-      globalState = {
-        ...globalState,
-        simulationStep: 3,
-        simulationMessage: `Step 3/4: ${firstDept.name} delegates sprint deliverables to ${firstTeam.name}...`,
-        nodeStatuses: {
-          'root-ceo': 'department_standby',
-          [firstDept.id]: 'department_standby',
-          [firstTeam.id]: 'working',
-        },
-      };
-      notify();
-
-      await delay(2000);
-    }
-
-    globalState = {
-      ...globalState,
-      simulationStep: 4,
-      simulationMessage:
-        'Step 4/4: Deliverables verified and synthesized! Executive report delivered back up to Root CEO.',
-      nodeStatuses: {
-        'root-ceo': 'working',
-        [firstDept.id]: 'recently_finished',
-        ...(firstTeam ? { [firstTeam.id]: 'recently_finished' } : {}),
-      },
-    };
-    notify();
-
-    await delay(2000);
-
-    globalState = {
-      ...globalState,
-      isSimulating: false,
-      simulationStep: 0,
-      simulationMessage: '',
-      nodeStatuses: {},
-    };
-    notify();
-  }, []);
-
   const clearOpenChatError = useCallback(() => {
     globalState = { ...globalState, openChatError: null };
     notify();
@@ -3129,7 +2993,6 @@ export function useOrgStore() {
     enqueueOrgTask,
     processOrgTaskQueue,
     touchNodeActivity,
-    runSimulation,
     setOrgViewMode,
     setCommandCenterTab,
     setAutoResumeOnError,
@@ -3463,6 +3326,17 @@ export async function moveOrganizationTeamToWorkplace(backendTeamId: string, pro
 }
 export function getOrgStoreSnapshot(): OrgStoreState {
   return globalState;
+}
+
+/** Capture Organization records affected by a reset, including chats outside the active pane. */
+export function getOrganizationResetBackup() {
+  return {
+    version: 1,
+    hierarchy: globalState.hierarchy,
+    projects: projectsByScope.organization,
+    conversations: conversationsByScope.organization,
+    cronJobs: globalState.cronJobs,
+  };
 }
 
 /** Read Organization projects when a transfer is initiated from Workplace. */

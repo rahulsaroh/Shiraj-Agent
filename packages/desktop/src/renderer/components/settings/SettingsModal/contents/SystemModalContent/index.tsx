@@ -57,6 +57,8 @@ const SystemModalContent: React.FC = () => {
     platform: 'web',
   });
   const [closeToTray, setCloseToTray] = useState(false);
+  const [orgBackgroundExecution, setOrgBackgroundExecution] = useState<boolean | undefined>();
+  const [savingOrgBackgroundExecution, setSavingOrgBackgroundExecution] = useState(false);
   const [gpuStatus, setGpuStatus] = useState<IGpuStatus | null>(null);
   const [notificationEnabled, setNotificationEnabled] = useState(true);
   const [cronNotificationEnabled, setCronNotificationEnabled] = useState(false);
@@ -118,6 +120,11 @@ const SystemModalContent: React.FC = () => {
           setGpuStatus(result.data);
         }
       })
+      .catch(() => {});
+
+    ipcBridge.systemSettings.getOrgBackgroundExecution
+      .invoke()
+      .then(setOrgBackgroundExecution)
       .catch(() => {});
   }, [isDesktop]);
 
@@ -239,6 +246,18 @@ const SystemModalContent: React.FC = () => {
     },
     [closeToTray, isDesktop]
   );
+
+  const handleOrgBackgroundExecutionChange = async (enabled: boolean) => {
+    setSavingOrgBackgroundExecution(true);
+    try {
+      await ipcBridge.systemSettings.setOrgBackgroundExecution.invoke({ enabled });
+      setOrgBackgroundExecution(enabled);
+    } catch {
+      Message.error(t('common.saveFailed'));
+    } finally {
+      setSavingOrgBackgroundExecution(false);
+    }
+  };
 
   const handleHardwareAccelerationChange = useCallback(
     (checked: boolean) => {
@@ -437,6 +456,23 @@ const SystemModalContent: React.FC = () => {
       label: t('settings.closeToTray'),
       component: <Switch checked={closeToTray} onChange={handleCloseToTrayChange} />,
     },
+    ...(isDesktop
+      ? [
+          {
+            key: 'orgBackgroundExecution',
+            label: t('settings.orgBackgroundExecution'),
+            component: (
+              <Switch
+                aria-label={t('settings.orgBackgroundExecution')}
+                checked={orgBackgroundExecution ?? false}
+                disabled={orgBackgroundExecution === undefined}
+                loading={savingOrgBackgroundExecution}
+                onChange={(enabled) => void handleOrgBackgroundExecutionChange(enabled)}
+              />
+            ),
+          },
+        ]
+      : []),
     ...(isDesktop && gpuStatus
       ? [
           {

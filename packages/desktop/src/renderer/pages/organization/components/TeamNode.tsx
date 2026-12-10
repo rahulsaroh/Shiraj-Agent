@@ -110,7 +110,7 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
           size='small'
           style={{
             borderColor: greenBorder,
-            color: '#6EE7B7',
+            color: 'rgb(var(--success-6))',
             backgroundColor: 'rgba(16, 185, 129, 0.15)',
           }}
           className='text-9px font-semibold px-4px py-0 rounded font-mono shrink-0'

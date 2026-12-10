@@ -5,10 +5,9 @@
  */
 
 import React, { useState } from 'react';
-import { Modal, Input, Button, Message } from '@arco-design/web-react';
-import { Upload, Refresh } from '@icon-park/react';
+import { Modal, Input, Message } from '@arco-design/web-react';
+import { Upload } from '@icon-park/react';
 import { useOrgStore } from '../store/useOrgStore';
-import { createDefaultOrgHierarchy } from '../utils/defaultOrgSeed';
 
 type OrgSeedModalProps = {
   visible: boolean;
@@ -16,7 +15,7 @@ type OrgSeedModalProps = {
 };
 
 export const OrgSeedModal: React.FC<OrgSeedModalProps> = ({ visible, onClose }) => {
-  const { hierarchy, resetToDefault } = useOrgStore();
+  const { hierarchy } = useOrgStore();
   const [jsonContent, setJsonContent] = useState(() => JSON.stringify(hierarchy, null, 2));
   const [importing, setImporting] = useState(false);
 
@@ -37,20 +36,6 @@ export const OrgSeedModal: React.FC<OrgSeedModalProps> = ({ visible, onClose }) 
     } finally {
       setImporting(false);
     }
-  };
-
-  const handleResetDefault = () => {
-    if (
-      !window.confirm(
-        'Reset organization to default blank canvas (Root CEO only)? This will overwrite your current configuration.'
-      )
-    ) {
-      return;
-    }
-    resetToDefault();
-    setJsonContent(JSON.stringify(createDefaultOrgHierarchy(), null, 2));
-    Message.success('Reset to blank canvas (Root CEO only).');
-    onClose();
   };
 
   return (
@@ -75,12 +60,6 @@ export const OrgSeedModal: React.FC<OrgSeedModalProps> = ({ visible, onClose }) 
           Specialists).
         </div>
         <Input.TextArea rows={14} value={jsonContent} onChange={setJsonContent} className='font-mono text-11px' />
-        <div className='flex justify-between items-center text-11px text-t-tertiary'>
-          <Button size='small' type='secondary' icon={<Refresh size={12} />} onClick={handleResetDefault}>
-            Reset to Blank Canvas
-          </Button>
-          <span>Valid JSON format</span>
-        </div>
       </div>
     </Modal>
   );

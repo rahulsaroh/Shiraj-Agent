@@ -2419,17 +2419,14 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                             }),
                           ]
                   ).map((suggestion) => (
-                    <button
+                    <Button
                       key={suggestion}
-                      type='button'
+                      type='text'
                       onClick={() => handleQuickPrompt(suggestion)}
                       className='w-full px-14px py-8px rounded-10px bg-fill-2 hover:bg-fill-3 border border-[var(--color-border-2)] text-left text-12px text-t-primary hover:border-primary/40 transition-all cursor-pointer flex items-center justify-between group'
                     >
                       <span>{suggestion}</span>
-                      <span className='text-primary opacity-0 group-hover:opacity-100 text-11px font-mono transition-opacity'>
-                        Use ›
-                      </span>
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -2527,16 +2524,16 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         {msg.createdEntities && msg.createdEntities.length > 0 && (
                           <div className='mt-10px flex flex-wrap gap-6px'>
                             {msg.createdEntities.map((ref) => (
-                              <button
+                              <Button
                                 key={`${ref.type}-${ref.id}`}
-                                type='button'
+                                type='text'
                                 onClick={() => handleSelectCreatedEntity(ref)}
                                 className='inline-flex items-center gap-6px px-8px py-3px rounded-6px bg-primary-light-1 hover:bg-primary-light-2 border border-primary-light-3 text-left text-12px text-t-primary font-medium transition-colors cursor-pointer'
                                 aria-label={ref.name}
                               >
                                 <span className='text-10px font-mono uppercase opacity-75'>[{ref.type}]</span>
                                 <span className='truncate max-w-220px'>{ref.name}</span>
-                              </button>
+                              </Button>
                             ))}
                           </div>
                         )}

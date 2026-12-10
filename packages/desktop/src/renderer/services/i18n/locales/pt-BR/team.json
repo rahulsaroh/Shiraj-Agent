@@ -356,6 +356,10 @@
     "organization": "Organização"
   },
   "organization": {
+    "resetTitle": "Redefinir organização",
+    "resetAction": "Redefinir",
+    "resetExport": "Exportar backup",
+    "resetDetails": "A redefinição restaura os padrões da hierarquia, dos projetos, das conversas e das tarefas agendadas da organização. Exporte um backup antes se precisar de uma cópia.",
     "showAll": "Mostrar tudo ({{count}})",
     "showLess": "Mostrar menos",
     "memberAssistants": "Assistants ({{total}})",

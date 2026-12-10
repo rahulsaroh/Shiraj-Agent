@@ -356,6 +356,10 @@
     "organization": "Organisation"
   },
   "organization": {
+    "resetTitle": "Réinitialiser l’organisation",
+    "resetAction": "Réinitialiser",
+    "resetExport": "Exporter une sauvegarde",
+    "resetDetails": "La réinitialisation rétablit les valeurs par défaut de la hiérarchie, des projets, des conversations et des tâches planifiées de l’organisation. Exportez d’abord une sauvegarde si vous souhaitez en conserver une copie.",
     "showAll": "Tout afficher ({{count}})",
     "showLess": "Afficher moins",
     "memberAssistants": "Assistants ({{total}})",

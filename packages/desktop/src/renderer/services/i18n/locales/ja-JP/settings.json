@@ -338,6 +338,7 @@
   "startOnBootDesc": "macOS または Windows にサインインしたときに Shiraj Agent を自動起動します。",
   "startOnBootUnsupported": "パッケージ版の macOS / Windows アプリでのみ利用できます。",
   "startOnBootUpdateFailed": "起動時自動起動の設定更新に失敗しました",
+  "orgBackgroundExecution": "組織サービスをバックグラウンドで実行",
   "closeToTray": "トレイに最小化",
   "hardwareAcceleration": "ハードウェアアクセラレーション",
   "hardwareAccelerationDesc": "GPU を使って UI を描画します。起動時にクラッシュしたり画面が乱れる場合はオフにしてください。",

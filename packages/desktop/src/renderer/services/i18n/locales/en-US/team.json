@@ -40,6 +40,10 @@
     "organization": "Organization"
   },
   "organization": {
+    "resetTitle": "Reset Organization",
+    "resetAction": "Reset",
+    "resetExport": "Export backup",
+    "resetDetails": "Resetting replaces the Organization hierarchy, projects, chats, and scheduled jobs with their defaults. Export a backup first if you need a copy.",
     "showAll": "Show all ({{count}})",
     "showLess": "Show less",
     "departmentFolderMoveTitle": "How do you want to move this department? Moving files can use a new or existing folder. Existing files will never be overwritten. Changing the assignment requires an existing folder.",

@@ -338,6 +338,7 @@
   "startOnBootDesc": "Lancer Shiraj Agent automatiquement au démarrage de macOS ou Windows.",
   "startOnBootUnsupported": "Disponible uniquement dans les applications macOS et Windows packagées.",
   "startOnBootUpdateFailed": "Échec de la mise à jour du paramètre de démarrage automatique",
+  "orgBackgroundExecution": "Maintenir l’organisation active en arrière-plan",
   "closeToTray": "Réduire dans la barre système",
   "hardwareAcceleration": "Accélération matérielle",
   "hardwareAccelerationDesc": "Utilisez le GPU pour restituer l'interface utilisateur. Désactivez-le si l'application plante au lancement ou si les graphiques scintillent.",

@@ -685,8 +685,11 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
             </div>
             <div className='flex items-center justify-between gap-6px min-w-0 text-10px font-mono text-t-secondary'>
               <div className='flex items-center gap-6px min-w-0 flex-1 overflow-hidden'>
+                <span aria-hidden='true'>
+                  <MessageOne size={12} />
+                </span>
                 <span className='truncate' title={`Chatting with: ${leaderRole} (${leaderName})`}>
-                  💬 {leaderRole}: <span className='text-t-primary font-medium'>{leaderName}</span>
+                  {leaderRole}: <span className='text-t-primary font-medium'>{leaderName}</span>
                 </span>
                 {nodeWorkspacePath ? (
                   <div
