@@ -20,17 +20,7 @@ function newManager(): OrgRunManager {
 }
 
 const ctx = (
-  overrides: Partial<{
-    fromNodeId: string;
-    toNodeId: string;
-    directive: string;
-    depth: number;
-    projectId: string;
-    departmentId: string;
-    teamId: string;
-    priority: 'low' | 'normal' | 'high' | 'urgent';
-    idempotencyKey: string;
-  }> = {}
+  overrides: Partial<Parameters<typeof executeDirective>[0]> = {}
 ): Parameters<typeof executeDirective>[0] => ({
   fromNodeId: 'root-ceo',
   toNodeId: 'dept-1',
@@ -98,6 +88,27 @@ describe('OrgExecutionEngine', () => {
     expect(result.success).toBe(false);
     expect(result.status).toBe('failed');
     expect(result.summary).toBe('boom');
+  });
+
+  it('records a failure when no agent-turn executor is registered', async () => {
+    const result = await executeDirective(ctx({ idempotencyKey: 'key-no-executor' }));
+
+    expect(result).toMatchObject({
+      success: false,
+      status: 'failed',
+      summary: 'No Organization directive executor is registered.',
+    });
+  });
+
+  it('shares an in-flight result when two callers deliver the same directive concurrently', async () => {
+    const runStep = vi.fn().mockResolvedValue({ success: true, summary: 'finished once' });
+    const input = ctx({ idempotencyKey: 'key-concurrent', runStep });
+
+    const [first, second] = await Promise.all([executeDirective(input), executeDirective(input)]);
+
+    expect(first.status).toBe('completed');
+    expect(second).toEqual(first);
+    expect(runStep).toHaveBeenCalledTimes(1);
   });
 
   it('resumeRun re-executes an interrupted run idempotently', async () => {

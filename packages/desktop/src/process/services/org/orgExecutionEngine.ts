@@ -5,21 +5,8 @@
  */
 
 /**
- * Main-process org execution engine.
- *
- * Runs org directives (delegation, tool execution, task runs) inside the main
- * process so they survive renderer window close. Enforces all SECURITY.md
- * runaway caps, with MAX_DELEGATION_DEPTH (6) enforced here as the single
- * enforcement point.
- *
- * The engine is idempotent (duplicate directiveId/idempotencyKey does not
- * duplicate work) and resumable (crash/restart marks in-flight runs
- * `interrupted` and exposes them for resume).
- *
- * Actual agent-turn execution (shell/file tools) is delegated to the existing
- * process-side `orgExecution` module, which already enforces pathGuard,
- * approval tokens, minimal env, output capping and tree termination. This
- * module stays free of DOM/Electron imports so it is unit-testable under Node.
+ * Tracks and runs main-process Organization directives with a supplied
+ * agent-turn executor. The desktop chat cutover still needs that executor.
  */
 import { MAX_DELEGATION_DEPTH } from '@/types/organization';
 import { createLogger } from '@/common/utils/logger';
@@ -41,7 +28,7 @@ export function resetOrgRunManager(): void {
 
 /** Runaway caps from SECURITY.md, enforced in main. */
 export const ORG_RUNAWAY_CAPS = {
-  MAX_DELEGATION_DEPTH: 6,
+  MAX_DELEGATION_DEPTH,
   MAX_TOOL_CALLS_PER_TURN: 10,
   MAX_PROJECTS_PER_TURN: 20,
   MAX_CONCURRENT_RUNS: 4,
@@ -95,9 +82,8 @@ export interface OrgEngineLog {
   status: 'delegating' | 'working' | 'completed' | 'error';
 }
 
-let engineBusy = false;
 const directiveResults = new Map<string, OrgEngineResult>();
-const runningDirectives = new Set<string>();
+const runningDirectives = new Map<string, Promise<OrgEngineResult>>();
 
 function checkConcurrency(): { allowed: boolean; runningCount: number } {
   const running = runningDirectives.size;
@@ -153,6 +139,10 @@ export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngine
     logger.info('[orgExecutionEngine] Duplicate directive ignored (idempotent):', directiveId);
     return existing;
   }
+  const pending = runningDirectives.get(directiveId);
+  if (pending) {
+    return pending;
+  }
 
   const runId = `run-${directiveId}`;
   const depth = Math.max(0, ctx.depth);
@@ -189,8 +179,35 @@ export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngine
     };
   }
 
-  // Track this directive as running
-  runningDirectives.add(directiveId);
+  const execution = executeNewDirective(ctx, runId, depth, stoppedByDepthLimit);
+  runningDirectives.set(directiveId, execution);
+  try {
+    return await execution;
+  } finally {
+    runningDirectives.delete(directiveId);
+  }
+}
+
+async function executeNewDirective(
+  ctx: OrgEngineContext,
+  runId: string,
+  depth: number,
+  stoppedByDepthLimit: boolean
+): Promise<OrgEngineResult> {
+  const directiveId = ctx.idempotencyKey;
+  const prior = await runManager.getRun(runId);
+  if (prior && prior.status !== 'interrupted') {
+    return {
+      success: prior.status === 'completed',
+      directiveId,
+      runId,
+      depth,
+      status: prior.status,
+      summary: 'Existing directive state restored.',
+      logs: [],
+      stoppedByDepthLimit,
+    };
+  }
 
   // Persist directive + run.
   await runManager.createDirective({
@@ -244,25 +261,20 @@ export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngine
       throw new Error(`Delegation depth ${depth} exceeds maximum ${ORG_RUNAWAY_CAPS.MAX_DELEGATION_DEPTH}`);
     }
 
-    engineBusy = true;
-    if (ctx.runStep) {
-      const step = await ctx.runStep({
-        runId,
-        directive: ctx.directive,
-        depth,
-        projectId: ctx.projectId,
-        departmentId: ctx.departmentId,
-        teamId: ctx.teamId,
-      });
-      success = step.success;
-      summary = step.summary;
-      resultPayload = step.resultPayload;
-    } else {
-      // No step handler registered: record and complete as a no-op placeholder.
-      // Real delegation work is wired via runStep by the caller (Phase 3 chat flow).
-      summary = 'Directive recorded; no execution handler registered.';
-      success = true;
+    if (!ctx.runStep) {
+      throw new Error('No Organization directive executor is registered.');
     }
+    const step = await ctx.runStep({
+      runId,
+      directive: ctx.directive,
+      depth,
+      projectId: ctx.projectId,
+      departmentId: ctx.departmentId,
+      teamId: ctx.teamId,
+    });
+    success = step.success;
+    summary = step.summary;
+    resultPayload = step.resultPayload;
 
     logs.push(logEntry(ctx.fromNodeId, ctx.toNodeId, summary, success ? 'completed' : 'error', depth));
   } catch (err) {
@@ -270,9 +282,6 @@ export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngine
     summary = err instanceof Error ? err.message : String(err);
     logs.push(logEntry(ctx.fromNodeId, ctx.toNodeId, summary, 'error', depth));
     logger.error('[orgExecutionEngine] Directive failed:', directiveId, err);
-  } finally {
-    engineBusy = false;
-    runningDirectives.delete(directiveId);
   }
 
   const finalStatus: OrgRunStatus = success ? 'completed' : 'failed';
@@ -295,9 +304,9 @@ export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngine
   return result;
 }
 
-/** True while a directive is actively executing (serialized per engine). */
+/** True while at least one directive is active. */
 export function isEngineBusy(): boolean {
-  return engineBusy;
+  return runningDirectives.size > 0;
 }
 
 /** Get a previously executed directive result by idempotency key. */

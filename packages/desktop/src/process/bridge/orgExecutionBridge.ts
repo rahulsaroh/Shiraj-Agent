@@ -92,20 +92,15 @@ export function registerOrgExecutionBridge(): void {
   // --- Org execution commands (main-process-owned execution) ----------------
   ipcMain.handle(
     'org:runDirective',
-    async (
-      event,
-      params: OrgEngineContext & { runStep?: unknown }
-    ): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
-      if (!params || typeof params.directive !== 'string' || typeof params.fromNodeId !== 'string') {
+    async (event, params: unknown): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+      const ctx = parseRunDirectiveParams(params);
+      if (!ctx) {
         return { ok: false, error: 'Invalid org:runDirective arguments' };
       }
       trackRenderer(event);
-      const { runStep, ...ctx } = params as OrgEngineContext;
       try {
-        const result = await executeDirective(
-          ctx as OrgEngineContext & { runStep?: NonNullable<OrgEngineContext['runStep']> }
-        );
-        return { ok: true, data: result };
+        const result = await executeDirective(ctx);
+        return result.success ? { ok: true, data: result } : { ok: false, data: result, error: result.summary };
       } catch (err) {
         logger.error('[orgExecutionBridge] org:runDirective failed:', err);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -228,7 +223,7 @@ export function registerOrgExecutionBridge(): void {
       if (!ctx) return { ok: false, error: 'Invalid org:runDirective arguments' };
       try {
         const result = await executeDirective(ctx);
-        return { ok: true, data: result };
+        return result.success ? { ok: true, data: result } : { ok: false, data: result, error: result.summary };
       } catch (err) {
         logger.error('[orgExecutionBridge] remote org:runDirective failed:', err);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
