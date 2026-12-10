@@ -18,23 +18,23 @@
 
 ## Areas
 
-| Area                            | Score / 10 | Evidence and next step                                                                                                         |
-| ------------------------------- | ---------: | ------------------------------------------------------------------------------------------------------------------------------ |
-| Multi-agent engine              |          5 | `orgExecutionEngine.test.ts` covers deduplication and missing executor errors. Integrate the production agent runner in main.  |
-| Team Mode                       |          7 | Team sidebar and page tests pass. Verify real delegation and recovery on the desktop.                                          |
-| Organization Command            |          5 | Canvas and reset tests pass. Verify proposal, approval, and scoped execution end to end.                                       |
-| Scheduling and automation       |          6 | `orgScheduler.test.ts` passes with a fake clock. Wire and verify persisted runtime execution and budget/notification delivery. |
-| Remote channels and WebUI       |          5 | `orgRemoteApproval.test.ts` passes. Verify live authorization and delivery for configured channels.                            |
-| Office previews                 |          6 | Existing desktop unit tests passed in the full run. Exercise representative Office files in the packaged app.                  |
-| Security                        |          7 | Focused tests passed. Complete the runtime and failure cases listed in the security review.                                    |
-| Reliability                     |          5 | Full unit suite passed after fixing 52 failures. Add process-crash, corrupt-data, and network-loss tests.                      |
-| Performance                     |          4 | Production renderer output measured 155,329,343 bytes. Reduce the largest chunks and enforce measured budgets.                 |
-| Visual polish and accessibility |          5 | Organization and sidebar source scan is clean for the specified patterns. Complete axe and screenshot checks.                  |
-| Mobile                          |          6 | Mobile Jest passed 100 tests. Verify QR pairing, push receipt, and revoked access on a device.                                 |
-| Maintainability                 |          5 | Explicit-type and console ratchets are green in desktop packages. Split the 46 files over 800 lines.                           |
-| Tests                           |          7 | Desktop baseline tests and mobile Jest pass. Measure coverage and verify end-to-end gates.                                     |
-| Docs                            |          6 | Baseline and execution trace are current. Verify the quick start from a clean clone with screenshots.                          |
-| Release and CI                  |          6 | Production package build passed and unit tests gate installers. Exercise the release matrix and validate rollback.             |
+| Area                            | Score / 10 | Evidence and next step                                                                                                                   |
+| ------------------------------- | ---------: | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Multi-agent engine              |          5 | `orgExecutionEngine.test.ts` covers deduplication and missing executor errors. Integrate the production agent runner in main.            |
+| Team Mode                       |          7 | Team sidebar and page tests pass. Verify real delegation and recovery on the desktop.                                                    |
+| Organization Command            |          5 | Canvas and reset tests pass. Verify proposal, approval, and scoped execution end to end.                                                 |
+| Scheduling and automation       |          6 | `orgScheduler.test.ts` passes with a fake clock. Wire and verify persisted runtime execution and budget/notification delivery.           |
+| Remote channels and WebUI       |          5 | `orgRemoteApproval.test.ts` passes. Verify live authorization and delivery for configured channels.                                      |
+| Office previews                 |          6 | Existing desktop unit tests passed in the full run. Exercise representative Office files in the packaged app.                            |
+| Security                        |          7 | Focused tests passed. Complete the runtime and failure cases listed in the security review.                                              |
+| Reliability                     |          5 | Full unit suite passed after fixing 52 failures. Add process-crash, corrupt-data, and network-loss tests.                                |
+| Performance                     |          4 | One isolated cold start reached the interactive state in 16.56 seconds. Reduce the largest renderer chunks and enforce measured budgets. |
+| Visual polish and accessibility |          5 | Organization and sidebar source scan is clean for the specified patterns. Complete axe and screenshot checks.                            |
+| Mobile                          |          6 | Mobile Jest passed 100 tests. Verify QR pairing, push receipt, and revoked access on a device.                                           |
+| Maintainability                 |          5 | Explicit-type and console ratchets are green in desktop packages. Split the 46 files over 800 lines.                                     |
+| Tests                           |          7 | Desktop baseline tests and mobile Jest pass. Measure coverage and verify end-to-end gates.                                               |
+| Docs                            |          6 | Baseline and execution trace are current. Verify the quick start from a clean clone with screenshots.                                    |
+| Release and CI                  |          6 | Production package build passed and unit tests gate installers. Exercise the release matrix and validate rollback.                       |
 
 ## Metrics
 
