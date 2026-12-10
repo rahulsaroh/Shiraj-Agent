@@ -8,6 +8,7 @@
 ## Current Architecture
 
 ### Renderer Process (has DOM, no Node.js)
+
 ```
 packages/desktop/src/renderer/pages/organization/
 ├── store/
@@ -23,6 +24,7 @@ packages/desktop/src/renderer/pages/organization/
 ```
 
 ### Main Process (has Node.js, no DOM)
+
 ```
 packages/desktop/src/process/services/org/
 ├── orgExecutionEngine.ts       - Main execution engine
@@ -44,14 +46,17 @@ packages/desktop/src/process/services/org/
 ## Trace: OrgChatView → Model Call
 
 ### 1. User Action in OrgChatView
+
 - User sends message in `OrgChatView.tsx`
 - Calls `sendMessage()` which triggers `useOrgStore` actions
 
 ### 2. useOrgStore Actions
+
 - `useOrgStore` has `executeRun()` and `runDirective()` methods
 - These call into `orgDelegationEngine.executeDelegation()`
 
 ### 3. orgDelegationEngine (Renderer)
+
 ```typescript
 // orgDelegationEngine.ts ~line 1500
 async function executeDelegation(delegation) {
@@ -63,6 +68,7 @@ async function executeDelegation(delegation) {
 ```
 
 ### 4. orgToolExecutor (Renderer)
+
 ```typescript
 // orgToolExecutor.ts
 export async function executeTool(toolName, params) {
@@ -72,10 +78,12 @@ export async function executeTool(toolName, params) {
 ```
 
 ### 5. IPC Bridge to Main Process
+
 - `ipcBridge.org.folderTools` → `org:folderTools` IPC channel
 - Main process handler in `orgBridge.ts` calls `folderTools.ts`
 
 ### 6. Main Process Execution
+
 - `orgExecutionEngine.executeRun()` exists but **not called from renderer**
 - `orgRunManager` manages run state but renderer uses its own state
 
@@ -84,17 +92,21 @@ export async function executeTool(toolName, params) {
 ## Key Finding: Two Execution Paths Exist
 
 ### Path A: Renderer-Driven (Currently Active)
+
 ```
 OrgChatView → useOrgStore → orgDelegationEngine → orgToolExecutor → IPC → Main Process (folderTools only)
 ```
+
 - Delegation logic, approval gating, task queue in **renderer**
 - Only file operations go to main process
 - State in `useOrgStore` (Zustand, localStorage)
 
 ### Path B: Main-Driven (Partially Built, Not Connected)
+
 ```
 Main Process: orgExecutionEngine → orgRunManager → orgScheduler → orgBudgetGuard
 ```
+
 - Has complete execution pipeline in main
 - But **not wired** to renderer's chat/send flow
 - Renderer doesn't call `orgExecutionEngine` via IPC
@@ -104,16 +116,18 @@ Main Process: orgExecutionEngine → orgRunManager → orgScheduler → orgBudge
 ## IPC Channels Analysis
 
 ### Renderer → Main (Commands)
-| Channel | Handler | Used By |
-|---------|---------|---------|
-| `org:folderTools` | `folderTools.ts` | `orgToolExecutor` |
-| `org:grantWorkspaceFolder` | `orgBridge.ts` | `ipcBridge.org.grantWorkspaceFolder` |
-| `org:setMasterRoot` | `orgBridge.ts` | `ipcBridge.org.setMasterRoot` |
-| `org:analyzeDepartmentFolder` | `orgBridge.ts` | `ipcBridge.org.orgAnalyzeDepartmentFolder` |
+
+| Channel                       | Handler          | Used By                                    |
+| ----------------------------- | ---------------- | ------------------------------------------ |
+| `org:folderTools`             | `folderTools.ts` | `orgToolExecutor`                          |
+| `org:grantWorkspaceFolder`    | `orgBridge.ts`   | `ipcBridge.org.grantWorkspaceFolder`       |
+| `org:setMasterRoot`           | `orgBridge.ts`   | `ipcBridge.org.setMasterRoot`              |
+| `org:analyzeDepartmentFolder` | `orgBridge.ts`   | `ipcBridge.org.orgAnalyzeDepartmentFolder` |
 
 ### Main → Renderer (Events)
-| Channel | Emitted By | Consumed By |
-|---------|------------|-------------|
+
+| Channel     | Emitted By       | Consumed By                      |
+| ----------- | ---------------- | -------------------------------- |
 | `org:event` | `orgEventLog.ts` | `useOrgStore` (via `onOrgEvent`) |
 
 ---
@@ -121,11 +135,13 @@ Main Process: orgExecutionEngine → orgRunManager → orgScheduler → orgBudge
 ## State Synchronization
 
 ### Renderer State (Source of Truth Currently)
+
 - `useOrgStore` - Zustand with localStorage persistence
 - Members, projects, departments, runs, tasks all in renderer
 - `onOrgEvent` subscribes to main process events
 
 ### Main Process State
+
 - SQLite database (source of truth for persistence)
 - `orgRunManager` tracks runs in memory
 - Not synchronized with renderer's Zustand store
@@ -137,6 +153,7 @@ Main Process: orgExecutionEngine → orgRunManager → orgScheduler → orgBudge
 **The renderer currently executes delegations.** The main process has a complete execution engine (`orgExecutionEngine`, `orgRunManager`, etc.) but it is **not connected** to the user-facing chat flow. The renderer's `orgDelegationEngine` orchestrates everything and only calls main process for file operations via `folderTools`.
 
 ### To Make Main Process the Single Executor:
+
 1. Remove delegation logic from renderer (`orgDelegationEngine`, `orgToolExecutor`, `orgTaskAutoRunner`)
 2. Add IPC commands: `org.runDirective`, `org.approve`, `org.cancel`, `org.resume`
 3. Add IPC events: `org.stateChanged`, `org.runProgress`, `org.approvalRequested`
@@ -148,12 +165,14 @@ Main Process: orgExecutionEngine → orgRunManager → orgScheduler → orgBudge
 ## Security Implications
 
 Current renderer-driven execution means:
+
 - Delegation depth limits enforced in renderer (bypassable)
 - Budget checks in renderer (bypassable)
 - Approval tokens generated in renderer (weaker guarantees)
 - Tasks don't survive window close
 
 Main-process execution would provide:
+
 - Unbypassable depth/budget limits
 - Strong approval token binding
 - True background execution

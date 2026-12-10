@@ -1,12 +1,15 @@
 # Phase R2 Migration Plan: Main-Process-Only Execution
 
 ## Current State
+
 - Renderer has `orgDelegationEngine`, `orgToolExecutor`, `orgTaskAutoRunner` executing delegations
 - Main process has `orgExecutionEngine`, `orgRunManager`, `orgScheduler`, `orgBudgetGuard` but not connected to chat flow
 - Both have approval logic, task queueing, budget checks
 
 ## Goal
+
 Make main process the **single source of truth** for execution:
+
 - Delegation, tool execution, approval gating, queueing, budget checks run **only** in main
 - Renderer sends typed commands (`org.runDirective`, `org.approve`, `org.cancel`, `org.resume`)
 - Renderer receives typed events (`org.stateChanged`, `org.runProgress`, `org.approvalRequested`)
@@ -15,48 +18,61 @@ Make main process the **single source of truth** for execution:
 ## Migration Steps
 
 ### Step 1: IPC Bridge (✅ Done)
+
 - Added `orgRunDirective`, `orgApprove`, `orgCancel`, `orgResume` to ipcBridge
 - Added `orgOnRunProgress`, `orgOnApprovalRequested` event subscriptions
 - Added preload types and handlers
 
 ### Step 2: Create Event Listener Hook (Renderer)
+
 Create `useOrgRunEvents.ts` that:
+
 - Subscribes to `org:run-progress` and `org:approval-requested`
 - Emits Zustand actions to update local state
 
 ### Step 3: Modify useOrgStore to Use Main Process
+
 Replace `OrgDelegationEngine` usage with IPC calls:
+
 - `executeDirective()` → `ipcBridge.org.runDirective()`
 - `approve()` → `ipcBridge.org.approve()`
 - `cancel()` → `ipcBridge.org.cancel()`
 - `resume()` → `ipcBridge.org.resume()`
 
 ### Step 4: Remove Renderer-Side Execution Logic
+
 Delete (not leave dead copies):
+
 - `orgDelegationEngine.ts` - delegation orchestration
 - `orgToolExecutor.ts` - tool execution (keep presentational helpers only)
 - `orgTaskAutoRunner.ts` - auto-runner logic
 - Keep only: `useOrgStore` (as read-model), presentational components
 
 ### Step 5: Persistence Migration (localStorage → SQLite)
+
 - One-time, versioned migration with automatic backup
 - Show plan and wait for approval before running
 
 ### Step 6: Resumability Implementation
+
 - On startup, call `orgExecutionEngine.recoverInFlightRuns()`
 - Show interrupted runs with one-click Resume
 - Duplicate delivery never duplicates work (stable task IDs, idempotent handlers)
 
 ### Step 7: Limits Enforcement in Main
+
 - `MAX_DELEGATION_DEPTH` and all `SECURITY.md` caps enforced in main
 - Tests that exceed each cap
 
 ### Step 8: Background Mode
+
 - Runs continue when window closed (Electron app keeps running)
 - Controlled by visible setting (tray/background)
 
 ### Step 9: Split Oversized Files
+
 Break files >800 lines:
+
 - `useOrgStore.ts` → split by domain (hierarchy, projects, tasks, conversations)
 - `OrgChatView.tsx` → split by feature
 - `OrganizationSiderContent.tsx` → split by section
@@ -75,6 +91,7 @@ Break files >800 lines:
 ## Testing Strategy
 
 For each step:
+
 - Unit tests for new IPC methods
 - Integration tests for renderer→main→renderer flow
 - E2E test: start run, close window, run completes
@@ -84,12 +101,14 @@ For each step:
 ## Rollback Plan
 
 Each step is a separate commit. If issues:
+
 - Revert to previous commit
 - Renderer still has local execution as fallback (until Step 4)
 
 ## Approval Required
 
 Before Step 5 (localStorage → SQLite migration):
+
 - Show migration plan
 - Wait for approval
 - Run with backup
