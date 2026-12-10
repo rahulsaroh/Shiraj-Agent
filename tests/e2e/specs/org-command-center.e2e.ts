@@ -154,9 +154,9 @@ test.describe('Organization Command Center', () => {
     await waitForSettle(page);
 
     // Dismiss master root modal if present
-    const skipBtn = page.getByRole('button', { name: /skip|later|cancel|close/i }).first();
-    if (await skipBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await skipBtn.click();
+    const workspaceDialog = page.getByRole('dialog', { name: 'Organization Master Workspace Folder' });
+    if (await workspaceDialog.isVisible()) {
+      await workspaceDialog.getByRole('button', { name: /^(Skip for now|Cancel)$/ }).click();
     }
 
     // Open Command Center from sidebar or toolbar
