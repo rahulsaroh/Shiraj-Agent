@@ -25,6 +25,7 @@ describe('OrgScheduler', () => {
 
   afterEach(() => {
     scheduler?.stopAll();
+    vi.useRealTimers();
   });
 
   it('registers a job and lists it', () => {
@@ -43,6 +44,21 @@ describe('OrgScheduler', () => {
 
     expect(job.nextRunAt).toBeTypeOf('number');
     expect(job.nextRunAt!).toBeGreaterThan(Date.now() - 1000);
+  });
+
+  it('fires a process-side scheduled job with no renderer attached', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T08:59:58Z'));
+    scheduler = new OrgScheduler();
+    const handler = vi.fn().mockResolvedValue(undefined);
+    scheduler.setHandler(handler);
+    const job = makeJob({ timezone: 'UTC' });
+    scheduler.register(job);
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(job.nextRunAt).toBe(Date.parse('2026-01-02T09:00:00Z'));
   });
 
   it('does not schedule a disabled job (no nextRunAt)', () => {
@@ -97,6 +113,7 @@ describe('OrgScheduler', () => {
     job.nextRunAt = now - 500;
     job.lastRunAt = now - 1000;
 
+    scheduler.handleMissedRuns(now);
     scheduler.handleMissedRuns(now);
     expect(handler).toHaveBeenCalledTimes(1);
     expect(handler).toHaveBeenCalledWith(job);

@@ -55,15 +55,10 @@ export class OrgScheduler {
 
   private schedule(job: OrgJob): void {
     try {
-      const cron = new Cron(job.schedule, { timezone: job.timezone }, async () => {
+      const cron = new Cron(job.schedule, { timezone: job.timezone }, (instance) => {
         const current = this.jobs.get(job.id);
         if (!current || !current.enabled) return;
-        current.lastRunAt = Date.now();
-        try {
-          await this.handler?.(current);
-        } catch (err) {
-          logger.error('org job failed', err);
-        }
+        return this.fire(current, Date.now(), instance);
       });
       this.timers.set(job.id, cron);
       const next = cron.nextRun();
@@ -73,13 +68,23 @@ export class OrgScheduler {
     }
   }
 
+  private async fire(job: OrgJob, now: number, timer: Cron | undefined): Promise<void> {
+    job.lastRunAt = now;
+    job.nextRunAt = timer?.nextRun(new Date(now))?.getTime();
+    try {
+      await this.handler?.(job);
+    } catch (err) {
+      logger.error('org job failed', err);
+    }
+  }
+
   handleMissedRuns(now: number = Date.now()): void {
     for (const job of this.jobs.values()) {
       if (!job.enabled || !job.lastRunAt) continue;
       if (job.missedRunPolicy === 'run-once-on-resume') {
         // fire once if a run was missed (nextRunAt in past)
         if (job.nextRunAt && job.nextRunAt < now) {
-          void this.handler?.(job);
+          void this.fire(job, now, this.timers.get(job.id));
         }
       }
     }
