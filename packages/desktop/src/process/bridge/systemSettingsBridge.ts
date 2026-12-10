@@ -15,6 +15,7 @@
 import { ipcBridge } from '@/common';
 import { ProcessConfig } from '@process/utils/initStorage';
 import { DEFAULT_LANGUAGE } from '@/common/config/i18n';
+import { electronPowerSaveBlocker } from '@/common/electronSafe';
 import type { PetSize } from '@process/pet/petTypes';
 import { createOrUpdateTray, destroyTray, setCloseToTrayEnabled } from '@process/utils/tray';
 import { readCloseToTraySetting, writeCloseToTraySetting } from '@process/utils/closeToTraySetting';
@@ -37,7 +38,6 @@ function getBackgroundExecutionEnabled(): boolean {
 }
 
 function setBackgroundExecutionBlocker(enabled: boolean): void {
-  const { electronPowerSaveBlocker } = require('@/common/electronSafe');
   if (enabled && _backgroundExecutionBlockerId === null && electronPowerSaveBlocker) {
     _backgroundExecutionBlockerId = electronPowerSaveBlocker.start('prevent-app-suspension');
   } else if (!enabled && _backgroundExecutionBlockerId !== null && electronPowerSaveBlocker) {
