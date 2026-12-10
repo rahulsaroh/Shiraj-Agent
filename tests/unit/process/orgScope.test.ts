@@ -26,6 +26,14 @@ describe('Phase 1: OrgScope & Master Root Hardening', () => {
   let validDir: string;
   let testFile: string;
 
+  it('contains no developer-specific workspace paths', () => {
+    const source = fs.readFileSync(
+      new URL('../../../packages/desktop/src/process/services/org/orgScope.ts', import.meta.url),
+      'utf8'
+    );
+    expect(source).not.toMatch(/(?:[a-z]:[\\/]+Users[\\/]+[\w.-]+|[a-z]:[\\/]+Rahul[\\/]+|file:\/\/\/[a-z]:\/)/i);
+  });
+
   beforeEach(() => {
     tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'org-scope-test-'));
     validDir = path.join(tempRoot, 'my-company');
