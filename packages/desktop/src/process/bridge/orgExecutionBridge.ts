@@ -9,7 +9,13 @@ import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('orgExecutionBridge');
 import { bridge } from '@/common/platform/bridge';
 import type { OrgEngineContext } from '../services/org/orgExecutionEngine';
-import { executeDirective, recoverInFlightRuns, resumeRun, isEngineBusy } from '../services/org/orgExecutionEngine';
+import {
+  cancelRun,
+  executeDirective,
+  recoverInFlightRuns,
+  resumeRun,
+  isEngineBusy,
+} from '../services/org/orgExecutionEngine';
 import { orgRunManager } from '../services/org/orgRunManager';
 import { orgStorageService } from '../services/org/orgStorageService';
 import { setOrgEventBroadcast, emitOrgEvent, type OrgEvent } from '../services/org/orgEventBus';
@@ -107,6 +113,15 @@ export function registerOrgExecutionBridge(): void {
       }
     }
   );
+
+  ipcMain.handle('org:cancel', (_event, params: unknown): void => {
+    if (!isRecord(params) || typeof params.runId !== 'string') {
+      throw new Error('Invalid org:cancel arguments');
+    }
+    if (!cancelRun(params.runId)) {
+      throw new Error('Organization run is no longer active');
+    }
+  });
 
   ipcMain.handle(
     'org:resumeRun',

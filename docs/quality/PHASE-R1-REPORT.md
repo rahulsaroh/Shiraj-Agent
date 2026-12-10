@@ -39,7 +39,9 @@ The starting checkout was `794d688e8` after rebasing onto `origin/main`.
 
 The full Vitest rerun passed 6,359 tests with zero failures and seven skips.
 
-The first full test run and local installer build overlapped. The packaging fixture in `tests/unit/bootstrap/buildWithBuilder.test.ts` moved the shared `out` directory while the build was writing to it. The fixture will run the real build script from a temporary project containing copies of the package manifest and NSIS template. Cleanup applies to that project only. Reverting the isolated test change restores the original test setup.
+The first full test run and local installer build overlapped. The packaging fixture in `tests/unit/bootstrap/buildWithBuilder.test.ts` moved the shared `out` directory while the build was writing to it. The fixture now runs the real build script from a temporary project containing copies of the package manifest and NSIS template. Cleanup applies to that project only. Reverting the isolated test change restores the original test setup.
+
+The local retry built `out/Shiraj Agent-2.2.2-win-x64.exe` from the R1 working tree. The installer was 408,055,866 bytes with SHA-256 `ec9297d2fccaf6524449dab9f1a3b3a251b1155144c9a8a3850e8c48a724a055`. This was a local build of the existing version.
 
 | Check                            | Result                                                                                                                                                                                                                                                                                                             |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

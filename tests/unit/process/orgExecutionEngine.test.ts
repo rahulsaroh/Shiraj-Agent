@@ -6,6 +6,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  cancelRun,
   executeDirective,
   ORG_RUNAWAY_CAPS,
   resetOrgRunManager,
@@ -52,12 +53,59 @@ describe('OrgExecutionEngine', () => {
     expect(runStep).toHaveBeenCalledTimes(1);
     expect(runStep).toHaveBeenCalledWith({
       runId: 'run-key-1',
+      signal: expect.any(AbortSignal),
       directive: 'Analyze the master folder',
       depth: 0,
       projectId: undefined,
       departmentId: undefined,
       teamId: undefined,
     });
+  });
+
+  it('aborts the active executor and persists cancellation for duplicate delivery', async () => {
+    const manager = newManager();
+    setOrgRunManagerForTests(manager);
+    const idempotencyKey = 'key-cancel';
+    const runId = `run-${idempotencyKey}`;
+    const started = Promise.withResolvers<void>();
+    const runStep = vi.fn<NonNullable<Parameters<typeof executeDirective>[0]['runStep']>>(({ signal }) => {
+      started.resolve();
+      return new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    });
+    const input = ctx({ idempotencyKey, runStep });
+    const pending = executeDirective(input);
+    await started.promise;
+    expect(cancelRun(runId)).toBe(true);
+    await expect(pending).resolves.toMatchObject({ success: false, status: 'cancelled' });
+    await expect(manager.getRun(runId)).resolves.toMatchObject({ status: 'cancelled' });
+    await expect(manager.getDirective(idempotencyKey)).resolves.toMatchObject({ status: 'cancelled' });
+    await expect(executeDirective(input)).resolves.toMatchObject({ status: 'cancelled' });
+    expect(runStep).toHaveBeenCalledTimes(1);
+    expect(cancelRun(runId)).toBe(false);
+  });
+
+  it('holds excess work outside the executor until a slot is available', async () => {
+    const release = Promise.withResolvers<{ success: boolean; summary: string }>();
+    const runStep = vi.fn(() => release.promise);
+    const active = Array.from({ length: ORG_RUNAWAY_CAPS.MAX_CONCURRENT_RUNS }, (_, index) =>
+      executeDirective(ctx({ idempotencyKey: `key-slot-${index}`, runStep }))
+    );
+    const extra = ctx({
+      idempotencyKey: 'key-extra',
+      runStep: vi.fn().mockResolvedValue({ success: true, summary: 'done' }),
+    });
+
+    try {
+      await expect(executeDirective(extra)).resolves.toMatchObject({ status: 'queued', success: false });
+      expect(extra.runStep).not.toHaveBeenCalled();
+    } finally {
+      release.resolve({ success: true, summary: 'done' });
+      await Promise.all(active);
+    }
+
+    await expect(executeDirective(extra)).resolves.toMatchObject({ status: 'completed', success: true });
   });
 
   it('enforces MAX_DELEGATION_DEPTH (6): deeper directives halt', async () => {

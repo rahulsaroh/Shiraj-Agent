@@ -443,7 +443,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   orgApprove: (params: { requestId: string; decision: 'allow' | 'allow_always' | 'deny'; alwaysAllow?: boolean }) =>
     ipcRenderer.invoke('org:approve', params),
   orgCancel: (params: { runId: string }) => ipcRenderer.invoke('org:cancel', params),
-  orgResume: (params: { runId: string }) => ipcRenderer.invoke('org:resume', params),
+  orgResume: async (params: { runId: string }): Promise<void> => {
+    const result: { ok: boolean; error?: string } = await ipcRenderer.invoke('org:resumeRun', params);
+    if (!result.ok) throw new Error(result.error);
+  },
   orgOnRunProgress: (
     callback: (event: {
       type: 'progress' | 'completed' | 'failed' | 'cancelled';

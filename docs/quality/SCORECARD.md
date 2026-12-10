@@ -1,6 +1,14 @@
 # Round 2 interim scorecard
 
-**Date** 2026-12-10. Scores use evidence collected during this pass. Ten requires every applicable acceptance check to pass. This scorecard is for the draft branch.
+**Date** 2026-12-10. The scores below are the Round 2 checkpoint. The follow-up on `main` is recorded separately above those scores. Ten requires every applicable acceptance check to pass.
+
+## Follow-up on main
+
+- R1 passed the local lint, TypeScript, test, and path checks. The i18n checker passed with warnings. The local Windows x64 installer built, and the previous tagged release verified all four Windows and Linux targets. [R1 report](PHASE-R1-REPORT.md)
+- R2 is open. Desktop chat still executes through the renderer, and the main process has no production executor for a fresh or resumed directive. The main engine now handles cooperative cancellation. The migration definitions were split without changing their order or contents. [Execution trace](../architecture/org-execution-trace.md)
+- This follow-up did not advance the R3–R8 exit gates. The two passing packaged Organization tests covered shell approval and task persistence across reload. They used the R1 build.
+
+The follow-up `bun run quality:report` counted 45 non-test files over 800 lines, compared with 45 at the initial baseline and 46 at the Round 2 checkpoint. The renderer still has 82 raw interactive elements, 371 hex literals, and 399 emoji-range matches. It has 3,607 missing locale keys. The existing R1 renderer output measured 155,329,578 bytes.
 
 ## Phase report
 

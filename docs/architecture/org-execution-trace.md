@@ -23,6 +23,11 @@ Model permission decisions return through the conversation confirmation endpoint
 
 `orgExecutionBridge.ts` broadcasts events through the registered renderer and remote channels. `useOrgStore.ts` subscribes to Organization events and applies recognized event payloads to the store. Event handling does not yet make the store a read-only projection.
 
-The typed `org.approve` and `org.cancel` adapters have preload methods. No main-process handler registers either channel. Existing approvals use the conversation and guarded-tool endpoints. The main run's approval, cancellation, and resume behavior therefore needs verification through its own IPC commands before the chat can switch over.
+The typed `org.approve` adapter has a preload method but no main-process handler. Existing approvals use the conversation and guarded-tool endpoints. The main engine exposes cooperative cancellation through `org.cancel` and routes `org.resume` to the persisted-run handler. The resume handler still needs a production executor, and the desktop chat still uses its renderer execution path.
 
 The cutover needs a production agent-turn adapter in main, an interruption and resume contract, and end-to-end tests that demonstrate authorization and execution while the window is closed. See [the migration plan](PHASE-R2-MIGRATION-PLAN.md).
+
+## Verification
+
+- The packaged Windows build passed both cases in `tests/e2e/specs/org-command-center.e2e.ts` using a temporary profile. The cases verify approval and rejection of an Organization shell request, plus goal and task persistence after a reload. This build predates the main run cancellation change.
+- `tests/unit/process/orgExecutionEngine.test.ts` verifies that a main-process executor receives an abort signal, a completed cancellation persists in SQLite, and duplicate delivery returns the cancelled result. The concurrency test verifies that the executor is skipped when all four slots are occupied. It retries the deferred directive after those slots are released.

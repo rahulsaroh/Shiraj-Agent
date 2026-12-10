@@ -52,6 +52,7 @@ export interface OrgEngineContext {
   /** Optional callback performing the actual agent-turn work for this directive. */
   runStep?: (params: {
     runId: string;
+    signal: AbortSignal;
     directive: string;
     depth: number;
     projectId?: string;
@@ -83,7 +84,8 @@ export interface OrgEngineLog {
 }
 
 const directiveResults = new Map<string, OrgEngineResult>();
-const runningDirectives = new Map<string, Promise<OrgEngineResult>>();
+type RunCancellation = { controller: AbortController; finalizing: boolean };
+const runningDirectives = new Map<string, { execution: Promise<OrgEngineResult>; cancellation: RunCancellation }>();
 
 function checkConcurrency(): { allowed: boolean; runningCount: number } {
   const running = runningDirectives.size;
@@ -132,6 +134,7 @@ function emitProgress(runId: string, directiveId: string, status: OrgRunStatus, 
  */
 export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngineResult> {
   const directiveId = ctx.idempotencyKey;
+  const runId = `run-${directiveId}`;
 
   // Idempotency: return an existing completed/in-progress run for this key.
   const existing = directiveResults.get(directiveId);
@@ -139,12 +142,11 @@ export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngine
     logger.info('[orgExecutionEngine] Duplicate directive ignored (idempotent):', directiveId);
     return existing;
   }
-  const pending = runningDirectives.get(directiveId);
+  const pending = runningDirectives.get(runId);
   if (pending) {
-    return pending;
+    return pending.execution;
   }
 
-  const runId = `run-${directiveId}`;
   const depth = Math.max(0, ctx.depth);
   const stoppedByDepthLimit = depth > ORG_RUNAWAY_CAPS.MAX_DELEGATION_DEPTH;
 
@@ -179,12 +181,13 @@ export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngine
     };
   }
 
-  const execution = executeNewDirective(ctx, runId, depth, stoppedByDepthLimit);
-  runningDirectives.set(directiveId, execution);
+  const cancellation = { controller: new AbortController(), finalizing: false };
+  const execution = executeNewDirective(ctx, runId, depth, stoppedByDepthLimit, cancellation);
+  runningDirectives.set(runId, { execution, cancellation });
   try {
     return await execution;
   } finally {
-    runningDirectives.delete(directiveId);
+    runningDirectives.delete(runId);
   }
 }
 
@@ -192,7 +195,8 @@ async function executeNewDirective(
   ctx: OrgEngineContext,
   runId: string,
   depth: number,
-  stoppedByDepthLimit: boolean
+  stoppedByDepthLimit: boolean,
+  cancellation: RunCancellation
 ): Promise<OrgEngineResult> {
   const directiveId = ctx.idempotencyKey;
   const prior = await runManager.getRun(runId);
@@ -255,11 +259,13 @@ async function executeNewDirective(
   await runManager.updateRun(runId, { status: 'running' });
 
   const logs: OrgEngineLog[] = [];
+  const { signal } = cancellation.controller;
   let success = false;
   let summary = '';
   let resultPayload: string | undefined;
 
   try {
+    signal.throwIfAborted();
     if (stoppedByDepthLimit) {
       throw new Error(`Delegation depth ${depth} exceeds maximum ${ORG_RUNAWAY_CAPS.MAX_DELEGATION_DEPTH}`);
     }
@@ -269,12 +275,14 @@ async function executeNewDirective(
     }
     const step = await ctx.runStep({
       runId,
+      signal,
       directive: ctx.directive,
       depth,
       projectId: ctx.projectId,
       departmentId: ctx.departmentId,
       teamId: ctx.teamId,
     });
+    signal.throwIfAborted();
     success = step.success;
     summary = step.summary;
     resultPayload = step.resultPayload;
@@ -282,14 +290,15 @@ async function executeNewDirective(
     logs.push(logEntry(ctx.fromNodeId, ctx.toNodeId, summary, success ? 'completed' : 'error', depth));
   } catch (err) {
     success = false;
-    summary = err instanceof Error ? err.message : String(err);
+    summary = signal.aborted ? 'Organization run cancelled.' : err instanceof Error ? err.message : String(err);
     logs.push(logEntry(ctx.fromNodeId, ctx.toNodeId, summary, 'error', depth));
-    logger.error('[orgExecutionEngine] Directive failed:', directiveId, err);
+    if (!signal.aborted) logger.error('[orgExecutionEngine] Directive failed:', directiveId, err);
   }
 
-  const finalStatus: OrgRunStatus = success ? 'completed' : 'failed';
+  cancellation.finalizing = true;
+  const finalStatus = signal.aborted ? 'cancelled' : success ? 'completed' : 'failed';
   await runManager.completeRun(runId, finalStatus, resultPayload);
-  await runManager.updateDirectiveStatus(directiveId, success ? 'completed' : 'failed');
+  await runManager.updateDirectiveStatus(directiveId, finalStatus);
 
   emitProgress(runId, directiveId, finalStatus, ctx.toNodeId, summary);
 
@@ -305,6 +314,14 @@ async function executeNewDirective(
   };
   directiveResults.set(directiveId, result);
   return result;
+}
+
+/** Request cooperative cancellation while a main-process directive is active. */
+export function cancelRun(runId: string): boolean {
+  const running = runningDirectives.get(runId);
+  if (!running || running.cancellation.finalizing) return false;
+  running.cancellation.controller.abort();
+  return true;
 }
 
 /** True while at least one directive is active. */
