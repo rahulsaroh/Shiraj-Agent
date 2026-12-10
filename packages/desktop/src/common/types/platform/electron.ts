@@ -459,6 +459,37 @@ export interface ElectronBridgeAPI {
     allowedWorkspace: string;
     options?: { timeoutMs?: number; requiresApproval?: boolean; approvalToken?: string };
   }) => Promise<unknown>;
+  orgRunDirective?: (params: {
+    directive: string;
+    fromNodeId: string;
+    toNodeId: string;
+    projectId: string;
+    departmentId: string;
+    teamId: string;
+    idempotencyKey?: string;
+    depth?: number;
+  }) => Promise<{ runId: string; directiveId: string }>;
+  orgApprove?: (params: {
+    requestId: string;
+    decision: 'allow' | 'allow_always' | 'deny';
+    alwaysAllow?: boolean;
+  }) => Promise<void>;
+  orgCancel?: (params: { runId: string }) => Promise<void>;
+  orgResume?: (params: { runId: string }) => Promise<void>;
+  orgOnRunProgress?: (callback: (event: {
+    type: 'progress' | 'completed' | 'failed' | 'cancelled';
+    runId: string;
+    progress?: number;
+    message?: string;
+    error?: string;
+  }) => void) => () => void;
+  orgOnApprovalRequested?: (callback: (event: {
+    requestId: string;
+    runId: string;
+    tool: string;
+    params: Record<string, unknown>;
+    message: string;
+  }) => void) => () => void;
   orgApproveCommand?: (params: {
     command: string;
     cwd: string;

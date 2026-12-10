@@ -3366,6 +3366,74 @@ export const org = {
       ? window.electronAPI.orgClearCheckpoints(params)
       : Promise.resolve(0),
 
+  // Main-process execution commands
+  runDirective: async (params: {
+    directive: string;
+    fromNodeId: string;
+    toNodeId: string;
+    projectId: string;
+    departmentId: string;
+    teamId: string;
+    idempotencyKey?: string;
+    depth?: number;
+  }): Promise<{ runId: string; directiveId: string }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgRunDirective) {
+      return window.electronAPI.orgRunDirective(params);
+    }
+    throw new Error('runDirective is only supported in desktop mode');
+  },
+
+  approve: async (params: {
+    requestId: string;
+    decision: 'allow' | 'allow_always' | 'deny';
+    alwaysAllow?: boolean;
+  }): Promise<void> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgApprove) {
+      return window.electronAPI.orgApprove(params);
+    }
+    throw new Error('approve is only supported in desktop mode');
+  },
+
+  cancel: async (params: { runId: string }): Promise<void> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgCancel) {
+      return window.electronAPI.orgCancel(params);
+    }
+    throw new Error('cancel is only supported in desktop mode');
+  },
+
+  resume: async (params: { runId: string }): Promise<void> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgResume) {
+      return window.electronAPI.orgResume(params);
+    }
+    throw new Error('resume is only supported in desktop mode');
+  },
+
+  onRunProgress: (callback: (event: {
+    type: 'progress' | 'completed' | 'failed' | 'cancelled';
+    runId: string;
+    progress?: number;
+    message?: string;
+    error?: string;
+  }) => void) => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgOnRunProgress) {
+      return window.electronAPI.orgOnRunProgress(callback);
+    }
+    return () => {};
+  },
+
+  onApprovalRequested: (callback: (event: {
+    requestId: string;
+    runId: string;
+    tool: string;
+    params: Record<string, unknown>;
+    message: string;
+  }) => void) => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgOnApprovalRequested) {
+      return window.electronAPI.orgOnApprovalRequested(callback);
+    }
+    return () => {};
+  },
+
   killCommand: (params: { commandId: string }) =>
     typeof window !== 'undefined' && window.electronAPI?.orgKillCommand
       ? window.electronAPI.orgKillCommand(params)

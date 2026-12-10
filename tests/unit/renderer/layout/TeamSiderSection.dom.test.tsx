@@ -46,6 +46,27 @@ vi.mock('@renderer/pages/team/hooks/useTeamList', () => ({
   }),
 }));
 
+vi.mock('@/common', () => ({
+  ipcBridge: {
+    org: {
+      onOrgEvent: vi.fn((callback: (event: unknown) => void) => {
+        // Return unsubscribe function
+        return vi.fn();
+      }),
+      loadData: vi.fn(async () => null),
+      saveData: vi.fn(async () => undefined),
+    },
+    team: {
+      list: { invoke: vi.fn() },
+      remove: { invoke: vi.fn() },
+      listChanged: eventChannel,
+      created: eventChannel,
+      removed: eventChannel,
+      renamed: eventChannel,
+    },
+  },
+}));
+
 vi.mock('@renderer/pages/team/hooks/useSiderTeamBadges', () => ({
   useSiderTeamBadges: () => fixtures.teamBadgeCounts,
 }));

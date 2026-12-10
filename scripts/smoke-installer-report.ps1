@@ -8,15 +8,20 @@ $statusPath = Join-Path $env:TEMP 'aionui-installer-report.json'
 
 Remove-Item -LiteralPath $statusPath -Force -ErrorAction SilentlyContinue
 
+$testInstallPath = Join-Path $env:TEMP 'AionUi smoke install'
+$testInstallPathJson = ConvertTo-Json -InputObject $testInstallPath -Compress
+
 @(
   '{"schemaVersion":1,"event":"session-begin","session":"smoke","version":"2.1.28"}'
-  '{"schemaVersion":1,"event":"failure","session":"smoke","version":"2.1.28","updated":true,"code":"E1003","phase":"atomic-failed","failedPath":"C:\\Users\\huang\\AppData\\Local\\Programs\\AionUi","blockingProcesses":[],"fallbackReason":"restart-manager-no-process","message":"Windows did not identify a specific locking process. Close terminals, editors, and file managers opened in the install folder."}'
+  ('{"schemaVersion":1,"event":"failure","session":"smoke","version":"2.1.28","updated":true,"code":"E1003","phase":"atomic-failed","failedPath":__PATH__,"blockingProcesses":[],"fallbackReason":"restart-manager-no-process","message":"Windows did not identify a specific locking process. Close terminals, editors, and file managers opened in the install folder."}'.Replace('__PATH__', $testInstallPathJson))
 ) | Set-Content -LiteralPath $logPath -Encoding UTF8
 
-$detail = 'wrapperCode=E1002 old-uninstaller exitCode=2 uninstallerDetail=- Outer installer: previous uninstaller exited with code 2
+$detail = @"
+wrapperCode=E1002 old-uninstaller exitCode=2 uninstallerDetail=- Outer installer: previous uninstaller exited with code 2
 - Inner failure: E1003 phase atomic-failed
-- File or folder: C:\Users\huang\AppData\Local\Programs\AionUi
-- Blocking process: Windows did not identify a specific locking process. Close terminals, editors, and file managers opened in the install folder.'
+- File or folder: $testInstallPath
+- Blocking process: Windows did not identify a specific locking process. Close terminals, editors, and file managers opened in the install folder.
+"@
 
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $reportScript `
   -Dsn ' ' `

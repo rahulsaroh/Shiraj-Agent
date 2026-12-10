@@ -186,7 +186,7 @@ describe('Hardened Browser Automation Test Suite', () => {
     expect(emittedEvent).not.toBeNull();
     expect(emittedEvent.category).toBe('payment');
     expect(emittedEvent.confirmation.command_type).toBe('browser_action');
-    expect(emittedEvent.confirmation.options.length).toBe(2);
+    expect(emittedEvent.confirmation.options.length).toBe(3);
 
     // Responding with approval unblocks execution
     sensitiveService.respondApproval(emittedEvent.id, true);

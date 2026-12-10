@@ -63,6 +63,7 @@ vi.mock('@/common', () => ({
       getProjects: vi.fn(async () => []),
       saveProjects: vi.fn(async () => true),
       getMembers: vi.fn(async () => []),
+      onOrgEvent: vi.fn(() => vi.fn()),
     },
     dialog: {
       showOpen: { invoke: vi.fn(async () => []) },

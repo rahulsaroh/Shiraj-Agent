@@ -422,6 +422,71 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   orgApprovalDecision: (params: { requestId: string; decision: 'allow' | 'allow_always' | 'deny' }) =>
     ipcRenderer.send('org:approval-decision', params),
+  onOrgEvent: (callback: (payload: { type: string; payload?: unknown }) => void) => {
+    const subscription = (_event: unknown, payload: unknown) =>
+      callback(payload as { type: string; payload?: unknown });
+    ipcRenderer.on('org:event', subscription);
+    return () => {
+      ipcRenderer.removeListener('org:event', subscription);
+    };
+  },
+  orgRunDirective: (params: {
+    directive: string;
+    fromNodeId: string;
+    toNodeId: string;
+    projectId: string;
+    departmentId: string;
+    teamId: string;
+    idempotencyKey?: string;
+    depth?: number;
+  }) => ipcRenderer.invoke('org:runDirective', params),
+  orgApprove: (params: {
+    requestId: string;
+    decision: 'allow' | 'allow_always' | 'deny';
+    alwaysAllow?: boolean;
+  }) => ipcRenderer.invoke('org:approve', params),
+  orgCancel: (params: { runId: string }) => ipcRenderer.invoke('org:cancel', params),
+  orgResume: (params: { runId: string }) => ipcRenderer.invoke('org:resume', params),
+  orgOnRunProgress: (callback: (event: {
+    type: 'progress' | 'completed' | 'failed' | 'cancelled';
+    runId: string;
+    progress?: number;
+    message?: string;
+    error?: string;
+  }) => void) => {
+    const subscription = (_event: unknown, payload: unknown) =>
+      callback(payload as {
+        type: 'progress' | 'completed' | 'failed' | 'cancelled';
+        runId: string;
+        progress?: number;
+        message?: string;
+        error?: string;
+      });
+    ipcRenderer.on('org:run-progress', subscription);
+    return () => {
+      ipcRenderer.removeListener('org:run-progress', subscription);
+    };
+  },
+  orgOnApprovalRequested: (callback: (event: {
+    requestId: string;
+    runId: string;
+    tool: string;
+    params: Record<string, unknown>;
+    message: string;
+  }) => void) => {
+    const subscription = (_event: unknown, payload: unknown) =>
+      callback(payload as {
+        requestId: string;
+        runId: string;
+        tool: string;
+        params: Record<string, unknown>;
+        message: string;
+      });
+    ipcRenderer.on('org:approval-requested', subscription);
+    return () => {
+      ipcRenderer.removeListener('org:approval-requested', subscription);
+    };
+  },
   orgCreateCheckpoint: (params: { projectId: string; projectFolder: string }) =>
     ipcRenderer.invoke('org:createCheckpoint', params),
   orgUndoCheckpoint: (params: { projectId: string; projectFolder: string }) =>
@@ -516,29 +581,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.off('desktopControl:approvalRequested', handler);
     };
   },
-  // Org main-process execution commands + event stream
-  orgRunDirective: (params: {
-    fromNodeId: string;
-    toNodeId: string;
-    directive: string;
-    depth: number;
-    projectId?: string;
-    departmentId?: string;
-    teamId?: string;
-    priority?: 'low' | 'normal' | 'high' | 'urgent';
-    idempotencyKey: string;
-  }) => ipcRenderer.invoke('org:runDirective', params),
-  orgResumeRun: (params: { runId: string }) => ipcRenderer.invoke('org:resumeRun', params),
-  orgRecoverRuns: () => ipcRenderer.invoke('org:recoverRuns'),
-  orgGetRunState: (params?: { runId?: string }) => ipcRenderer.invoke('org:getRunState', params ?? {}),
   orgExportLocalStorage: (params: { bundle: unknown }) => ipcRenderer.invoke('org:exportLocalStorage', params),
-  onOrgEvent: (callback: (event: unknown) => void) => {
-    const handler = (_event: unknown, payload: unknown) => callback(payload);
-    ipcRenderer.on('org:event', handler);
-    return () => {
-      ipcRenderer.off('org:event', handler);
-    };
-  },
   // Local Jarvis Voice & Adaptive Memory APIs
   voiceGetStatus: () => ipcRenderer.invoke('voice:getStatus'),
   voiceGetSettings: () => ipcRenderer.invoke('voice:getSettings'),

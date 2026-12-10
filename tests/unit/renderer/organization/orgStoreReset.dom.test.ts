@@ -24,6 +24,7 @@ vi.mock('@/common', () => ({
       saveProjects: vi.fn().mockResolvedValue(true),
       departmentFolder: vi.fn().mockResolvedValue({ success: false }),
       grantWorkspaceFolder: vi.fn().mockResolvedValue({ valid: true, resolved: '' }),
+      onOrgEvent: vi.fn(() => vi.fn()),
     },
     cron: {
       onJobExecuted: { on: vi.fn() },

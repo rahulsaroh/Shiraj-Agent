@@ -1502,7 +1502,7 @@ export class OrgDelegationEngine {
                   call_id: callId,
                   msg_id: m.msg_id || '',
                   data: confirmData,
-                  always_allow: autoApproveMode === 'all',
+                  always_allow: false,
                 })
                 .catch((confirmErr) => {
                   const err = `Failed to auto-resolve permission for ${desc || callId}: ${confirmErr instanceof Error ? confirmErr.message : String(confirmErr)}`;

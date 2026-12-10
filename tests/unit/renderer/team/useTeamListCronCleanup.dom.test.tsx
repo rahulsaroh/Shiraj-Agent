@@ -17,6 +17,11 @@ vi.mock('@/renderer/hooks/context/AuthContext', () => ({
 
 vi.mock('@/common', () => ({
   ipcBridge: {
+    org: {
+      onOrgEvent: vi.fn(() => vi.fn()),
+      loadData: vi.fn(async () => null),
+      saveData: vi.fn(async () => undefined),
+    },
     cron: {
       removeJob: { invoke: vi.fn() },
     },

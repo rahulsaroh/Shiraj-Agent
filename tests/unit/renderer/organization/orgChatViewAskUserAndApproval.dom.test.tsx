@@ -70,6 +70,7 @@ vi.mock('@/common', () => ({
       saveData: vi.fn(async () => undefined),
       loadData: vi.fn(async () => null),
       onLiveStep: vi.fn(() => () => {}),
+      onOrgEvent: vi.fn(() => () => {}),
     },
     conversation: { stop: { invoke: vi.fn(async () => undefined) } },
   },

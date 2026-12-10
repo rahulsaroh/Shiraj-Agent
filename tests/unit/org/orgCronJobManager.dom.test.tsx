@@ -150,7 +150,7 @@ describe('Org Automations UI', () => {
       </MemoryRouter>
     );
 
-    const automationsEntry = screen.getByText('Jobs');
+    const automationsEntry = screen.getByText('Automations');
     expect(automationsEntry).toBeTruthy();
     fireEvent.click(automationsEntry);
     expect(screen.getByText('Org Automations & Schedules')).toBeTruthy();

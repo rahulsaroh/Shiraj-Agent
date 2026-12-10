@@ -4,6 +4,7 @@
  */
 
 import '@testing-library/jest-dom/vitest';
+import { vi } from 'vitest';
 
 // Make this a module
 
@@ -27,6 +28,17 @@ declare global {
 }
 
 const noop = () => Promise.resolve();
+
+// Mock useOrgStore for tests that need it
+const useOrgStoreMock = {
+  getOrgStoreSnapshot: vi.fn().mockReturnValue({
+    projects: [],
+    members: [],
+    masterRoot: '',
+  }),
+  setOrgStoreSnapshot: vi.fn(),
+  clearOrgStore: vi.fn(),
+};
 
 // Mock Electron APIs for testing
 const windowControlsMock = {
@@ -95,5 +107,57 @@ if (typeof globalThis.localStorage === 'undefined' || typeof globalThis.localSto
   Object.defineProperty(globalThis, 'localStorage', { value: localStorageMock, writable: true });
   if (typeof window !== 'undefined') {
     Object.defineProperty(window, 'localStorage', { value: localStorageMock, writable: true });
+  }
+}
+
+// Mock ipcBridge.org for tests that use useOrgStore
+if (typeof globalThis.ipcBridge === 'undefined') {
+  const ipcBridgeMock = {
+    org: {
+      onOrgEvent: vi.fn(() => vi.fn()),
+      loadData: vi.fn(async () => null),
+      saveData: vi.fn(async () => undefined),
+      getMembers: vi.fn(async () => []),
+      getProjects: vi.fn(async () => []),
+      saveProjects: vi.fn(async () => true),
+      getMasterRoot: vi.fn().mockResolvedValue(''),
+      assertWithinScope: vi.fn().mockResolvedValue({ allowed: true, resolved: '' }),
+      departmentFolder: vi.fn().mockResolvedValue({ success: false }),
+      grantWorkspaceFolder: vi.fn().mockResolvedValue({ valid: true, resolved: '' }),
+    },
+    cron: {
+      onJobExecuted: { on: vi.fn() },
+      updateJob: { invoke: vi.fn().mockResolvedValue(undefined) },
+      runNow: { invoke: vi.fn().mockResolvedValue(undefined) },
+    },
+    conversation: {
+      create: vi.fn().mockResolvedValue({ id: 'conv-mock' }),
+      sendMessage: vi.fn().mockResolvedValue(undefined),
+      responseStream: { on: vi.fn() },
+    },
+    assistants: {
+      list: { invoke: vi.fn().mockResolvedValue([]) },
+      get: { invoke: vi.fn().mockResolvedValue({}) },
+      create: { invoke: vi.fn().mockResolvedValue({}) },
+      update: { invoke: vi.fn().mockResolvedValue({}) },
+      delete: { invoke: vi.fn().mockResolvedValue({}) },
+    },
+    fs: {
+      getFilesByDir: { invoke: vi.fn(async () => []) },
+    },
+    shell: {
+      openFile: { invoke: vi.fn(async () => undefined) },
+      openFolderWith: { invoke: vi.fn(async () => undefined) },
+    },
+    dialog: {
+      showOpen: { invoke: vi.fn(async () => []) },
+    },
+    httpBridge: {
+      request: { invoke: vi.fn(async () => ({})) },
+    },
+  };
+  Object.defineProperty(globalThis, 'ipcBridge', { value: ipcBridgeMock, writable: true });
+  if (typeof window !== 'undefined') {
+    Object.defineProperty(window, 'ipcBridge', { value: ipcBridgeMock, writable: true });
   }
 }

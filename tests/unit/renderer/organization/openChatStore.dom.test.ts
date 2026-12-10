@@ -23,6 +23,7 @@ vi.mock('@/common', () => ({
       getMembers: vi.fn(async () => []),
       getProjects: vi.fn(async () => []),
       saveProjects: vi.fn(async () => true),
+      onOrgEvent: vi.fn(() => vi.fn()),
     },
   },
 }));

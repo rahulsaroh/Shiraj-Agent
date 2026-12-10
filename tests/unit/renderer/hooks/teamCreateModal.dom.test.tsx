@@ -113,6 +113,11 @@ vi.mock('@/common', () => ({
       addAgent: { invoke: (...args: unknown[]) => addAgentInvokeMock(...args) },
       removeAgent: { invoke: (...args: unknown[]) => removeAgentInvokeMock(...args) },
     },
+    org: {
+      onOrgEvent: vi.fn(() => vi.fn()),
+      loadData: vi.fn(async () => null),
+      saveData: vi.fn(async () => undefined),
+    },
   },
 }));
 
