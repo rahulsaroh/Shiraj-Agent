@@ -82,6 +82,9 @@ describe('useOrgStore.resetToDefault', () => {
     expect(getOrgStoreSnapshot().cronJobs).toEqual([]);
     expect(result.current.hierarchy).toBeDefined();
 
+    act(() => result.current.updateNodeStatus('root-ceo', 'working'));
+    expect(getOrgStoreSnapshot().nodeStatuses['root-ceo']).toBe('working');
+
     await act(async () => {
       result.current.resetToDefault();
     });
@@ -89,7 +92,7 @@ describe('useOrgStore.resetToDefault', () => {
     const after = getOrgStoreSnapshot();
     expect(after.cronJobs).toEqual([]);
     expect(after.selectedConversationId).toBeNull();
-    expect(after.isSimulating).toBe(false);
+    expect(after.nodeStatuses).toEqual({});
     // Hierarchy is re-seeded (root CEO present, departments array valid).
     expect(after.hierarchy.rootCeo).toBeDefined();
     expect(Array.isArray(after.hierarchy.departments)).toBe(true);

@@ -37,16 +37,7 @@ export function layoutOrgChart(
     }
   });
 
-  const dagreGraph = new dagre.graphlib.Graph();
-  dagreGraph.setDefaultEdgeLabel(() => ({}));
-
-  dagreGraph.setGraph({
-    rankdir: direction,
-    nodesep: direction === 'TB' ? 60 : 70,
-    ranksep: direction === 'TB' ? 90 : 80,
-    align: 'DL',
-  });
-
+  const byId = new Map(coreNodes.map((node) => [node.id, node]));
   const widthMap: Record<string, number> = {};
   const heightMap: Record<string, number> = {};
 
@@ -54,48 +45,14 @@ export function layoutOrgChart(
     const dim = NODE_DIMENSIONS[node.type || 'team'] || { width: 280, height: 140 };
     widthMap[node.id] = dim.width;
     heightMap[node.id] = dim.height;
-    dagreGraph.setNode(node.id, { width: dim.width, height: dim.height });
   });
-
-  // Only layout structural edges (ignore tether lines)
-  edges.forEach((edge) => {
-    if (edge.type !== 'tether') {
-      const sourceNode = coreNodes.find((n) => n.id === edge.source);
-      const targetNode = coreNodes.find((n) => n.id === edge.target);
-
-      // If a department connects directly to a team without an intermediate project, ensure minlen = 2 so team stays in tier 4
-      if (sourceNode?.type === 'department' && targetNode?.type === 'team') {
-        dagreGraph.setEdge(edge.source, edge.target, { minlen: 2 });
-      } else {
-        dagreGraph.setEdge(edge.source, edge.target, { minlen: 1 });
-      }
-    }
-  });
-
-  dagre.layout(dagreGraph);
-
-  let layoutedCoreNodes: Node[] = coreNodes.map((node) => {
-    const nodeWithPosition = dagreGraph.node(node.id) || { x: 0, y: 0, width: 280, height: 140 };
-    const width = nodeWithPosition.width || widthMap[node.id] || 280;
-    const height = nodeWithPosition.height || heightMap[node.id] || 140;
-
-    return {
-      ...node,
-      targetPosition: direction === 'LR' ? Position.Left : Position.Top,
-      sourcePosition: direction === 'LR' ? Position.Right : Position.Bottom,
-      position: {
-        x: nodeWithPosition.x - width / 2,
-        y: nodeWithPosition.y - height / 2,
-      },
-    };
-  });
+  const positions = new Map<string, { x: number; y: number }>();
 
   // Keep departments across the top while laying out each department's
   // projects and members as vertical columns beneath it.
   const root = coreNodes.find((node) => node.type === 'rootCeo');
   const departments = coreNodes.filter((node) => node.type === 'department');
   if (direction === 'TB' && root && departments.length > 0) {
-    const byId = new Map(coreNodes.map((node) => [node.id, node]));
     const children = new Map<string, string[]>();
     const reports = new Map<string, string[]>();
     const reportingTargets = new Set<string>();
@@ -107,7 +64,6 @@ export function layoutOrgChart(
         reportingTargets.add(edge.target);
       }
     });
-    const positions = new Map<string, { x: number; y: number }>();
     const assigned = new Set<string>([root.id, ...departments.map((department) => department.id)]);
     const departmentY = NODE_DIMENSIONS.rootCeo.height + 90;
     const contentY = departmentY + NODE_DIMENSIONS.department.height + 90;
@@ -194,11 +150,43 @@ export function layoutOrgChart(
       x: (first.x + last.x + NODE_DIMENSIONS.department.width - NODE_DIMENSIONS.rootCeo.width) / 2,
       y: 0,
     });
-    layoutedCoreNodes = layoutedCoreNodes.map((node) => ({
-      ...node,
-      position: positions.get(node.id) || node.position,
-    }));
   }
+
+  // The department layout already positions connected nodes. Use the global
+  // graph for horizontal layouts and org nodes outside those department branches.
+  if (coreNodes.some((node) => !positions.has(node.id))) {
+    const graph = new dagre.graphlib.Graph();
+    graph.setDefaultEdgeLabel(() => ({}));
+    graph.setGraph({
+      rankdir: direction,
+      nodesep: direction === 'TB' ? 60 : 70,
+      ranksep: direction === 'TB' ? 90 : 80,
+      align: 'DL',
+    });
+    for (const node of coreNodes) {
+      graph.setNode(node.id, { width: widthMap[node.id], height: heightMap[node.id] });
+    }
+    for (const edge of edges) {
+      if (edge.type === 'tether') continue;
+      const skipsProject = byId.get(edge.source)?.type === 'department' && byId.get(edge.target)?.type === 'team';
+      graph.setEdge(edge.source, edge.target, { minlen: skipsProject ? 2 : 1 });
+    }
+    dagre.layout(graph);
+    for (const node of coreNodes) {
+      if (positions.has(node.id)) continue;
+      const placed = graph.node(node.id);
+      positions.set(node.id, {
+        x: placed.x - widthMap[node.id] / 2,
+        y: placed.y - heightMap[node.id] / 2,
+      });
+    }
+  }
+  const layoutedCoreNodes = coreNodes.map((node) => ({
+    ...node,
+    targetPosition: direction === 'LR' ? Position.Left : Position.Top,
+    sourcePosition: direction === 'LR' ? Position.Right : Position.Bottom,
+    position: positions.get(node.id) ?? node.position,
+  }));
 
   // Tier 5: Place the bottom strip manually below the lowest team rank
   const finalNodes: Node[] = [...layoutedCoreNodes];
