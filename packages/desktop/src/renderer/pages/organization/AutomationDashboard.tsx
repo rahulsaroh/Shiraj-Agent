@@ -31,7 +31,7 @@ import { useOrgTasksStore } from '@/renderer/pages/organization/store/useOrgTask
 import { OrgCronJobManager } from '@/renderer/pages/organization/components/OrgCronJobManager';
 import { computeNextCronRunAt, isCronJobDue } from '@/common/org/orgCronRules';
 import { findDueRecurringTasks } from '@/common/org/orgTaskRules';
-import type { OrgCronJob } from '@/types/organization';
+import type { OrgCronJob, OrgTeamNode } from '@/types/organization';
 import type { OrgTask, OrgTaskFilter, OrgTaskStatus } from '@/types/orgTasks';
 import styles from './AutomationDashboard.module.css';
 
@@ -196,7 +196,7 @@ export const AutomationDashboard: React.FC = () => {
     });
 
     // Teams (with nested path)
-    const flattenTeamsWithPath = (teams: any[], parentPath = '') => {
+    const flattenTeamsWithPath = (teams: OrgTeamNode[], parentPath = '') => {
       teams.forEach((team) => {
         const path = parentPath ? `${parentPath} / ${team.name}` : team.name;
         paths.set(team.id, path);
@@ -411,7 +411,9 @@ export const AutomationDashboard: React.FC = () => {
       .toSorted((a, b) => a.scheduledAt - b.scheduledAt)[0];
   }, [filteredOccurrences]);
 
-  const handleDateChange = (dateString: string, date: any) => {
+  const handleDateChange = (
+    ...[, date]: Parameters<NonNullable<React.ComponentProps<typeof DatePicker>['onChange']>>
+  ) => {
     if (date && date.isValid()) setSelectedDate(date.toDate());
   };
 
@@ -602,7 +604,7 @@ export const AutomationDashboard: React.FC = () => {
       )}
 
       {/* Tabs */}
-      <Tabs activeTab={activeTab} onChange={(key) => setActiveTab(key as any)} className={styles.tabs}>
+      <Tabs activeTab={activeTab} onChange={(key) => setActiveTab(key as typeof activeTab)} className={styles.tabs}>
         <Tabs.TabPane key='today' title={t('automation.today', { defaultValue: 'Today' })}>
           <TimelineView
             occurrences={filteredOccurrences}
@@ -801,7 +803,7 @@ const UpcomingHistoryView: React.FC<{
       title: t('automation.column.name', { defaultValue: 'Name' }),
       dataIndex: 'name',
       width: 250,
-      render: (_: any, record: TimelineOccurrence) => (
+      render: (_: unknown, record: TimelineOccurrence) => (
         <div>
           <div className={styles.tableName}>{record.name}</div>
           <div className={styles.tablePath}>{record.targetPath}</div>
@@ -812,7 +814,7 @@ const UpcomingHistoryView: React.FC<{
       title: t('automation.column.status', { defaultValue: 'Status' }),
       dataIndex: 'status',
       width: 120,
-      render: (_: any, record: TimelineOccurrence) => (
+      render: (_: unknown, record: TimelineOccurrence) => (
         <Tag color={getStatusColor(record.status)} size='small'>
           {t(`automation.status.${record.status}`, { defaultValue: getStatusLabel(record.status) })}
         </Tag>
@@ -822,7 +824,7 @@ const UpcomingHistoryView: React.FC<{
       title: t('automation.column.scheduled', { defaultValue: 'Scheduled' }),
       dataIndex: 'scheduledAt',
       width: 160,
-      render: (_: any, record: TimelineOccurrence) =>
+      render: (_: unknown, record: TimelineOccurrence) =>
         record.scheduledAt
           ? formatDateTime(record.scheduledAt)
           : t('automation.timeNotSet', { defaultValue: 'Time not set' }),
@@ -831,19 +833,19 @@ const UpcomingHistoryView: React.FC<{
       title: t('automation.column.started', { defaultValue: 'Started' }),
       dataIndex: 'startedAt',
       width: 160,
-      render: (_: any, record: TimelineOccurrence) => (record.startedAt ? formatDateTime(record.startedAt) : '-'),
+      render: (_: unknown, record: TimelineOccurrence) => (record.startedAt ? formatDateTime(record.startedAt) : '-'),
     },
     {
       title: t('automation.column.finished', { defaultValue: 'Finished' }),
       dataIndex: 'finishedAt',
       width: 160,
-      render: (_: any, record: TimelineOccurrence) => (record.finishedAt ? formatDateTime(record.finishedAt) : '-'),
+      render: (_: unknown, record: TimelineOccurrence) => (record.finishedAt ? formatDateTime(record.finishedAt) : '-'),
     },
     {
       title: t('automation.column.actions', { defaultValue: 'Actions' }),
       dataIndex: 'actions',
       width: 120,
-      render: (_: any, record: TimelineOccurrence) => (
+      render: (_: unknown, record: TimelineOccurrence) => (
         <div className={styles.tableActions}>
           {record.linkId && record.linkType && (
             <Button type='text' size='small' onClick={() => {}}>
@@ -963,7 +965,7 @@ const SchedulesView: React.FC<{
       title: t('automation.column.target', { defaultValue: 'Target' }),
       dataIndex: 'departmentId',
       width: 200,
-      render: (_: any, record: OrgCronJob) =>
+      render: (_: unknown, record: OrgCronJob) =>
         targetPaths.get(record.departmentId || record.teamId || record.projectId || record.backendJobId || '') ||
         record.departmentId ||
         record.teamId ||
@@ -975,20 +977,20 @@ const SchedulesView: React.FC<{
       title: t('automation.column.recurrence', { defaultValue: 'Recurrence' }),
       dataIndex: 'recurrence',
       width: 180,
-      render: (_: any, record: OrgCronJob) => record.cronExpression,
+      render: (_: unknown, record: OrgCronJob) => record.cronExpression,
     },
     {
       title: t('automation.column.nextRun', { defaultValue: 'Next Run' }),
       dataIndex: 'nextRun',
       width: 180,
-      render: (_: any, record: OrgCronJob) =>
+      render: (_: unknown, record: OrgCronJob) =>
         formatDateTime(computeNextCronRunAt(record.cronExpression, Date.now()) || 0),
     },
     {
       title: t('automation.column.lastOutcome', { defaultValue: 'Last Outcome' }),
       dataIndex: 'lastOutcome',
       width: 120,
-      render: (_: any, record: OrgCronJob) =>
+      render: (_: unknown, record: OrgCronJob) =>
         record.lastRunAt ? (
           <Tag color='success' size='small'>
             {t('automation.status.completed', { defaultValue: 'Completed' })}
@@ -1001,7 +1003,7 @@ const SchedulesView: React.FC<{
       title: t('automation.column.enabled', { defaultValue: 'Enabled' }),
       dataIndex: 'enabled',
       width: 100,
-      render: (_: any, record: OrgCronJob) => (
+      render: (_: unknown, record: OrgCronJob) => (
         <Tag color={record.enabled ? 'success' : 'default'} size='small'>
           {t(record.enabled ? 'automation.enabled' : 'automation.disabled', {
             defaultValue: record.enabled ? 'Enabled' : 'Disabled',
@@ -1013,7 +1015,7 @@ const SchedulesView: React.FC<{
       title: t('automation.column.actions', { defaultValue: 'Actions' }),
       dataIndex: 'actions',
       width: 200,
-      render: (_: any, record: OrgCronJob) => (
+      render: (_: unknown, record: OrgCronJob) => (
         <div className={styles.tableActions}>
           <Button type='text' size='small' onClick={() => onRunNow(record.id)}>
             {t('automation.runNow', { defaultValue: 'Run Now' })}
@@ -1031,34 +1033,34 @@ const SchedulesView: React.FC<{
       title: t('automation.column.name', { defaultValue: 'Name' }),
       dataIndex: 'name',
       width: 200,
-      render: (_: any, record: OrgTask) => record.title,
+      render: (_: unknown, record: OrgTask) => record.title,
     },
     {
       title: t('automation.column.target', { defaultValue: 'Target' }),
       dataIndex: 'target',
       width: 200,
-      render: (_: any, record: OrgTask) =>
+      render: (_: unknown, record: OrgTask) =>
         targetPaths.get(record.departmentId || record.teamId || record.projectId || '') || 'Unknown',
     },
     {
       title: t('automation.column.recurrence', { defaultValue: 'Recurrence' }),
       dataIndex: 'recurrence',
       width: 180,
-      render: (_: any, record: OrgTask) =>
+      render: (_: unknown, record: OrgTask) =>
         `${record.recurrence?.type}${record.recurrence?.interval ? ` every ${record.recurrence.interval}` : ''}`,
     },
     {
       title: t('automation.column.nextRun', { defaultValue: 'Next Due' }),
       dataIndex: 'nextRun',
       width: 180,
-      render: (_: any, record: OrgTask) =>
+      render: (_: unknown, record: OrgTask) =>
         record.dueDate ? formatDateTime(parseDueAtLocal(record.dueDate) || 0) : '-',
     },
     {
       title: t('automation.column.lastOutcome', { defaultValue: 'Status' }),
       dataIndex: 'lastOutcome',
       width: 120,
-      render: (_: any, record: OrgTask) => (
+      render: (_: unknown, record: OrgTask) => (
         <Tag color={STATUS_COLORS[record.status] || 'default'} size='small'>
           {t(`automation.status.${record.status}`, { defaultValue: record.status })}
         </Tag>
@@ -1068,7 +1070,7 @@ const SchedulesView: React.FC<{
       title: t('automation.column.enabled', { defaultValue: 'Active' }),
       dataIndex: 'enabled',
       width: 100,
-      render: (_: any, record: OrgTask) => (
+      render: (_: unknown, record: OrgTask) => (
         <Tag color={record.status !== 'cancelled' ? 'success' : 'default'} size='small'>
           {t(record.status !== 'cancelled' ? 'automation.active' : 'automation.inactive', {
             defaultValue: record.status !== 'cancelled' ? 'Active' : 'Inactive',
@@ -1080,7 +1082,7 @@ const SchedulesView: React.FC<{
       title: t('automation.column.actions', { defaultValue: 'Actions' }),
       dataIndex: 'actions',
       width: 200,
-      render: (_: any, record: OrgTask) => (
+      render: (_: unknown, record: OrgTask) => (
         <div className={styles.tableActions}>
           <Button type='text' size='small' onClick={() => {}}>
             {t('automation.viewTask', { defaultValue: 'View Task' })}

@@ -440,48 +440,53 @@ contextBridge.exposeInMainWorld('electronAPI', {
     idempotencyKey?: string;
     depth?: number;
   }) => ipcRenderer.invoke('org:runDirective', params),
-  orgApprove: (params: {
-    requestId: string;
-    decision: 'allow' | 'allow_always' | 'deny';
-    alwaysAllow?: boolean;
-  }) => ipcRenderer.invoke('org:approve', params),
+  orgApprove: (params: { requestId: string; decision: 'allow' | 'allow_always' | 'deny'; alwaysAllow?: boolean }) =>
+    ipcRenderer.invoke('org:approve', params),
   orgCancel: (params: { runId: string }) => ipcRenderer.invoke('org:cancel', params),
   orgResume: (params: { runId: string }) => ipcRenderer.invoke('org:resume', params),
-  orgOnRunProgress: (callback: (event: {
-    type: 'progress' | 'completed' | 'failed' | 'cancelled';
-    runId: string;
-    progress?: number;
-    message?: string;
-    error?: string;
-  }) => void) => {
+  orgOnRunProgress: (
+    callback: (event: {
+      type: 'progress' | 'completed' | 'failed' | 'cancelled';
+      runId: string;
+      progress?: number;
+      message?: string;
+      error?: string;
+    }) => void
+  ) => {
     const subscription = (_event: unknown, payload: unknown) =>
-      callback(payload as {
-        type: 'progress' | 'completed' | 'failed' | 'cancelled';
-        runId: string;
-        progress?: number;
-        message?: string;
-        error?: string;
-      });
+      callback(
+        payload as {
+          type: 'progress' | 'completed' | 'failed' | 'cancelled';
+          runId: string;
+          progress?: number;
+          message?: string;
+          error?: string;
+        }
+      );
     ipcRenderer.on('org:run-progress', subscription);
     return () => {
       ipcRenderer.removeListener('org:run-progress', subscription);
     };
   },
-  orgOnApprovalRequested: (callback: (event: {
-    requestId: string;
-    runId: string;
-    tool: string;
-    params: Record<string, unknown>;
-    message: string;
-  }) => void) => {
+  orgOnApprovalRequested: (
+    callback: (event: {
+      requestId: string;
+      runId: string;
+      tool: string;
+      params: Record<string, unknown>;
+      message: string;
+    }) => void
+  ) => {
     const subscription = (_event: unknown, payload: unknown) =>
-      callback(payload as {
-        requestId: string;
-        runId: string;
-        tool: string;
-        params: Record<string, unknown>;
-        message: string;
-      });
+      callback(
+        payload as {
+          requestId: string;
+          runId: string;
+          tool: string;
+          params: Record<string, unknown>;
+          message: string;
+        }
+      );
     ipcRenderer.on('org:approval-requested', subscription);
     return () => {
       ipcRenderer.removeListener('org:approval-requested', subscription);

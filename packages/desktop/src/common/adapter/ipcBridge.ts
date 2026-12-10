@@ -3408,26 +3408,30 @@ export const org = {
     throw new Error('resume is only supported in desktop mode');
   },
 
-  onRunProgress: (callback: (event: {
-    type: 'progress' | 'completed' | 'failed' | 'cancelled';
-    runId: string;
-    progress?: number;
-    message?: string;
-    error?: string;
-  }) => void) => {
+  onRunProgress: (
+    callback: (event: {
+      type: 'progress' | 'completed' | 'failed' | 'cancelled';
+      runId: string;
+      progress?: number;
+      message?: string;
+      error?: string;
+    }) => void
+  ) => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgOnRunProgress) {
       return window.electronAPI.orgOnRunProgress(callback);
     }
     return () => {};
   },
 
-  onApprovalRequested: (callback: (event: {
-    requestId: string;
-    runId: string;
-    tool: string;
-    params: Record<string, unknown>;
-    message: string;
-  }) => void) => {
+  onApprovalRequested: (
+    callback: (event: {
+      requestId: string;
+      runId: string;
+      tool: string;
+      params: Record<string, unknown>;
+      message: string;
+    }) => void
+  ) => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgOnApprovalRequested) {
       return window.electronAPI.orgOnApprovalRequested(callback);
     }

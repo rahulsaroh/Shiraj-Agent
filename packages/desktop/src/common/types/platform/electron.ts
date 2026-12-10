@@ -476,20 +476,24 @@ export interface ElectronBridgeAPI {
   }) => Promise<void>;
   orgCancel?: (params: { runId: string }) => Promise<void>;
   orgResume?: (params: { runId: string }) => Promise<void>;
-  orgOnRunProgress?: (callback: (event: {
-    type: 'progress' | 'completed' | 'failed' | 'cancelled';
-    runId: string;
-    progress?: number;
-    message?: string;
-    error?: string;
-  }) => void) => () => void;
-  orgOnApprovalRequested?: (callback: (event: {
-    requestId: string;
-    runId: string;
-    tool: string;
-    params: Record<string, unknown>;
-    message: string;
-  }) => void) => () => void;
+  orgOnRunProgress?: (
+    callback: (event: {
+      type: 'progress' | 'completed' | 'failed' | 'cancelled';
+      runId: string;
+      progress?: number;
+      message?: string;
+      error?: string;
+    }) => void
+  ) => () => void;
+  orgOnApprovalRequested?: (
+    callback: (event: {
+      requestId: string;
+      runId: string;
+      tool: string;
+      params: Record<string, unknown>;
+      message: string;
+    }) => void
+  ) => () => void;
   orgApproveCommand?: (params: {
     command: string;
     cwd: string;

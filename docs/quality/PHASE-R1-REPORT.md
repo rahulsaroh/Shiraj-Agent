@@ -44,21 +44,22 @@ Phase R1 partially completed. Core fixes applied, but some test failures and lin
 
 ## Exit Criteria Status
 
-| Criterion | Status | Evidence |
-|-----------|--------|----------|
-| `tsc` passes | **PASS** | `bunx tsc --noEmit` → no errors |
-| Lint passes | **FAIL** | 24 errors (1 duplicate key + 23 `any` types) |
-| Format check passes | **PASS** | `bun run format:check` → OK |
-| Full unit suite passes | **FAIL** | 10 test files failing (53 tests) |
-| i18n check passes | **NOT RUN** | Need to run `node scripts/check-i18n.js` |
-| Zero hardcoded machine paths | **PASS** | Paths removed from orgScope.ts, smoke-installer, audit report |
-| Release workflow produces installers | **NOT VERIFIED** | Need to check CI workflow |
+| Criterion                            | Status           | Evidence                                                      |
+| ------------------------------------ | ---------------- | ------------------------------------------------------------- |
+| `tsc` passes                         | **PASS**         | `bunx tsc --noEmit` → no errors                               |
+| Lint passes                          | **FAIL**         | 24 errors (1 duplicate key + 23 `any` types)                  |
+| Format check passes                  | **PASS**         | `bun run format:check` → OK                                   |
+| Full unit suite passes               | **FAIL**         | 10 test files failing (53 tests)                              |
+| i18n check passes                    | **NOT RUN**      | Need to run `node scripts/check-i18n.js`                      |
+| Zero hardcoded machine paths         | **PASS**         | Paths removed from orgScope.ts, smoke-installer, audit report |
+| Release workflow produces installers | **NOT VERIFIED** | Need to check CI workflow                                     |
 
 ---
 
 ## Remaining Issues
 
 ### Lint Errors (24 total)
+
 1. **Duplicate key** in `packages/desktop/src/preload/main.ts` line 296: `orgGrantWorkspaceFolder` defined twice
 2. **23 `any` type errors** - mostly in:
    - `AutomationDashboard.tsx` (table render callbacks)
@@ -66,7 +67,9 @@ Phase R1 partially completed. Core fixes applied, but some test failures and lin
    - Other files
 
 ### Failing Tests (10 files, 53 tests)
+
 Most failures are network/fetch related in test environment:
+
 - `FeedbackReportModal.dom.test.tsx` - fetch mocking
 - `orgCronJobManager.dom.test.tsx` - fetch mocking
 - `SendBoxCronPrefill.dom.test.tsx` - fetch mocking
@@ -79,14 +82,14 @@ Most failures are network/fetch related in test environment:
 
 ## Metrics Before → After (quality:report)
 
-| Metric | Before (R0) | After (R1) |
-|--------|-------------|------------|
-| TypeScript errors | 0 | 0 |
-| Lint errors | 23 | 24 |
-| Format issues | 0 | 0 |
-| Failing test files | 14 | 10 |
-| Failing tests | 71 | 53 |
-| Missing i18n keys | 3,607 | 3,607 |
+| Metric             | Before (R0) | After (R1) |
+| ------------------ | ----------- | ---------- |
+| TypeScript errors  | 0           | 0          |
+| Lint errors        | 23          | 24         |
+| Format issues      | 0           | 0          |
+| Failing test files | 14          | 10         |
+| Failing tests      | 71          | 53         |
+| Missing i18n keys  | 3,607       | 3,607      |
 
 ---
 

@@ -8,7 +8,7 @@ import type { SpeechToTextConfig } from '@/common/types/provider/speech';
 import { getSpeechInputErrorMessageKey, useSpeechInput } from '@/renderer/hooks/system/useSpeechInput';
 import { setClientBusinessSetting } from '@/renderer/services/clientBusinessSettings';
 import { Alert, Button, Upload } from '@arco-design/web-react';
-import type { UploadItem } from '@arco-design/web-react/es/Upload';
+import type { UploadInstance, UploadItem } from '@arco-design/web-react/es/Upload';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isValidHttpUrl, type SpeechSource } from './speechSettingsUtils';
@@ -28,7 +28,7 @@ type TestResult = {
 
 const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => {
   const { t } = useTranslation();
-  const uploadRef = useRef<any>(null);
+  const uploadRef = useRef<UploadInstance>(null);
   const startedAtRef = useRef(0);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [result, setResult] = useState<TestResult | null>(null);
