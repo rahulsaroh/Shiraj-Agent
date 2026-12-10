@@ -52,6 +52,7 @@ vi.mock('@/renderer/hooks/context/LayoutContext', () => ({
 
 vi.mock('@/common', () => ({
   ipcBridge: {
+    org: { onOrgEvent: vi.fn(() => vi.fn()) },
     team: {
       get: { invoke: vi.fn() },
       renameTeam: { invoke: vi.fn() },

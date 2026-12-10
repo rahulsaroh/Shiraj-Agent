@@ -43,6 +43,8 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/common', () => ({
   ipcBridge: {
+    conversation: { responseStream: { on: vi.fn(() => vi.fn()) } },
+    acpConversation: { responseStream: { on: vi.fn(() => vi.fn()) } },
     fs: {
       listAvailableSkills: { invoke: vi.fn().mockResolvedValue([]) },
       listWorkspaceFiles: { invoke: vi.fn().mockResolvedValue([]) },

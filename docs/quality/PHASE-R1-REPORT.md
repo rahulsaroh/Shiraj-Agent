@@ -31,7 +31,7 @@ Phase R1 partially completed. Core fixes applied, but some test failures and lin
    - Fixed tests using `useOrgStore`
 
 4. **Fix: Machine-specific paths removed**
-   - `scripts/smoke-installer-report.ps1`: Replaced `C:\Users\huang\...` with parameterized `$testUser` and `$testInstallPath`
+   - `scripts/smoke-installer-report.ps1`: Replaced a developer-local path with installer parameters.
    - Moved `audit report 09.12.2026.md` to `docs/quality/history/`
 
 5. **Fix: Test expectation updates**
