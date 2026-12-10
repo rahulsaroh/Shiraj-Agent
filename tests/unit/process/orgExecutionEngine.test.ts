@@ -9,6 +9,7 @@ import {
   executeDirective,
   ORG_RUNAWAY_CAPS,
   resetOrgRunManager,
+  resumeRun,
   setOrgRunManagerForTests,
   type OrgEngineResult,
 } from '../../../packages/desktop/src/process/services/org/orgExecutionEngine';
@@ -132,11 +133,17 @@ describe('OrgExecutionEngine', () => {
     });
     await mgr.updateRun(runId, { status: 'interrupted' });
 
-    const result = await executeDirective(
-      ctx({ idempotencyKey: 'key-resume', runStep, depth: 0, directive: 'resume me', fromNodeId: 'a', toNodeId: 'b' })
-    );
-    expect(result.success).toBe(true);
-    expect(result.status).toBe('completed');
+    const withoutExecutor = await resumeRun(runId);
+    expect(withoutExecutor).toMatchObject({ success: false, status: 'interrupted' });
+    expect((await mgr.getRun(runId))?.status).toBe('interrupted');
+
+    const [result, duplicate] = await Promise.all([resumeRun(runId, runStep), resumeRun(runId, runStep)]);
+    expect(result).toMatchObject({
+      success: true,
+      status: 'completed',
+      logs: [{ fromNodeId: 'a', toNodeId: 'b' }],
+    });
+    expect(duplicate).toEqual(result);
     expect(runStep).toHaveBeenCalledTimes(1);
   });
 

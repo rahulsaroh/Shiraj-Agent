@@ -196,14 +196,17 @@ async function executeNewDirective(
 ): Promise<OrgEngineResult> {
   const directiveId = ctx.idempotencyKey;
   const prior = await runManager.getRun(runId);
-  if (prior && prior.status !== 'interrupted') {
+  if (prior && (prior.status !== 'interrupted' || !ctx.runStep)) {
     return {
       success: prior.status === 'completed',
       directiveId,
       runId,
       depth,
       status: prior.status,
-      summary: 'Existing directive state restored.',
+      summary:
+        prior.status === 'interrupted'
+          ? 'No Organization directive executor is registered. The run remains interrupted.'
+          : 'Existing directive state restored.',
       logs: [],
       stoppedByDepthLimit,
     };
@@ -315,22 +318,25 @@ export function getDirectiveResult(directiveId: string): OrgEngineResult | undef
 }
 
 /** Resume an interrupted run by re-issuing its directive (idempotent). */
-export async function resumeRun(runId: string): Promise<OrgEngineResult | null> {
+export async function resumeRun(runId: string, runStep?: OrgEngineContext['runStep']): Promise<OrgEngineResult | null> {
   const row = await runManager.getRun(runId);
   if (!row) return null;
   if (row.status !== 'interrupted') {
     return getDirectiveResult(row.directiveId) ?? null;
   }
-  // Re-execute the same directive idempotently.
+  const directive = await runManager.getDirective(row.directiveId);
+  if (!directive) return null;
+
   return executeDirective({
-    fromNodeId: row.targetNodeId ?? '',
-    toNodeId: row.targetNodeId ?? '',
-    directive: row.directive,
+    fromNodeId: directive.fromNodeId,
+    toNodeId: directive.toNodeId,
+    directive: directive.directive,
     depth: row.depth,
     projectId: row.projectId,
     departmentId: row.departmentId,
     teamId: row.teamId,
     idempotencyKey: row.idempotencyKey,
+    runStep,
   });
 }
 

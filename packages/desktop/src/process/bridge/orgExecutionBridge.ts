@@ -117,7 +117,11 @@ export function registerOrgExecutionBridge(): void {
       trackRenderer(event);
       try {
         const result = await resumeRun(params.runId);
-        return { ok: !!result, data: result ?? null, error: result ? undefined : 'Run not found' };
+        return {
+          ok: result?.success ?? false,
+          data: result ?? null,
+          error: result?.success ? undefined : (result?.summary ?? 'Run not found'),
+        };
       } catch (err) {
         logger.error('[orgExecutionBridge] org:resumeRun failed:', err);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -250,7 +254,11 @@ export function registerOrgExecutionBridge(): void {
       if (!runId) return { ok: false, error: 'Invalid org:resumeRun arguments' };
       try {
         const result = await resumeRun(runId);
-        return { ok: !!result, data: result ?? null, error: result ? undefined : 'Run not found' };
+        return {
+          ok: result?.success ?? false,
+          data: result ?? null,
+          error: result?.success ? undefined : (result?.summary ?? 'Run not found'),
+        };
       } catch (err) {
         logger.error('[orgExecutionBridge] remote org:resumeRun failed:', err);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
