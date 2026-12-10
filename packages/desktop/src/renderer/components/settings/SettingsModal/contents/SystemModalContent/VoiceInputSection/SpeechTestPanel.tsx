@@ -29,6 +29,7 @@ type TestResult = {
 const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => {
   const { t } = useTranslation();
   const startedAtRef = useRef(0);
+  const fileTestSettingsRef = useRef<Promise<unknown> | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [result, setResult] = useState<TestResult | null>(null);
 
@@ -75,20 +76,17 @@ const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => 
     return null;
   }, [config, source, t]);
 
-  const prepareTest = useCallback(async () => {
+  const prepareTest = useCallback(() => {
     setResult(null);
     clearError();
     const error = validate();
     setValidationError(error);
     if (error) {
-      return false;
+      return null;
     }
 
     // The backend /api/stt reads the persisted config, so flush before testing.
-    await setClientBusinessSetting('tools.speechToText', config);
-
-    startedAtRef.current = Date.now();
-    return true;
+    return setClientBusinessSetting('tools.speechToText', config);
   }, [clearError, config, validate]);
 
   const handleTestClick = useCallback(async () => {
@@ -96,21 +94,27 @@ const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => 
       stopRecording();
       return;
     }
-    if (await prepareTest()) {
-      await startRecording();
-    }
+    const settings = prepareTest();
+    if (!settings) return;
+    await settings;
+    startedAtRef.current = Date.now();
+    await startRecording();
   }, [isRecording, prepareTest, startRecording, stopRecording]);
 
   const handleFileChange = useCallback(
     async (fileList: UploadItem[]) => {
       const item = fileList[fileList.length - 1];
       const file = item?.originFile as File | undefined;
-      if (!file || !(await prepareTest())) {
+      const settings = fileTestSettingsRef.current;
+      fileTestSettingsRef.current = null;
+      if (!file || !settings) {
         return;
       }
+      await settings;
+      startedAtRef.current = Date.now();
       await transcribeFile(file);
     },
-    [prepareTest, transcribeFile]
+    [transcribeFile]
   );
 
   const buttonLabel = isRecording ? t('settings.speechToTextTestStop') : t('settings.speechToTextTest');
@@ -134,7 +138,15 @@ const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => 
             fileList={[]}
             onChange={(files) => void handleFileChange(files)}
           >
-            <Button type='outline' shape='round' loading={isTranscribing}>
+            <Button
+              type='outline'
+              shape='round'
+              loading={isTranscribing}
+              onClick={(event) => {
+                fileTestSettingsRef.current = prepareTest();
+                if (!fileTestSettingsRef.current) event.stopPropagation();
+              }}
+            >
               {buttonLabel}
             </Button>
           </Upload>

@@ -56,7 +56,6 @@ jobs:
           node -e "const Database = require('better-sqlite3'); const db = new Database(':memory:'); try { if (db.prepare('SELECT 1 AS ok').get().ok !== 1) process.exitCode = 1; } finally { db.close(); }"
 
       - name: Run unit tests
-        continue-on-error: true
         run: bunx vitest run
 
   build-pipeline:
