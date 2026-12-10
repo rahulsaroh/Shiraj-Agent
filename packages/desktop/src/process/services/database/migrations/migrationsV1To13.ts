@@ -1,0 +1,593 @@
+/**
+ * @license
+ * Copyright 2025 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { createLogger } from '@/common/utils/logger';
+import type { IMigration } from '../migrations';
+
+const logger = createLogger('migrations');
+
+/**
+ * Migration v0 -> v1: Initial schema
+ * This is handled by initSchema() in schema.ts
+ */
+const migration_v1: IMigration = {
+  version: 1,
+  name: 'Initial schema',
+  up: (_db) => {
+    // Already handled by initSchema()
+    logger.info('[Migration v1] Initial schema created by initSchema()');
+  },
+  down: (db) => {
+    // Drop all tables (only core tables now)
+    db.exec('DROP TABLE IF EXISTS messages');
+    db.exec('DROP TABLE IF EXISTS conversations');
+    db.exec('DROP TABLE IF EXISTS users');
+    logger.info('[Migration v1] Rolled back: All tables dropped');
+  },
+};
+
+/**
+ * Migration v1 -> v2: Add indexes for better performance
+ * Example of a schema change migration
+ */
+const migration_v2: IMigration = {
+  version: 2,
+  name: 'Add performance indexes',
+  up: (db) => {
+    // Add composite index for conversation messages lookup
+    db.exec('CREATE INDEX IF NOT EXISTS idx_messages_conv_created_desc ON messages(conversation_id, created_at DESC)');
+    // Add index for message search by type
+    db.exec('CREATE INDEX IF NOT EXISTS idx_messages_type_created ON messages(type, created_at DESC)');
+    // Add index for user conversations lookup
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_type ON conversations(user_id, type)');
+    logger.info('[Migration v2] Added performance indexes');
+  },
+  down: (db) => {
+    db.exec('DROP INDEX IF EXISTS idx_messages_conv_created_desc');
+    db.exec('DROP INDEX IF EXISTS idx_messages_type_created');
+    db.exec('DROP INDEX IF EXISTS idx_conversations_user_type');
+    logger.info('[Migration v2] Rolled back: Removed performance indexes');
+  },
+};
+
+/**
+ * Migration v2 -> v3: Add full-text search support [REMOVED]
+ *
+ * Note: FTS functionality has been removed as it's not currently needed.
+ * Will be re-implemented when search functionality is added to the UI.
+ */
+const migration_v3: IMigration = {
+  version: 3,
+  name: 'Add full-text search (skipped)',
+  up: (_db) => {
+    // FTS removed - will be re-added when search functionality is implemented
+    logger.info('[Migration v3] FTS support skipped (removed, will be added back later)');
+  },
+  down: (db) => {
+    // Clean up FTS table if it exists from older versions
+    db.exec('DROP TABLE IF EXISTS messages_fts');
+    logger.info('[Migration v3] Rolled back: Removed full-text search');
+  },
+};
+
+/**
+ * Migration v3 -> v4: Removed (user_preferences table no longer needed)
+ */
+const migration_v4: IMigration = {
+  version: 4,
+  name: 'Removed user_preferences table',
+  up: (_db) => {
+    // user_preferences table removed from schema
+    logger.info('[Migration v4] Skipped (user_preferences table removed)');
+  },
+  down: (_db) => {
+    logger.info('[Migration v4] Rolled back: No-op (user_preferences table removed)');
+  },
+};
+
+/**
+ * Migration v4 -> v5: Remove FTS table
+ * Cleanup for FTS removal - ensures all databases have consistent schema
+ */
+const migration_v5: IMigration = {
+  version: 5,
+  name: 'Remove FTS table',
+  up: (db) => {
+    // Remove FTS table created by old v3 migration
+    db.exec('DROP TABLE IF EXISTS messages_fts');
+    logger.info('[Migration v5] Removed FTS table (cleanup for FTS removal)');
+  },
+  down: (_db) => {
+    // If rolling back, we don't recreate FTS table (it's deprecated)
+    logger.info('[Migration v5] Rolled back: FTS table remains removed (deprecated feature)');
+  },
+};
+
+/**
+ * Migration v5 -> v6: Add jwt_secret column to users table
+ * Store JWT secret per user for better security and management
+ */
+const migration_v6: IMigration = {
+  version: 6,
+  name: 'Add jwt_secret to users table',
+  up: (db) => {
+    // Check if jwt_secret column already exists
+    const tableInfo = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+    const hasJwtSecret = tableInfo.some((col) => col.name === 'jwt_secret');
+
+    if (!hasJwtSecret) {
+      // Add jwt_secret column to users table
+      db.exec('ALTER TABLE users ADD COLUMN jwt_secret TEXT');
+      logger.info('[Migration v6] Added jwt_secret column to users table');
+    } else {
+      logger.info('[Migration v6] jwt_secret column already exists, skipping');
+    }
+  },
+  down: (db) => {
+    // SQLite doesn't support DROP COLUMN directly, need to recreate table
+    db.exec(
+      'CREATE TABLE users_backup AS SELECT id, username, email, password_hash, avatar_path, created_at, updated_at, last_login FROM users'
+    );
+    db.exec('DROP TABLE users');
+    db.exec('ALTER TABLE users_backup RENAME TO users');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)');
+    logger.info('[Migration v6] Rolled back: Removed jwt_secret column from users table');
+  },
+};
+
+/**
+ * Migration v6 -> v7: Add Personal Assistant tables
+ * Supports remote interaction through messaging platforms (Telegram, Slack, Discord)
+ */
+const migration_v7: IMigration = {
+  version: 7,
+  name: 'Add Personal Assistant tables',
+  up: (db) => {
+    // Assistant plugins configuration
+    db.exec(`CREATE TABLE IF NOT EXISTS assistant_plugins (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL CHECK(type IN ('telegram', 'slack', 'discord')),
+        name TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        config TEXT NOT NULL,
+        status TEXT CHECK(status IN ('created', 'initializing', 'ready', 'starting', 'running', 'stopping', 'stopped', 'error')),
+        last_connected INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`);
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_type ON assistant_plugins(type)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_enabled ON assistant_plugins(enabled)');
+
+    // Authorized users whitelist
+    db.exec(`CREATE TABLE IF NOT EXISTS assistant_users (
+        id TEXT PRIMARY KEY,
+        platform_user_id TEXT NOT NULL,
+        platform_type TEXT NOT NULL,
+        display_name TEXT,
+        authorized_at INTEGER NOT NULL,
+        last_active INTEGER,
+        session_id TEXT,
+        UNIQUE(platform_user_id, platform_type)
+      )`);
+    db.exec(
+      'CREATE INDEX IF NOT EXISTS idx_assistant_users_platform ON assistant_users(platform_type, platform_user_id)'
+    );
+
+    // User sessions
+    db.exec(`CREATE TABLE IF NOT EXISTS assistant_sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        agent_type TEXT NOT NULL CHECK(agent_type IN ('gemini', 'acp', 'codex')),
+        conversation_id TEXT,
+        workspace TEXT,
+        created_at INTEGER NOT NULL,
+        last_activity INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES assistant_users(id) ON DELETE CASCADE,
+        FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE SET NULL
+      )`);
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_sessions_user ON assistant_sessions(user_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_sessions_conversation ON assistant_sessions(conversation_id)');
+
+    // Pending pairing requests
+    db.exec(`CREATE TABLE IF NOT EXISTS assistant_pairing_codes (
+        code TEXT PRIMARY KEY,
+        platform_user_id TEXT NOT NULL,
+        platform_type TEXT NOT NULL,
+        display_name TEXT,
+        requested_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected', 'expired'))
+      )`);
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_pairing_expires ON assistant_pairing_codes(expires_at)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_pairing_status ON assistant_pairing_codes(status)');
+
+    logger.info('[Migration v7] Added Personal Assistant tables');
+  },
+  down: (db) => {
+    db.exec('DROP TABLE IF EXISTS assistant_pairing_codes');
+    db.exec('DROP TABLE IF EXISTS assistant_sessions');
+    db.exec('DROP TABLE IF EXISTS assistant_users');
+    db.exec('DROP TABLE IF EXISTS assistant_plugins');
+    logger.info('[Migration v7] Rolled back: Removed Personal Assistant tables');
+  },
+};
+
+/**
+ * Migration v7 -> v8: Add source column to conversations table
+ */
+const migration_v8: IMigration = {
+  version: 8,
+  name: 'Add source column to conversations',
+  up: (db) => {
+    const columns = new Set(
+      (db.prepare('PRAGMA table_info(conversations)').all() as Array<{ name: string }>).map((c) => c.name)
+    );
+    if (!columns.has('source')) {
+      db.exec(`ALTER TABLE conversations ADD COLUMN source TEXT CHECK(source IN ('aionui', 'telegram'))`);
+      logger.info('[Migration v8] Added source column to conversations table');
+    } else {
+      logger.info('[Migration v8] source column already exists, skipping ALTER');
+    }
+
+    // Create indexes for efficient source-based queries (idempotent)
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
+  },
+  down: (db) => {
+    // SQLite doesn't support DROP COLUMN directly, need to recreate table
+    // For simplicity, just drop the indexes (column will remain)
+    db.exec('DROP INDEX IF EXISTS idx_conversations_source');
+    db.exec('DROP INDEX IF EXISTS idx_conversations_source_updated');
+    logger.info('[Migration v8] Rolled back: Removed source indexes');
+  },
+};
+
+/**
+ * Migration v8 -> v9: Add cron_jobs table for scheduled tasks
+ */
+const migration_v9: IMigration = {
+  version: 9,
+  name: 'Add cron_jobs table',
+  up: (db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS cron_jobs (
+        -- Basic info
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        enabled INTEGER DEFAULT 1,
+
+        -- Schedule
+        schedule_kind TEXT NOT NULL,       -- 'at' | 'every' | 'cron'
+        schedule_value TEXT NOT NULL,      -- timestamp | ms | cron expr
+        schedule_tz TEXT,                  -- timezone (optional)
+        schedule_description TEXT NOT NULL, -- human-readable description
+
+        -- Target
+        payload_message TEXT NOT NULL,
+
+        -- Metadata (for management)
+        conversation_id TEXT NOT NULL,     -- Which conversation created this
+        conversation_title TEXT,           -- For display in UI
+        agent_type TEXT NOT NULL,          -- 'gemini' | 'claude' | 'codex' | etc.
+        created_by TEXT NOT NULL,          -- 'user' | 'agent'
+        created_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
+        updated_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
+
+        -- Runtime state
+        next_run_at INTEGER,
+        last_run_at INTEGER,
+        last_status TEXT,                  -- 'ok' | 'error' | 'skipped'
+        last_error TEXT,                   -- Error message if failed
+        run_count INTEGER DEFAULT 0,
+        retry_count INTEGER DEFAULT 0,
+        max_retries INTEGER DEFAULT 3
+      )`);
+    // Index for querying jobs by conversation (frontend management)
+    db.exec('CREATE INDEX IF NOT EXISTS idx_cron_jobs_conversation ON cron_jobs(conversation_id)');
+    // Index for scheduler to find next jobs to run
+    db.exec('CREATE INDEX IF NOT EXISTS idx_cron_jobs_next_run ON cron_jobs(next_run_at) WHERE enabled = 1');
+    // Index for querying by agent type (if needed)
+    db.exec('CREATE INDEX IF NOT EXISTS idx_cron_jobs_agent_type ON cron_jobs(agent_type)');
+    logger.info('[Migration v9] Added cron_jobs table');
+  },
+  down: (db) => {
+    db.exec('DROP INDEX IF EXISTS idx_cron_jobs_agent_type');
+    db.exec('DROP INDEX IF EXISTS idx_cron_jobs_next_run');
+    db.exec('DROP INDEX IF EXISTS idx_cron_jobs_conversation');
+    db.exec('DROP TABLE IF EXISTS cron_jobs');
+    logger.info('[Migration v9] Rolled back: Removed cron_jobs table');
+  },
+};
+
+/**
+ * Migration v9 -> v10: Add 'lark' to assistant_plugins type constraint
+ */
+const migration_v10: IMigration = {
+  version: 10,
+  name: 'Add lark to assistant_plugins type constraint',
+  up: (db) => {
+    // SQLite doesn't support ALTER TABLE to modify CHECK constraints
+    // We need to recreate the table with the new constraint
+    db.exec(`CREATE TABLE IF NOT EXISTS assistant_plugins_new (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL CHECK(type IN ('telegram', 'slack', 'discord', 'lark')),
+        name TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        config TEXT NOT NULL,
+        status TEXT CHECK(status IN ('created', 'initializing', 'ready', 'starting', 'running', 'stopping', 'stopped', 'error')),
+        last_connected INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`);
+    db.exec('INSERT OR IGNORE INTO assistant_plugins_new SELECT * FROM assistant_plugins');
+    db.exec('DROP TABLE IF EXISTS assistant_plugins');
+    db.exec('ALTER TABLE assistant_plugins_new RENAME TO assistant_plugins');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_type ON assistant_plugins(type)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_enabled ON assistant_plugins(enabled)');
+
+    logger.info('[Migration v10] Added lark to assistant_plugins type constraint');
+  },
+  down: (db) => {
+    // Rollback: recreate table without lark type (data with lark type will be lost)
+    db.exec(`CREATE TABLE IF NOT EXISTS assistant_plugins_old (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL CHECK(type IN ('telegram', 'slack', 'discord')),
+        name TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        config TEXT NOT NULL,
+        status TEXT CHECK(status IN ('created', 'initializing', 'ready', 'starting', 'running', 'stopping', 'stopped', 'error')),
+        last_connected INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`);
+    db.exec(`INSERT OR IGNORE INTO assistant_plugins_old SELECT * FROM assistant_plugins WHERE type != 'lark'`);
+    db.exec('DROP TABLE IF EXISTS assistant_plugins');
+    db.exec('ALTER TABLE assistant_plugins_old RENAME TO assistant_plugins');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_type ON assistant_plugins(type)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_assistant_plugins_enabled ON assistant_plugins(enabled)');
+    logger.info('[Migration v10] Rolled back: Removed lark from assistant_plugins type constraint');
+  },
+};
+
+/**
+ * Migration v10 -> v11: Add 'openclaw-gateway' to conversations type constraint
+ */
+const migration_v11: IMigration = {
+  version: 11,
+  name: 'Add openclaw-gateway to conversations type constraint',
+  up: (db) => {
+    // SQLite doesn't support ALTER TABLE to modify CHECK constraints.
+    // We recreate the table with the new constraint.
+    // NOTE: The migration runner disables foreign_keys before the transaction,
+    // so DROP TABLE will NOT trigger ON DELETE CASCADE on the messages table.
+
+    // Clean up any invalid source values before copying
+    db.exec(`UPDATE conversations SET source = NULL WHERE source IS NOT NULL AND source NOT IN ('aionui', 'telegram')`);
+
+    db.exec(`CREATE TABLE IF NOT EXISTS conversations_new (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK(type IN ('gemini', 'acp', 'codex', 'openclaw-gateway')),
+        extra TEXT NOT NULL,
+        model TEXT,
+        status TEXT CHECK(status IN ('pending', 'running', 'finished')),
+        source TEXT CHECK(source IS NULL OR source IN ('aionui', 'telegram')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    db.exec(`INSERT INTO conversations_new (id, user_id, name, type, extra, model, status, source, created_at, updated_at)
+      SELECT id, user_id, name, type, extra, model, status, source, created_at, updated_at FROM conversations`);
+    db.exec('DROP TABLE conversations');
+    db.exec('ALTER TABLE conversations_new RENAME TO conversations');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_updated_at ON conversations(updated_at)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_type ON conversations(type)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_updated ON conversations(user_id, updated_at DESC)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
+
+    logger.info('[Migration v11] Added openclaw-gateway to conversations type constraint');
+  },
+  down: (db) => {
+    // Rollback: recreate table without openclaw-gateway type
+    // (data with openclaw-gateway type will be lost)
+    // NOTE: foreign_keys is disabled by the migration runner before the transaction.
+    db.exec(`CREATE TABLE IF NOT EXISTS conversations_rollback (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK(type IN ('gemini', 'acp', 'codex')),
+        extra TEXT NOT NULL,
+        model TEXT,
+        status TEXT CHECK(status IN ('pending', 'running', 'finished')),
+        source TEXT CHECK(source IS NULL OR source IN ('aionui', 'telegram')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    db.exec(`INSERT INTO conversations_rollback (id, user_id, name, type, extra, model, status, source, created_at, updated_at)
+      SELECT id, user_id, name, type, extra, model, status, source, created_at, updated_at FROM conversations WHERE type != 'openclaw-gateway'`);
+    db.exec('DROP TABLE conversations');
+    db.exec('ALTER TABLE conversations_rollback RENAME TO conversations');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_updated_at ON conversations(updated_at)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_type ON conversations(type)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_updated ON conversations(user_id, updated_at DESC)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
+
+    logger.info('[Migration v11] Rolled back: Removed openclaw-gateway from conversations type constraint');
+  },
+};
+
+/**
+ * Migration v11 -> v12: Add 'lark' to conversations source CHECK constraint
+ */
+const migration_v12: IMigration = {
+  version: 12,
+  name: 'Add lark to conversations source constraint',
+  up: (db) => {
+    // SQLite doesn't support ALTER TABLE to modify CHECK constraints.
+    // We recreate the table with the updated constraint that includes 'lark'.
+    // NOTE: The migration runner disables foreign_keys before the transaction,
+    // so DROP TABLE will NOT trigger ON DELETE CASCADE on the messages table.
+
+    // Clean up any invalid source values before copying
+    db.exec(
+      `UPDATE conversations SET source = NULL WHERE source IS NOT NULL AND source NOT IN ('aionui', 'telegram', 'lark')`
+    );
+
+    db.exec(`CREATE TABLE IF NOT EXISTS conversations_new (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK(type IN ('gemini', 'acp', 'codex', 'openclaw-gateway')),
+        extra TEXT NOT NULL,
+        model TEXT,
+        status TEXT CHECK(status IN ('pending', 'running', 'finished')),
+        source TEXT CHECK(source IS NULL OR source IN ('aionui', 'telegram', 'lark')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    db.exec(`INSERT INTO conversations_new (id, user_id, name, type, extra, model, status, source, created_at, updated_at)
+      SELECT id, user_id, name, type, extra, model, status, source, created_at, updated_at FROM conversations`);
+    db.exec('DROP TABLE conversations');
+    db.exec('ALTER TABLE conversations_new RENAME TO conversations');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_updated_at ON conversations(updated_at)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_type ON conversations(type)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_updated ON conversations(user_id, updated_at DESC)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
+
+    logger.info('[Migration v12] Added lark to conversations source constraint');
+  },
+  down: (db) => {
+    // Rollback: recreate table without 'lark' in source constraint
+    // NOTE: foreign_keys is disabled by the migration runner before the transaction.
+
+    // Clean up lark source values before copying to table with stricter constraint
+    db.exec(`UPDATE conversations SET source = NULL WHERE source = 'lark'`);
+
+    db.exec(`CREATE TABLE IF NOT EXISTS conversations_rollback (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK(type IN ('gemini', 'acp', 'codex', 'openclaw-gateway')),
+        extra TEXT NOT NULL,
+        model TEXT,
+        status TEXT CHECK(status IN ('pending', 'running', 'finished')),
+        source TEXT CHECK(source IS NULL OR source IN ('aionui', 'telegram')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    db.exec(`INSERT INTO conversations_rollback (id, user_id, name, type, extra, model, status, source, created_at, updated_at)
+      SELECT id, user_id, name, type, extra, model, status, source, created_at, updated_at FROM conversations`);
+    db.exec('DROP TABLE conversations');
+    db.exec('ALTER TABLE conversations_rollback RENAME TO conversations');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_updated_at ON conversations(updated_at)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_type ON conversations(type)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_updated ON conversations(user_id, updated_at DESC)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
+
+    logger.info('[Migration v12] Rolled back: Removed lark from conversations source constraint');
+  },
+};
+
+/**
+ * Migration v12 -> v13: Add 'nanobot' to conversations type CHECK constraint
+ */
+const migration_v13: IMigration = {
+  version: 13,
+  name: 'Add nanobot to conversations type constraint',
+  up: (db) => {
+    // SQLite doesn't support ALTER TABLE to modify CHECK constraints.
+    // We recreate the table with the updated constraint that includes 'nanobot'.
+    // NOTE: The migration runner disables foreign_keys before the transaction,
+    // so DROP TABLE will NOT trigger ON DELETE CASCADE on the messages table.
+
+    db.exec(`CREATE TABLE IF NOT EXISTS conversations_new (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK(type IN ('gemini', 'acp', 'codex', 'openclaw-gateway', 'nanobot')),
+        extra TEXT NOT NULL,
+        model TEXT,
+        status TEXT CHECK(status IN ('pending', 'running', 'finished')),
+        source TEXT CHECK(source IS NULL OR source IN ('aionui', 'telegram', 'lark')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    db.exec(`INSERT INTO conversations_new (id, user_id, name, type, extra, model, status, source, created_at, updated_at)
+      SELECT id, user_id, name, type, extra, model, status, source, created_at, updated_at FROM conversations`);
+    db.exec('DROP TABLE conversations');
+    db.exec('ALTER TABLE conversations_new RENAME TO conversations');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_updated_at ON conversations(updated_at)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_type ON conversations(type)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_updated ON conversations(user_id, updated_at DESC)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
+
+    logger.info('[Migration v13] Added nanobot to conversations type constraint');
+  },
+  down: (db) => {
+    // Rollback: recreate table without 'nanobot' in type constraint
+    // NOTE: foreign_keys is disabled by the migration runner before the transaction.
+
+    // Remove nanobot conversations before copying to table with stricter constraint
+    db.exec(`DELETE FROM conversations WHERE type = 'nanobot'`);
+
+    db.exec(`CREATE TABLE IF NOT EXISTS conversations_rollback (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK(type IN ('gemini', 'acp', 'codex', 'openclaw-gateway')),
+        extra TEXT NOT NULL,
+        model TEXT,
+        status TEXT CHECK(status IN ('pending', 'running', 'finished')),
+        source TEXT CHECK(source IS NULL OR source IN ('aionui', 'telegram', 'lark')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    db.exec(`INSERT INTO conversations_rollback (id, user_id, name, type, extra, model, status, source, created_at, updated_at)
+      SELECT id, user_id, name, type, extra, model, status, source, created_at, updated_at FROM conversations`);
+    db.exec('DROP TABLE conversations');
+    db.exec('ALTER TABLE conversations_rollback RENAME TO conversations');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_updated_at ON conversations(updated_at)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_type ON conversations(type)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_user_updated ON conversations(user_id, updated_at DESC)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations(source)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_conversations_source_updated ON conversations(source, updated_at DESC)');
+
+    logger.info('[Migration v13] Rolled back: Removed nanobot from conversations type constraint');
+  },
+};
+
+export const MIGRATIONS_V1_TO_13: IMigration[] = [
+  migration_v1,
+  migration_v2,
+  migration_v3,
+  migration_v4,
+  migration_v5,
+  migration_v6,
+  migration_v7,
+  migration_v8,
+  migration_v9,
+  migration_v10,
+  migration_v11,
+  migration_v12,
+  migration_v13,
+];

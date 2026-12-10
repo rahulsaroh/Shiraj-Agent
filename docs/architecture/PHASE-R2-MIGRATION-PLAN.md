@@ -78,6 +78,8 @@ Rollback uses the consistent pre-import SQLite backup with the application stopp
 
 ### Step 9: Split Oversized Files
 
+The database refactor moves definitions from `packages/desktop/src/process/services/database/migrations.ts` into `migrations/migrationsV1To13.ts`, `migrations/migrationsV14To27.ts`, and `migrations/migrationsV28To40.ts` under the same database directory. The public runner and registration order stay in `migrations.ts`. Git retains the original module for rollback, and reverting the isolated refactor commit restores it. Verify that all 40 definitions are byte-for-byte equivalent before formatting, then run the migration tests against fixtures. This refactor has no schema changes and requires no live database migration.
+
 Break files >800 lines:
 
 - `useOrgStore.ts` → split by domain (hierarchy, projects, tasks, conversations)
@@ -112,10 +114,8 @@ Each step is a separate commit. If issues:
 - Revert to previous commit
 - Renderer still has local execution as fallback (until Step 4)
 
-## Approval Required
+## Migration readiness
 
-Before Step 5 (localStorage → SQLite migration):
+Before importing the active profile, verify the backup, conflict policy, and rollback against a copied profile using the same schema and application build. Record the verification results with the migration manifest.
 
-- Show migration plan
-- Wait for approval
 - Run with backup

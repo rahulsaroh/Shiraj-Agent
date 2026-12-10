@@ -1,8 +1,12 @@
 # Organization execution trace
 
-**Source inspected** `8f0fcab76` and the Round 2 working branch. This is a source trace. The fake-ACP and live desktop checks belong to the cutover acceptance tests.
+**Source inspected** `main` at `54af25710`. The trace follows the Root CEO desktop send path through model dispatch. The cutover still needs a live or fake-ACP integration run.
 
 ## Desktop chat to model
+
+A Root CEO directive that needs a model turn enters `handleSendMessage` in `OrgChatView.tsx:1578`. `executeTurn` saves the user turn and calls `runAgentTurn` at line 1312 with the active target and its Organization context. `agentTurn.ts:154` constructs the renderer's delegation engine. `executeDirectMessage` selects the conversation and workspace. The engine obtains a backend conversation at `orgDelegationEngine.ts:1297` when it needs a new one and sends the assembled prompt at line 1699. The bridge in `ipcBridge.ts:378` posts to `/api/conversations/{conversationId}/messages`. AionCore owns the actual model call and the conversation stream. The renderer consumes that stream and persists the Organization conversation projection.
+
+Model permission decisions return through the conversation confirmation endpoint at `orgDelegationEngine.ts:1556`. Organization tool dispatch remains in the renderer, and privileged shell and filesystem calls reach the main-process approval and scope checks. Queued tasks launched through `useOrgStore.ts:1233` enter `orgTaskAutoRunner`, which constructs the renderer engine as well. The SQLite bundle written through Organization IPC and the renderer's localStorage records can both participate in rehydration.
 
 | Step                                                       | Owner                                                                      | Evidence                                                                                                                                                                                                                                                                                 |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -18,5 +22,7 @@
 `orgBridge.ts` calls `registerOrgExecutionBridge`. The `org:runDirective` Electron and remote handlers invoke `orgExecutionEngine.executeDirective`. The engine persists run and directive state through `orgRunManager`, enforces a depth cap, and emits progress. The engine's `runStep` callback supplies actual work to the unit tests. Desktop and remote IPC do not supply a production model runner, so the active renderer path cannot safely be replaced by this handler alone.
 
 `orgExecutionBridge.ts` broadcasts events through the registered renderer and remote channels. `useOrgStore.ts` subscribes to Organization events and applies recognized event payloads to the store. Event handling does not yet make the store a read-only projection.
+
+The typed `org.approve` and `org.cancel` adapters have preload methods. No main-process handler registers either channel. Existing approvals use the conversation and guarded-tool endpoints. The main run's approval, cancellation, and resume behavior therefore needs verification through its own IPC commands before the chat can switch over.
 
 The cutover needs a production agent-turn adapter in main, an interruption and resume contract, and end-to-end tests that demonstrate authorization and execution while the window is closed. See [the migration plan](PHASE-R2-MIGRATION-PLAN.md).
