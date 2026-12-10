@@ -44,3 +44,18 @@ Source of truth: `packages/desktop/src/renderer/pages/organization/SECURITY.md`.
 
 - Add CSP header and navigation allowlist tests.
 - Add dependency audit to CI.
+
+## Round 2 verification
+
+Date 2026-12-10. The focused security run passed 63 tests across seven files. The broader Organization, settings, scheduler, and security run passed 107 tests across 11 files. The rows below distinguish test assertions from source inspection.
+
+| Guarantee                                                                    | Result                             | Evidence                                                                                                                                                          |
+| ---------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Path traversal and symlink handling                                          | PASS, automated                    | `orgFolderTools.test.ts`, `orgFileAndStorageLimits.test.ts`, `orgShellHardening.test.ts`.                                                                         |
+| Approval binding, expiry, and reuse                                          | PASS, automated                    | `orgApproval.test.ts` rejects a wrong command, cwd, file path, expired token, and reused token. `orgRemoteApproval.test.ts` exercises remote approval boundaries. |
+| Child environment restrictions                                               | PASS, automated                    | `orgShellHardening.test.ts` checks the child environment and token requirements.                                                                                  |
+| Prompt delimiter handling                                                    | PASS, automated                    | `orgPromptInjectionAndSafety.test.ts`.                                                                                                                            |
+| Main-window isolation, sandbox, and Node integration                         | PASS, source                       | Electron window creation in `packages/desktop/src/index.ts` sets `contextIsolation: true`, `sandbox: true`, and `nodeIntegration: false`.                         |
+| Browser hardening                                                            | PASS, automated for existing cases | `browserHardening.test.ts`. A complete CSP, window-open, navigation, and protocol-handler audit remains open.                                                     |
+| Native mobile revocation                                                     | PARTIAL                            | `orgMobilePush.test.ts` verifies token removal. The phone-to-desktop flow after revocation remains unverified.                                                    |
+| Write-time race, network/process failure recovery, and corrupt conversations | OPEN                               | These acceptance checks require deterministic race and restart tests. Existing unit tests cover some guardrails.                                                  |

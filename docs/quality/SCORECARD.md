@@ -1,0 +1,52 @@
+# Round 2 interim scorecard
+
+**Date** 2026-12-10. Scores use evidence collected during this pass. Ten requires every applicable acceptance check to pass. This scorecard is for the draft branch.
+
+## Phase report
+
+| Phase | Status             | Evidence and remaining work                                                                                                                                                                                                                                                                                                                                        |
+| ----- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R0    | Complete           | [Starting-state audit](ROUND2-START.md) lists the initial 52 failures.                                                                                                                                                                                                                                                                                             |
+| R1    | Local checks green | [R1 report](PHASE-R1-REPORT.md). The release matrix still needs a tagged run for actual installer evidence.                                                                                                                                                                                                                                                        |
+| R2    | Partial            | [Execution trace](../architecture/org-execution-trace.md) and [migration plan](../architecture/PHASE-R2-MIGRATION-PLAN.md). The main engine rejects missing executors and deduplicates simultaneous delivery. The background setting controls Electron lifetime. Production agent execution, database cutover, resume, and the oversized-file work are still open. |
+| R3    | Partial            | `orgSplitCanvasView.dom.test.tsx` tests the reset confirmation and backup export. Live-canvas demo actions were removed. Templates, model fallback, and the fixture workflow remain open.                                                                                                                                                                          |
+| R4    | Partial            | Source scan found zero raw interactive tags, hex literals, or emoji matches in Organization and sidebar TSX/CSS. The repository-wide targets, command palette, onboarding, accessibility audit, and screenshots remain open.                                                                                                                                       |
+| R5    | Partial            | Strict lint and the quality scanner report zero explicit `any` and zero non-test console logging in the audited package scope. `orgScheduler.test.ts` proves a process-owned timer fires without a renderer. Locale gaps and automation integration assertions remain open.                                                                                        |
+| R6    | Partial            | [Security review](../security/REVIEW.md) records passing focused checks. Process crash recovery, the full Electron audit, supply-chain tasks, and performance gates remain open.                                                                                                                                                                                   |
+| R7    | Partial            | Mobile Jest passed 100 tests. ADB showed no connected device. Golden paths, coverage gates, clean-clone walkthrough and pre-release artifacts remain open.                                                                                                                                                                                                         |
+| R8    | Interim            | Metrics and scores are recorded here. The release gate remains open.                                                                                                                                                                                                                                                                                               |
+
+## Areas
+
+| Area                            | Score / 10 | Evidence and next step                                                                                                         |
+| ------------------------------- | ---------: | ------------------------------------------------------------------------------------------------------------------------------ |
+| Multi-agent engine              |          5 | `orgExecutionEngine.test.ts` covers deduplication and missing executor errors. Integrate the production agent runner in main.  |
+| Team Mode                       |          7 | Team sidebar and page tests pass. Verify real delegation and recovery on the desktop.                                          |
+| Organization Command            |          5 | Canvas and reset tests pass. Verify proposal, approval, and scoped execution end to end.                                       |
+| Scheduling and automation       |          6 | `orgScheduler.test.ts` passes with a fake clock. Wire and verify persisted runtime execution and budget/notification delivery. |
+| Remote channels and WebUI       |          5 | `orgRemoteApproval.test.ts` passes. Verify live authorization and delivery for configured channels.                            |
+| Office previews                 |          6 | Existing desktop unit tests passed in the full run. Exercise representative Office files in the packaged app.                  |
+| Security                        |          7 | Focused tests passed. Complete the runtime and failure cases listed in the security review.                                    |
+| Reliability                     |          5 | Full unit suite passed after fixing 52 failures. Add process-crash, corrupt-data, and network-loss tests.                      |
+| Performance                     |          4 | Production renderer output measured 155,329,343 bytes. Reduce the largest chunks and enforce measured budgets.                 |
+| Visual polish and accessibility |          5 | Organization and sidebar source scan is clean for the specified patterns. Complete axe and screenshot checks.                  |
+| Mobile                          |          6 | Mobile Jest passed 100 tests. Verify QR pairing, push receipt, and revoked access on a device.                                 |
+| Maintainability                 |          5 | Explicit-type and console ratchets are green in desktop packages. Split the 46 files over 800 lines.                           |
+| Tests                           |          7 | Desktop baseline tests and mobile Jest pass. Measure coverage and verify end-to-end gates.                                     |
+| Docs                            |          6 | Baseline and execution trace are current. Verify the quick start from a clean clone with screenshots.                          |
+| Release and CI                  |          6 | Production package build passed and unit tests gate installers. Exercise the release matrix and validate rollback.             |
+
+## Metrics
+
+| Metric                         | Initial baseline |          R0 | Round 2 checkpoint |
+| ------------------------------ | ---------------: | ----------: | -----------------: |
+| Explicit `any` scan matches    |              199 |          22 |                  0 |
+| Non-test `console.log` matches |              186 |           0 |                  0 |
+| Raw renderer interactive tags  |              106 |          84 |                 82 |
+| Renderer hex matches           |              421 |         393 |                371 |
+| Renderer emoji-range matches   |              412 |         401 |                399 |
+| Oversized non-test files       |               45 |          46 |                 46 |
+| Missing locale keys            |            2,838 |       3,607 |              3,607 |
+| Renderer output bytes          |      155,296,910 | 155,332,400 |        155,329,343 |
+
+The initial baseline is [BASELINE.md](BASELINE.md). The checkpoint used `bun run quality:report` after a successful `bun run package`.
