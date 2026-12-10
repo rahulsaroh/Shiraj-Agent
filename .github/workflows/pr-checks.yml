@@ -111,6 +111,14 @@ jobs:
       - name: Run quality ratchet check
         run: bun run quality:check
 
+      - name: Check for developer-local paths
+        shell: bash
+        run: |
+          status=0
+          git grep -inE '([A-Z]:[\\/]+Users[\\/]+[[:alnum:]_.-]+|[A-Z]:[\\/]+Rahul[\\/]+|file:///[A-Z]:/)' -- \
+            docs packages/desktop/src/process/services/org/orgScope.ts scripts/smoke-installer-report.ps1 || status=$?
+          test "$status" -eq 1
+
   # Job 1c: Secret scanning (gitleaks)
   secret-scan:
     name: Secret Scan
@@ -172,6 +180,11 @@ jobs:
 
       - name: Run postinstall
         run: npm run postinstall || true
+
+      - name: Verify the native SQLite binding for Node
+        run: |
+          npm rebuild better-sqlite3
+          node -e "const Database = require('better-sqlite3'); const db = new Database(':memory:'); try { if (db.prepare('SELECT 1 AS ok').get().ok !== 1) process.exitCode = 1; } finally { db.close(); }"
 
       - name: Run extension system tests
         run: bunx vitest run

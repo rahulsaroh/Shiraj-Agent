@@ -165,9 +165,8 @@ describe('FeedbackReportModal — prefill', () => {
     const user = userEvent.setup();
     renderModal(<FeedbackReportModal visible={true} onCancel={onCancel} defaultModule='agent-detection' />);
 
-    const closeBtn = document.querySelector('button[aria-label="Close"]') as HTMLElement | null;
-    expect(closeBtn).not.toBeNull();
-    await user.click(closeBtn!);
+    const closeBtn = screen.getByRole('button', { name: 'common.close' });
+    await user.click(closeBtn);
 
     expect(onCancel).toHaveBeenCalledTimes(1);
   });

@@ -80,7 +80,7 @@ PHASE N REPORT
 **Tasks**
 
 1. **Delete junk:** `fix.ps1`, `fix_import.ps1` (broken one-off patch scripts). Check `start-aionui.cmd/.ps1` and `Makefile`; rename or remove if they reference missing files (`start-aionui.bat` may not exist).
-2. **Remove machine-specific paths** from all docs and plans (for example `C:\Users\...`, `E:\Rahul\...`, `file:///e:/...`). Replace with repo-relative paths. Move `ORG_WORKFLOW_REPORT.md`, `Future Plans/`, `DEEP_APP_AUDIT.md` and `ENHANCEMENT_REPORT.md` under `docs/` with a short index in `docs/README.md`. Mark stale reports with a "Status: superseded by <doc>" header rather than deleting history.
+2. **Remove machine-specific paths** from docs and plans. Replace them with repo-relative paths. Move `ORG_WORKFLOW_REPORT.md`, `Future Plans/`, `DEEP_APP_AUDIT.md` and `ENHANCEMENT_REPORT.md` under `docs/` with a short index in `docs/README.md`. Add a status header to superseded reports.
 3. **Licensing/attribution:** keep `LICENSE` and any upstream NOTICE/copyright headers intact (Apache-2.0). Add an "Acknowledgements / Built on AionUi" section to `readme.md` linking the upstream project and stating what is Shiraj-original (Organization Command, etc.). Add a `NOTICE` file if missing.
 4. **Staged rebranding plan** (write `docs/branding-migration.md`, then execute only stage 1 and 2):
    - Stage 1: user-visible strings, window titles, app name, installer names, README, i18n values.

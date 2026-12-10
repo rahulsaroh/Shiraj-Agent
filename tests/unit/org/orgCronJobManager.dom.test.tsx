@@ -7,7 +7,7 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import OrganizationSiderContent from '@/renderer/components/layout/Sider/OrganizationSiderContent';
 import OrgCronJobManager from '@/renderer/pages/organization/components/OrgCronJobManager';
 
@@ -147,10 +147,13 @@ describe('Org Automations UI', () => {
     render(
       <MemoryRouter>
         <OrganizationSiderContent collapsed={false} siderTooltipProps={{ mini: true } as never} />
+        <Routes>
+          <Route path='/automation' element={<OrgCronJobManager open={true} onClose={vi.fn()} />} />
+        </Routes>
       </MemoryRouter>
     );
 
-    const automationsEntry = screen.getByText('Automations');
+    const automationsEntry = screen.getByRole('button', { name: 'Automation' });
     expect(automationsEntry).toBeTruthy();
     fireEvent.click(automationsEntry);
     expect(screen.getByText('Org Automations & Schedules')).toBeTruthy();

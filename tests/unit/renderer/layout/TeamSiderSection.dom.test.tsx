@@ -5,6 +5,7 @@ import type { TTeam } from '@/common/types/team/teamTypes';
 import TeamSiderSection from '@/renderer/components/layout/Sider/TeamSiderSection';
 
 const fixtures = vi.hoisted(() => ({
+  eventChannel: { on: vi.fn(() => vi.fn()) },
   runningTeamIds: new Set(['running-team']),
   teamBadgeCounts: new Map<string, number>(),
   refreshTeams: vi.fn(),
@@ -49,20 +50,18 @@ vi.mock('@renderer/pages/team/hooks/useTeamList', () => ({
 vi.mock('@/common', () => ({
   ipcBridge: {
     org: {
-      onOrgEvent: vi.fn((callback: (event: unknown) => void) => {
-        // Return unsubscribe function
-        return vi.fn();
-      }),
+      onOrgEvent: vi.fn(() => vi.fn()),
       loadData: vi.fn(async () => null),
       saveData: vi.fn(async () => undefined),
     },
     team: {
+      renameTeam: { invoke: vi.fn() },
       list: { invoke: vi.fn() },
       remove: { invoke: vi.fn() },
-      listChanged: eventChannel,
-      created: eventChannel,
-      removed: eventChannel,
-      renamed: eventChannel,
+      listChanged: fixtures.eventChannel,
+      created: fixtures.eventChannel,
+      removed: fixtures.eventChannel,
+      renamed: fixtures.eventChannel,
     },
   },
 }));
@@ -128,14 +127,6 @@ vi.mock('@renderer/utils/ui/focus', () => ({ blurActiveElement: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => fixtures.navigate }));
 vi.mock('swr', () => ({ useSWRConfig: () => ({ mutate: fixtures.globalMutate }) }));
-vi.mock('@/common', () => ({
-  ipcBridge: {
-    team: {
-      renameTeam: { invoke: vi.fn() },
-    },
-  },
-}));
-
 vi.mock('@arco-design/web-react', async () => {
   const ReactModule = await vi.importActual<typeof import('react')>('react');
   const Modal = ({ children }: { children?: React.ReactNode }) => ReactModule.createElement('div', null, children);

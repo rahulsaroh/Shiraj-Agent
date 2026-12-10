@@ -38,6 +38,7 @@ vi.mock('@/renderer/utils/chat/messagePagination', () => ({
 
 vi.mock('@/common', () => ({
   ipcBridge: {
+    org: { onOrgEvent: vi.fn(() => vi.fn()) },
     database: {
       searchConversationMessages: { invoke: serviceMocks.searchMessages },
     },

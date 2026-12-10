@@ -8,7 +8,7 @@ import type { SpeechToTextConfig } from '@/common/types/provider/speech';
 import { getSpeechInputErrorMessageKey, useSpeechInput } from '@/renderer/hooks/system/useSpeechInput';
 import { setClientBusinessSetting } from '@/renderer/services/clientBusinessSettings';
 import { Alert, Button, Upload } from '@arco-design/web-react';
-import type { UploadInstance, UploadItem } from '@arco-design/web-react/es/Upload';
+import type { UploadItem } from '@arco-design/web-react/es/Upload';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isValidHttpUrl, type SpeechSource } from './speechSettingsUtils';
@@ -28,7 +28,6 @@ type TestResult = {
 
 const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => {
   const { t } = useTranslation();
-  const uploadRef = useRef<UploadInstance>(null);
   const startedAtRef = useRef(0);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [result, setResult] = useState<TestResult | null>(null);
@@ -76,42 +75,42 @@ const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => 
     return null;
   }, [config, source, t]);
 
-  const handleTestClick = useCallback(async () => {
-    if (isRecording) {
-      stopRecording();
-      return;
-    }
-
+  const prepareTest = useCallback(async () => {
     setResult(null);
     clearError();
     const error = validate();
     setValidationError(error);
     if (error) {
-      return;
+      return false;
     }
 
     // The backend /api/stt reads the persisted config, so flush before testing.
     await setClientBusinessSetting('tools.speechToText', config);
 
     startedAtRef.current = Date.now();
-    if (availability === 'file') {
-      uploadRef.current?.current?.click?.();
+    return true;
+  }, [clearError, config, validate]);
+
+  const handleTestClick = useCallback(async () => {
+    if (isRecording) {
+      stopRecording();
       return;
     }
-    await startRecording();
-  }, [availability, clearError, config, isRecording, startRecording, stopRecording, validate]);
+    if (await prepareTest()) {
+      await startRecording();
+    }
+  }, [isRecording, prepareTest, startRecording, stopRecording]);
 
   const handleFileChange = useCallback(
-    (fileList: UploadItem[]) => {
+    async (fileList: UploadItem[]) => {
       const item = fileList[fileList.length - 1];
       const file = item?.originFile as File | undefined;
-      if (!file) {
+      if (!file || !(await prepareTest())) {
         return;
       }
-      startedAtRef.current = Date.now();
-      void transcribeFile(file);
+      await transcribeFile(file);
     },
-    [transcribeFile]
+    [prepareTest, transcribeFile]
   );
 
   const buttonLabel = isRecording ? t('settings.speechToTextTestStop') : t('settings.speechToTextTest');
@@ -125,19 +124,25 @@ const SpeechTestPanel: React.FC<SpeechTestPanelProps> = ({ config, source }) => 
 
   return (
     <div className='mt-16px flex flex-col gap-8px'>
-      <Upload
-        action='/dev/null'
-        listType='picture-card'
-        accept='audio/*'
-        autoUpload={false}
-        onChange={handleFileChange}
-        className='hidden'
-        ref={uploadRef}
-      />
       <div className='flex items-center gap-12px'>
-        <Button type='outline' shape='round' loading={isTranscribing} onClick={() => void handleTestClick()}>
-          {buttonLabel}
-        </Button>
+        {availability === 'file' ? (
+          <Upload
+            accept='audio/*'
+            autoUpload={false}
+            showUploadList={false}
+            disabled={isTranscribing}
+            fileList={[]}
+            onChange={(files) => void handleFileChange(files)}
+          >
+            <Button type='outline' shape='round' loading={isTranscribing}>
+              {buttonLabel}
+            </Button>
+          </Upload>
+        ) : (
+          <Button type='outline' shape='round' loading={isTranscribing} onClick={() => void handleTestClick()}>
+            {buttonLabel}
+          </Button>
+        )}
         {statusHint && <span className='text-13px text-t-secondary'>{statusHint}</span>}
       </div>
       {validationError && <Alert type='warning' content={validationError} />}
