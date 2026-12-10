@@ -356,6 +356,10 @@
     "organization": "Organizasyon"
   },
   "organization": {
+    "resetTitle": "Kuruluşu sıfırla",
+    "resetAction": "Sıfırla",
+    "resetExport": "Yedeği dışa aktar",
+    "resetDetails": "Sıfırlama, kuruluş hiyerarşisini, projeleri, sohbetleri ve zamanlanmış işleri varsayılan durumlarına döndürür. Bir kopya gerekiyorsa önce yedeği dışa aktarın.",
     "showAll": "Tümünü göster ({{count}})",
     "showLess": "Daha az göster",
     "memberAssistants": "Assistants ({{total}})",

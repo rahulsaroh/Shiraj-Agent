@@ -338,6 +338,7 @@
   "startOnBootDesc": "macOS veya Windows oturumu açtığınızda Shiraj Agent'yi otomatik olarak başlatır.",
   "startOnBootUnsupported": "Yalnızca paketlenmiş macOS ve Windows uygulamalarında kullanılabilir.",
   "startOnBootUpdateFailed": "Açılışta başlat ayarı güncellenemedi",
+  "orgBackgroundExecution": "Kuruluş hizmetini arka planda çalıştır",
   "closeToTray": "Tepsiye Kapat",
   "hardwareAcceleration": "Donanım Hızlandırma",
   "hardwareAccelerationDesc": "Arayüzü oluşturmak için GPU kullanır. Açılışta çökme veya görüntü titremesi varsa kapatın.",

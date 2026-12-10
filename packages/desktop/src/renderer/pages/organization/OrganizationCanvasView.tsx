@@ -794,7 +794,8 @@ const CanvasInner: React.FC = () => {
       data-org-canvas-active={orgViewMode === 'split' || orgViewMode === 'canvas' ? '' : undefined}
       className='org-canvas-container relative flex size-full min-w-0 flex-col overflow-hidden'
       style={{
-        background: 'radial-gradient(ellipse at 50% 15%, #0d1a38 0%, #070c1a 60%, #030712 100%)',
+        background:
+          'radial-gradient(ellipse at 50% 15%, var(--color-fill-2) 0%, var(--color-bg-2) 60%, var(--color-bg-1) 100%)',
       }}
     >
       <div className='flex max-h-[30%] shrink-0 flex-wrap items-start justify-between gap-8px overflow-y-auto p-8px'>

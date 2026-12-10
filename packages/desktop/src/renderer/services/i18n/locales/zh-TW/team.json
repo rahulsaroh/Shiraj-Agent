@@ -356,6 +356,10 @@
     "organization": "組織"
   },
   "organization": {
+    "resetTitle": "重設組織",
+    "resetAction": "重設",
+    "resetExport": "匯出備份",
+    "resetDetails": "重設會將組織結構、專案、對話和排程工作還原為預設設定。如需保留副本，請先匯出備份。",
     "showAll": "顯示全部（{{count}}）",
     "showLess": "收合",
     "memberAssistants": "Assistants ({{total}})",

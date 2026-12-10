@@ -11,11 +11,17 @@ import { MemoryRouter } from 'react-router-dom';
 import type { OrgHierarchy } from '@/types/organization';
 
 const setOrgViewModeMock = vi.fn();
+const { downloadBackup } = vi.hoisted(() => ({ downloadBackup: vi.fn() }));
 
 let storeState: Record<string, unknown>;
 
 vi.mock('@/renderer/pages/organization/store/useOrgStore', () => ({
   useOrgStore: () => storeState,
+  getOrganizationResetBackup: () => ({ version: 1, projects: [], conversations: [], cronJobs: [] }),
+}));
+
+vi.mock('@/renderer/utils/file/download', () => ({
+  downloadTextContent: downloadBackup,
 }));
 
 vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
@@ -85,10 +91,6 @@ function makeStoreState(orgViewMode: 'chat' | 'canvas' | 'split') {
     nodeStatuses: {},
     activeFilter: 'all',
     setActiveFilter: vi.fn(),
-    isSimulating: false,
-    simulationStep: 0,
-    simulationMessage: '',
-    runSimulation: vi.fn(),
     resetToDefault: vi.fn(),
     updateNodeStatus: vi.fn(),
     setSelectedConversationId: vi.fn(),
@@ -238,5 +240,30 @@ describe('Organization 2D Canvas side-by-side split view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restore controls' }));
     fireEvent.click(screen.getByRole('button', { name: 'Fit View' }));
     expect(onFitView).toHaveBeenCalledOnce();
+  });
+
+  it('offers a backup and only resets after explicit confirmation', () => {
+    storeState = makeStoreState('canvas');
+    render(
+      <OrgCanvasToolbar
+        direction='TB'
+        onToggleDirection={vi.fn()}
+        onFitView={vi.fn()}
+        onToggleExpandAll={vi.fn()}
+        isAllExpanded={true}
+        onNewRootDepartment={vi.fn()}
+        onNewProject={vi.fn()}
+        onOpenSeedModal={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/hierarchy, projects, chats, and scheduled jobs/)).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: 'Export backup' }));
+    expect(downloadBackup).toHaveBeenCalledWith(expect.any(String), 'organization-backup.json', 'application/json');
+    expect(storeState.resetToDefault).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('button', { name: 'Reset' }));
+    expect(storeState.resetToDefault).toHaveBeenCalledOnce();
   });
 });

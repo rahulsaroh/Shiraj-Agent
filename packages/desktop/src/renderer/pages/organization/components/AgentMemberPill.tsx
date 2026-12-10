@@ -37,8 +37,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
   onClick,
 }) => {
   const { t } = useTranslation();
-  const { nodeStatuses, hoveredCanonicalAgentId, selectedCanonicalAgentId, isSimulating, simulationMessage } =
-    useOrgStore();
+  const { nodeStatuses, hoveredCanonicalAgentId, selectedCanonicalAgentId } = useOrgStore();
   const { activityTicker } = useOrgTelemetryStore();
 
   const memberIdentity = member.backendSlotId ? member.id : member.canonicalAgentId || member.id;
@@ -69,8 +68,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
     member.busyInDepartmentName !== currentDepartmentName;
 
   const currentActivity = activityTicker[member.id] || activityTicker[memberIdentity];
-  const activeDirective =
-    currentActivity?.message || (isSimulating ? simulationMessage : null) || 'Executing autonomous specialist turn';
+  const activeDirective = currentActivity?.message || 'Executing autonomous specialist turn';
 
   const tooltipContent = (
     <div className='flex flex-col gap-4px text-11px max-w-240px'>
@@ -104,8 +102,11 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
         </div>
       )}
       {isShared && (
-        <span className='text-indigo-400 font-mono text-10px'>
-          🔗 Shared across {sharedCount || departmentsServed.length} teams/departments
+        <span className='inline-flex items-center gap-4px text-indigo-400 font-mono text-10px'>
+          <span aria-hidden='true'>
+            <LinkOne size={10} />
+          </span>
+          Shared across {sharedCount || departmentsServed.length} teams/departments
         </span>
       )}
       {isBusyElsewhere && (
@@ -320,7 +321,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
         {/* Member Name */}
         <span
           className='max-w-72px truncate text-10px font-medium'
-          style={{ color: isHighlighted || isWorking ? '#FFFFFF' : theme.textColor }}
+          style={{ color: isHighlighted || isWorking ? 'var(--inverse)' : theme.textColor }}
         >
           {member.name.split(' ')[0]}
         </span>

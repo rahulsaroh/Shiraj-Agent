@@ -356,6 +356,10 @@
     "organization": "Organisation"
   },
   "organization": {
+    "resetTitle": "Organisation zurücksetzen",
+    "resetAction": "Zurücksetzen",
+    "resetExport": "Sicherung exportieren",
+    "resetDetails": "Beim Zurücksetzen werden Hierarchie, Projekte, Chats und geplante Aufgaben der Organisation auf ihre Standardwerte gesetzt. Exportieren Sie bei Bedarf zuerst eine Sicherung.",
     "showAll": "Alle anzeigen ({{count}})",
     "showLess": "Weniger anzeigen",
     "memberAssistants": "Assistants ({{total}})",

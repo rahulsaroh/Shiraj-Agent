@@ -356,6 +356,10 @@
     "organization": "組織"
   },
   "organization": {
+    "resetTitle": "組織をリセット",
+    "resetAction": "リセット",
+    "resetExport": "バックアップをエクスポート",
+    "resetDetails": "組織の階層、プロジェクト、チャット、スケジュール済みジョブを既定の状態に戻します。必要に応じて先にバックアップをエクスポートしてください。",
     "showAll": "すべて表示（{{count}}件）",
     "showLess": "折りたたむ",
     "memberAssistants": "Assistants ({{total}})",

@@ -4,26 +4,24 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useState } from 'react';
-import { Button, Tooltip, Dropdown, Menu, Message } from '@arco-design/web-react';
+import React, { useState } from 'react';
+import { Button, Tooltip, Modal } from '@arco-design/web-react';
 import {
   FullScreen,
   Plus,
   NetworkTree,
-  Lightning,
   Refresh,
   Upload,
   FolderPlus,
   MessageOne,
-  Play,
   AllApplication,
   DashboardOne,
   Down,
   Up,
 } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
-import { useOrgStore } from '../store/useOrgStore';
-import type { OrgNodeStatus } from '@/types/organization';
+import { getOrganizationResetBackup, useOrgStore } from '../store/useOrgStore';
+import { downloadTextContent } from '@/renderer/utils/file/download';
 
 type OrgCanvasToolbarProps = {
   direction: 'TB' | 'LR';
@@ -48,120 +46,11 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
 }) => {
   const { t } = useTranslation();
   const [minimized, setMinimized] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const toggleLabel = minimized
     ? t('team.organization.restoreCommandCenter', { defaultValue: 'Restore controls' })
     : t('team.organization.minimizeCommandCenter', { defaultValue: 'Minimize' });
-  const {
-    hierarchy,
-    nodeStatuses,
-    updateNodeStatus,
-    runSimulation,
-    isSimulating,
-    simulationStep,
-    simulationMessage,
-    resetToDefault,
-    orgViewMode,
-    setOrgViewMode,
-    activeFilter,
-    setActiveFilter,
-  } = useOrgStore();
-
-  const handleSimulateStatus = useCallback(
-    (status: OrgNodeStatus, targetShared = false) => {
-      // Find all specialist members across teams
-      const allSpecialists = hierarchy.departments.flatMap((d) =>
-        d.teams.flatMap((t) => t.specialistMembers.map((m) => ({ member: m, teamId: t.id, deptName: d.name })))
-      );
-
-      if (allSpecialists.length === 0) {
-        Message.warning('No specialist members found in hierarchy to simulate.');
-        return;
-      }
-
-      let target = allSpecialists[0];
-      if (targetShared) {
-        // Find one appearing in multiple teams
-        const counts: Record<string, number> = {};
-        allSpecialists.forEach((s) => {
-          counts[s.member.canonicalAgentId] = (counts[s.member.canonicalAgentId] || 0) + 1;
-        });
-        const sharedTarget = allSpecialists.find((s) => counts[s.member.canonicalAgentId] > 1);
-        if (sharedTarget) {
-          target = sharedTarget;
-        }
-      }
-
-      const memberId = target.member.id;
-      const canonicalId = target.member.canonicalAgentId;
-      const memberName = target.member.name;
-
-      updateNodeStatus(memberId, status);
-      if (canonicalId && canonicalId !== memberId) {
-        updateNodeStatus(canonicalId, status);
-      }
-      Message.info(`Simulated "${status}" on ${memberName} (${target.deptName})`);
-
-      // If recently_finished, return to idle after 2s
-      if (status === 'recently_finished') {
-        setTimeout(() => {
-          updateNodeStatus(memberId, 'idle');
-          if (canonicalId && canonicalId !== memberId) {
-            updateNodeStatus(canonicalId, 'idle');
-          }
-          Message.success(`${memberName} completed task, returned to idle`);
-        }, 2000);
-      }
-    },
-    [hierarchy, updateNodeStatus]
-  );
-
-  const handleClearAllSimulation = useCallback(() => {
-    Object.keys(nodeStatuses).forEach((id) => {
-      updateNodeStatus(id, 'idle');
-    });
-    Message.success('Cleared all simulated statuses. All members idle.');
-  }, [nodeStatuses, updateNodeStatus]);
-
-  const simulationMenu = (
-    <Menu className='!bg-slate-900 !border-slate-700 !text-slate-200 text-11px'>
-      <Menu.Item key='work-single' onClick={() => handleSimulateStatus('working', false)}>
-        <span className='flex items-center gap-6px'>
-          <span className='size-6px rounded-full bg-emerald-400 animate-ping' />
-          <span>Simulate Working (Pulsing Glow)</span>
-        </span>
-      </Menu.Item>
-      <Menu.Item key='work-shared' onClick={() => handleSimulateStatus('working', true)}>
-        <span className='flex items-center gap-6px'>
-          <span className='size-6px rounded-full bg-indigo-400 animate-ping' />
-          <span>Simulate Shared Working (Multi-Team Glow)</span>
-        </span>
-      </Menu.Item>
-      <Menu.Item key='queued' onClick={() => handleSimulateStatus('queued_next', false)}>
-        <span className='flex items-center gap-6px'>
-          <span className='size-6px rounded-full bg-amber-400' />
-          <span>Simulate Queued (Amber Pulse)</span>
-        </span>
-      </Menu.Item>
-      <Menu.Item key='error' onClick={() => handleSimulateStatus('error', false)}>
-        <span className='flex items-center gap-6px'>
-          <span className='size-6px rounded-full bg-rose-500' />
-          <span>Simulate Error (Static Red Glow)</span>
-        </span>
-      </Menu.Item>
-      <Menu.Item key='finished' onClick={() => handleSimulateStatus('recently_finished', false)}>
-        <span className='flex items-center gap-6px'>
-          <span className='size-6px rounded-full bg-teal-400' />
-          <span>Simulate Finished (Green Flash 2s)</span>
-        </span>
-      </Menu.Item>
-      <Menu.Item key='clear' onClick={handleClearAllSimulation} className='border-t border-slate-700'>
-        <span className='flex items-center gap-6px text-slate-400 hover:text-slate-200'>
-          <Refresh size={11} />
-          <span>Clear / Reset All to Idle</span>
-        </span>
-      </Menu.Item>
-    </Menu>
-  );
+  const { resetToDefault, orgViewMode, setOrgViewMode, activeFilter, setActiveFilter } = useOrgStore();
 
   return (
     <div className='z-10 mx-auto box-border flex max-h-[48%] w-full max-w-960px shrink-0 flex-col gap-4px px-8px pb-8px'>
@@ -298,66 +187,56 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             </Tooltip>
           </div>
 
-          {/* Dev Status Simulation Control (Gated to development builds only) */}
           <div className='contents'>
-            {import.meta.env.DEV && (
-              <Dropdown droplist={simulationMenu} position='top'>
-                <Button
-                  size='small'
-                  type='outline'
-                  className='text-12px !text-cyan-400 !border-cyan-500/50 hover:!bg-cyan-950/40 font-mono'
-                  icon={<Lightning size={13} theme='outline' />}
-                >
-                  Simulate Glow
-                </Button>
-              </Dropdown>
-            )}
-
-            <Tooltip content='Demo autonomous delegation flow' position='top'>
-              <Button
-                size='small'
-                type='primary'
-                loading={isSimulating}
-                className='!bg-emerald-600 hover:!bg-emerald-500 !border-none !font-medium !text-12px shadow-sm'
-                icon={<Play size={12} theme='outline' />}
-                onClick={() => void runSimulation()}
-              >
-                {isSimulating ? `Step ${simulationStep}/4...` : 'Demo Tour'}
-              </Button>
-            </Tooltip>
-
-            <Tooltip content='Clear organization data and return to a blank canvas' position='top'>
+            <Tooltip content={t('team.organization.resetTitle', { defaultValue: 'Reset Organization' })} position='top'>
               <Button
                 size='small'
                 type='secondary'
                 icon={<Refresh size={13} />}
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      'Are you sure you want to reset the organization to a blank canvas (Root CEO only)? All departments and custom projects will be reset.'
-                    )
-                  )
-                    return;
-                  resetToDefault();
-                  setTimeout(onFitView, 100);
-                }}
+                onClick={() => setResetOpen(true)}
                 className='text-12px'
               >
-                Reset
+                {t('team.organization.resetAction', { defaultValue: 'Reset' })}
               </Button>
             </Tooltip>
           </div>
         </div>
       </div>
 
-      {isSimulating && (
-        <div className='flex items-center gap-8px px-12px py-6px rounded-8px bg-slate-900/90 border border-emerald-500/50 shadow-lg backdrop-blur-md animate-fade-in'>
-          <span className='size-8px rounded-full bg-emerald-400 animate-ping' />
-          <span className='min-w-0 truncate text-11px font-mono text-emerald-200 font-medium' title={simulationMessage}>
-            {simulationMessage}
-          </span>
-        </div>
-      )}
+      <Modal
+        visible={resetOpen}
+        title={t('team.organization.resetTitle', { defaultValue: 'Reset Organization' })}
+        onCancel={() => setResetOpen(false)}
+        footer={
+          <>
+            <Button onClick={() => setResetOpen(false)}>{t('common.cancel')}</Button>
+            <Button
+              onClick={() => {
+                const backup = getOrganizationResetBackup();
+                downloadTextContent(JSON.stringify(backup, null, 2), 'organization-backup.json', 'application/json');
+              }}
+            >
+              {t('team.organization.resetExport', { defaultValue: 'Export backup' })}
+            </Button>
+            <Button
+              type='primary'
+              status='danger'
+              onClick={() => {
+                resetToDefault();
+                setResetOpen(false);
+                setTimeout(onFitView, 100);
+              }}
+            >
+              {t('team.organization.resetAction', { defaultValue: 'Reset' })}
+            </Button>
+          </>
+        }
+      >
+        {t('team.organization.resetDetails', {
+          defaultValue:
+            'Resetting replaces the Organization hierarchy, projects, chats, and scheduled jobs with their defaults. Export a backup first if you need a copy.',
+        })}
+      </Modal>
     </div>
   );
 };

@@ -83,6 +83,8 @@ vi.mock('@/common', () => ({
     },
     systemSettings: {
       getCloseToTray: { invoke: vi.fn(() => Promise.resolve(false)) },
+      getOrgBackgroundExecution: { invoke: vi.fn(() => Promise.resolve(false)) },
+      setOrgBackgroundExecution: { invoke: vi.fn(() => Promise.resolve()) },
       setCloseToTray: { invoke: vi.fn(() => Promise.resolve()) },
     },
     dialog: {

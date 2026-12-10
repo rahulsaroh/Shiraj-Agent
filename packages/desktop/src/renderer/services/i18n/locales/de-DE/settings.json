@@ -338,6 +338,7 @@
   "startOnBootDesc": "Shiraj Agent automatisch starten, wenn du dich bei macOS oder Windows anmeldest.",
   "startOnBootUnsupported": "Nur in gepackten macOS- und Windows-Apps verfügbar.",
   "startOnBootUpdateFailed": "Einstellung für Autostart konnte nicht aktualisiert werden",
+  "orgBackgroundExecution": "Organisation im Hintergrund ausführen",
   "closeToTray": "In Taskleiste schließen",
   "hardwareAcceleration": "Hardware-Beschleunigung",
   "hardwareAccelerationDesc": "GPU zur Darstellung der UI verwenden. Deaktivieren, wenn die App beim Start abstürzt oder Grafikflimmern auftritt.",

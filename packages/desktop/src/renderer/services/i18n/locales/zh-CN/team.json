@@ -39,6 +39,10 @@
     "organization": "组织"
   },
   "organization": {
+    "resetTitle": "重置组织",
+    "resetAction": "重置",
+    "resetExport": "导出备份",
+    "resetDetails": "重置会将组织结构、项目、会话和计划任务恢复为默认设置。如需保留副本，请先导出备份。",
     "showAll": "显示全部（{{count}}）",
     "showLess": "收起",
     "memberAssistants": "Assistants ({{total}})",

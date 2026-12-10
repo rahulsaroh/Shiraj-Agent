@@ -64,7 +64,7 @@ export const DelegationEdge: React.FC<EdgeProps> = ({
     isHighlighted || isWorking ? `drop-shadow(0 0 8px ${baseColor})` : `drop-shadow(0 0 3px ${deptAccent.glow})`;
 
   if (isInFlight) {
-    strokeColor = '#F59E0B';
+    strokeColor = 'rgb(var(--warning-6))';
     strokeWidth = 3;
     filterGlow = 'drop-shadow(0 0 8px rgba(245, 158, 11, 0.7))';
   }

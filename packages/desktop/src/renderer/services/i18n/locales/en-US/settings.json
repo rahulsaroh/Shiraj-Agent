@@ -364,6 +364,7 @@
   "startOnBootDesc": "Launch Shiraj Agent automatically when you sign in to macOS or Windows.",
   "startOnBootUnsupported": "Available only in packaged macOS and Windows apps.",
   "startOnBootUpdateFailed": "Failed to update start on boot setting",
+  "orgBackgroundExecution": "Keep Organization running in the background",
   "closeToTray": "Close to Tray",
   "hardwareAcceleration": "Hardware Acceleration",
   "hardwareAccelerationDesc": "Use the GPU to render the UI. Disable if the app crashes on launch or graphics flicker.",

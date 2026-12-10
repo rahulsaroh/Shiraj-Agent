@@ -54,7 +54,15 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
         className='overflow-visible'
       >
         {/* Soft background aura */}
-        <circle cx='20' cy='20' r='18' fill='#0F172A' stroke={accentColor} strokeWidth='1.5' strokeOpacity='0.4' />
+        <circle
+          cx='20'
+          cy='20'
+          r='18'
+          fill='var(--color-bg-1)'
+          stroke={accentColor}
+          strokeWidth='1.5'
+          strokeOpacity='0.4'
+        />
 
         {/* Top Antenna */}
         <line x1='20' y1='6' x2='20' y2='11' stroke={accentColor} strokeWidth='2' strokeLinecap='round' />
@@ -65,14 +73,23 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
           fill={accentColor}
           className={isWorking ? 'animate-ping origin-center' : undefined}
         />
-        <circle cx='20' cy='5' r='2' fill='#FFFFFF' opacity='0.8' />
+        <circle cx='20' cy='5' r='2' fill='var(--inverse)' opacity='0.8' />
 
         {/* Ear Antennas / Audio Nodes */}
         <rect x='7' y='18' width='2.5' height='7' rx='1' fill={accentColor} opacity='0.8' />
         <rect x='30.5' y='18' width='2.5' height='7' rx='1' fill={accentColor} opacity='0.8' />
 
         {/* Robot Head Outer Box */}
-        <rect x='10' y='12' width='20' height='18' rx='4' fill='#1E293B' stroke={accentColor} strokeWidth='1.5' />
+        <rect
+          x='10'
+          y='12'
+          width='20'
+          height='18'
+          rx='4'
+          fill='var(--color-bg-3)'
+          stroke={accentColor}
+          strokeWidth='1.5'
+        />
 
         {/* Visor Area */}
         <rect
@@ -81,7 +98,7 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
           width='14'
           height='6'
           rx='2.5'
-          fill='#0B1120'
+          fill='var(--color-bg-2)'
           stroke={accentColor}
           strokeWidth='0.8'
           strokeOpacity='0.6'
