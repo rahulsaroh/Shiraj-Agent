@@ -112,12 +112,7 @@ jobs:
         run: bun run quality:check
 
       - name: Check for developer-local paths
-        shell: bash
-        run: |
-          status=0
-          git grep -inE '([A-Z]:[\\/]+Users[\\/]+[[:alnum:]_.-]+|[A-Z]:[\\/]+Rahul[\\/]+|file:///[A-Z]:/)' -- \
-            docs packages/desktop/src/process/services/org/orgScope.ts scripts/smoke-installer-report.ps1 || status=$?
-          test "$status" -eq 1
+        run: bash scripts/quality/check-machine-paths.sh
 
   # Job 1c: Secret scanning (gitleaks)
   secret-scan:

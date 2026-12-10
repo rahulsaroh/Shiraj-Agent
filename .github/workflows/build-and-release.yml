@@ -44,6 +44,9 @@ jobs:
       - name: Run ESLint
         run: bun run lint
 
+      - name: Check for machine-specific paths
+        run: bash scripts/quality/check-machine-paths.sh
+
       - name: Check Prettier formatting
         run: bun run format:check
 

@@ -2189,7 +2189,7 @@ export class OrgDelegationEngine {
             directiveId,
             userPrompt,
             logs,
-            finalSynthesis: `Global Organization CEO: I am ready to scan and discover all apps and projects for the "${targetDept.name}" department. Please specify or bind the folder path to scan (e.g. 'search projects in G:\\My Drive\\Life\\Money\\Apps').`,
+            finalSynthesis: `Global Organization CEO: I am ready to scan and discover all apps and projects for the "${targetDept.name}" department. Please specify or bind the folder path to scan (e.g. 'search projects in X:\\Example Workspace\\Apps').`,
             involvedDepartmentIds: [targetDept.id],
             involvedTeamIds: [],
           };
@@ -2298,7 +2298,7 @@ export class OrgDelegationEngine {
             directiveId,
             userPrompt,
             logs,
-            finalSynthesis: `Global Organization CEO: I scanned \`${targetFolder}\`, but did not find any app directories. Please check that the folder path is correct (e.g. 'search projects in G:\\My Drive\\Life\\Money\\Apps').`,
+            finalSynthesis: `Global Organization CEO: I scanned \`${targetFolder}\`, but did not find any app directories. Please check that the folder path is correct (e.g. 'search projects in X:\\Example Workspace\\Apps').`,
             involvedDepartmentIds: [targetDept.id],
             involvedTeamIds: [],
           };

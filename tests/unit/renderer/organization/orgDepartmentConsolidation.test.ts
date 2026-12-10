@@ -21,17 +21,17 @@ function makeHierarchy(): OrgHierarchy {
   const deptA = {
     ...createDepartmentShell('YouTube Projects'),
     id: 'dept-yt-main',
-    workspacePath: 'C:\\Organization\\Youtube Projects',
+    workspacePath: 'X:\\Example Workspace\\Video Projects',
   };
   const deptB = {
     ...createDepartmentShell('YouTube Weekly'),
     id: 'dept-yt-weekly',
-    workspacePath: 'C:\\Organization\\Youtube Projects\\Weekly Tech News',
+    workspacePath: 'X:\\Example Workspace\\Video Projects\\Weekly Video',
   };
   const teamB = {
     ...createTeamShell(deptB.id, 'Weekly Tech Team'),
     id: 'team-weekly',
-    workspacePath: 'C:\\Organization\\Youtube Projects\\Weekly Tech News',
+    workspacePath: 'X:\\Example Workspace\\Video Projects\\Weekly Video',
   };
   teamB.specialistMembers = [
     {
@@ -78,8 +78,8 @@ function makeProjects(): OrgProject[] {
       departmentId: 'dept-yt-main',
       teamIds: [],
       memberIds: [],
-      workspacePath: 'C:\\Organization\\Youtube Projects\\Channel Ops',
-      workspacePaths: ['C:\\Organization\\Youtube Projects\\Channel Ops'],
+      workspacePath: 'X:\\Example Workspace\\Video Projects\\Channel Ops',
+      workspacePaths: ['X:\\Example Workspace\\Video Projects\\Channel Ops'],
       status: 'active',
       createdAt: 1000,
       updatedAt: 1000,
@@ -90,8 +90,8 @@ function makeProjects(): OrgProject[] {
       departmentId: 'dept-yt-weekly',
       teamIds: ['team-weekly'],
       memberIds: ['member-editor'],
-      workspacePath: 'C:\\Organization\\Youtube Projects\\Weekly Tech News',
-      workspacePaths: ['C:\\Organization\\Youtube Projects\\Weekly Tech News'],
+      workspacePath: 'X:\\Example Workspace\\Video Projects\\Weekly Video',
+      workspacePaths: ['X:\\Example Workspace\\Video Projects\\Weekly Video'],
       status: 'active',
       createdAt: 1000,
       updatedAt: 1000,
@@ -230,7 +230,7 @@ describe('Department consolidation & transfer helpers', () => {
     expect(res.hierarchy.departments).toHaveLength(1);
     expect(res.targetDepartment.teams.map((t) => t.id)).toContain('team-weekly');
     expect(res.targetDepartment.retainedWorkspacePaths).toContain(
-      'C:\\Organization\\Youtube Projects\\Weekly Tech News'
+      'X:\\Example Workspace\\Video Projects\\Weekly Video'
     );
     expect(res.projects.every((p) => p.departmentId === 'dept-yt-main')).toBe(true);
     expect(res.conversations.every((c) => c.departmentId === 'dept-yt-main')).toBe(true);

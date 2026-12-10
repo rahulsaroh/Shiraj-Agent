@@ -41,7 +41,7 @@ describe('MessageToolGroupSummary', () => {
     }
     render(
       <MessageToolGroupSummary
-        workspacePath={'G:\\My Drive\\Gym Mentor'}
+        workspacePath={'X:\\Example Workspace\\Project'}
         messages={[
           {
             id: 'message-2',
@@ -70,7 +70,7 @@ describe('MessageToolGroupSummary', () => {
         exists ? '# Audit' : '',
         'markdown',
         expect.objectContaining({
-          fileRef: localFileRef('G:/My Drive/Gym Mentor/audits/report.md'),
+          fileRef: localFileRef('X:/Example Workspace/Project/audits/report.md'),
           ...(exists ? {} : { missingFile: true, editable: false }),
         })
       );

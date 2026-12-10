@@ -119,13 +119,13 @@ describe('normalizeDbMessage', () => {
         source: 'send_failed',
         code: 'WORKSPACE_PATH_CONTAINS_WHITESPACE_RUNTIME_UNSUPPORTED',
         details: {
-          workspace_path: '/Users/zhoukai/Documents/Archive ',
+          workspace_path: '/Users/fixture-user/Documents/Archive ',
         },
         error: {
           message: 'The current Agent failed to run in this workspace path',
           code: 'UNKNOWN_UPSTREAM_ERROR',
           ownership: 'unknown_upstream',
-          detail: '/Users/zhoukai/Documents/Archive . Make sure the workspace path exists and is accessible.',
+          detail: '/Users/fixture-user/Documents/Archive . Make sure the workspace path exists and is accessible.',
           retryable: true,
           feedback_recommended: true,
         },
@@ -136,8 +136,8 @@ describe('normalizeDbMessage', () => {
       message: 'The current Agent failed to run in this workspace path',
       code: 'WORKSPACE_PATH_RUNTIME_UNAVAILABLE',
       ownership: 'aionui',
-      detail: '/Users/zhoukai/Documents/Archive . Make sure the workspace path exists and is accessible.',
-      workspacePath: '/Users/zhoukai/Documents/Archive ',
+      detail: '/Users/fixture-user/Documents/Archive . Make sure the workspace path exists and is accessible.',
+      workspacePath: '/Users/fixture-user/Documents/Archive ',
       retryable: false,
       feedback_recommended: false,
     });

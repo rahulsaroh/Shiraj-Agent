@@ -14,8 +14,8 @@ import {
 
 describe('resolveChatFileLink', () => {
   it('resolves a relative report and its line within a Windows chat workspace', () => {
-    expect(resolveChatFileLink('audits/My%20Report.md#L5', 'G:\\My Drive\\Gym Mentor')).toMatchObject({
-      filePath: 'G:/My Drive/Gym Mentor/audits/My Report.md',
+    expect(resolveChatFileLink('audits/My%20Report.md#L5', 'X:\\Example Workspace\\Project')).toMatchObject({
+      filePath: 'X:/Example Workspace/Project/audits/My Report.md',
       line: 5,
     });
   });

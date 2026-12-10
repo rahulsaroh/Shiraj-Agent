@@ -21,11 +21,11 @@ describe('Organization Directive & Intent Parsing', () => {
 
   it('extracts department creation with folder path', () => {
     const prompt =
-      'lets first create an app department, files of which are stored into folder G:\\My Drive\\Life\\Money\\Apps';
+      'lets first create an app department, files of which are stored into folder X:\\Example Workspace\\Apps';
     const result = extractDepartmentCreationIntent(prompt);
     expect(result).not.toBeNull();
     expect(result?.name.toLowerCase()).toBe('app');
-    expect(result?.workspacePath).toBe('G:\\My Drive\\Life\\Money\\Apps');
+    expect(result?.workspacePath).toBe('X:\\Example Workspace\\Apps');
   });
 
   it('extracts department creation with dept abbreviation', () => {
@@ -111,7 +111,7 @@ All assets have been configured and leadership assigned.`;
   it('correctly extracts project discovery intent for searching projects in folder', () => {
     const hierarchy = createDefaultOrgHierarchy();
     const appDept = createDepartmentShell('app development');
-    appDept.workspacePath = 'G:\\My Drive\\Life\\Money\\Apps';
+    appDept.workspacePath = 'X:\\Example Workspace\\Apps';
     hierarchy.departments.push(appDept);
 
     const prompt = 'search for my different projects in this folder and create multiple projects in this department';
@@ -120,13 +120,13 @@ All assets have been configured and leadership assigned.`;
     expect(result).not.toBeNull();
     expect(result?.type).toBe('discover');
     expect(result?.targetDepartment.id).toBe(appDept.id);
-    expect(result?.folderPath).toBe('G:\\My Drive\\Life\\Money\\Apps');
+    expect(result?.folderPath).toBe('X:\\Example Workspace\\Apps');
   });
 
   it('executes directive to discover and create projects instead of creating a bogus department', async () => {
     const hierarchy = createDefaultOrgHierarchy();
     const appDept = createDepartmentShell('app development');
-    appDept.workspacePath = 'G:\\My Drive\\Life\\Money\\Apps';
+    appDept.workspacePath = 'X:\\Example Workspace\\Apps';
     hierarchy.departments.push(appDept);
 
     const engine = new OrgDelegationEngine(hierarchy, undefined, undefined, undefined, { simulationMode: true });
@@ -161,18 +161,17 @@ All assets have been configured and leadership assigned.`;
   });
 
   it('extracts department creation when user says "start a app development department and choose folder to work with:"', () => {
-    const prompt =
-      'hi, start a app development department and choose folder to work with: G:\\My Drive\\Life\\Money\\Apps';
+    const prompt = 'hi, start a app development department and choose folder to work with: X:\\Example Workspace\\Apps';
     const result = extractDepartmentCreationIntent(prompt);
     expect(result).not.toBeNull();
     expect(result?.name.toLowerCase()).toBe('app development');
-    expect(result?.workspacePath).toBe('G:\\My Drive\\Life\\Money\\Apps');
+    expect(result?.workspacePath).toBe('X:\\Example Workspace\\Apps');
   });
 
   it('extracts project discovery when user says "in app development department folder, i have multiple apps. make each app an project and add here"', () => {
     const hierarchy = createDefaultOrgHierarchy();
     const appDept = createDepartmentShell('app development');
-    appDept.workspacePath = 'G:\\My Drive\\Life\\Money\\Apps';
+    appDept.workspacePath = 'X:\\Example Workspace\\Apps';
     hierarchy.departments.push(appDept);
 
     const prompt = 'in app development department folder, i have multiple apps. make each app an project and add here';
@@ -180,7 +179,7 @@ All assets have been configured and leadership assigned.`;
     expect(result).not.toBeNull();
     expect(result?.type).toBe('discover');
     expect(result?.targetDepartment.id).toBe(appDept.id);
-    expect(result?.folderPath).toBe('G:\\My Drive\\Life\\Money\\Apps');
+    expect(result?.folderPath).toBe('X:\\Example Workspace\\Apps');
   });
 
   it('extracts project discovery using fallback path from conversation history if department has no path yet', () => {
@@ -190,33 +189,33 @@ All assets have been configured and leadership assigned.`;
     hierarchy.departments.push(appDept);
 
     const prompt = 'in app development department folder, i have multiple apps. make each app an project and add here';
-    const fallback = 'G:\\My Drive\\Life\\Money\\Apps';
+    const fallback = 'X:\\Example Workspace\\Apps';
     const result = extractProjectDiscoveryOrBatchIntent(prompt, hierarchy.departments, undefined, undefined, fallback);
     expect(result).not.toBeNull();
     expect(result?.type).toBe('discover');
     expect(result?.targetDepartment.id).toBe(appDept.id);
-    expect(result?.folderPath).toBe('G:\\My Drive\\Life\\Money\\Apps');
+    expect(result?.folderPath).toBe('X:\\Example Workspace\\Apps');
   });
 
   it('prefers fallbackPath over auto-generated departments path', () => {
     const hierarchy = createDefaultOrgHierarchy();
     const appDept = createDepartmentShell('app development');
-    appDept.workspacePath = 'G:\\My Drive\\Life\\departments\\app-development';
+    appDept.workspacePath = 'X:\\Example Workspace\\departments\\app-development';
     hierarchy.departments.push(appDept);
 
     const prompt = 'in app development department folder, i have multiple apps. make each app an project and add here';
-    const fallback = 'G:\\My Drive\\Life\\Money\\Apps';
+    const fallback = 'X:\\Example Workspace\\Apps';
     const result = extractProjectDiscoveryOrBatchIntent(prompt, hierarchy.departments, undefined, undefined, fallback);
     expect(result).not.toBeNull();
     expect(result?.type).toBe('discover');
     expect(result?.targetDepartment.id).toBe(appDept.id);
-    expect(result?.folderPath).toBe('G:\\My Drive\\Life\\Money\\Apps');
+    expect(result?.folderPath).toBe('X:\\Example Workspace\\Apps');
   });
 
   it('extracts project discovery for "search for all apps and make a project of each app"', () => {
     const hierarchy = createDefaultOrgHierarchy();
     const appDept = createDepartmentShell('app development');
-    appDept.workspacePath = 'G:\\My Drive\\Life\\Money\\Apps';
+    appDept.workspacePath = 'X:\\Example Workspace\\Apps';
     hierarchy.departments.push(appDept);
 
     const prompt = 'search for all apps and make a project of each app';
@@ -229,7 +228,7 @@ All assets have been configured and leadership assigned.`;
   it('executes directive from prompt with multiple apps and creates projects plus default core team without blocking', async () => {
     const hierarchy = createDefaultOrgHierarchy();
     const appDept = createDepartmentShell('app development');
-    appDept.workspacePath = 'G:\\My Drive\\Life\\Money\\Apps';
+    appDept.workspacePath = 'X:\\Example Workspace\\Apps';
     hierarchy.departments.push(appDept);
 
     const engine = new OrgDelegationEngine(hierarchy, undefined, undefined, undefined, { simulationMode: true });

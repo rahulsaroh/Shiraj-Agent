@@ -139,7 +139,7 @@
 
 4. **binary 已验证可用**
    - 版本: aionrs v0.1.12
-   - 路径: `/Users/zhoukai/.local/bin/aionrs`
+   - 路径: `~/.local/bin/aionrs`
 
 **技术建议**（对 §8 不确定性）:
 

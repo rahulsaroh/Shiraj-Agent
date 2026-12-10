@@ -32,3 +32,19 @@
 | Missing translation keys       | 3,607 | 3,607 |
 
 The full suite was launched after the speech fix and while independent Round 2 work was underway. The final branch push runs all repository checks again on the committed tree.
+
+## Verification on main
+
+The starting checkout was `794d688e8` after rebasing onto `origin/main`.
+
+The full Vitest rerun passed 6,359 tests with zero failures and seven skips.
+
+The first full test run and local installer build overlapped. The packaging fixture in `tests/unit/bootstrap/buildWithBuilder.test.ts` moved the shared `out` directory while the build was writing to it. The fixture will run the real build script from a temporary project containing copies of the package manifest and NSIS template. Cleanup applies to that project only. Reverting the isolated test change restores the original test setup.
+
+| Check                            | Result                                                                                                                                                                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Lint and TypeScript              | Passed. Oxlint reported zero errors and 1,089 warnings.                                                                                                                                                                                                                                                            |
+| i18n                             | The checker passed with warnings for missing translations and 369 unknown literal keys.                                                                                                                                                                                                                            |
+| Machine-specific paths           | The shared CI check passed against tracked files and rejected an injected developer path in an isolated test repository. It checks known developer paths repository-wide and retains the previous broader rules for docs and the selected runtime files.                                                           |
+| Focused tests after path cleanup | 89 passed. The three private-fixture tests were skipped. Set `AIONUI_ASSISTANT_FIXTURE_DIR` to run them with the legacy configuration and archive.                                                                                                                                                                 |
+| Published installers             | The fork built Windows and Linux installers for x64 and arm64 at `75a997906`. This evidence applies to the tagged release. [Build and Release run](https://github.com/rahulsaroh/Shiraj-Agent/actions/runs/48243356523) · [v2.2.2 release assets](https://github.com/rahulsaroh/Shiraj-Agent/releases/tag/v2.2.2). |

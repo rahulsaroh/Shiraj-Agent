@@ -61,8 +61,8 @@ describe('OrgDelegationEngine responseStream handling', () => {
   ])(
     'uses the project department scope when the main process allows it ($succeeds)',
     async ({ grantAllowsWorkspace, succeeds }) => {
-      const masterRoot = 'G:\\My Drive\\Life';
-      const departmentRoot = 'C:\\Organization\\App Development';
+      const masterRoot = 'X:\\Example Workspace';
+      const departmentRoot = 'Y:\\Example Workspace\\Apps';
       const workspacePath = `${departmentRoot}\\CurrentlyWorking\\AI Browser`;
       hierarchy.rootCeo.workspacePath = masterRoot;
       hierarchy.departments = [
@@ -117,7 +117,7 @@ describe('OrgDelegationEngine responseStream handling', () => {
     const step = engine.runOrgAgentStep({
       agent: testAgent,
       userDirective: 'Create an image',
-      workspacePath: 'G:\\My Drive\\Social Media\\automation',
+      workspacePath: 'X:\\My Drive\\example\\automation',
       projectId: 'project-1',
     });
     for (let i = 0; i < 50 && !streamHandler; i++) await new Promise((resolve) => setTimeout(resolve, 5));

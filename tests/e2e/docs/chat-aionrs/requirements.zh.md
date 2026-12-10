@@ -250,7 +250,7 @@ aionrs: [
 **选项 1 - Hardcode 路径**:
 
 ```typescript
-const AIONRS_BINARY_PATH = '/Users/zhoukai/.local/bin/aionrs';
+const AIONRS_BINARY_PATH = path.join(os.homedir(), '.local', 'bin', 'aionrs');
 ```
 
 **选项 2 - 从 PATH 查找**（**推荐**，更健壮）:
@@ -271,7 +271,7 @@ if (!binary) {
 
 ```bash
 $ which aionrs
-/Users/zhoukai/.local/bin/aionrs
+~/.local/bin/aionrs
 ```
 
 **E2E 实现规范**:

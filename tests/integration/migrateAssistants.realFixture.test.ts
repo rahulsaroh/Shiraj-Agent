@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Integration test for `migrateAssistantsToBackend` against a real
- * aioncore binary using the user-provided fixtures
- * (`/Users/zhoukai/Downloads/aionui-config.txt` + `Archive/*.md`).
+ * aioncore binary using fixtures from AIONUI_ASSISTANT_FIXTURE_DIR (defaults to Downloads)
+ * (`aionui-config.txt` + `Archive/*.md`).
  *
  * The unit suite (`tests/unit/assistants/migrateAssistants.test.ts`)
  * already covers Phase-by-Phase behaviour with mocks; this spec verifies
@@ -25,8 +25,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const FIXTURE_CONFIG = '/Users/zhoukai/Downloads/aionui-config.txt';
-const FIXTURE_ARCHIVE = '/Users/zhoukai/Downloads/Archive';
+const fixtureDir = process.env.AIONUI_ASSISTANT_FIXTURE_DIR || path.join(os.homedir(), 'Downloads');
+const FIXTURE_CONFIG = path.join(fixtureDir, 'aionui-config.txt');
+const FIXTURE_ARCHIVE = path.join(fixtureDir, 'Archive');
 const FIXTURES_AVAILABLE = existsSync(FIXTURE_CONFIG) && existsSync(FIXTURE_ARCHIVE);
 
 const describeIfFixtures = FIXTURES_AVAILABLE ? describe : describe.skip;
