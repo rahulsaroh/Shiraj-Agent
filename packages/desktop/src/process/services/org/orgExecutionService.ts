@@ -159,7 +159,7 @@ export async function canResumeOrgDirective(runId: string): Promise<boolean> {
   const run = await orgRunManager.getRun(runId);
   if (run?.status !== 'interrupted') return false;
   if (readPreparedTurn(run.resultPayload) || readFinishedTurn(run.resultPayload)) return true;
-  return Boolean(await reconcileAcknowledgedTurn(run.resultPayload).catch(() => undefined));
+  return Boolean(await reconcileAcknowledgedTurn(run.resultPayload).catch((): undefined => undefined));
 }
 
 async function executeCoreTurn(
