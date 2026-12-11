@@ -49,7 +49,7 @@ export interface OrgRunRow {
   startedAt: number;
   updatedAt: number;
   completedAt?: number;
-  resultPayload?: string;
+  resultPayload?: unknown;
   idempotencyKey: string;
   recovered: number;
 }
@@ -169,6 +169,14 @@ export class OrgRunManager {
   }
 
   private toOrgRunRow(row: Record<string, unknown>): OrgRunRow {
+    let resultPayload: unknown = undefined;
+    if (row.result_payload) {
+      try {
+        resultPayload = JSON.parse(row.result_payload as string);
+      } catch {
+        resultPayload = row.result_payload;
+      }
+    }
     return {
       runId: row.run_id as string,
       directiveId: row.directive_id as string,
@@ -182,7 +190,7 @@ export class OrgRunManager {
       startedAt: Number(row.started_at),
       updatedAt: Number(row.updated_at),
       completedAt: row.completed_at == null ? undefined : Number(row.completed_at),
-      resultPayload: (row.result_payload as string) ?? undefined,
+      resultPayload,
       idempotencyKey: row.idempotency_key as string,
       recovered: Number(row.recovered),
     };
@@ -331,10 +339,11 @@ export class OrgRunManager {
   }
 
   /** Complete a run with a final status and optional result payload. */
-  public async completeRun(runId: string, status: OrgRunStatus, resultPayload?: string): Promise<boolean> {
+  public async completeRun(runId: string, status: OrgRunStatus, resultPayload?: unknown): Promise<boolean> {
+    const payload = resultPayload ? JSON.stringify(resultPayload) : undefined;
     return this.updateRun(runId, {
       status,
-      resultPayload,
+      resultPayload: payload,
       completedAt: Date.now(),
     });
   }

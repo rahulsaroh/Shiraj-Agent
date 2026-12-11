@@ -58,7 +58,7 @@ export interface OrgEngineContext {
     projectId?: string;
     departmentId?: string;
     teamId?: string;
-  }) => Promise<{ success: boolean; summary: string; resultPayload?: string }>;
+  }) => Promise<{ success: boolean; summary: string; resultPayload?: unknown }>;
 }
 
 export interface OrgEngineResult {
@@ -83,9 +83,28 @@ export interface OrgEngineLog {
   status: 'delegating' | 'working' | 'completed' | 'error';
 }
 
-const directiveResults = new Map<string, OrgEngineResult>();
+const directiveResults = new Map<string, { identity: string; result: OrgEngineResult }>();
 type RunCancellation = { controller: AbortController; finalizing: boolean };
-const runningDirectives = new Map<string, { execution: Promise<OrgEngineResult>; cancellation: RunCancellation }>();
+const runningDirectives = new Map<
+  string,
+  { identity: string; execution: Promise<OrgEngineResult>; cancellation: RunCancellation }
+>();
+
+function directiveIdentity(ctx: OrgEngineContext): string {
+  return JSON.stringify([
+    ctx.fromNodeId,
+    ctx.toNodeId,
+    ctx.directive,
+    Math.max(0, ctx.depth),
+    ctx.departmentId,
+    ctx.projectId,
+    ctx.teamId,
+  ]);
+}
+
+function assertSameDirective(existing: string, incoming: string): void {
+  if (existing !== incoming) throw new Error('Organization directive key is already bound to different work');
+}
 
 function checkConcurrency(): { allowed: boolean; runningCount: number } {
   const running = runningDirectives.size;
@@ -135,15 +154,18 @@ function emitProgress(runId: string, directiveId: string, status: OrgRunStatus, 
 export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngineResult> {
   const directiveId = ctx.idempotencyKey;
   const runId = `run-${directiveId}`;
+  const identity = directiveIdentity(ctx);
 
   // Idempotency: return an existing completed/in-progress run for this key.
   const existing = directiveResults.get(directiveId);
   if (existing) {
+    assertSameDirective(existing.identity, identity);
     logger.info('[orgExecutionEngine] Duplicate directive ignored (idempotent):', directiveId);
-    return existing;
+    return existing.result;
   }
   const pending = runningDirectives.get(runId);
   if (pending) {
+    assertSameDirective(pending.identity, identity);
     return pending.execution;
   }
 
@@ -183,7 +205,7 @@ export async function executeDirective(ctx: OrgEngineContext): Promise<OrgEngine
 
   const cancellation = { controller: new AbortController(), finalizing: false };
   const execution = executeNewDirective(ctx, runId, depth, stoppedByDepthLimit, cancellation);
-  runningDirectives.set(runId, { execution, cancellation });
+  runningDirectives.set(runId, { identity, execution, cancellation });
   try {
     return await execution;
   } finally {
@@ -200,6 +222,23 @@ async function executeNewDirective(
 ): Promise<OrgEngineResult> {
   const directiveId = ctx.idempotencyKey;
   const prior = await runManager.getRun(runId);
+  if (prior) {
+    const directive = await runManager.getDirective(prior.directiveId);
+    if (!directive) throw new Error('Organization run has no persisted directive');
+    assertSameDirective(
+      directiveIdentity({
+        fromNodeId: directive.fromNodeId,
+        toNodeId: directive.toNodeId,
+        directive: directive.directive,
+        depth: prior.depth,
+        departmentId: prior.departmentId,
+        projectId: prior.projectId,
+        teamId: prior.teamId,
+        idempotencyKey: prior.idempotencyKey,
+      }),
+      directiveIdentity(ctx)
+    );
+  }
   if (prior && (prior.status !== 'interrupted' || !ctx.runStep)) {
     return {
       success: prior.status === 'completed',
@@ -241,7 +280,7 @@ async function executeNewDirective(
   if (!started) {
     // Another invocation already owns this idempotency key; return its state.
     const row = await runManager.getRun(runId);
-    const prior = directiveResults.get(directiveId);
+    const prior = directiveResults.get(directiveId)?.result;
     if (prior) return prior;
     return {
       success: !!row,
@@ -262,7 +301,7 @@ async function executeNewDirective(
   const { signal } = cancellation.controller;
   let success = false;
   let summary = '';
-  let resultPayload: string | undefined;
+  let resultPayload: unknown = undefined;
 
   try {
     signal.throwIfAborted();
@@ -312,7 +351,7 @@ async function executeNewDirective(
     logs,
     stoppedByDepthLimit,
   };
-  directiveResults.set(directiveId, result);
+  directiveResults.set(directiveId, { identity: directiveIdentity(ctx), result });
   return result;
 }
 
@@ -331,7 +370,7 @@ export function isEngineBusy(): boolean {
 
 /** Get a previously executed directive result by idempotency key. */
 export function getDirectiveResult(directiveId: string): OrgEngineResult | undefined {
-  return directiveResults.get(directiveId);
+  return directiveResults.get(directiveId)?.result;
 }
 
 /** Resume an interrupted run by re-issuing its directive (idempotent). */
@@ -339,7 +378,19 @@ export async function resumeRun(runId: string, runStep?: OrgEngineContext['runSt
   const row = await runManager.getRun(runId);
   if (!row) return null;
   if (row.status !== 'interrupted') {
-    return getDirectiveResult(row.directiveId) ?? null;
+    const cached = getDirectiveResult(row.directiveId);
+    if (cached) return cached;
+    const payload = row.resultPayload as { summary?: unknown } | undefined;
+    return {
+      success: row.status === 'completed',
+      directiveId: row.directiveId,
+      runId,
+      depth: row.depth,
+      status: row.status,
+      summary: typeof payload?.summary === 'string' ? payload.summary : `Organization run is ${row.status}.`,
+      logs: [],
+      stoppedByDepthLimit: row.depth > MAX_DELEGATION_DEPTH,
+    };
   }
   const directive = await runManager.getDirective(row.directiveId);
   if (!directive) return null;

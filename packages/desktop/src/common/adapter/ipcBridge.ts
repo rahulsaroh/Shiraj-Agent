@@ -2982,6 +2982,14 @@ export const knowledgeRepo = {
  * Typed through a local interface so the renderer does not depend on the exact
  * shape of the global `ElectronBridgeAPI` augmentation.
  */
+type OrgDirectiveResult = {
+  runId: string;
+  directiveId: string;
+  success: boolean;
+  summary: string;
+  logs: Array<{ fromNodeId: string; toNodeId: string; message: string }>;
+};
+
 type OrgElectronApi = {
   orgRunDirective?: (params: {
     fromNodeId: string;
@@ -2993,8 +3001,8 @@ type OrgElectronApi = {
     teamId?: string;
     priority?: 'low' | 'normal' | 'high' | 'urgent';
     idempotencyKey: string;
-  }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
-  orgResumeRun?: (params: { runId: string }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+  }) => Promise<{ ok: boolean; data?: OrgDirectiveResult; error?: string }>;
+  orgResumeRun?: (params: { runId: string }) => Promise<{ ok: boolean; data?: OrgDirectiveResult; error?: string }>;
   orgRecoverRuns?: () => Promise<{ ok: boolean; data?: { interrupted: number; resumed: number }; error?: string }>;
   orgGetRunState?: (params?: { runId?: string }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
   orgExportLocalStorage?: (params: { bundle: unknown }) => Promise<{ ok: boolean; error?: string }>;
@@ -3367,20 +3375,20 @@ export const org = {
       : Promise.resolve(0),
 
   // Main-process execution commands
-  runDirective: async (params: {
-    directive: string;
-    fromNodeId: string;
-    toNodeId: string;
-    projectId: string;
-    departmentId: string;
-    teamId: string;
-    idempotencyKey?: string;
-    depth?: number;
-  }): Promise<{ runId: string; directiveId: string }> => {
-    if (typeof window !== 'undefined' && window.electronAPI?.orgRunDirective) {
-      return window.electronAPI.orgRunDirective(params);
-    }
-    throw new Error('runDirective is only supported in desktop mode');
+  runDirective: async (
+    params: Parameters<NonNullable<OrgElectronApi['orgRunDirective']>>[0]
+  ): Promise<OrgDirectiveResult> => {
+    const api = getOrgElectronApi();
+    if (!api?.orgRunDirective) throw new Error('runDirective is only supported in desktop mode');
+    const reply = await api.orgRunDirective(params);
+    if (!reply.data) throw new Error(reply.error ?? 'Organization execution did not return a result');
+    return reply.data;
+  },
+
+  resumeDirective: async (runId: string): Promise<OrgDirectiveResult> => {
+    const reply = await getOrgElectronApi()?.orgResumeRun?.({ runId });
+    if (!reply?.data) throw new Error(reply?.error ?? 'Organization recovery did not return a result');
+    return reply.data;
   },
 
   approve: async (params: {
@@ -3495,6 +3503,12 @@ export const org = {
       ? window.electronAPI.orgGenerateFinalReport(params)
       : Promise.resolve({ report: null, markdown: '' }),
 
+  exportLocalStorage: async (params: { bundle: unknown }): Promise<{ ok: boolean; error?: string }> => {
+    const api = getOrgElectronApi();
+    if (api?.orgExportLocalStorage) return api.orgExportLocalStorage(params);
+    return { ok: false, error: 'org.exportLocalStorage is only supported in desktop mode' };
+  },
+
   telegram: {
     getConfig: () =>
       typeof window !== 'undefined' && window.electronAPI?.orgTelegramGetConfig
@@ -3542,62 +3556,13 @@ export const org = {
       }
       return () => {};
     },
-    onOrgEvent: (callback: (event: unknown) => void) => {
-      const api = getOrgElectronApi();
-      if (api?.onOrgEvent) {
-        return api.onOrgEvent(callback);
-      }
-      return () => {};
-    },
-    runDirective: async (params: {
-      fromNodeId: string;
-      toNodeId: string;
-      directive: string;
-      depth: number;
-      projectId?: string;
-      departmentId?: string;
-      teamId?: string;
-      priority?: 'low' | 'normal' | 'high' | 'urgent';
-      idempotencyKey: string;
-    }): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
-      const api = getOrgElectronApi();
-      if (api?.orgRunDirective) {
-        return api.orgRunDirective(params);
-      }
-      return { ok: false, error: 'org.runDirective is only supported in desktop mode' };
-    },
-    resumeRun: async (params: { runId: string }): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
-      const api = getOrgElectronApi();
-      if (api?.orgResumeRun) {
-        return api.orgResumeRun(params);
-      }
-      return { ok: false, error: 'org.resumeRun is only supported in desktop mode' };
-    },
-    recoverRuns: async (): Promise<{
-      ok: boolean;
-      data?: { interrupted: number; resumed: number };
-      error?: string;
-    }> => {
-      const api = getOrgElectronApi();
-      if (api?.orgRecoverRuns) {
-        return api.orgRecoverRuns();
-      }
-      return { ok: false, error: 'org.recoverRuns is only supported in desktop mode' };
-    },
-    getRunState: async (params?: { runId?: string }): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
-      const api = getOrgElectronApi();
-      if (api?.orgGetRunState) {
-        return api.orgGetRunState(params);
-      }
-      return { ok: false, error: 'org.getRunState is only supported in desktop mode' };
-    },
-    exportLocalStorage: async (params: { bundle: unknown }): Promise<{ ok: boolean; error?: string }> => {
-      const api = getOrgElectronApi();
-      if (api?.orgExportLocalStorage) {
-        return api.orgExportLocalStorage(params);
-      }
-      return { ok: false, error: 'org.exportLocalStorage is only supported in desktop mode' };
-    },
+  },
+  getRunState: async (params?: { runId?: string }): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+    const api = getOrgElectronApi();
+    if (api?.orgGetRunState) {
+      return api.orgGetRunState(params);
+    }
+    return { ok: false, error: 'org.getRunState is only supported in desktop mode' };
   },
 };
 

@@ -21,6 +21,16 @@ import type {
 } from '@/types/organization';
 
 export const MAX_STORAGE_VALUE_BYTES = 10 * 1024 * 1024; // 10 MB
+const LEGACY_IMPORT_MARKER = 'org_local_storage_import_v1';
+
+function mergeImportedRecords<T extends { id: string }>(stored: T[], incoming: T[]): T[] {
+  const merged = new Map<string, T>();
+  for (const item of [...incoming, ...stored]) {
+    if (!item || typeof item.id !== 'string' || !item.id) throw new Error('Invalid Organization record ID');
+    merged.set(item.id, item);
+  }
+  return [...merged.values()];
+}
 
 export const ORG_EXTERNAL_STORAGE_WHITELIST = [
   'active_scope',
@@ -41,6 +51,7 @@ export function isValidOrgStorageKey(key: unknown, allowInternal = false): boole
     return false;
   }
   if (
+    key === LEGACY_IMPORT_MARKER ||
     key === 'master_root' ||
     key === 'master_root_configured' ||
     key === 'department_folder_grants' ||
@@ -633,16 +644,34 @@ export class OrgStorageService {
     const db = await this.getDriver();
     try {
       const rootCeoRaw = await this.loadData('root_ceo');
-      const cronJobsRaw = await this.loadData('cron_jobs');
-      const conversationsRaw = await this.loadData('conversations');
-      const activeScope = (await this.loadData('active_scope')) as OrgStorageBundle['activeScope'];
+      const cronJobsRaw = (await this.loadData('aionui:org-cron-jobs')) ?? (await this.loadData('cron_jobs'));
+      const conversationsRaw =
+        (await this.loadData('aionui:org-conversations')) ?? (await this.loadData('conversations'));
+      const activeScope = ((await this.loadData('aionui:active-scope')) ??
+        (await this.loadData('active_scope'))) as OrgStorageBundle['activeScope'];
+      const storedHierarchy = await this.loadData('aionui:org-hierarchy');
 
-      const members = await this.getMembers();
+      const normalizedMembers = await this.getMembers();
+      const memberSnapshot = await this.loadData('aionui:org-members');
+      const snapshotMembers = memberSnapshot ? (JSON.parse(memberSnapshot) as OrgAgentMember[]) : [];
+      const snapshotById = new Map(snapshotMembers.map((member) => [member.id, member]));
+      const members = normalizedMembers.map((member) => {
+        const snapshot = snapshotById.get(member.id);
+        if (!snapshot) return member;
+        return {
+          ...snapshot,
+          name: member.name,
+          role: member.role,
+          systemPrompt: member.systemPrompt,
+          model: member.model,
+          skills: member.skills,
+        };
+      });
       const projects = await this.getProjects();
       const deptRows = await this.getDepartments();
 
       // If nothing is initialized in SQLite, return null
-      if (!rootCeoRaw && members.length === 0 && deptRows.length === 0) {
+      if (!storedHierarchy && !rootCeoRaw && members.length === 0 && deptRows.length === 0) {
         return null;
       }
 
@@ -707,11 +736,13 @@ export class OrgStorageService {
         };
       });
 
-      const hierarchy: OrgHierarchy = {
-        rootCeo,
-        departments,
-        lastUpdated: Date.now(),
-      };
+      const hierarchy: OrgHierarchy = storedHierarchy
+        ? JSON.parse(storedHierarchy)
+        : {
+            rootCeo,
+            departments,
+            lastUpdated: Date.now(),
+          };
 
       const cronJobs: OrgCronJob[] = cronJobsRaw ? JSON.parse(cronJobsRaw) : [];
       const conversations: OrgConversation[] = conversationsRaw ? JSON.parse(conversationsRaw) : [];
@@ -736,33 +767,134 @@ export class OrgStorageService {
       return false;
     }
     const db = await this.getDriver();
-    const now = Date.now();
     try {
-      db.transaction(() => {
-        // 1. Save metadata into org_state
-        const stmtState = db.prepare(
-          `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-        );
-        stmtState.run('root_ceo', JSON.stringify(bundle.hierarchy.rootCeo), now);
-        stmtState.run('aionui:org-hierarchy', JSON.stringify(bundle.hierarchy), now);
-        stmtState.run('aionui:org-members', JSON.stringify(bundle.members), now);
-        stmtState.run('cron_jobs', JSON.stringify(bundle.cronJobs || []), now);
-        if (bundle.conversations) {
-          const conversations = JSON.stringify(bundle.conversations);
-          if (Buffer.byteLength(conversations, 'utf8') > MAX_STORAGE_VALUE_BYTES)
-            throw new Error('Conversation data exceeds the storage limit.');
-          stmtState.run('conversations', conversations, now);
-          stmtState.run('aionui:org-conversations', conversations, now);
-        }
-        if (bundle.activeScope) {
-          stmtState.run('active_scope', bundle.activeScope, now);
-        }
-        stmtState.run('initialized', 'true', now);
+      db.transaction(() => this.writeBundle(db, bundle))();
+      return true;
+    } catch (err) {
+      console.error('[OrgStorageService] saveFullBundle failed:', err);
+      return false;
+    }
+  }
 
-        // 2. Save members into org_members
-        const stmtMember = db.prepare(
-          `INSERT INTO org_members (id, name, role, system_prompt, model, skills, created_at, updated_at)
+  /** Import a legacy profile once, keeping both sources available for rollback. */
+  public async importLegacyBundle(
+    raw: unknown,
+    options: { backupParent?: string; verifyWorkspaces: (bundle: OrgStorageBundle) => Promise<void> }
+  ): Promise<'imported' | 'already-imported'> {
+    if (!validateBundleShape(raw)) throw new Error('Invalid Organization migration bundle');
+    const { hierarchy, projects, members, cronJobs, conversations, activeScope } = raw as OrgStorageBundle;
+    if (
+      typeof hierarchy.rootCeo.id !== 'string' ||
+      !hierarchy.rootCeo.id ||
+      typeof hierarchy.rootCeo.name !== 'string' ||
+      !hierarchy.departments.every(
+        (department) => department && typeof department.id === 'string' && typeof department.name === 'string'
+      ) ||
+      !Array.isArray(projects) ||
+      !Array.isArray(members) ||
+      !Array.isArray(cronJobs) ||
+      (activeScope !== undefined && activeScope !== 'organization' && activeScope !== 'workplace')
+    ) {
+      throw new Error('Invalid Organization migration bundle');
+    }
+    const bundle = { hierarchy, projects, members, cronJobs, conversations, activeScope };
+    const source = JSON.stringify(bundle);
+    if (Buffer.byteLength(source, 'utf8') > MAX_STORAGE_VALUE_BYTES)
+      throw new Error('Organization migration bundle exceeds the storage limit');
+
+    const db = await this.getDriver();
+    const marker = db.prepare('SELECT 1 FROM org_state WHERE key = ?');
+    if (marker.get(LEGACY_IMPORT_MARKER)) return 'already-imported';
+    await options.verifyWorkspaces(bundle);
+    if (marker.get(LEGACY_IMPORT_MARKER)) return 'already-imported';
+    this.reconcileImportedBundle(db, bundle);
+    const destinationRevision = db.pragma('data_version', { simple: true });
+    const backupDir = fs.mkdtempSync(path.join(options.backupParent ?? getDataPath(), 'org-import-v1-'));
+    fs.writeFileSync(path.join(backupDir, 'local-storage.json'), source, { flag: 'wx', mode: 0o600 });
+    db.prepare('VACUUM INTO ?').run(path.join(backupDir, 'aionui.db'));
+    return db.transaction(() => {
+      if (marker.get(LEGACY_IMPORT_MARKER)) return 'already-imported' as const;
+      if (db.pragma('data_version', { simple: true }) !== destinationRevision) {
+        throw new Error('Organization SQLite data changed during the legacy import');
+      }
+      this.writeBundle(db, this.reconcileImportedBundle(db, bundle), true);
+      db.prepare('INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)').run(
+        LEGACY_IMPORT_MARKER,
+        JSON.stringify({ version: 1, backupDir }),
+        Date.now()
+      );
+      return 'imported' as const;
+    })();
+  }
+
+  private reconcileImportedBundle(db: ISqliteDriver, incoming: OrgStorageBundle): OrgStorageBundle {
+    const get = db.prepare('SELECT value FROM org_state WHERE key = ?');
+    const read = (...keys: string[]): string | undefined =>
+      keys.map((key) => (get.get(key) as { value: string } | undefined)?.value).find((value) => value !== undefined);
+    const storedHierarchyRaw = read('aionui:org-hierarchy');
+    const storedHierarchy = storedHierarchyRaw ? (JSON.parse(storedHierarchyRaw) as OrgHierarchy) : undefined;
+    const rootRaw = read('root_ceo');
+    const storedRoot = storedHierarchy?.rootCeo ?? (rootRaw ? (JSON.parse(rootRaw) as RootCEO) : undefined);
+    if (
+      (storedRoot && storedRoot.id !== incoming.hierarchy.rootCeo.id) ||
+      (!storedHierarchy && db.prepare('SELECT 1 FROM org_departments LIMIT 1').get())
+    ) {
+      throw new Error('Organization SQLite data already exists. The legacy import requires reconciliation.');
+    }
+    const parseList = <T>(...keys: string[]): T[] => {
+      const source = read(...keys);
+      const list: unknown = source === undefined ? [] : JSON.parse(source);
+      if (!Array.isArray(list)) throw new Error('Invalid persisted Organization list');
+      return list as T[];
+    };
+    const storedScope = read('aionui:active-scope', 'active_scope');
+    const merged: OrgStorageBundle = {
+      ...incoming,
+      hierarchy: {
+        rootCeo: storedRoot ?? incoming.hierarchy.rootCeo,
+        departments: mergeImportedRecords(storedHierarchy?.departments ?? [], incoming.hierarchy.departments),
+        lastUpdated: Math.max(storedHierarchy?.lastUpdated ?? 0, incoming.hierarchy.lastUpdated ?? 0),
+      },
+      members: mergeImportedRecords(parseList<OrgAgentMember>('aionui:org-members'), incoming.members),
+      cronJobs: mergeImportedRecords(parseList<OrgCronJob>('aionui:org-cron-jobs', 'cron_jobs'), incoming.cronJobs),
+      conversations: mergeImportedRecords(
+        parseList<OrgConversation>('aionui:org-conversations', 'conversations'),
+        incoming.conversations ?? []
+      ),
+      activeScope: storedScope === 'organization' || storedScope === 'workplace' ? storedScope : incoming.activeScope,
+    };
+    if (!validateBundleShape(merged)) throw new Error('The reconciled Organization bundle exceeds the storage limits');
+    return merged;
+  }
+
+  private writeBundle(db: ISqliteDriver, bundle: OrgStorageBundle, importing = false): void {
+    const now = Date.now();
+    // 1. Save metadata into org_state
+    const stmtState = db.prepare(
+      `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    );
+    stmtState.run('root_ceo', JSON.stringify(bundle.hierarchy.rootCeo), now);
+    stmtState.run('aionui:org-hierarchy', JSON.stringify(bundle.hierarchy), now);
+    stmtState.run('aionui:org-members', JSON.stringify(bundle.members), now);
+    stmtState.run('cron_jobs', JSON.stringify(bundle.cronJobs || []), now);
+    stmtState.run('aionui:org-cron-jobs', JSON.stringify(bundle.cronJobs || []), now);
+    if (bundle.conversations) {
+      const conversations = JSON.stringify(bundle.conversations);
+      if (Buffer.byteLength(conversations, 'utf8') > MAX_STORAGE_VALUE_BYTES)
+        throw new Error('Conversation data exceeds the storage limit.');
+      stmtState.run('conversations', conversations, now);
+      stmtState.run('aionui:org-conversations', conversations, now);
+    }
+    if (bundle.activeScope) {
+      stmtState.run('active_scope', bundle.activeScope, now);
+      stmtState.run('aionui:active-scope', bundle.activeScope, now);
+    }
+    stmtState.run('initialized', 'true', now);
+
+    // 2. Save members into org_members
+    const stmtMember = db.prepare(
+      `INSERT INTO org_members (id, name, role, system_prompt, model, skills, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
@@ -771,23 +903,25 @@ export class OrgStorageService {
              model = excluded.model,
              skills = excluded.skills,
              updated_at = excluded.updated_at`
-        );
-        for (const m of bundle.members || []) {
-          stmtMember.run(
-            m.id,
-            m.name,
-            m.role,
-            m.systemPrompt || null,
-            m.model ? JSON.stringify(m.model) : null,
-            JSON.stringify(m.skills || []),
-            now,
-            now
-          );
-        }
+    );
+    const storedMember = importing ? db.prepare('SELECT 1 FROM org_members WHERE id = ?') : undefined;
+    for (const m of bundle.members || []) {
+      if (storedMember?.get(m.id)) continue;
+      stmtMember.run(
+        m.id,
+        m.name,
+        m.role,
+        m.systemPrompt || null,
+        m.model ? JSON.stringify(m.model) : null,
+        JSON.stringify(m.skills || []),
+        now,
+        now
+      );
+    }
 
-        // 3. Save departments into org_departments (roster is NOT stored)
-        const stmtDept = db.prepare(
-          `INSERT INTO org_departments (id, name, workspace_path, head_agent_id, parent_department_id, description, icon, color, order_index, status, created_at, updated_at)
+    // 3. Save departments into org_departments (roster is NOT stored)
+    const stmtDept = db.prepare(
+      `INSERT INTO org_departments (id, name, workspace_path, head_agent_id, parent_department_id, description, icon, color, order_index, status, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
@@ -800,27 +934,29 @@ export class OrgStorageService {
              order_index = excluded.order_index,
              status = excluded.status,
              updated_at = excluded.updated_at`
-        );
-        for (const d of bundle.hierarchy.departments || []) {
-          stmtDept.run(
-            d.id,
-            d.name,
-            d.workspacePath || null,
-            d.departmentCeoAgent?.id || null,
-            d.parentDepartmentId || null,
-            d.description || null,
-            d.icon || null,
-            d.color || null,
-            d.order ?? null,
-            d.status || 'idle',
-            now,
-            now
-          );
-        }
+    );
+    const storedDepartment = importing ? db.prepare('SELECT 1 FROM org_departments WHERE id = ?') : undefined;
+    for (const d of bundle.hierarchy.departments || []) {
+      if (storedDepartment?.get(d.id)) continue;
+      stmtDept.run(
+        d.id,
+        d.name,
+        d.workspacePath || null,
+        d.departmentCeoAgent?.id || null,
+        d.parentDepartmentId || null,
+        d.description || null,
+        d.icon || null,
+        d.color || null,
+        d.order ?? null,
+        d.status || 'idle',
+        now,
+        now
+      );
+    }
 
-        // 4. Save projects into org_projects
-        const stmtProj = db.prepare(
-          `INSERT INTO org_projects (id, name, department_id, workspace_path, member_ids, team_ids, goal, description, status, context, mode, created_at, updated_at)
+    // 4. Save projects into org_projects
+    const stmtProj = db.prepare(
+      `INSERT INTO org_projects (id, name, department_id, workspace_path, member_ids, team_ids, goal, description, status, context, mode, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
@@ -834,29 +970,25 @@ export class OrgStorageService {
              context = excluded.context,
              mode = excluded.mode,
              updated_at = excluded.updated_at`
-        );
-        for (const p of bundle.projects || []) {
-          stmtProj.run(
-            p.id,
-            p.name,
-            p.departmentId,
-            p.workspacePath || null,
-            JSON.stringify(p.memberIds || []),
-            JSON.stringify(p.teamIds || []),
-            p.goal || null,
-            p.description || null,
-            p.status || 'active',
-            serializeProjectContext(p),
-            p.mode || 'organization',
-            p.createdAt || now,
-            p.updatedAt || now
-          );
-        }
-      })();
-      return true;
-    } catch (err) {
-      console.error('[OrgStorageService] saveFullBundle failed:', err);
-      return false;
+    );
+    const storedProject = importing ? db.prepare('SELECT 1 FROM org_projects WHERE id = ?') : undefined;
+    for (const p of bundle.projects || []) {
+      if (storedProject?.get(p.id)) continue;
+      stmtProj.run(
+        p.id,
+        p.name,
+        p.departmentId,
+        p.workspacePath || null,
+        JSON.stringify(p.memberIds || []),
+        JSON.stringify(p.teamIds || []),
+        p.goal || null,
+        p.description || null,
+        p.status || 'active',
+        serializeProjectContext(p),
+        p.mode || 'organization',
+        p.createdAt || now,
+        p.updatedAt || now
+      );
     }
   }
 }

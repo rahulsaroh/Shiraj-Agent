@@ -217,6 +217,8 @@ export interface OrgCreatedEntityRef {
 }
 
 export interface OrgConversationMessage {
+  /** Durable main-process delivery key for a submitted user turn. */
+  mainRunKey?: string;
   files?: import('@/common/types/chatFile').ChatFileRef[];
   id: string;
   sender: string;

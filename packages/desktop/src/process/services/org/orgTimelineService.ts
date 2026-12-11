@@ -90,7 +90,7 @@ export class OrgTimelineService {
           timestamp: run.completedAt ?? run.updatedAt,
           type: 'run_completed',
           actor: dir.toNodeId,
-          summary: run.resultPayload ?? 'Run completed.',
+          summary: run.resultPayload ? String(run.resultPayload) : 'Run completed.',
           status: run.status,
         });
       } else if (run.status === 'failed') {
@@ -101,7 +101,7 @@ export class OrgTimelineService {
           timestamp: run.completedAt ?? run.updatedAt,
           type: 'run_failed',
           actor: dir.toNodeId,
-          summary: run.resultPayload ?? 'Run failed.',
+          summary: run.resultPayload ? String(run.resultPayload) : 'Run failed.',
           status: run.status,
         });
       } else if (run.status === 'interrupted') {

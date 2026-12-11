@@ -20,19 +20,23 @@ type RawDb = {
   close: () => void;
 };
 
-function openInMemoryDb(): RawDb {
+function openTestDatabase(filename: string): RawDb {
   if (typeof process !== 'undefined' && process.versions?.bun) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { Database } = require('bun:sqlite') as { Database: new (p: string) => RawDb };
-    return new Database(':memory:');
+    return new Database(filename);
   }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { DatabaseSync } = require('node:sqlite') as { DatabaseSync: new (p: string) => RawDb };
-  return new DatabaseSync(':memory:');
+  return new DatabaseSync(filename);
 }
 
 export function createInMemoryTestDb(): ISqliteDriver {
-  const db = openInMemoryDb();
+  return createTestDatabase(':memory:');
+}
+
+export function createTestDatabase(filename: string): ISqliteDriver {
+  const db = openTestDatabase(filename);
 
   const driver: ISqliteDriver = {
     prepare(sql: string): IStatement {

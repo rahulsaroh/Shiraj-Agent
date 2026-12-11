@@ -16,11 +16,11 @@ import {
   resumeRun,
   isEngineBusy,
 } from '../services/org/orgExecutionEngine';
+import { canResumeOrgDirective, runOrgDirectiveStep } from '../services/org/orgExecutionService';
 import { orgRunManager } from '../services/org/orgRunManager';
 import { orgStorageService } from '../services/org/orgStorageService';
 import { setOrgEventBroadcast, emitOrgEvent, type OrgEvent } from '../services/org/orgEventBus';
 import { orgMobilePushService } from '../services/org/orgMobilePush';
-import type { OrgStorageBundle } from '@/types/organization';
 
 let registered = false;
 
@@ -59,6 +59,10 @@ function parseRunDirectiveParams(params: unknown): OrgEngineContext | null {
 export function registerOrgExecutionBridge(): void {
   if (registered) return;
   registered = true;
+  // Keep the startup scan single-shot. A renderer querying recovery later must
+  // not mark work started by this process as interrupted.
+  const startupRecovery = recoverInFlightRuns();
+  void startupRecovery.catch((error: unknown) => logger.error('[orgExecutionBridge] Startup recovery failed:', error));
 
   ipcMain.handle(
     'org:generateFinalReport',
@@ -105,7 +109,8 @@ export function registerOrgExecutionBridge(): void {
       }
       trackRenderer(event);
       try {
-        const result = await executeDirective(ctx);
+        await startupRecovery;
+        const result = await executeDirective({ ...ctx, runStep: runOrgDirectiveStep });
         return result.success ? { ok: true, data: result } : { ok: false, data: result, error: result.summary };
       } catch (err) {
         logger.error('[orgExecutionBridge] org:runDirective failed:', err);
@@ -131,7 +136,9 @@ export function registerOrgExecutionBridge(): void {
       }
       trackRenderer(event);
       try {
-        const result = await resumeRun(params.runId);
+        await startupRecovery;
+        const executor = (await canResumeOrgDirective(params.runId)) ? runOrgDirectiveStep : undefined;
+        const result = await resumeRun(params.runId, executor);
         return {
           ok: result?.success ?? false,
           data: result ?? null,
@@ -148,7 +155,7 @@ export function registerOrgExecutionBridge(): void {
     'org:recoverRuns',
     async (): Promise<{ ok: boolean; data?: { interrupted: number; resumed: number }; error?: string }> => {
       try {
-        const result = await recoverInFlightRuns();
+        const result = await startupRecovery;
         return { ok: true, data: result };
       } catch (err) {
         logger.error('[orgExecutionBridge] org:recoverRuns failed:', err);
@@ -162,12 +169,16 @@ export function registerOrgExecutionBridge(): void {
     async (event, params: { runId?: string }): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
       trackRenderer(event);
       try {
+        await startupRecovery;
         if (params?.runId) {
           const row = await orgRunManager.getRun(params.runId);
           return { ok: true, data: row ?? null };
         }
-        const rows = await orgRunManager.listRunningRuns();
-        return { ok: true, data: { running: rows, busy: isEngineBusy() } };
+        const [running, interrupted] = await Promise.all([
+          orgRunManager.listRunningRuns(),
+          orgRunManager.listRunsByStatus('interrupted'),
+        ]);
+        return { ok: true, data: { running, interrupted, busy: isEngineBusy() } };
       } catch (err) {
         logger.error('[orgExecutionBridge] org:getRunState failed:', err);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -182,8 +193,30 @@ export function registerOrgExecutionBridge(): void {
         return { ok: false, error: 'Invalid org:exportLocalStorage arguments' };
       }
       try {
-        const ok = await orgStorageService.saveFullBundle(params.bundle as OrgStorageBundle);
-        return { ok };
+        await orgStorageService.importLegacyBundle(params.bundle, {
+          verifyWorkspaces: async ({ hierarchy, projects, members, cronJobs, conversations }) => {
+            const { resolveEffectiveScope } = await import('../services/org/orgScope');
+            const paths = new Set<string>();
+            const pending: unknown[] = [hierarchy, projects, members, cronJobs, conversations];
+            while (pending.length > 0) {
+              const value = pending.pop();
+              if (Array.isArray(value)) {
+                for (const item of value) pending.push(item);
+              } else if (isRecord(value)) {
+                if (typeof value.workspacePath === 'string' && value.workspacePath.trim())
+                  paths.add(value.workspacePath);
+                if (Array.isArray(value.workspacePaths)) {
+                  for (const item of value.workspacePaths) {
+                    if (typeof item === 'string' && item.trim()) paths.add(item);
+                  }
+                }
+                for (const item of Object.values(value)) pending.push(item);
+              }
+            }
+            for (const workspace of paths) await resolveEffectiveScope(workspace);
+          },
+        });
+        return { ok: true };
       } catch (err) {
         logger.error('[orgExecutionBridge] org:exportLocalStorage failed:', err);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -241,6 +274,7 @@ export function registerOrgExecutionBridge(): void {
       const ctx = parseRunDirectiveParams(params);
       if (!ctx) return { ok: false, error: 'Invalid org:runDirective arguments' };
       try {
+        await startupRecovery;
         const result = await executeDirective(ctx);
         return result.success ? { ok: true, data: result } : { ok: false, data: result, error: result.summary };
       } catch (err) {
@@ -251,6 +285,7 @@ export function registerOrgExecutionBridge(): void {
 
     bridge.subscribe('org:getRunState', async (params: unknown) => {
       try {
+        await startupRecovery;
         const runId = isRecord(params) && typeof params.runId === 'string' ? params.runId : undefined;
         if (runId) {
           const row = await orgRunManager.getRun(runId);
@@ -266,8 +301,9 @@ export function registerOrgExecutionBridge(): void {
 
     bridge.subscribe('org:resumeRun', async (params: unknown) => {
       const runId = isRecord(params) && typeof params.runId === 'string' ? params.runId : undefined;
-      if (!runId) return { ok: false, error: 'Invalid org:resumeRun arguments' };
+      if (!runId) return { ok: false, error: 'Invalid org:runDirective arguments' };
       try {
+        await startupRecovery;
         const result = await resumeRun(runId);
         return {
           ok: result?.success ?? false,
@@ -302,7 +338,4 @@ export function registerOrgExecutionBridge(): void {
       return { ok };
     });
   }
-
-  // Recover any runs left `running` by a prior crash/restart.
-  void recoverInFlightRuns();
 }

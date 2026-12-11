@@ -16,6 +16,7 @@ import {
   type OrgConversation,
   type OrgCronJob,
   type OrgScope,
+  type OrgStorageBundle,
 } from '@/types/organization';
 import type { OrgCommandCenterTab } from '@/types/orgTasks';
 import {
@@ -69,6 +70,7 @@ const STORAGE_KEYS = {
   AGENT_TIMEOUT_SECONDS: 'aionui:org-agent-timeout-seconds',
   AUTO_APPROVE_PERMISSIONS: 'aionui:org-auto-approve-permissions',
   AUTO_RESUME_ON_ERROR: 'aionui:org-auto-resume-on-error',
+  ORG_EXECUTION_MODE: 'aionui:org-execution-mode',
 };
 
 let orgMutationQueue: Promise<unknown> = Promise.resolve();
@@ -128,7 +130,7 @@ function saveStored<T>(key: string, value: T): void {
 let conversationSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingConversationsToSave: OrgConversation[] | null = null;
 
-function flushPendingConversations(): void {
+export async function flushPendingConversations(): Promise<boolean> {
   if (conversationSaveTimer) {
     clearTimeout(conversationSaveTimer);
     conversationSaveTimer = null;
@@ -136,8 +138,9 @@ function flushPendingConversations(): void {
   if (pendingConversationsToSave) {
     const convs = pendingConversationsToSave;
     pendingConversationsToSave = null;
-    void saveStoredWithRetry(STORAGE_KEYS.CONVERSATIONS, convs);
+    return saveStoredWithRetry(STORAGE_KEYS.CONVERSATIONS, convs);
   }
+  return true;
 }
 
 if (typeof window !== 'undefined') {
@@ -282,6 +285,8 @@ export type OrgQueuedTask = {
 
 export type AutoApprovePermissionsMode = 'off' | 'read_only' | 'all';
 
+export type OrgExecutionMode = 'renderer' | 'main-process';
+
 type OrgStoreState = {
   activeScope: OrgScope;
   hierarchy: OrgHierarchy;
@@ -293,6 +298,7 @@ type OrgStoreState = {
   autoApprovePermissions: AutoApprovePermissionsMode;
   orgAgentTimeoutSeconds: number;
   autoResumeOnError: boolean;
+  orgExecutionMode: OrgExecutionMode;
   nodeStatuses: Record<string, OrgNodeStatus>;
   hoveredCanonicalAgentId: string | null;
   selectedCanonicalAgentId: string | null;
@@ -573,6 +579,10 @@ function createInitialState(): OrgStoreState {
       return 'off';
     })(),
     autoResumeOnError: loadStored<boolean>(STORAGE_KEYS.AUTO_RESUME_ON_ERROR, () => false) === true,
+    orgExecutionMode: (() => {
+      const loaded = loadStored<unknown>(STORAGE_KEYS.ORG_EXECUTION_MODE, () => 'renderer');
+      return loaded === 'main-process' ? 'main-process' : 'renderer';
+    })(),
     nodeStatuses: {},
     hoveredCanonicalAgentId: null,
     selectedCanonicalAgentId: null,
@@ -592,6 +602,7 @@ function createInitialState(): OrgStoreState {
   };
 }
 
+const hasLegacyOrgStorage = loadStored(STORAGE_KEYS.VERSION, () => 0) > 0;
 let globalState: OrgStoreState = createInitialState();
 
 const listeners = new Set<() => void>();
@@ -1457,6 +1468,49 @@ let hydrationPromise: Promise<void> | null = null;
 
 async function syncFromPersistentStore(): Promise<void> {
   try {
+    if (hasLegacyOrgStorage && typeof ipcBridge.org.exportLocalStorage === 'function') {
+      const beforeImport = globalState;
+      const { hierarchy, members, cronJobs, activeScope } = globalState;
+      const imported = await ipcBridge.org
+        .exportLocalStorage({
+          bundle: {
+            hierarchy,
+            members,
+            cronJobs,
+            activeScope,
+            projects: [...projectsByScope.organization, ...projectsByScope.workplace],
+            conversations: [...conversationsByScope.organization, ...conversationsByScope.workplace],
+          },
+        })
+        .catch((error: unknown) => ({ ok: false, error }));
+      if (!imported.ok) console.warn('[useOrgStore] Legacy SQLite import deferred:', imported.error);
+      if (imported.ok) {
+        const durable = (await ipcBridge.org.getFullBundle()) as OrgStorageBundle | null;
+        if (durable && globalState === beforeImport) {
+          for (const scope of ['organization', 'workplace'] as const) {
+            projectsByScope[scope] = durable.projects.filter((project) => belongsToScope(project, scope));
+            conversationsByScope[scope] = (durable.conversations ?? []).filter((chat) => belongsToScope(chat, scope));
+          }
+          const active = durable.activeScope ?? activeScope;
+          const chats = conversationsByScope[active];
+          const current = beforeImport.selectedConversationId;
+          const selectedConversationId = chats.some((chat) => chat.id === current) ? current : (chats[0]?.id ?? null);
+          globalState = {
+            ...beforeImport,
+            activeScope: active,
+            hierarchy: sanitizeHierarchyTransientStatuses(durable.hierarchy),
+            members: durable.members,
+            cronJobs: durable.cronJobs,
+            projects: projectsByScope[active],
+            conversations: chats,
+            selectedConversationId,
+            openConversationIds: beforeImport.openConversationIds.filter((id) => chats.some((chat) => chat.id === id)),
+          };
+          notify();
+          return;
+        }
+      }
+    }
     const mode = globalState.activeScope;
     const [hierRaw, projRaw, convRaw] = await Promise.all([
       ipcBridge.org.loadData(STORAGE_KEYS.HIERARCHY),
@@ -1748,6 +1802,12 @@ export function useOrgStore() {
   const setAutoResumeOnError = useCallback((enabled: boolean) => {
     globalState = { ...globalState, autoResumeOnError: enabled };
     saveStored(STORAGE_KEYS.AUTO_RESUME_ON_ERROR, enabled);
+    notify();
+  }, []);
+
+  const setOrgExecutionMode = useCallback((mode: OrgExecutionMode) => {
+    globalState = { ...globalState, orgExecutionMode: mode };
+    saveStored(STORAGE_KEYS.ORG_EXECUTION_MODE, mode);
     notify();
   }, []);
 
@@ -2996,6 +3056,7 @@ export function useOrgStore() {
     setOrgViewMode,
     setCommandCenterTab,
     setAutoResumeOnError,
+    setOrgExecutionMode,
     setSelectedConversationId,
     setConversationWorking,
     openConversationSideBySide,
@@ -3634,6 +3695,12 @@ export function setAutoApprovePermissionsInStore(mode: boolean | AutoApprovePerm
     autoApprovePermissions: finalMode,
   };
   saveStored(STORAGE_KEYS.AUTO_APPROVE_PERMISSIONS, finalMode);
+  notify();
+}
+
+export function setOrgExecutionModeInStore(mode: OrgExecutionMode): void {
+  globalState = { ...globalState, orgExecutionMode: mode };
+  saveStored(STORAGE_KEYS.ORG_EXECUTION_MODE, mode);
   notify();
 }
 

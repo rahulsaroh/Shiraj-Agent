@@ -114,7 +114,7 @@ export class OrgTodayDigestService {
           type: 'run',
           departmentId: run.departmentId,
           runId: run.runId,
-          reason: run.resultPayload ?? 'Run failed.',
+          reason: run.resultPayload ? String(run.resultPayload) : 'Run failed.',
         });
       } else if (run.status === 'interrupted') {
         blockedItems.push({

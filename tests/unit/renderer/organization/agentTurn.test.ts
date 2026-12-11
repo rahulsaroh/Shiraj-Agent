@@ -6,6 +6,7 @@
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { OrgHierarchy, OrgProject } from '@/types/organization';
+import { org } from '@/common/adapter/ipcBridge';
 
 const mocks = vi.hoisted(() => {
   const runCeoTurnMock = vi.fn();
@@ -60,6 +61,39 @@ describe('runAgentTurn', () => {
     mocks.runCeoTurnMock.mockReset();
     mocks.executeDirectMessageMock.mockReset();
     mocks.OrgDelegationEngineMock.mockClear();
+  });
+
+  it('resumes the saved main-process run without dispatching a new directive', async () => {
+    const Resume = vi.spyOn(org, 'resumeDirective').mockResolvedValue({
+      runId: 'run-saved-key',
+      directiveId: 'saved-key',
+      success: true,
+      summary: 'Recovered result',
+      logs: [],
+    });
+    const dispatch = vi.spyOn(org, 'runDirective');
+    try {
+      const result = runAgentTurn({
+        hierarchy,
+        projects,
+        threadId: 'saved-chat',
+        target: { type: 'ceo', id: 'root-ceo' },
+        userText: 'Resume',
+        agent: hierarchy.rootCeo.ceoAgent,
+        workspacePath: '/root',
+        systemContext: 'ctx',
+        executionMode: 'main-process',
+        mainRun: { key: 'saved-key', resume: true },
+      });
+      const events = [];
+      for await (const event of result.events) events.push(event);
+      expect(Resume).toHaveBeenCalledWith('run-saved-key');
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(events.at(-1)).toMatchObject({ type: 'done', data: { finalSynthesis: 'Recovered result' } });
+    } finally {
+      Resume.mockRestore();
+      dispatch.mockRestore();
+    }
   });
 
   it('routes CEO turns through runCeoTurn, not executeDirectMessage', async () => {

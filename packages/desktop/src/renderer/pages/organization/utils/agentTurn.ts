@@ -10,6 +10,7 @@ import { buildResumePromptWithContext, isResumeOrRetryPrompt, runCeoTurn, type C
 import { buildOrgDirectory, getOrgDirectoryPrompt } from './orgDirectory';
 import type { ToolMessage } from '@/common/chat/normalizeToolCall';
 import { createAsyncEventQueue } from '@/common/utils';
+import { org } from '@/common/adapter/ipcBridge';
 import { memberHandbook } from '@/common/adapter/ipcBridge';
 import { buildOrgTeamKnowledge } from '../store/orgTeamKnowledge';
 import {
@@ -28,13 +29,20 @@ export type OrgChatTarget = {
   createNew?: boolean;
 };
 
-export type AgentTurnEventType = 'text-delta' | 'step' | 'tool-activity' | 'created-entities' | 'error' | 'done';
+export type AgentTurnEventType =
+  | 'text-delta'
+  | 'step'
+  | 'tool-activity'
+  | 'created-entities'
+  | 'approval-request'
+  | 'error'
+  | 'done';
 
 export interface AgentTurnEvent {
   type: AgentTurnEventType;
   data: {
     text?: string;
-    step?: { fromName: string; toName: string; message: string };
+    step?: { from: string; to: string; message: string };
     toolMessages?: ToolMessage[];
     durationMs?: number;
     createdEntities?: CeoEvent['data']['createdEntities'];
@@ -43,6 +51,8 @@ export interface AgentTurnEvent {
     backendConversationId?: string;
   };
 }
+
+export type ExecutionMode = 'renderer' | 'main-process';
 
 export interface RunAgentTurnOptions {
   hierarchy: OrgHierarchy;
@@ -59,6 +69,9 @@ export interface RunAgentTurnOptions {
   isCeo?: boolean;
   onNodeStatusUpdate?: (nodeId: string, status: string) => void;
   signal?: AbortSignal;
+  /** Execution mode: 'renderer' (default, uses OrgDelegationEngine) or 'main-process' (uses IPC to org:runDirective) */
+  executionMode?: ExecutionMode;
+  mainRun?: { key: string; resume: boolean };
 }
 
 export interface RunAgentTurnResult {
@@ -82,7 +95,29 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
     isCeo,
     onNodeStatusUpdate,
     signal,
+    executionMode = 'renderer',
   } = options;
+
+  // Main-process execution path: use IPC to org:runDirective
+  if (executionMode === 'main-process') {
+    return runAgentTurnMainProcess({
+      hierarchy,
+      projects,
+      threadId,
+      target,
+      userText,
+      files,
+      agent,
+      members: members ?? [],
+      workspacePath,
+      systemContext,
+      conversation,
+      isCeo,
+      onNodeStatusUpdate,
+      signal,
+      mainRun: options.mainRun,
+    });
+  }
 
   const directoryDoc = buildOrgDirectory({ hierarchy, projects, members });
   const directoryBlock = getOrgDirectoryPrompt(directoryDoc, {
@@ -130,7 +165,20 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
     return {
       events: (async function* () {
         for await (const ev of ceo.events) {
-          yield ev as AgentTurnEvent;
+          // Map CeoEvent to AgentTurnEvent (convert fromName/toName to from/to)
+          let mapped: AgentTurnEvent;
+          if (ev.type === 'step' && ev.data.step) {
+            mapped = {
+              type: ev.type,
+              data: {
+                ...ev.data,
+                step: { from: ev.data.step.fromName, to: ev.data.step.toName, message: ev.data.step.message },
+              },
+            };
+          } else {
+            mapped = ev as unknown as AgentTurnEvent;
+          }
+          yield mapped;
         }
       })(),
       cancel: ceo.cancel,
@@ -305,6 +353,151 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
         data: {
           error: err instanceof Error ? err.message : String(err),
           backendConversationId: engine?.lastBackendConversationId,
+        },
+      });
+    } finally {
+      onNodeStatusUpdate?.(agent.id, cancelled ? 'idle' : failed ? 'error' : 'recently_finished');
+      queue.close();
+    }
+  })();
+
+  return { events: queue.iterate(), cancel };
+}
+
+/**
+ * Main-process execution path for runAgentTurn.
+ * Uses IPC to invoke org:runDirective on the main process.
+ * This enables directive execution to survive renderer crashes.
+ */
+function runAgentTurnMainProcess(options: RunAgentTurnOptions): RunAgentTurnResult {
+  const {
+    hierarchy,
+    projects,
+    threadId,
+    target,
+    userText,
+    files,
+    agent,
+    members,
+    workspacePath,
+    systemContext,
+    conversation,
+    isCeo,
+    onNodeStatusUpdate,
+    signal,
+  } = options;
+
+  let cancelled = false;
+  let failed = false;
+  const queue = createAsyncEventQueue<AgentTurnEvent>();
+  const startedAt = Date.now();
+  const idempotencyKey = options.mainRun?.key ?? crypto.randomUUID();
+  const runId = 'run-' + idempotencyKey;
+  let capturedFinalSynthesis = '';
+
+  const cancel = async () => {
+    cancelled = true;
+    queue.close();
+    await org.cancel({ runId }).catch(() => {});
+  };
+
+  void (async () => {
+    onNodeStatusUpdate?.(agent.id, 'working');
+    try {
+      if (!options.mainRun?.resume && files?.length)
+        throw new Error('Main-process execution does not yet support attachments');
+      if (signal?.aborted || cancelled) return;
+      // Build the directive text with full org context
+      const directoryDoc = buildOrgDirectory({ hierarchy, projects, members });
+      const directoryBlock = getOrgDirectoryPrompt(directoryDoc, {
+        conversationId: conversation?.backendConversationId || conversation?.id,
+      });
+
+      let effectivePrompt = `${directoryBlock}\n\n${systemContext}\n\n${userText}`;
+
+      // Resolve node IDs
+      const fromNodeId =
+        isCeo || target.type === 'ceo'
+          ? 'root-ceo'
+          : target.type === 'department_head'
+            ? hierarchy.rootCeo.id
+            : target.type === 'project_head'
+              ? members.find((m) => m.id === target.id)?.departmentId || 'root-ceo'
+              : agent.departmentId || agent.assignedTeamIds?.[0] || 'root-ceo';
+
+      const toNodeId = target.id;
+
+      // Resolve project/department/team IDs
+      const projectId = conversation?.projectId || (target.type === 'project_head' ? target.id : target.projectId);
+      const deptId = conversation?.departmentId || agent.departmentId;
+      const teamId = conversation?.teamId || agent.assignedTeamIds?.[0];
+
+      // Emit initial progress
+      queue.push({
+        type: 'step',
+        data: { step: { from: 'System', to: agent.name, message: 'Directive dispatched to main process' } },
+      } as AgentTurnEvent);
+      onNodeStatusUpdate?.(agent.id, 'working');
+
+      // Invoke main process directive execution
+      const runResult = options.mainRun?.resume
+        ? await org.resumeDirective(runId)
+        : await org.runDirective({
+            fromNodeId,
+            toNodeId,
+            directive: effectivePrompt,
+            depth: 0,
+            projectId,
+            departmentId: deptId,
+            teamId,
+            idempotencyKey,
+          });
+
+      if (cancelled) return;
+
+      // Emit progress from logs
+      if (runResult.logs) {
+        for (const log of runResult.logs) {
+          queue.push({
+            type: 'step',
+            data: {
+              step: { from: log.fromNodeId, to: log.toNodeId, message: log.message },
+            },
+          } as AgentTurnEvent);
+        }
+      }
+
+      capturedFinalSynthesis = runResult.summary;
+
+      if (!runResult.success) {
+        failed = true;
+        queue.push({
+          type: 'error',
+          data: {
+            error: runResult.summary,
+          },
+        });
+        return;
+      }
+
+      // Emit final synthesis
+      queue.push({ type: 'text-delta', data: { text: capturedFinalSynthesis } });
+
+      queue.push({
+        type: 'done',
+        data: {
+          finalSynthesis: capturedFinalSynthesis,
+          toolMessages: undefined,
+          durationMs: Date.now() - startedAt,
+        },
+      });
+    } catch (err) {
+      if (cancelled) return;
+      failed = true;
+      queue.push({
+        type: 'error',
+        data: {
+          error: err instanceof Error ? err.message : String(err),
         },
       });
     } finally {

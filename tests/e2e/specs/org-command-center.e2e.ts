@@ -7,6 +7,8 @@
 import { test, expect } from '../fixtures';
 import { createErrorCollector, waitForSettle } from '../helpers';
 import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 test('Organization shell commands can be allowed once or rejected from the app', async ({
   electronApp,
@@ -201,4 +203,277 @@ test.describe('Organization Command Center', () => {
 
     expect(collector.critical()).toHaveLength(0);
   });
+});
+
+test('Electron main completes background work after its last window is destroyed', async ({ electronApp, page }) => {
+  await waitForSettle(page);
+  const connected = await electronApp.evaluate(async () => {
+    const port = (globalThis as typeof globalThis & { __backendPort?: number }).__backendPort;
+    if (!port) throw new Error('AionCore port is unavailable');
+    const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error('AionCore health request failed');
+    return new Promise<boolean>((resolve) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      const timer = setTimeout(() => {
+        socket.close();
+        resolve(false);
+      }, 5000);
+      socket.addEventListener(
+        'open',
+        () => {
+          clearTimeout(timer);
+          socket.close();
+          resolve(true);
+        },
+        { once: true }
+      );
+      socket.addEventListener(
+        'error',
+        () => {
+          clearTimeout(timer);
+          resolve(false);
+        },
+        { once: true }
+      );
+    });
+  });
+  expect(connected).toBe(true);
+  const remainingWindows = await electronApp.evaluate(async ({ BrowserWindow }) => {
+    const backgroundWork = new Promise<number>((resolve) => {
+      setTimeout(() => resolve(BrowserWindow.getAllWindows().length), 250);
+    });
+    for (const window of BrowserWindow.getAllWindows()) window.destroy();
+    return backgroundWork;
+  });
+  expect(remainingWindows).toBe(0);
+  await expect(electronApp.evaluate(() => process.pid)).resolves.toBeGreaterThan(0);
+});
+
+test.describe('Legacy Organization profile', () => {
+  test.use({ useIsolatedUserData: true });
+
+  test('finishes an Organization directive after the requesting window is destroyed', async ({
+    electronApp,
+    page,
+  }, testInfo) => {
+    const workspace = testInfo.outputPath('background-workspace');
+    await mkdir(workspace, { recursive: true });
+    await electronApp.evaluate(({ dialog }, directory) => {
+      const original = dialog.showOpenDialog;
+      dialog.showOpenDialog = async () => {
+        dialog.showOpenDialog = original;
+        return { canceled: false, filePaths: [directory] };
+      };
+    }, workspace);
+    const seeded = await page.evaluate(async (directory) => {
+      const api = window.electronAPI;
+      if (!(await api?.orgPickMasterRoot?.())?.success) return false;
+      return api.orgSaveFullBundle?.({
+        hierarchy: { rootCeo: { id: 'root-ceo', name: 'Test Organization' }, departments: [], lastUpdated: 1 },
+        projects: [
+          {
+            id: 'background-project',
+            name: 'Background project',
+            departmentId: 'department',
+            workspacePath: directory,
+            leadAssistantId: 'test-assistant',
+            status: 'active',
+            teamIds: [],
+          },
+        ],
+        members: [],
+        cronJobs: [],
+        conversations: [],
+      });
+    }, workspace);
+    expect(seeded).toBe(true);
+
+    await electronApp.evaluate(() => {
+      const state = globalThis as typeof globalThis & {
+        backgroundFixture?: { deliveries: number; finish: () => void };
+      };
+      const originalFetch = globalThis.fetch;
+      const originalSocket = globalThis.WebSocket;
+      const socket = Object.assign(new EventTarget(), { close: () => {} });
+      const emit = (payload: object) =>
+        socket.dispatchEvent(
+          new MessageEvent('message', {
+            data: JSON.stringify({
+              event: 'message.stream',
+              data: { ...payload, conversation_id: 'background-conversation' },
+            }),
+          })
+        );
+      const fixture = {
+        deliveries: 0,
+        finish: () => {
+          globalThis.fetch = originalFetch;
+          globalThis.WebSocket = originalSocket;
+          emit({ type: 'text', msg_id: 'answer', data: 'Completed while the window was closed' });
+          emit({ type: 'finish' });
+        },
+      };
+      state.backgroundFixture = fixture;
+      globalThis.fetch = async (input, init) => {
+        const pathname = typeof input === 'string' ? new URL(input).pathname : '';
+        if (init?.method === 'POST' && pathname === '/api/conversations') {
+          return Response.json({ data: { id: 'background-conversation' } });
+        }
+        if (init?.method === 'POST' && pathname === '/api/conversations/background-conversation/messages') {
+          fixture.deliveries += 1;
+          return Response.json({ data: { turn_id: 'background-turn' } });
+        }
+        return originalFetch(input, init);
+      };
+      globalThis.WebSocket = function () {
+        queueMicrotask(() => socket.dispatchEvent(new Event('open')));
+        return socket;
+      } as unknown as typeof WebSocket;
+    });
+    await page.evaluate(() => {
+      const api = window.electronAPI as unknown as {
+        orgRunDirective: (request: object) => Promise<unknown>;
+      };
+      void api
+        .orgRunDirective({
+          fromNodeId: 'root-ceo',
+          toNodeId: 'background-project',
+          projectId: 'background-project',
+          directive: 'Return the fixture result',
+          depth: 0,
+          idempotencyKey: 'windowless-fixture',
+        })
+        .catch(() => {});
+    });
+    await expect
+      .poll(() =>
+        electronApp.evaluate(
+          () =>
+            (globalThis as typeof globalThis & { backgroundFixture?: { deliveries: number } }).backgroundFixture
+              ?.deliveries
+        )
+      )
+      .toBe(1);
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      for (const window of BrowserWindow.getAllWindows()) window.destroy();
+    });
+    const count = await electronApp.evaluate(({ BrowserWindow }) => {
+      (globalThis as typeof globalThis & { backgroundFixture?: { finish: () => void } }).backgroundFixture?.finish();
+      return BrowserWindow.getAllWindows().length;
+    });
+    expect(count).toBe(0);
+    const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'));
+    const db = new DatabaseSync(join(userData, 'shiraj agent', 'aionui.db'), { readOnly: true });
+    try {
+      const run = db.prepare('SELECT status FROM org_run_state WHERE run_id = ?');
+      await expect.poll(() => run.get('run-windowless-fixture')).toMatchObject({ status: 'completed' });
+    } finally {
+      db.close();
+    }
+
+    const windowOpened = electronApp.waitForEvent('window');
+    await electronApp.evaluate(({ app }) => {
+      app.emit('activate');
+    });
+    const newPage = await windowOpened;
+    await newPage.waitForLoadState('domcontentloaded');
+    await expect
+      .poll(() =>
+        newPage.evaluate(async () => {
+          const api = window.electronAPI as unknown as {
+            orgResumeRun: (request: { runId: string }) => Promise<unknown>;
+          };
+          return api.orgResumeRun({ runId: 'run-windowless-fixture' });
+        })
+      )
+      .toMatchObject({
+        ok: true,
+        data: { status: 'completed', summary: 'Completed while the window was closed' },
+      });
+  });
+
+  for (const populated of [false, true])
+    test(`imports legacy browser state when Organization opens (populated: ${populated})`, async ({ page }) => {
+      const importWarnings: string[] = [];
+      page.on('console', (message) => {
+        if (message.text().includes('Legacy SQLite import deferred')) importWarnings.push(message.text());
+      });
+      const bundle = {
+        hierarchy: {
+          rootCeo: {
+            id: 'root-ceo',
+            name: 'Migration fixture CEO',
+            parentId: null,
+            ceoAgent: {
+              id: 'agent-root-ceo',
+              canonicalAgentId: 'canonical-root-ceo',
+              name: 'Migration fixture CEO',
+              role: 'ceo',
+              assignedTeamIds: [],
+              status: 'idle',
+              lastActiveAt: null,
+            },
+            status: 'idle',
+            lastActiveAt: null,
+          },
+          departments: [],
+          lastUpdated: 1,
+        },
+        projects: [
+          { id: 'shared-project', name: 'Legacy duplicate', departmentId: 'department', status: 'active', teamIds: [] },
+          { id: 'legacy-only', name: 'Legacy project', departmentId: 'department', status: 'active', teamIds: [] },
+        ],
+        members: [],
+        cronJobs: [],
+        conversations: [],
+      };
+      if (populated) {
+        const seeded = await page.evaluate(
+          (legacy) =>
+            window.electronAPI?.orgSaveFullBundle?.({
+              ...legacy,
+              projects: [{ ...legacy.projects[0], name: 'Current SQLite project' }],
+            }),
+          bundle
+        );
+        expect(seeded).toBe(true);
+      }
+      await page.evaluate((legacy) => {
+        localStorage.setItem('aionui:org-storage-version', '9');
+        localStorage.setItem('aionui:org-hierarchy', JSON.stringify(legacy.hierarchy));
+        localStorage.setItem('aionui:org-projects', JSON.stringify(legacy.projects));
+        localStorage.setItem('aionui:org-members', JSON.stringify(legacy.members));
+        localStorage.setItem('aionui:org-cron-jobs', JSON.stringify(legacy.cronJobs));
+        localStorage.setItem('aionui:org-conversations', JSON.stringify(legacy.conversations));
+      }, bundle);
+      await page.reload();
+      await page.evaluate(() => {
+        window.location.hash = '#/organization';
+      });
+      await expect
+        .poll(() => page.evaluate(() => window.electronAPI?.orgGetFullBundle?.()), {
+          timeout: 15_000,
+        })
+        .toMatchObject({
+          hierarchy: { rootCeo: { name: 'Migration fixture CEO' } },
+          projects: expect.arrayContaining([
+            expect.objectContaining({ id: 'legacy-only', name: 'Legacy project' }),
+            expect.objectContaining({
+              id: 'shared-project',
+              name: populated ? 'Current SQLite project' : 'Legacy duplicate',
+            }),
+          ]),
+        })
+        .catch((error: unknown) => {
+          throw new Error(`Legacy import failed at ${page.url()}\n${importWarnings.join('\n')}`, { cause: error });
+        });
+
+      const retry = await page.evaluate(async (legacy) => {
+        const api = window.electronAPI as unknown as {
+          orgExportLocalStorage: (params: { bundle: unknown }) => Promise<{ ok: boolean; error?: string }>;
+        };
+        return api.orgExportLocalStorage({ bundle: legacy });
+      }, bundle);
+      expect(retry).toMatchObject({ ok: true });
+    });
 });

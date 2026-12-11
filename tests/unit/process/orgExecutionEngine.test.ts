@@ -4,18 +4,28 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   cancelRun,
   executeDirective,
   ORG_RUNAWAY_CAPS,
+  recoverInFlightRuns,
   resetOrgRunManager,
   resumeRun,
   setOrgRunManagerForTests,
   type OrgEngineResult,
 } from '../../../packages/desktop/src/process/services/org/orgExecutionEngine';
 import { OrgRunManager } from '../../../packages/desktop/src/process/services/org/orgRunManager';
-import { createInMemoryTestDb } from '../pipeline/testDbHelper';
+import { createInMemoryTestDb, createTestDatabase } from '../pipeline/testDbHelper';
+import { canResumeOrgDirective, runOrgDirectiveStep } from '@/process/services/org/orgExecutionService';
+import { orgRunManager } from '@/process/services/org/orgRunManager';
+import { orgStorageService } from '@/process/services/org/orgStorageService';
+import * as orgScope from '@/process/services/org/orgScope';
 
 function newManager(): OrgRunManager {
   return new OrgRunManager(createInMemoryTestDb());
@@ -40,6 +50,281 @@ describe('OrgExecutionEngine', () => {
 
   afterEach(() => {
     resetOrgRunManager();
+  });
+
+  it('keeps an unbound directive away from AionCore', async () => {
+    const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue(null);
+    const projects = vi.spyOn(orgStorageService, 'getProjects').mockResolvedValue([]);
+    const request = vi.spyOn(globalThis, 'fetch');
+    try {
+      await expect(
+        runOrgDirectiveStep({
+          runId: 'unbound-project',
+          directive: 'Analyze',
+          depth: 0,
+          signal: new AbortController().signal,
+        })
+      ).rejects.toThrow('requires a scoped Organization project');
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      getRun.mockRestore();
+      projects.mockRestore();
+      request.mockRestore();
+    }
+  });
+
+  it('keeps a run interrupted when dispatch may have reached the backend', async () => {
+    const read = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue({
+      runId: 'uncertain',
+      directiveId: 'directive',
+      directive: 'Analyze',
+      status: 'interrupted',
+      startedAt: 1,
+      updatedAt: 2,
+      depth: 0,
+      idempotencyKey: 'key',
+      recovered: 1,
+      resultPayload: {
+        stage: 'dispatching',
+        conversationId: 'conversation-1',
+        workspace: '/workspace/project',
+        assistantId: 'project-assistant',
+      },
+    });
+    try {
+      await expect(canResumeOrgDirective('uncertain')).resolves.toBe(false);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it('restores a recorded terminal response without calling the backend again', async () => {
+    const read = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue({
+      runId: 'finished-run',
+      directiveId: 'directive',
+      directive: 'Analyze',
+      status: 'interrupted',
+      startedAt: 1,
+      updatedAt: 2,
+      depth: 0,
+      idempotencyKey: 'key',
+      recovered: 1,
+      resultPayload: { stage: 'finished', conversationId: 'conversation-1', summary: 'Recorded reply' },
+    });
+    const request = vi.spyOn(globalThis, 'fetch');
+    try {
+      await expect(canResumeOrgDirective('finished-run')).resolves.toBe(true);
+      await expect(
+        runOrgDirectiveStep({
+          runId: 'finished-run',
+          directive: 'Analyze',
+          depth: 0,
+          signal: new AbortController().signal,
+        })
+      ).resolves.toMatchObject({ success: true, summary: 'Recorded reply' });
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+      request.mockRestore();
+    }
+  });
+
+  it.each([true, false])('reconciles acknowledged history only when the turn matches (%s)', async (sameTurn) => {
+    const read = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue({
+      runId: 'acknowledged-run',
+      directiveId: 'directive',
+      directive: 'Analyze',
+      status: 'interrupted',
+      startedAt: 1,
+      updatedAt: 2,
+      depth: 0,
+      idempotencyKey: 'key',
+      recovered: 1,
+      resultPayload: { stage: 'acknowledged', conversationId: 'existing', turnId: 'expected-turn' },
+    });
+    vi.stubGlobal('__backendPort', 13400);
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      expect(init?.method ?? 'GET').toBe('GET');
+      if (String(input).includes('/messages?')) {
+        return Response.json({
+          data: {
+            has_more_before: false,
+            has_more_after: false,
+            items: [
+              {
+                backend_turn_id: sameTurn ? 'expected-turn' : 'other-turn',
+                position: 'left',
+                status: 'finish',
+                type: 'text',
+                content: 'Persisted result',
+              },
+            ],
+          },
+        });
+      }
+      return Response.json({ data: { id: 'existing', status: 'finished', runtime: { is_processing: false } } });
+    });
+    try {
+      await expect(canResumeOrgDirective('acknowledged-run')).resolves.toBe(sameTurn);
+      if (sameTurn) {
+        await expect(
+          runOrgDirectiveStep({
+            runId: 'acknowledged-run',
+            directive: 'Analyze',
+            depth: 0,
+            signal: new AbortController().signal,
+          })
+        ).resolves.toMatchObject({ success: true, summary: 'Persisted result' });
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      read.mockRestore();
+      request.mockRestore();
+    }
+  });
+
+  it.each([false, true])('dispatches a scoped turn with a durable checkpoint (resumed: %s)', async (resumed) => {
+    const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue(null);
+    const updateRun = vi.spyOn(orgRunManager, 'updateRun').mockResolvedValue(true);
+    if (resumed) {
+      getRun.mockResolvedValue({
+        runId: 'bound-project',
+        directiveId: 'directive',
+        directive: 'Analyze',
+        status: 'interrupted',
+        startedAt: 1,
+        updatedAt: 2,
+        depth: 0,
+        idempotencyKey: 'key',
+        recovered: 1,
+        resultPayload: {
+          stage: 'prepared',
+          conversationId: 'conversation-1',
+          workspace: '/workspace/project',
+          assistantId: 'project-assistant',
+        },
+      });
+    }
+    const projects = vi.spyOn(orgStorageService, 'getProjects').mockResolvedValue([
+      {
+        id: 'project-1',
+        name: 'Project',
+        departmentId: 'dept-1',
+        teamIds: [],
+        workspacePath: '/workspace/project',
+        leadAssistantId: 'project-assistant',
+        status: 'active',
+      },
+    ]);
+    const scope = vi.spyOn(orgScope, 'resolveEffectiveScope').mockResolvedValue('/workspace/project');
+    const socket = Object.assign(new EventTarget(), { close: () => {} });
+    const CoreSocket = vi.fn(function () {
+      queueMicrotask(() => socket.dispatchEvent(new Event('open')));
+      return socket;
+    });
+    const send = (data: object) =>
+      socket.dispatchEvent(
+        new MessageEvent('message', {
+          data: JSON.stringify({ event: 'message.stream', data }),
+        })
+      );
+    vi.stubGlobal('WebSocket', CoreSocket);
+    vi.stubGlobal('__backendPort', 13400);
+    const request = vi.spyOn(globalThis, 'fetch');
+    if (!resumed) request.mockResolvedValueOnce(Response.json({ data: { id: 'conversation-1' } }));
+    request.mockImplementationOnce(async () => {
+      expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
+        resultPayload: expect.stringContaining('"stage":"dispatching"'),
+      });
+      send({ type: 'text', conversation_id: 'conversation-1', msg_id: '1', data: 'Answer' });
+      send({ type: 'finish', conversation_id: 'conversation-1' });
+      return Response.json({ data: { turn_id: 'turn-1' } });
+    });
+    try {
+      await expect(canResumeOrgDirective('bound-project')).resolves.toBe(resumed);
+      await expect(
+        runOrgDirectiveStep({
+          runId: 'bound-project',
+          projectId: 'project-1',
+          directive: 'Analyze',
+          depth: 0,
+          signal: new AbortController().signal,
+        })
+      ).resolves.toMatchObject({ success: true, summary: 'Answer' });
+      expect(request).toHaveBeenCalledTimes(resumed ? 1 : 2);
+      expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
+        resultPayload: expect.stringContaining('"turnId":"turn-1"'),
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      getRun.mockRestore();
+      updateRun.mockRestore();
+      projects.mockRestore();
+      scope.mockRestore();
+      request.mockRestore();
+    }
+  });
+
+  it('recovers a SQLite run after its process dies and calls its resumed step once', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'org-crash-resume-'));
+    const filename = join(directory, 'aionui.db');
+    const worker = spawn(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        '--input-type=module',
+        '--eval',
+        `
+      import dbHelpers from './tests/unit/pipeline/testDbHelper.ts';
+      import runModule from './packages/desktop/src/process/services/org/orgRunManager.ts';
+      import engine from './packages/desktop/src/process/services/org/orgExecutionEngine.ts';
+      engine.setOrgRunManagerForTests(new runModule.OrgRunManager(dbHelpers.createTestDatabase(process.env.ORG_CRASH_DB)));
+      await engine.executeDirective({
+        fromNodeId: 'root-ceo', toNodeId: 'dept-1', directive: 'Verify crash recovery',
+        depth: 0, idempotencyKey: 'process-crash', runStep: () => {
+          process.stdout.write('ready-to-kill\\n');
+          setInterval(() => {}, 1000);
+          return new Promise(() => {});
+        },
+      });
+    `,
+      ],
+      { env: { ...process.env, ORG_CRASH_DB: filename }, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    const exit = once(worker, 'exit');
+    let db: ReturnType<typeof createTestDatabase> | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        let output = '';
+        let errors = '';
+        worker.stderr.on('data', (chunk: Buffer) => {
+          errors += chunk.toString();
+        });
+        worker.stdout.on('data', (chunk: Buffer) => {
+          output += chunk.toString();
+          if (output.includes('ready-to-kill')) resolve();
+        });
+        worker.once('error', reject);
+        worker.once('exit', (code) => reject(new Error(`Recovery worker exited with ${code}: ${errors}`)));
+      });
+      worker.kill('SIGKILL');
+      await exit;
+      db = createTestDatabase(filename);
+      const manager = new OrgRunManager(db);
+      setOrgRunManagerForTests(manager);
+      await expect(recoverInFlightRuns()).resolves.toMatchObject({ interrupted: 1 });
+      await expect(manager.getRun('run-process-crash')).resolves.toMatchObject({ status: 'interrupted' });
+      const step = vi.fn().mockResolvedValue({ success: true, summary: 'resumed' });
+      const attempts = await Promise.all([resumeRun('run-process-crash', step), resumeRun('run-process-crash', step)]);
+      expect(attempts.map((result) => result?.status)).toEqual(['completed', 'completed']);
+      expect(step).toHaveBeenCalledTimes(1);
+    } finally {
+      if (worker.exitCode === null && worker.signalCode === null) worker.kill('SIGKILL');
+      await exit.catch(() => {});
+      db?.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('executes a directive through a runStep and marks the run completed', async () => {
@@ -127,6 +412,14 @@ describe('OrgExecutionEngine', () => {
     expect(first.success).toBe(true);
     expect(second.success).toBe(true);
     expect(second.runId).toBe(first.runId);
+    expect(runStep).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a changed directive under an existing delivery key', async () => {
+    const runStep = vi.fn().mockResolvedValue({ success: true, summary: 'first' });
+    const input = ctx({ idempotencyKey: 'key-conflict', runStep });
+    await executeDirective(input);
+    await expect(executeDirective({ ...input, toNodeId: 'different-target' })).rejects.toThrow('different work');
     expect(runStep).toHaveBeenCalledTimes(1);
   });
 

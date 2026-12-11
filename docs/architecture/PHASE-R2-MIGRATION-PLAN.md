@@ -50,13 +50,17 @@ Delete (not leave dead copies):
 
 ### Step 5: Persistence migration from localStorage to SQLite
 
+The populated-profile import in `orgStorageService.ts` reconciles records by ID inside the SQLite transaction. An existing canonical hierarchy takes precedence for duplicate department IDs, and the importer skips updates to existing normalized rows. The pre-import SQLite snapshot and submitted legacy bundle remain in the versioned backup directory. Roll back using the snapshot with the app stopped. Databases with different Root CEO IDs or populated department rows without a canonical hierarchy need explicit reconciliation before import. The regression test in `orgPersistence.test.ts` verifies additive import, preservation of existing records, and the pre-import snapshot.
+
+The `org:exportLocalStorage` endpoint in `orgExecutionBridge.ts` uses the transactional import in `orgStorageService.ts`. A marker written in the same transaction makes retries safe. The renderer starts from the returned SQLite snapshot after a successful import if its state remained stable while the import ran.
+
+The Windows test in `tests/e2e/specs/org-command-center.e2e.ts` exercises empty and populated SQLite destinations using disposable profiles. The persistence suite opens the backup and verifies rollback when the marker write fails. Reconciliation for incompatible profiles and removal of the renderer's remaining direct persistence writes are still open.
+
 1. Resolve the active profile and database through the application's profile configuration. Obtain a read-only inventory of the existing Organization bundle in the profile's `Local Storage/leveldb` directory and the configured database. The legacy database path, when applicable, is `<data-directory>/aionui.db`.
 2. Stop Organization writes during the import. Take a consistent SQLite backup using the database driver and export the allowlisted Organization localStorage keys to a versioned backup. Record the profile, resolved database, backup files, content hashes, and record counts in a manifest. Leave the original localStorage keys intact.
 3. Validate hierarchy, members, projects, conversations, cron jobs, and active scope. Check workspace assignments using the existing main-process scope guard. Exclude approval grants, master-root authority, credentials, and unrelated settings from the migration payload.
 4. Import through the main process in one SQLite transaction. Preserve stable IDs and existing database rows on conflicts. Record a completed migration marker in the same transaction. A completed marker makes repeat execution a no-op. Any validation or write error aborts the transaction.
 5. Verify row counts and IDs, read the bundle back through normal IPC, and compare Organization and Workplace records before switching the renderer to the database read model. Rehearse verification, interrupted imports, and repeat execution on a copied profile first.
-
-The implementation touches `useOrgStore.ts` for export and read-model cutover, `orgExecutionBridge.ts` for the command boundary, and `orgStorageService.ts` for validation and transactional import. The existing `org:exportLocalStorage` channel calls `saveFullBundle` and lacks the backup, version marker, conflict policy, and rollback checks this migration requires.
 
 Rollback uses the consistent pre-import SQLite backup with the application stopped. Retain a separate copy of the post-import database before restoring and return the renderer to the original localStorage read path. Confirm records through normal startup before removing a backup. Reconcile any records created after the import before restoring an older backup.
 

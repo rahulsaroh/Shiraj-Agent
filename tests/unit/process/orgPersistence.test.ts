@@ -4,8 +4,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { createInMemoryTestDb } from '../pipeline/testDbHelper';
+import { createInMemoryTestDb, createTestDatabase } from '../pipeline/testDbHelper';
 import type { ISqliteDriver } from '@/process/services/database/drivers/ISqliteDriver';
 import { ALL_MIGRATIONS, runMigrations } from '@/process/services/database/migrations';
 import { OrgStorageService } from '@/process/services/org/orgStorageService';
@@ -20,6 +23,149 @@ describe('Organization SQLite Persistence & Migration v33', () => {
 
   afterEach(() => {
     db.close();
+  });
+
+  it('backs up and imports a legacy bundle only once', async () => {
+    const parent = mkdtempSync(join(tmpdir(), 'org-import-test-'));
+    const service = new OrgStorageService(db);
+    const options = { backupParent: parent, verifyWorkspaces: async () => {} };
+    const bundle = {
+      hierarchy: { rootCeo: { id: 'root-ceo', name: 'Legacy CEO' }, departments: [] },
+      projects: [],
+      members: [],
+      cronJobs: [],
+    };
+    try {
+      await expect(service.importLegacyBundle(bundle, options)).resolves.toBe('imported');
+      const [directory] = readdirSync(parent);
+      expect(JSON.parse(readFileSync(join(parent, directory!, 'local-storage.json'), 'utf8'))).toEqual(bundle);
+      expect(
+        readFileSync(join(parent, directory!, 'aionui.db'))
+          .subarray(0, 15)
+          .toString()
+      ).toBe('SQLite format 3');
+      const backupDb = createTestDatabase(join(parent, directory!, 'aionui.db'));
+      try {
+        await expect(new OrgStorageService(backupDb).getFullBundle()).resolves.toBeNull();
+      } finally {
+        backupDb.close();
+      }
+      await expect(service.importLegacyBundle(bundle, options)).resolves.toBe('already-imported');
+      expect(readdirSync(parent)).toEqual([directory]);
+      await expect(service.getFullBundle()).resolves.toMatchObject({ hierarchy: bundle.hierarchy });
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves SQLite data if an import would overwrite it', async () => {
+    const service = new OrgStorageService(db);
+    await service.saveData('root_ceo', '{"name":"SQLite CEO"}');
+    await expect(
+      service.importLegacyBundle(
+        {
+          hierarchy: { rootCeo: { id: 'root-ceo', name: 'Legacy CEO' }, departments: [] },
+          projects: [],
+          members: [],
+          cronJobs: [],
+        },
+        { verifyWorkspaces: async () => {} }
+      )
+    ).rejects.toThrow('SQLite data already exists');
+    await expect(service.loadData('root_ceo')).resolves.toBe('{"name":"SQLite CEO"}');
+  });
+
+  it('adds legacy projects to a populated profile while preserving existing SQLite project fields', async () => {
+    const parent = mkdtempSync(join(tmpdir(), 'org-import-merge-'));
+    const service = new OrgStorageService(db);
+    const hierarchy: OrgStorageBundle['hierarchy'] = {
+      rootCeo: {
+        id: 'root-ceo',
+        name: 'SQLite CEO',
+        parentId: null,
+        lastActiveAt: null,
+        status: 'idle',
+        ceoAgent: {
+          id: 'ceo',
+          canonicalAgentId: 'ceo',
+          name: 'CEO',
+          role: 'ceo',
+          assignedTeamIds: [],
+          lastActiveAt: null,
+          status: 'idle',
+        },
+      },
+      departments: [],
+      lastUpdated: 1,
+    };
+    const project: OrgProject = {
+      id: 'same',
+      name: 'SQLite project',
+      departmentId: 'department',
+      status: 'active',
+      teamIds: [],
+    };
+    const stored: OrgStorageBundle = {
+      hierarchy,
+      projects: [project],
+      members: [],
+      cronJobs: [],
+    };
+    try {
+      expect(await service.saveFullBundle(stored)).toBe(true);
+      const incoming = {
+        ...stored,
+        projects: [
+          { ...project, name: 'Stale legacy project' },
+          { ...project, id: 'legacy-only', name: 'Legacy project' },
+        ],
+      };
+      await expect(
+        service.importLegacyBundle(incoming, {
+          backupParent: parent,
+          verifyWorkspaces: async () => {},
+        })
+      ).resolves.toBe('imported');
+      await expect(service.getFullBundle()).resolves.toMatchObject({
+        projects: expect.arrayContaining([
+          expect.objectContaining({ id: 'same', name: 'SQLite project' }),
+          expect.objectContaining({ id: 'legacy-only', name: 'Legacy project' }),
+        ]),
+      });
+      const [backup] = readdirSync(parent);
+      const backupDriver = createTestDatabase(join(parent, backup!, 'aionui.db'));
+      try {
+        const backupProjects = await new OrgStorageService(backupDriver).getProjects();
+        expect(backupProjects.map((item) => item.id)).toEqual(['same']);
+      } finally {
+        backupDriver.close();
+      }
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it('rolls back all imported rows if the version marker cannot be committed', async () => {
+    const parent = mkdtempSync(join(tmpdir(), 'org-import-rollback-'));
+    const service = new OrgStorageService(db);
+    const options = { backupParent: parent, verifyWorkspaces: async () => {} };
+    const bundle = {
+      hierarchy: { rootCeo: { id: 'root-ceo', name: 'Legacy CEO' }, departments: [] },
+      projects: [],
+      members: [],
+      cronJobs: [],
+    };
+    db.exec(`CREATE TRIGGER block_import_marker BEFORE INSERT ON org_state
+      WHEN NEW.key = 'org_local_storage_import_v1'
+      BEGIN SELECT RAISE(ABORT, 'test marker failure'); END`);
+    try {
+      await expect(service.importLegacyBundle(bundle, options)).rejects.toThrow('test marker failure');
+      await expect(service.getFullBundle()).resolves.toBeNull();
+      db.exec('DROP TRIGGER block_import_marker');
+      await expect(service.importLegacyBundle(bundle, options)).resolves.toBe('imported');
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
   });
 
   it('runs migration v33 up and creates org_members, org_departments, org_projects, org_state', () => {

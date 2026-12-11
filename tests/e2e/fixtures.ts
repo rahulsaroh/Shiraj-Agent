@@ -21,6 +21,7 @@ import os from 'os';
 type Fixtures = {
   electronApp: ElectronApplication;
   page: Page;
+  useIsolatedUserData: boolean;
 };
 
 type RendererDiagnostic = {
@@ -193,7 +194,7 @@ function shouldUsePackagedMode(): boolean {
   return !!process.env.CI;
 }
 
-async function launchApp(): Promise<ElectronApplication> {
+async function launchApp(isolatedUserDataDir?: string): Promise<ElectronApplication> {
   const projectRoot = path.resolve(__dirname, '../..');
   const usePackaged = shouldUsePackagedMode();
 
@@ -204,7 +205,7 @@ async function launchApp(): Promise<ElectronApplication> {
     AIONUI_DISABLE_AUTO_UPDATE: '1',
     AIONUI_DISABLE_DEVTOOLS: '1',
     AIONUI_E2E_TEST: '1',
-    AIONUI_E2E_USER_DATA_DIR: process.env.AIONUI_E2E_USER_DATA_DIR || e2eUserDataDir,
+    AIONUI_E2E_USER_DATA_DIR: isolatedUserDataDir ?? (process.env.AIONUI_E2E_USER_DATA_DIR || e2eUserDataDir),
     /**
      * 以前这里设 '0' 把 CDP 整个关掉，因为那时开 CDP 等于开 Chromium 的应用级
      * remote-debugging-port —— 无认证地暴露每个 WebContents，还会在多实例间抢端口，
@@ -277,8 +278,26 @@ async function launchApp(): Promise<ElectronApplication> {
 }
 
 export const test = base.extend<Fixtures>({
-  // eslint-disable-next-line no-empty-pattern
-  electronApp: async ({}, use) => {
+  useIsolatedUserData: [false, { option: true }],
+  electronApp: async ({ useIsolatedUserData }, use) => {
+    if (useIsolatedUserData) {
+      if (app) {
+        await app.evaluate(({ app: sharedApp }) => sharedApp.exit(0)).catch(() => {});
+        await app.close().catch(() => {});
+        app = null;
+        mainPage = null;
+      }
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aionui-e2e-isolated-'));
+      let isolatedApp: ElectronApplication | undefined;
+      try {
+        isolatedApp = await launchApp(directory);
+        await use(isolatedApp);
+      } finally {
+        await isolatedApp?.close();
+        fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 });
+      }
+      return;
+    }
     if (!app) {
       app = await launchApp();
     }
@@ -295,7 +314,13 @@ export const test = base.extend<Fixtures>({
     await use(app);
   },
 
-  page: async ({ electronApp }, use, testInfo: TestInfo) => {
+  page: async ({ electronApp, useIsolatedUserData }, use, testInfo: TestInfo) => {
+    if (useIsolatedUserData) {
+      const isolatedPage = await resolveMainWindow(electronApp);
+      await ensureRendererAppMounted(isolatedPage);
+      await use(isolatedPage);
+      return;
+    }
     if (!mainPage || mainPage.isClosed() || isDevToolsWindow(mainPage)) {
       mainPage = await resolveMainWindow(electronApp);
     }

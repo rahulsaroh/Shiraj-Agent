@@ -31,6 +31,7 @@ import {
   Refresh,
   Attention,
   Crown,
+  BoltOne,
 } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -42,7 +43,12 @@ import type { ChatFileRef } from '@/common/types/chatFile';
 import { ResizableChatPane } from '@/renderer/hooks/ui/useResizableSplit';
 import { continueNumberedList, useCompositionInput } from '@/renderer/hooks/chat/useCompositionInput';
 import { OrgChatAttachments, OrgMessageContent, useOrgChatAttachments } from './teamChat/OrgMessageContent';
-import { getOrgStoreSnapshot, useOrgStore, type AutoApprovePermissionsMode } from '../store/useOrgStore';
+import {
+  flushPendingConversations,
+  getOrgStoreSnapshot,
+  useOrgStore,
+  type AutoApprovePermissionsMode,
+} from '../store/useOrgStore';
 import { OrgModelSelector } from './OrgModelSelector';
 import { runAgentTurn, buildAgentSystemContext, type OrgChatTarget } from '../utils/agentTurn';
 import {
@@ -182,6 +188,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     setAutoApprovePermissions = () => {},
     autoResumeOnError = false,
     setAutoResumeOnError = () => {},
+    orgExecutionMode = 'renderer',
+    setOrgExecutionMode = () => {},
   } = useOrgStore();
 
   const [inputPrompt, setInputPrompt] = useState('');
@@ -785,13 +793,14 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           isCeo: false,
           onNodeStatusUpdate: updateNodeStatus,
           signal: memberAbortController.signal,
+          executionMode: orgExecutionMode,
         });
 
         for await (const event of events) {
           switch (event.type) {
             case 'step':
               if (event.data.step) {
-                const stepStr = `${event.data.step.fromName} -> ${event.data.step.toName}: ${event.data.step.message}`;
+                const stepStr = `${event.data.step.from} -> ${event.data.step.to}: ${event.data.step.message}`;
                 setMemberLiveSteps((prev) => ({ ...prev, [member.id]: stepStr }));
               }
               break;
@@ -1170,13 +1179,14 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
       // Use existing user message or create new one
       const files = existingUserMessage?.files ?? newFiles;
-      const userMessage = existingUserMessage ?? {
+      const userMessage: OrgConversationMessage = existingUserMessage ?? {
         id: `msg-${Date.now()}-u`,
         sender: 'User',
         role: 'user',
         content: promptToSend,
         ...(files?.length ? { files } : {}),
         timestamp: Date.now(),
+        ...(orgExecutionMode === 'main-process' ? { mainRunKey: crypto.randomUUID() } : {}),
       };
 
       const targetConvId =
@@ -1272,7 +1282,13 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       }
 
       const scheduleAutoResume = (failedConv: OrgConversation) => {
-        if (!autoResumeOnError || abortController.signal.aborted) return;
+        if (
+          userMessage.mainRunKey ||
+          orgExecutionMode === 'main-process' ||
+          !autoResumeOnError ||
+          abortController.signal.aborted
+        )
+          return;
         const attempts = autoResumeAttemptsRef.current[targetConvId] ?? 0;
         const maxAttempts = 3;
         if (attempts >= maxAttempts) return;
@@ -1301,6 +1317,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
       let lastBackendConvId: string | undefined = activeConversation?.backendConversationId;
       try {
+        if (userMessage.mainRunKey && !(await flushPendingConversations())) {
+          throw new Error(t('common.saveFailed'));
+        }
+        if (abortController.signal.aborted) return;
         let accumulatedText = '';
         let finalSynthesis = '';
         let capturedToolMessages: ToolMessage[] = [];
@@ -1323,6 +1343,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           isCeo: isCeoDirective,
           onNodeStatusUpdate: updateNodeStatus,
           signal: abortController.signal,
+          executionMode: userMessage.mainRunKey ? 'main-process' : orgExecutionMode,
+          mainRun: userMessage.mainRunKey
+            ? { key: userMessage.mainRunKey, resume: Boolean(existingUserMessage) }
+            : undefined,
         });
 
         updateTurn({ cancel });
@@ -1334,7 +1358,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
             case 'step':
               if (event.data.step) {
                 updateTurn({
-                  step: `${event.data.step.fromName} -> ${event.data.step.toName}: ${event.data.step.message}`,
+                  step: `${event.data.step.from} -> ${event.data.step.to}: ${event.data.step.message}`,
                 });
               } else if (event.data.text) {
                 updateTurn({ step: event.data.text });
@@ -1542,6 +1566,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       updateNodeStatus,
       isHaltedMessage,
       autoResumeOnError,
+      orgExecutionMode,
       t,
     ]
   );
@@ -2975,6 +3000,68 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         })}
                         aria-label={t('team.organization.autoApprovePermissionsTitle', {
                           defaultValue: 'Auto-approve agent tool permissions',
+                        })}
+                      />
+                    </Popover>
+
+                    <Popover
+                      trigger='click'
+                      position='tl'
+                      title={
+                        <div className='font-semibold text-13px text-t-primary'>
+                          {t('team.organization.executionModeTitle', {
+                            defaultValue: 'Execution Mode',
+                          })}
+                        </div>
+                      }
+                      content={
+                        <div className='flex flex-col gap-8px max-w-240px p-4px'>
+                          <div className='text-12px text-t-secondary leading-snug'>
+                            {t('team.organization.executionModeHelp', {
+                              defaultValue:
+                                'Renderer: Executes in renderer process (default). Main Process: Executes via IPC in main process - survives renderer crashes.',
+                            })}
+                          </div>
+                          <Radio.Group
+                            type='button'
+                            value={orgExecutionMode}
+                            onChange={setOrgExecutionMode}
+                            className='flex flex-col gap-2'
+                          >
+                            <Radio value='renderer' className='w-full justify-start'>
+                              <span className='font-medium text-13px'>
+                                {t('team.organization.executionModeRenderer', { defaultValue: 'Renderer' })}
+                              </span>
+                              <span className='text-12px text-t-tertiary'>
+                                {t('team.organization.executionModeRendererDesc', {
+                                  defaultValue: 'Default, runs in renderer process',
+                                })}
+                              </span>
+                            </Radio>
+                            <Radio value='main-process' className='w-full justify-start'>
+                              <span className='font-medium text-13px'>
+                                {t('team.organization.executionModeMainProcess', { defaultValue: 'Main Process' })}
+                              </span>
+                              <span className='text-12px text-t-tertiary'>
+                                {t('team.organization.executionModeMainProcessDesc', {
+                                  defaultValue: 'Survives renderer crashes, runs via IPC',
+                                })}
+                              </span>
+                            </Radio>
+                          </Radio.Group>
+                        </div>
+                      }
+                    >
+                      <Button
+                        size='small'
+                        type={orgExecutionMode === 'main-process' ? 'primary' : 'secondary'}
+                        icon={<BoltOne size={13} theme='outline' />}
+                        className='!rounded-8px !size-28px !p-0'
+                        title={t('team.organization.executionModeTitle', {
+                          defaultValue: 'Execution Mode',
+                        })}
+                        aria-label={t('team.organization.executionModeTitle', {
+                          defaultValue: 'Execution Mode',
                         })}
                       />
                     </Popover>
