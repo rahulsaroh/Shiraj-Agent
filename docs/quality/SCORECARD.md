@@ -125,11 +125,12 @@ train to lower the critical baseline; device revocation e2e.
 Evidence: full desktop suite 6,332 passed / 0 failed / 7 pending (Node 22);
 chaos suites (`tests/unit/chaos/`: DB-locked/network-loss/process-kill/
 corrupt-JSON recovery); dispatch reconciliation tests. Blocker: app-level
-crash/restart exactly-once is service-level only; three timing/load-sensitive
-tests (`teamRenderCount`, `orgAuthNegative` TTL boundary, `orgFolderTools`
-message) flake under full parallel load locally (pass alone and on rerun).
-Owner: Main-process/QA. Next step: packaged kill/restart e2e; de-flake the
-timing assertions (fake timers / message-tolerant matchers).
+crash/restart exactly-once is service-level only; load-sensitive tests
+(`teamRenderCount`, `orgAuthNegative` TTL boundary, `mermaidBlockPanZoom`,
+`orgFolderTools`) have flaked under full parallel load locally (pass alone
+and on rerun; R8 de-flaked the mermaid `waitFor` budget and the
+`orgFolderTools` fail-closed matcher). Owner: Main-process/QA. Next step: packaged kill/restart e2e; de-flake the
+remaining timing assertions (fake timers / message-tolerant matchers).
 
 ### Performance — 7/10
 

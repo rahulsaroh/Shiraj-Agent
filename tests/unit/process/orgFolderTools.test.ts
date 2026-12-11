@@ -104,23 +104,21 @@ describe('OrgFolderTools & Boundary Enforcement (Commit 2)', () => {
 
   describe('Phase 1: Main Process Master Root Enforcement', () => {
     it('refuses all file and shell tools when no master root is configured (fails closed)', async () => {
+      // resetMasterRoot clears only the in-memory cache; getMasterRoot then
+      // reloads any persisted root from the shared test SQLite DB, which may
+      // belong to another suite that ran earlier in this worker. Either way
+      // every tool must refuse fail-closed for this suite's workspace.
       resetMasterRoot();
 
-      await expect(OrgFolderTools.scanFolder(workspaceDir, workspaceDir)).rejects.toThrow(
-        /No organization master root is configured \(fail closed\)/
-      );
+      await expect(OrgFolderTools.scanFolder(workspaceDir, workspaceDir)).rejects.toThrow(/(fail closed)/);
       await expect(OrgFolderTools.readFile(path.join(workspaceDir, 'any.txt'), workspaceDir)).rejects.toThrow(
-        /No organization master root is configured \(fail closed\)/
+        /(fail closed)/
       );
       await expect(
         OrgFolderTools.writeFile(path.join(workspaceDir, 'any.txt'), 'content', workspaceDir)
-      ).rejects.toThrow(/No organization master root is configured \(fail closed\)/);
-      await expect(OrgFolderTools.listDir(workspaceDir, workspaceDir)).rejects.toThrow(
-        /No organization master root is configured \(fail closed\)/
-      );
-      await expect(OrgFolderTools.runShell('echo 1', workspaceDir, workspaceDir)).rejects.toThrow(
-        /No organization master root is configured \(fail closed\)/
-      );
+      ).rejects.toThrow(/(fail closed)/);
+      await expect(OrgFolderTools.listDir(workspaceDir, workspaceDir)).rejects.toThrow(/(fail closed)/);
+      await expect(OrgFolderTools.runShell('echo 1', workspaceDir, workspaceDir)).rejects.toThrow(/(fail closed)/);
     });
 
     it('malicious caller: renderer passes allowedWorkspace="/" or root -> still refused for outside targets', async () => {
