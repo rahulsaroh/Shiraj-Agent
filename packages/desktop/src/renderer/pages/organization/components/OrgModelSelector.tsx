@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
-import { Button, Dropdown, Menu, Tooltip, Input } from '@arco-design/web-react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Button, Dropdown, Menu, Tooltip } from '@arco-design/web-react';
 import { Brain, Down } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +16,7 @@ import {
   type RuntimeSelectorModelGroup,
 } from '@/renderer/components/agent/runtimeSelectorOptions';
 import type { OrgAgentModelConfig } from '@/types/organization';
+import { getModelCapabilityBadges, resolveAvailableOrgModel, type OrgModelCapabilityBadge } from '../utils/modelConfig';
 
 interface OrgModelSelectorProps {
   currentModel?: OrgAgentModelConfig;
@@ -24,21 +25,12 @@ interface OrgModelSelectorProps {
   className?: string;
 }
 
-const FALLBACK_POPULAR_MODELS: RuntimeSelectorModelGroup[] = [
-  {
-    key: 'standard',
-    title: 'Standard Models',
-    models: [
-      { id: 'standard::claude-3-7-sonnet', label: 'Claude 3.7 Sonnet' },
-      { id: 'standard::claude-3-5-sonnet', label: 'Claude 3.5 Sonnet' },
-      { id: 'standard::gpt-4o', label: 'GPT-4o' },
-      { id: 'standard::gpt-4o-mini', label: 'GPT-4o Mini' },
-      { id: 'standard::gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
-      { id: 'standard::deepseek-chat', label: 'DeepSeek V3' },
-      { id: 'standard::deepseek-reasoner', label: 'DeepSeek R1' },
-    ],
-  },
-];
+const BADGE_I18N_KEYS: Record<OrgModelCapabilityBadge, { key: string; defaultValue: string }> = {
+  vision: { key: 'team.organization.capVision', defaultValue: 'Vision' },
+  tools: { key: 'team.organization.capTools', defaultValue: 'Tools' },
+  reasoning: { key: 'team.organization.capReasoning', defaultValue: 'Reasoning' },
+  image: { key: 'team.organization.capImage', defaultValue: 'Image' },
+};
 
 export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
   currentModel,
@@ -48,7 +40,7 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
 }) => {
   const { t } = useTranslation();
   const { providers, getAvailableModels, formatModelLabel } = useModelProviderList();
-  const [customInput, setCustomInput] = useState('');
+  const lastFallbackRef = useRef<string | null>(null);
 
   const modelLookup = useMemo(() => {
     const map = new Map<string, { providerId: string; modelId: string; displayName: string }>();
@@ -74,34 +66,25 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
         models: models.map((modelName) => ({
           id: `${provider.id}::${modelName}`,
           label: formatModelLabel ? formatModelLabel(provider, modelName) : modelName,
+          badges: getModelCapabilityBadges(provider, modelName).map(
+            (badge) => t(BADGE_I18N_KEYS[badge].key, { defaultValue: BADGE_I18N_KEYS[badge].defaultValue }) as string
+          ),
         })),
       });
     }
-
-    // If current model is a custom/assigned model not present in providers, expose it
-    if (currentModel?.modelId) {
-      const isKnown = Array.from(modelLookup.values()).some((v) => v.modelId === currentModel.modelId);
-      if (!isKnown) {
-        groups.unshift({
-          key: 'custom',
-          title: t('common.assigned', { defaultValue: 'Assigned / Custom' }),
-          models: [
-            {
-              id: currentModel.providerId
-                ? `${currentModel.providerId}::${currentModel.modelId}`
-                : `custom::${currentModel.modelId}`,
-              label: currentModel.modelName || currentModel.modelId,
-            },
-          ],
-        });
-      }
-    }
-
-    if (groups.length === 0) {
-      return FALLBACK_POPULAR_MODELS;
-    }
     return groups;
-  }, [providers, getAvailableModels, formatModelLabel, currentModel, modelLookup, t]);
+  }, [providers, getAvailableModels, formatModelLabel, t]);
+
+  useEffect(() => {
+    if (disabled || !currentModel?.modelId || !providers || providers.length === 0) return;
+    const fallback = resolveAvailableOrgModel(currentModel, providers);
+    if (!fallback) return;
+    if (fallback.modelId === currentModel.modelId && fallback.providerId === currentModel.providerId) return;
+    const fallbackKey = `${currentModel.providerId ?? ''}::${currentModel.modelId}->${fallback.providerId ?? ''}::${fallback.modelId}`;
+    if (lastFallbackRef.current === fallbackKey) return;
+    lastFallbackRef.current = fallbackKey;
+    onSelectModel(fallback);
+  }, [currentModel, providers, disabled, onSelectModel]);
 
   const currentCompositeId = useMemo(() => {
     if (!currentModel?.modelId) return '';
@@ -138,26 +121,11 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
       const prov = parts[0];
       const mod = parts.slice(1).join('::');
       onSelectModel({
-        providerId: prov === 'standard' || prov === 'custom' ? undefined : prov,
+        providerId: prov,
         modelId: mod,
         modelName: mod,
       });
-      return;
     }
-    onSelectModel({
-      modelId: id,
-      modelName: id,
-    });
-  };
-
-  const handleApplyCustomModel = (name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    onSelectModel({
-      modelId: trimmed,
-      modelName: trimmed,
-    });
-    setCustomInput('');
   };
 
   if (disabled) {
@@ -185,22 +153,14 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
       trigger='click'
       droplist={
         <div className='p-6px bg-[var(--color-bg-2)] border border-[var(--color-border-2)] rounded-8px shadow-lg min-w-220px max-w-320px'>
+          {modelGroups.length === 0 ? (
+            <div className='px-8px py-10px text-11px text-t-tertiary'>
+              {t('team.organization.modelNoProviders', {
+                defaultValue: 'No models configured in Settings. Add a provider in Settings first.',
+              })}
+            </div>
+          ) : null}
           <Menu className='!max-h-300px !overflow-y-auto'>{modelListNode}</Menu>
-          <div className='p-6px border-t border-[var(--color-border-2)] mt-6px flex flex-col gap-4px'>
-            <span className='text-10px text-t-tertiary px-2px font-medium'>
-              {t('common.customModel', { defaultValue: 'Custom Model' })}
-            </span>
-            <Input.Search
-              size='mini'
-              placeholder={t('common.enterModelId', { defaultValue: 'Type model ID...' })}
-              value={customInput}
-              onChange={setCustomInput}
-              searchButton={t('common.set', { defaultValue: 'Set' })}
-              onSearch={handleApplyCustomModel}
-              onPressEnter={() => handleApplyCustomModel(customInput)}
-              className='!text-11px'
-            />
-          </div>
         </div>
       }
       position='tl'

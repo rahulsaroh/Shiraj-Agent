@@ -157,7 +157,10 @@
     "noSearchResults": "No matching skills.",
     "customHint": "Import a skill folder, parent folder, or zip; up to {{maxFileSize}} per file and {{maxTotalSize}} per skill; importing the same name overwrites the existing skill.",
     "officialHint": "Official skills bundled with Shiraj Agent — ready to use out of the box, read-only, and updated with each release.",
-    "deleteAffectsNewOnlyHint": "Deleting only affects new conversations. Skills already selected in existing conversations keep working."
+    "deleteAffectsNewOnlyHint": "Deleting only affects new conversations. Skills already selected in existing conversations keep working.",
+    "lastUsed": "Last used {{date}}",
+    "usageCount": "{{count}} uses",
+    "usedInAssistants": "Used in {{count}} assistants"
   },
   "authMethod": "Authentication",
   "geminiApiKey": "Gemini API Key",
@@ -1593,5 +1596,33 @@
     "approvalModalTitle": "Desktop GUI Action Approval",
     "approvalAllow": "Allow Action",
     "approvalDeny": "Deny"
+  },
+  "assistantPinModel": "Pin a specific model for this assistant",
+  "mcpBrowseRegistry": "Browse Registry",
+  "mcpRegistryCatData": "Data",
+  "mcpRegistryCatDeveloper": "Developer",
+  "mcpRegistryCatProductivity": "Productivity",
+  "mcpRegistryCatWeb": "Web",
+  "mcpRegistryEmpty": "No matching MCP servers found",
+  "mcpRegistryInstall": "Install",
+  "mcpRegistryInstalled": "Installed",
+  "mcpRegistryRequiresEnv": "Requires env: {{env}}",
+  "mcpRegistrySearchPlaceholder": "Search MCP servers...",
+  "mcpRegistryTitle": "MCP Server Registry",
+  "openFolderFailed": "Failed to open folder",
+  "rules": {
+    "actions": "Action",
+    "confirmRevoke": "Revoke this remembered rule?",
+    "created": "Created",
+    "desc": "Rules saved when selecting \"Always allow in this project\". These rules permit specific tools and patterns without prompting.",
+    "empty": "No remembered rules yet. Choose \"Always allow in this project\" when approving an action.",
+    "pattern": "Allowed Pattern",
+    "project": "Project",
+    "revokeBtn": "Revoke",
+    "revoked": "Rule revoked",
+    "search": "Search project, tool, pattern...",
+    "tabLabel": "Rules",
+    "title": "Remembered Approval Rules",
+    "tool": "Tool"
   }
 }

@@ -82,7 +82,6 @@ class NotificationsService {
       }
 
       this.isInitialized = true;
-      console.log('[Notifications] Initialized with token:', this.expoPushToken?.slice(0, 20) + '...');
       return true;
     } catch (error) {
       console.error('[Notifications] Failed to initialize:', error);

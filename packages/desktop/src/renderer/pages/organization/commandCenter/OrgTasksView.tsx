@@ -10,13 +10,11 @@ import {
   Button,
   Checkbox,
   DatePicker,
-  Empty,
   Input,
   Message,
   Modal,
   Pagination,
   Select,
-  Spin,
   Tabs,
   Tag,
 } from '@arco-design/web-react';
@@ -33,8 +31,10 @@ import type {
   OrgTaskViewPreset,
 } from '@/types/orgTasks';
 import { useOrgStore } from '../store/useOrgStore';
+
 import { useOrgTasksStore } from '../store/useOrgTasksStore';
 import { OrgTaskDetailDrawer } from './OrgTaskDetailDrawer';
+import { OrgEmptyState, OrgLoadingState } from '@/renderer/components/org-states';
 import { RecurrencePicker } from './RecurrencePicker';
 import styles from './CommandCenter.module.css';
 
@@ -468,14 +468,17 @@ export const OrgTasksView: React.FC<OrgTasksViewProps> = ({
       {tasksError && <Alert type='error' content={tasksError} />}
 
       {loadingTasks ? (
-        <div className='flex items-center justify-center py-40px'>
-          <Spin loading />
-        </div>
+        <OrgLoadingState />
       ) : tasks.length === 0 ? (
-        <Empty
+        <OrgEmptyState
+          title={t('common.orgStates.commandCenterEmptyTitle')}
           description={t('team.organization.commandCenter.emptyTasks', {
             defaultValue: 'No tasks match the current filters.',
           })}
+          primaryAction={{
+            label: t('common.orgStates.commandCenterCreate'),
+            onClick: () => setCreateVisible(true),
+          }}
         />
       ) : (
         <div className='flex flex-col gap-8px'>

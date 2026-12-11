@@ -67,9 +67,9 @@
      it, so the code-region weight follows the selection for free. */
   --font-mono-weight: var(--code-font-weight, inherit);
   --code-font-size: 13px;
-  --aion-overlay-bg: #ffffff;
-  --aion-overlay-text: #1d2129;
-  --aion-overlay-border: #e5e6eb;
+  --aion-overlay-bg: var(--bg-base);
+  --aion-overlay-text: var(--text-primary);
+  --aion-overlay-border: var(--border-base);
   --aion-overlay-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
 }
 

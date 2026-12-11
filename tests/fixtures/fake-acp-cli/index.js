@@ -9,6 +9,7 @@
 const JSONRPC_VERSION = '2.0';
 
 let sessionCounter = 0;
+const sessions = new Map();
 
 function sendResponse(id, result) {
   const msg = JSON.stringify({ jsonrpc: JSONRPC_VERSION, id, result });
@@ -42,8 +43,11 @@ function handleRequest(message) {
     case 'session/new': {
       sessionCounter++;
       const sessionId = `fake-session-${sessionCounter}`;
+      const cwd = (params && typeof params.cwd === 'string' && params.cwd) || process.cwd();
+      sessions.set(sessionId, cwd);
       sendResponse(id, {
         sessionId,
+        cwd,
         modes: [],
         configOptions: [],
         models: {
@@ -75,6 +79,7 @@ function handleRequest(message) {
       // Final response with end_turn
       sendResponse(id, {
         stopReason: 'end_turn',
+        cwd: sessions.get(sessionId) || process.cwd(),
         usage: {
           inputTokens: 10,
           outputTokens: 20,

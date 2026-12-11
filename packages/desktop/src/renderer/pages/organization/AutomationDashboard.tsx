@@ -29,6 +29,7 @@ import classNames from 'classnames';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 import { useOrgTasksStore } from '@/renderer/pages/organization/store/useOrgTasksStore';
 import { OrgCronJobManager } from '@/renderer/pages/organization/components/OrgCronJobManager';
+import { OrgEmptyState } from '@/renderer/components/org-states';
 import { computeNextCronRunAt, isCronJobDue } from '@/common/org/orgCronRules';
 import { findDueRecurringTasks } from '@/common/org/orgTaskRules';
 import type { OrgCronJob, OrgTeamNode } from '@/types/organization';
@@ -621,6 +622,7 @@ export const AutomationDashboard: React.FC = () => {
             filters={filters}
             onFilterChange={handleFilterChange}
             onClearFilters={handleClearFilters}
+            onCreateAutomation={() => setShowScheduleManager(true)}
             mode='upcoming'
           />
         </Tabs.TabPane>
@@ -631,6 +633,7 @@ export const AutomationDashboard: React.FC = () => {
             filters={filters}
             onFilterChange={handleFilterChange}
             onClearFilters={handleClearFilters}
+            onCreateAutomation={() => setShowScheduleManager(true)}
             mode='history'
           />
         </Tabs.TabPane>
@@ -765,8 +768,9 @@ const UpcomingHistoryView: React.FC<{
   filters: Record<string, string>;
   onFilterChange: (key: string, value: string) => void;
   onClearFilters: () => void;
+  onCreateAutomation?: () => void;
   mode: 'upcoming' | 'history';
-}> = ({ occurrences, targetPaths, filters, onFilterChange, onClearFilters, mode }) => {
+}> = ({ occurrences, targetPaths, filters, onFilterChange, onClearFilters, onCreateAutomation, mode }) => {
   const { t } = useTranslation();
   const now = Date.now();
 
@@ -921,11 +925,18 @@ const UpcomingHistoryView: React.FC<{
       </div>
       <div className={styles.tableWrapper}>
         {filtered.length === 0 ? (
-          <Empty
-            description={t('automation.noData', {
-              defaultValue: mode === 'upcoming' ? 'No upcoming occurrences.' : 'No history records.',
-            })}
-            style={{ padding: 48 }}
+          <OrgEmptyState
+            title={t('common.orgStates.automationEmptyTitle')}
+            description={
+              mode === 'upcoming'
+                ? t('common.orgStates.automationEmptyDescription')
+                : t('automation.noData', { defaultValue: 'No history records.' })
+            }
+            primaryAction={
+              onCreateAutomation
+                ? { label: t('common.orgStates.automationCreate'), onClick: onCreateAutomation }
+                : undefined
+            }
           />
         ) : (
           <Table

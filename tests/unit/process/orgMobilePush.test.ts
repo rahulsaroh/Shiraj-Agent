@@ -144,6 +144,28 @@ describe('OrgMobilePushService send', () => {
     expect(await svc.send('T', 'B')).toBe(0);
   });
 
+  it('immediate device revocation: a revoked token is excluded from the next send', async () => {
+    const store = memoryStore([
+      { token: TOKEN_A, updatedAt: 1 },
+      { token: TOKEN_B, updatedAt: 1 },
+    ]);
+    let lastBody: unknown;
+    const svc = new OrgMobilePushService({
+      store,
+      fetchFn: async (_url, init) => {
+        lastBody = JSON.parse(init.body);
+        return { ok: true, json: async () => ({ data: [{ status: 'ok' }, { status: 'ok' }] }) };
+      },
+    });
+
+    await svc.revokeToken(TOKEN_A);
+    const sent = await svc.send('T', 'B');
+
+    const messages = lastBody as Array<{ to: string }>;
+    expect(sent).toBe(1);
+    expect(messages.map((m) => m.to)).toEqual([TOKEN_B]);
+  });
+
   it('notifyApprovalRequest includes project context', async () => {
     const store = memoryStore([{ token: TOKEN_A, updatedAt: 1 }]);
     let body: unknown;

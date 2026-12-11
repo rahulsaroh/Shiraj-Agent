@@ -41,7 +41,7 @@
 }
 
 .textShimmerRead {
-  color: #a855f7 !important;
+  color: var(--org-project) !important;
   font-weight: 600;
   text-shadow: 0 0 8px rgba(168, 85, 247, 0.4);
 }
@@ -60,7 +60,7 @@
 }
 
 .textShimmerWrite {
-  color: #f97316 !important;
+  color: var(--warning) !important;
   font-weight: 600;
   text-shadow: 0 0 8px rgba(249, 115, 22, 0.4);
 }
@@ -79,7 +79,7 @@
 }
 
 .textShimmerCommit {
-  color: #10b981 !important;
+  color: var(--org-team) !important;
   font-weight: 600;
   text-shadow: 0 0 8px rgba(16, 185, 129, 0.4);
 }
@@ -94,16 +94,16 @@
 }
 
 .pulseDotRead {
-  background-color: #a855f7;
-  box-shadow: 0 0 6px #a855f7;
+  background-color: var(--org-project);
+  box-shadow: 0 0 6px var(--org-project);
 }
 
 .pulseDotWrite {
-  background-color: #f97316;
-  box-shadow: 0 0 6px #f97316;
+  background-color: var(--warning);
+  box-shadow: 0 0 6px var(--warning);
 }
 
 .pulseDotCommit {
-  background-color: #10b981;
-  box-shadow: 0 0 6px #10b981;
+  background-color: var(--org-team);
+  box-shadow: 0 0 6px var(--org-team);
 }

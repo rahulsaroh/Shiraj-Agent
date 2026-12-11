@@ -39,6 +39,7 @@
 
   /* Semantic Colors - Light Mode */
   --primary: #00b359;
+  --primary-rgb: 0, 179, 89;
   --success: #00b359;
   --warning: #ff7d00;
   --danger: #f53f3f;
@@ -50,6 +51,7 @@
 
   /* Brand Colors - Light Mode */
   --brand: #00b359; /* 品牌色 */
+  --brand-rgb: 0, 179, 89;
   --brand-light: #e8f9f0; /* 品牌浅色背景 */
   --brand-hover: #00963e; /* 品牌色悬停 */
 
@@ -120,6 +122,7 @@
 
   /* Semantic Colors - Dark Mode */
   --primary: #00e676;
+  --primary-rgb: 0, 230, 118;
   --success: #00e676;
   --warning: #ffb300;
   --danger: #ff5252;
@@ -131,6 +134,7 @@
 
   /* Brand Colors - Dark Mode */
   --brand: #00e676; /* 品牌色 - 霓虹翡翠绿 */
+  --brand-rgb: 0, 230, 118;
   --brand-light: rgba(0, 230, 118, 0.12); /* 品牌深色背景 */
   --brand-hover: #26eb89; /* 品牌色悬停 */
 
@@ -184,4 +188,5 @@
   --color-guid-agent-bar: #efe4d2;
   --fill-white-to-black: #faf5eb;
   --text-0: #2b231a;
+  --brand-rgb: 179, 89, 23;
 }

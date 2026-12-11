@@ -1,10 +1,10 @@
 {
-  "maxFilesOver800Lines": 45,
+  "maxFilesOver800Lines": 44,
   "maxAnyCountNonTest": 0,
   "maxConsoleLogCountNonTest": 0,
-  "maxRawInteractiveHtmlCount": 106,
-  "maxHardcodedHexColorCount": 421,
-  "maxEmojiIconCount": 412,
-  "maxI18nMissingKeysTotal": 2838,
-  "maxRendererBundleSizeBytes": 155296910
+  "maxRawInteractiveHtmlCount": 78,
+  "maxHardcodedHexColorCount": 109,
+  "maxEmojiIconCount": 45,
+  "maxI18nMissingKeysTotal": 0,
+  "maxRendererBundleSizeBytes": 155336046
 }

@@ -309,9 +309,10 @@ export default defineConfig(({ mode }) => {
                 id.includes('/@monaco-editor/') ||
                 id.includes('/codemirror/') ||
                 id.includes('/@codemirror/') ||
-                id.includes('/katex/') ||
-                // WaveDrom timing diagrams (markdown code blocks, CJS)
-                id.includes('/wavedrom/')
+                id.includes('/katex/')
+                // NOTE: wavedrom intentionally NOT pinned to 'vendor' — WavedromBlock
+                // is React.lazy-loaded, so rollup emits it as its own async chunk
+                // instead of bloating the always-loaded vendor chunk.
               )
                 return 'vendor';
               if (id.includes('/@icon-park/')) return 'vendor-icons';

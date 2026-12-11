@@ -178,8 +178,7 @@ function buildRoleSystemPrompt(options: RunAgentTurnOptions): string | undefined
   let resolvedSystemPrompt = agent.systemPrompt || undefined;
   if (agent.role === 'team_lead' && resolvedWorkspace) {
     const basePrompt =
-      resolvedSystemPrompt ||
-      `You are ${agent.name}, Team Lead. Coordinate and address the user's directive directly.`;
+      resolvedSystemPrompt || `You are ${agent.name}, Team Lead. Coordinate and address the user's directive directly.`;
     if (!basePrompt.includes(resolvedWorkspace)) {
       resolvedSystemPrompt = `${basePrompt}\n\nCurrent workspace folder: "${resolvedWorkspace}"\nWhen calling scan_folder or inspecting files, use this path: scan_folder({ path: "${resolvedWorkspace}" })\nYou have full access to inspect, read, create, and modify files (scan_folder, list_dir, read_file, write_file, run_shell) and manage project staffing (hire_member, assign_member, list_org).\nNEVER ask the user to run tools for you — call them yourself.`;
     } else {
@@ -212,17 +211,7 @@ function buildRoleSystemPrompt(options: RunAgentTurnOptions): string | undefined
 }
 
 export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
-  const {
-    target,
-    userText,
-    files,
-    agent,
-    systemContext,
-    conversation,
-    isCeo,
-    onNodeStatusUpdate,
-    signal,
-  } = options;
+  const { target, userText, files, agent, systemContext, conversation, isCeo, onNodeStatusUpdate, signal } = options;
 
   let cancelled = false;
   let failed = false;
@@ -283,9 +272,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
 
       const projectId = conversation?.projectId || (target.type === 'project_head' ? target.id : target.projectId);
       const departmentId =
-        conversation?.departmentId ||
-        agent.departmentId ||
-        (target.type === 'department_head' ? target.id : undefined);
+        conversation?.departmentId || agent.departmentId || (target.type === 'department_head' ? target.id : undefined);
       const teamId = conversation?.teamId || agent.assignedTeamIds?.[0];
       const targetType =
         target.type === 'ceo'
@@ -337,7 +324,10 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
 
       if (!runResult.success) {
         failed = true;
-        queue.push({ type: 'error', data: { error: runResult.summary, backendConversationId: runResult.conversationId } });
+        queue.push({
+          type: 'error',
+          data: { error: runResult.summary, backendConversationId: runResult.conversationId },
+        });
         return;
       }
 

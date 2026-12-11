@@ -205,7 +205,7 @@ export const MilestoneTracker: React.FC<MilestoneTrackerProps> = ({
                       >
                         <div className='flex items-center gap-2'>
                           {st.status === 'completed' ? (
-                            <Check theme='outline' size='14' fill='#00B42A' />
+                            <Check theme='outline' size='14' fill='var(--success)' />
                           ) : (
                             <div className='w-3.5 h-3.5 rounded-full border border-solid border-[var(--color-border-3)]' />
                           )}

@@ -20,7 +20,11 @@ export const FileTreeFooter: React.FC<FileTreeFooterProps> = ({ selectedPath }) 
   }
 
   const toneClass =
-    latestChip?.tone === 'read' ? 'text-[#a855f7]' : latestChip?.tone === 'write' ? 'text-[#f97316]' : 'text-[#10b981]';
+    latestChip?.tone === 'read'
+      ? 'text-[var(--org-project)]'
+      : latestChip?.tone === 'write'
+        ? 'text-[var(--warning)]'
+        : 'text-[var(--org-team)]';
 
   const pulseDotClass =
     latestChip?.tone === 'read'

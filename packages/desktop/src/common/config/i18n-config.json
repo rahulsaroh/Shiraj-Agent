@@ -35,6 +35,13 @@
     "guid",
     "agent",
     "team",
-    "pet"
+    "pet",
+    "approvals",
+    "automation",
+    "costs",
+    "org",
+    "pipeline",
+    "titlebar",
+    "today"
   ]
 }

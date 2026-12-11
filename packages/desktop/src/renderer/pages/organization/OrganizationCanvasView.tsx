@@ -50,6 +50,7 @@ import { computeLifecycleStatus } from './utils/orgTheme';
 import { belongsToProjectRoster, listOrganizationTeammates, listProjectTeamMembers } from './utils/orgRoster';
 import { buildOrgDirectory, computeOrgDirectorySignature, renderOrgDirectoryMarkdown } from './utils/orgDirectory';
 import { useOrgStore } from './store/useOrgStore';
+import { OrgEmptyState } from '@/renderer/components/org-states';
 import { ipcBridge } from '@/common';
 import type { OrgProject, RootCEO, OrgAgentMember } from '@/types/organization';
 
@@ -69,6 +70,29 @@ const edgeTypes: EdgeTypes = {
 };
 
 let lastCanvasViewport = { x: 80, y: 80, zoom: 1 };
+
+const prefersReducedMotion = (): boolean =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    : false;
+
+const motionDuration = (ms: number): number => (prefersReducedMotion() ? 0 : ms);
+
+const toKeyboardNodeType = (nodeType: string | undefined): OrgNodeType | null => {
+  switch (nodeType) {
+    case 'rootCeo':
+      return 'ceo';
+    case 'department':
+    case 'team':
+    case 'project':
+    case 'member':
+      return nodeType;
+    case 'sharedMember':
+      return 'member';
+    default:
+      return null;
+  }
+};
 
 const CanvasInner: React.FC = () => {
   const { t } = useTranslation();
@@ -709,7 +733,7 @@ const CanvasInner: React.FC = () => {
         style: {
           ...node.style,
           opacity: isDimmed ? 0.22 : 1,
-          transition: 'opacity 0.3s ease, filter 0.3s ease',
+          transition: prefersReducedMotion() ? 'none' : 'opacity 0.3s ease, filter 0.3s ease',
           filter: isDimmed ? 'grayscale(0.7)' : undefined,
           pointerEvents: isDimmed ? 'none' : 'auto',
         } as React.CSSProperties,
@@ -717,7 +741,7 @@ const CanvasInner: React.FC = () => {
     });
   }, [nodes, matchingNodeIdSet]);
 
-  // Escape key clears selection and hover highlights
+  // Keyboard: arrows cycle node selection, Enter opens the inspector, Escape clears.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -728,18 +752,50 @@ const CanvasInner: React.FC = () => {
         setSelectedCanonicalAgentId(null);
         clearOrgSelection();
         setIsInspectorOpen(false);
+        return;
       }
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const selectable = displayNodes.filter((node) => toKeyboardNodeType(node.type) !== null);
+      if (selectable.length === 0) return;
+      if (e.key === 'Enter') {
+        if (selectedNodeId) {
+          e.preventDefault();
+          setIsInspectorOpen(true);
+        }
+        return;
+      }
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowDown' && e.key !== 'ArrowLeft' && e.key !== 'ArrowUp') {
+        return;
+      }
+      e.preventDefault();
+      const forward = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+      const currentIndex = selectable.findIndex((node) => node.id === selectedNodeId);
+      const nextIndex =
+        currentIndex === -1 ? 0 : (currentIndex + (forward ? 1 : -1) + selectable.length) % selectable.length;
+      const nextNode = selectable[nextIndex];
+      if (!nextNode) return;
+      setSelectedNodeId(nextNode.id);
+      setSelectedNodeType(toKeyboardNodeType(nextNode.type));
+      setCenter(nextNode.position.x, nextNode.position.y, { duration: motionDuration(300) });
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [clearOrgSelection, setHoveredCanonicalAgentId, setSelectedCanonicalAgentId]);
+  }, [
+    clearOrgSelection,
+    displayNodes,
+    selectedNodeId,
+    setCenter,
+    setHoveredCanonicalAgentId,
+    setSelectedCanonicalAgentId,
+  ]);
 
   // Center canvas on the focused node when sidebar-driven selection changes
   useEffect(() => {
     if (!focusedNodeId) return;
     const node = getNode(focusedNodeId);
     if (node) {
-      setCenter(node.position.x, node.position.y, { duration: 400 });
+      setCenter(node.position.x, node.position.y, { duration: motionDuration(400) });
     }
   }, [focusedNodeId, getNode, setCenter]);
 
@@ -779,7 +835,7 @@ const CanvasInner: React.FC = () => {
   useEffect(() => {
     if (orgViewMode !== 'split' && orgViewMode !== 'canvas') return;
     const rafId = requestAnimationFrame(() => {
-      void fitView({ padding: 0.25, duration: 250 });
+      void fitView({ padding: 0.25, duration: motionDuration(250) });
     });
     return () => cancelAnimationFrame(rafId);
   }, [orgViewMode, fitView]);
@@ -791,6 +847,8 @@ const CanvasInner: React.FC = () => {
   return (
     <div
       ref={canvasContainerRef}
+      role='region'
+      aria-label={t('common.orgStates.canvasLabel')}
       data-org-canvas-active={orgViewMode === 'split' || orgViewMode === 'canvas' ? '' : undefined}
       className='org-canvas-container relative flex size-full min-w-0 flex-col overflow-hidden'
       style={{
@@ -802,6 +860,21 @@ const CanvasInner: React.FC = () => {
         <OrgCanvasTitleBlock />
         <OrgCanvasLegend />
       </div>
+
+      {hierarchy.departments.length === 0 && (
+        <OrgEmptyState
+          title={t('common.orgStates.canvasEmptyTitle')}
+          description={t('common.orgStates.canvasEmptyDescription')}
+          primaryAction={{
+            label: t('common.orgStates.canvasCreate'),
+            onClick: () => setCreateDeptModalVisible(true),
+          }}
+          secondaryAction={{
+            label: t('common.orgStates.canvasSeed'),
+            onClick: () => setIsSeedModalOpen(true),
+          }}
+        />
+      )}
 
       <ReactFlow
         className='min-h-0 min-w-0 flex-1'
@@ -844,7 +917,7 @@ const CanvasInner: React.FC = () => {
       <OrgCanvasToolbar
         direction={direction}
         onToggleDirection={() => setDirection((d) => (d === 'TB' ? 'LR' : 'TB'))}
-        onFitView={() => void fitView({ padding: 0.25, duration: 400 })}
+        onFitView={() => void fitView({ padding: 0.25, duration: motionDuration(400) })}
         onToggleExpandAll={handleToggleExpandAll}
         isAllExpanded={
           !isRootCollapsed &&

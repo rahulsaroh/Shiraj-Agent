@@ -325,6 +325,7 @@ export class PublishService {
         postId: result.postId,
         url: result.url,
         cached: false,
+        metadata: result.metadata,
       };
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : String(err);

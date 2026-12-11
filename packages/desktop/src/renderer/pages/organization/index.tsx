@@ -6,7 +6,7 @@
 
 import React, { useMemo, useState } from 'react';
 import useSWR from 'swr';
-import { Button, Message, Spin } from '@arco-design/web-react';
+import { Button, Message } from '@arco-design/web-react';
 import { CloseSmall } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,7 @@ import OrganizationCanvasView from './OrganizationCanvasView';
 import OrgChatView from './components/OrgChatView';
 import { OrgCommandCenter } from './commandCenter';
 import { OrgMasterFolderModal } from './components/OrgMasterFolderModal';
+import { OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states';
 import { useOrgStore } from './store/useOrgStore';
 import { syncAssignmentRoster } from './store/orgBackendTeam';
 import { ORG_THEME_PALETTE } from './utils/orgTheme';
@@ -63,18 +64,9 @@ const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ conversat
     );
   }
   if (teamError) {
-    return (
-      <div className='flex flex-col items-center justify-center h-full gap-12px'>
-        <span>{t('team.organization.openChatFailed')}</span>
-        <Button onClick={() => void retryTeam()}>{t('common.retry')}</Button>
-      </div>
-    );
+    return <OrgErrorState message={t('team.organization.openChatFailed')} onRetry={() => void retryTeam()} />;
   }
-  return (
-    <div className='flex items-center justify-center h-full w-full'>
-      <Spin loading />
-    </div>
-  );
+  return <OrgLoadingState />;
 };
 
 export const OrganizationPage: React.FC = () => {
@@ -240,20 +232,9 @@ export const OrganizationPage: React.FC = () => {
                 onChatPromptSent={selectedChat ? (input) => recordTeamChatPrompt(selectedChat.id, input) : undefined}
               />
             ) : activeBackendTeamId && teamError ? (
-              <div className='flex flex-col items-center justify-center h-full gap-12px'>
-                <span>{t('team.organization.openChatFailed')}</span>
-                <Button
-                  onClick={() => {
-                    void retryTeam();
-                  }}
-                >
-                  {t('common.retry')}
-                </Button>
-              </div>
+              <OrgErrorState message={t('team.organization.openChatFailed')} onRetry={() => void retryTeam()} />
             ) : activeBackendTeamId ? (
-              <div className='flex items-center justify-center h-full w-full'>
-                <Spin loading />
-              </div>
+              <OrgLoadingState />
             ) : (
               <OrgChatView />
             )}

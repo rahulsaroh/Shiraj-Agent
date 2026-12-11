@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useMemo, useCallback } from 'react';
-import { Button, Checkbox, Empty, Tag, Typography, Card, Space, Drawer, Table, Message } from '@arco-design/web-react';
+import { Button, Checkbox, Tag, Typography, Card, Space, Drawer, Table, Message } from '@arco-design/web-react';
 import {
   CheckOne,
   CloseOne,
@@ -19,12 +19,15 @@ import {
   Filter,
 } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
+import { OrgEmptyState } from '@/renderer/components/org-states';
 import { useApprovalsInbox, type InboxApprovalItem, useAuditLogs } from '@/common/autonomy';
 
 const { Title, Text, Paragraph } = Typography;
 
 export const ApprovalsInboxPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { items, pendingCount, approve, deny, approveAlways, batchApprove, batchDeny } = useApprovalsInbox();
   const auditLogs = useAuditLogs();
 
@@ -278,10 +281,17 @@ export const ApprovalsInboxPage: React.FC = () => {
       {/* Items List */}
       {filteredItems.length === 0 ? (
         <div className='flex-1 flex items-center justify-center py-60px'>
-          <Empty
-            description={t('approvals.emptyInbox', {
-              defaultValue: 'No pending approvals across any conversation, team or run.',
-            })}
+          <OrgEmptyState
+            title={t('common.orgStates.inboxEmptyTitle')}
+            description={t('common.orgStates.inboxEmptyDescription')}
+            primaryAction={{
+              label: t('common.orgStates.commandCenterCreate'),
+              onClick: () => navigate('/organization'),
+            }}
+            secondaryAction={{
+              label: t('common.orgStates.inboxRefresh'),
+              onClick: () => window.location.reload(),
+            }}
           />
         </div>
       ) : (

@@ -1,0 +1,22 @@
+{
+  "activeBudgets": "Configured Budgets",
+  "budgetSaved": "Budget updated successfully",
+  "byDepartment": "By Department",
+  "byModel": "By Model",
+  "byRun": "By Run",
+  "byTeam": "By Team",
+  "invalidAmount": "Please enter a valid positive number",
+  "invalidJson": "Invalid JSON format",
+  "navTitle": "Costs & Budgets",
+  "priceTable": "Edit Price Table",
+  "priceTableDesc": "Prices are in USD per 1M tokens. CLI agents without token metrics remain unknown.",
+  "priceTableReset": "Reset to default price table",
+  "priceTableSaved": "Price table saved successfully",
+  "priceTableTitle": "Edit Model Price Table (JSON)",
+  "shortTitle": "Costs",
+  "title": "Cost Tracking & Budgets",
+  "todaySpend": "Today's Total Spend",
+  "todayTooltip": "Today's total spend for this team",
+  "todayTooltipUnknown": "Today's estimated spend for this team (*includes unknown CLI agent calls)",
+  "totalRunsRecorded": "Total Runs Tracked"
+}

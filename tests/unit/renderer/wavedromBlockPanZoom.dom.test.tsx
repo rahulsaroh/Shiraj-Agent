@@ -38,6 +38,16 @@ vi.mock('react-syntax-highlighter/dist/esm/styles/hljs', () => ({ vs: {}, vs2015
 
 vi.mock('@arco-design/web-react', () => ({
   Message: { success: vi.fn(), error: vi.fn() },
+  Button: ({
+    children,
+    type: _arcoType,
+    size: _size,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { size?: string }) => (
+    <button type='button' {...props}>
+      {children}
+    </button>
+  ),
 }));
 
 vi.mock('@/renderer/utils/ui/clipboard', () => ({

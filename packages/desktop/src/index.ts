@@ -629,6 +629,31 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
     }
   });
 
+  // Navigation restrictions: only same-origin file://, aionui:// deep links, and
+  // the local backend (127.0.0.1) may be navigated to. Everything else is blocked.
+  mainWindow.webContents.on('will-navigate', (event, navigateUrl) => {
+    let allowed = false;
+    try {
+      const parsed = new URL(navigateUrl);
+      allowed =
+        parsed.protocol === 'file:' ||
+        parsed.protocol === 'aionui:' ||
+        parsed.hostname === '127.0.0.1' ||
+        parsed.hostname === 'localhost';
+    } catch {
+      allowed = false;
+    }
+    if (!allowed) {
+      event.preventDefault();
+      logger.warn(`[AionUi] Blocked navigation to ${String(navigateUrl)}`);
+    }
+  });
+
+  // New-window restrictions: the renderer must never spawn popups.
+  mainWindow.webContents.setWindowOpenHandler(() => ({
+    action: 'deny',
+  }));
+
   // Recovery policy for renderer crashes: reload with backoff for ordinary
   // crashes, escalate to a throttled app relaunch when the renderer cannot
   // launch at all (e.g. app files replaced by an update while running).

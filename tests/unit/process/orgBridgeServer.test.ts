@@ -244,7 +244,11 @@ describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
     expect(res.result.name).toBe('Marketing');
   });
 
-  it('requires a desktop window for external department authorization', async () => {
+  it('fails closed for external department authorization before Organization data is initialized', async () => {
+    // R2 contract: org-state tools execute in the main process against
+    // SQLite. The former renderer window-picker approval ("No active
+    // application window") no longer exists; without an initialized
+    // Organization bundle the executor must refuse rather than guess.
     const outsideFolder = path.join(tempBase, 'outside_marketing');
     fs.mkdirSync(outsideFolder, { recursive: true });
 
@@ -255,7 +259,7 @@ describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
     });
 
     expect(res.success).toBe(false);
-    expect(res.error).toMatch(/No active application window/);
+    expect(res.error).toMatch(/not initialized in SQLite/);
   });
 
   it.each(['ceo', 'department_head', 'team_lead', 'project_head'] as const)(

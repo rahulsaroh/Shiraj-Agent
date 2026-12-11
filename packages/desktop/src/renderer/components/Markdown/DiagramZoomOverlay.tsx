@@ -5,6 +5,7 @@
  */
 
 import { Close, Refresh, ZoomIn, ZoomOut } from '@icon-park/react';
+import { Button } from '@arco-design/web-react';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -245,42 +246,46 @@ function DiagramZoomOverlay({ svg, onClose, ariaLabel, panelBackground }: Diagra
           borderRadius: '8px',
         }}
       >
-        <button
-          type='button'
+        <Button
+          type='text'
+          size='small'
           data-testid='diagram-overlay-zoom-out'
           title={t('preview.zoomOut')}
           style={toolbarButtonStyle}
           onClick={() => zoomBy(1 / BUTTON_ZOOM_FACTOR)}
         >
           <ZoomOut theme='outline' size='16' fill='var(--text-secondary)' />
-        </button>
-        <button
-          type='button'
+        </Button>
+        <Button
+          type='text'
+          size='small'
           data-testid='diagram-overlay-zoom-in'
           title={t('preview.zoomIn')}
           style={toolbarButtonStyle}
           onClick={() => zoomBy(BUTTON_ZOOM_FACTOR)}
         >
           <ZoomIn theme='outline' size='16' fill='var(--text-secondary)' />
-        </button>
-        <button
-          type='button'
+        </Button>
+        <Button
+          type='text'
+          size='small'
           data-testid='diagram-overlay-zoom-reset'
           title={t('preview.zoomReset')}
           style={toolbarButtonStyle}
           onClick={resetView}
         >
           <Refresh theme='outline' size='16' fill='var(--text-secondary)' />
-        </button>
-        <button
-          type='button'
+        </Button>
+        <Button
+          type='text'
+          size='small'
           data-testid='diagram-overlay-close'
           title={t('common.close')}
           style={toolbarButtonStyle}
           onClick={onClose}
         >
           <Close theme='outline' size='16' fill='var(--text-secondary)' />
-        </button>
+        </Button>
       </div>
 
       <div

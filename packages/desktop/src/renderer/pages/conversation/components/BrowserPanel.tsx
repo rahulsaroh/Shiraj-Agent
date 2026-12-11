@@ -298,10 +298,9 @@ export const BrowserPanel: React.FC<BrowserPanelProps> = ({
       {/* Manual takeover indicator banner */}
       {isManualTakeover && (
         <div className='flex items-center gap-2 px-3 py-1.5 bg-[var(--color-warning-light-1)] border-b border-[var(--color-warning-light-3)] text-[var(--color-warning-6)] text-xs'>
-          <Caution theme='filled' size='14' fill='#FF7D00' />
+          <Caution theme='filled' size='14' fill='var(--warning)' />
           <span className='flex-1 font-medium'>
-            Manual Takeover Active — Automated agent interactions paused. Click &quot;Release&quot; to allow automation
-            to resume.
+            Manual Takeover Active — Automated agent interactions paused. Click "Release" to allow automation to resume.
           </span>
           <Button size='mini' type='primary' status='warning' onClick={() => setIsManualTakeover(false)}>
             Release

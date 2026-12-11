@@ -203,5 +203,168 @@
   },
   "selectedCount": "Selected {{count}}",
   "selectedSkills": "Selected skills",
-  "aiAssistant": "AI Assistant"
+  "aiAssistant": "AI Assistant",
+  "commandPalette": {
+    "searchPlaceholder": "Search commands, navigate, or type to filter...",
+    "noResults": "No commands found",
+    "navigate": "Navigate",
+    "select": "Select",
+    "close": "Close",
+    "categories": {
+      "navigation": "Navigation",
+      "actions": "Actions",
+      "settings": "Settings",
+      "help": "Help"
+    },
+    "navigation": {
+      "newChat": "New Chat",
+      "newChatDescription": "Start a new conversation",
+      "organization": "Organization",
+      "organizationDescription": "View organization canvas and command center",
+      "scheduled": "Scheduled Tasks",
+      "scheduledDescription": "Manage automation schedules",
+      "assistants": "Assistants",
+      "assistantsDescription": "Browse and manage assistants",
+      "approvals": "Approvals Inbox",
+      "approvalsDescription": "Review pending approvals",
+      "settings": "Settings",
+      "settingsDescription": "Open settings"
+    },
+    "ceo": {
+      "openChat": "Talk to Root CEO",
+      "openChatDescription": "Open a direct chat with the Root CEO",
+      "newTask": "New Task",
+      "newTaskDescription": "Create a new task in the command center"
+    },
+    "slashCommands": {
+      "title": "Slash Commands",
+      "description": "Type / in chat to see available commands"
+    },
+    "settings": {
+      "agent": "Agent Settings",
+      "agentDescription": "Configure agents and models",
+      "appearance": "Appearance Settings",
+      "appearanceDescription": "Theme, language, and display options",
+      "system": "System Settings",
+      "systemDescription": "General system configuration"
+    },
+    "shortcuts": {
+      "title": "Keyboard Shortcuts",
+      "description": "View all keyboard shortcuts",
+      "openCommandPalette": "Open Command Palette",
+      "openCommandPaletteDescription": "Quickly navigate and run commands",
+      "showShortcuts": "Show Shortcuts",
+      "showShortcutsDescription": "Display this cheat sheet",
+      "goToTeams": "Go to Teams",
+      "goToTeamsDescription": "Navigate to teams view",
+      "goToProjects": "Go to Projects",
+      "goToProjectsDescription": "Scroll to projects section",
+      "goToConversations": "Go to Conversations",
+      "goToConversationsDescription": "Start new conversation",
+      "goToOrganization": "Go to Organization",
+      "goToOrganizationDescription": "Open organization view",
+      "goToApprovals": "Go to Approvals",
+      "goToApprovalsDescription": "Open approvals inbox",
+      "sendMessage": "Send Message",
+      "sendMessageDescription": "Send the current message",
+      "newLine": "New Line",
+      "newLineDescription": "Insert a new line without sending",
+      "slashCommands": "Slash Commands",
+      "slashCommandsDescription": "Open slash command menu",
+      "mentionFiles": "Mention Files",
+      "mentionFilesDescription": "Mention files in the conversation",
+      "toggleSidebar": "Toggle Sidebar",
+      "toggleSidebarDescription": "Show or hide the sidebar",
+      "closeDialog": "Close Dialog",
+      "closeDialogDescription": "Close the current dialog or modal",
+      "categories": {
+        "navigation": "Navigation",
+        "chat": "Chat",
+        "organization": "Organization"
+      }
+    }
+  },
+  "onboarding": {
+    "title": "Set up Shiraj",
+    "subtitle": "A few quick choices. You can skip any step and change these later in Settings.",
+    "skip": "Skip setup",
+    "back": "Back",
+    "next": "Continue",
+    "finish": "Finish setup",
+    "rerun": "Run setup wizard again",
+    "completed": "Setup complete",
+    "provider": {
+      "title": "Provider keys",
+      "description": "Add a model provider key, or skip and connect one later.",
+      "apiKeyLabel": "API key",
+      "apiKeyPlaceholder": "Paste your provider API key",
+      "note": "Keys are stored on this device and never shown in chat."
+    },
+    "agent": {
+      "title": "Default agent",
+      "description": "Choose the agent new chats start with."
+    },
+    "theme": {
+      "title": "Theme",
+      "description": "Pick light, dark, or follow your system.",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "webui": {
+      "title": "WebUI password",
+      "description": "Optional password for remote WebUI access. Leave blank to keep it off.",
+      "passwordLabel": "WebUI password",
+      "passwordPlaceholder": "Leave blank to skip",
+      "hint": "You can set or change this any time in System settings."
+    },
+    "masterFolder": {
+      "title": "Master folder",
+      "description": "Your organization workspace root. Agents scope work inside this folder by default.",
+      "browse": "Choose folder",
+      "pathPlaceholder": "No folder selected"
+    },
+    "ceo": {
+      "title": "Meet your Root CEO",
+      "description": "Your Root CEO can draft a starter organization proposal from your goal. This is optional and creates nothing without your approval.",
+      "proposal": "Draft a starter proposal with the Root CEO"
+    }
+  },
+  "orgStates": {
+    "loading": "Loading…",
+    "errorTitle": "Something went wrong",
+    "errorDescription": "We could not load this view. Your existing work is untouched.",
+    "retry": "Try again",
+    "canvasEmptyTitle": "Your organization canvas is empty",
+    "canvasEmptyDescription": "Create your first department or start from a starter template.",
+    "canvasCreate": "Create department",
+    "canvasSeed": "Use starter template",
+    "commandCenterEmptyTitle": "No tasks yet",
+    "commandCenterEmptyDescription": "Give the Root CEO a directive and the first task will appear here.",
+    "commandCenterCreate": "New task",
+    "automationEmptyTitle": "No automations yet",
+    "automationEmptyDescription": "Schedule a recurring task so work runs even when you are away.",
+    "automationCreate": "Create automation",
+    "inboxEmptyTitle": "Inbox zero",
+    "inboxEmptyDescription": "Nothing is waiting for your approval right now.",
+    "inboxRefresh": "Refresh",
+    "recentChats": "Recent chats",
+    "canvasLabel": "Organization canvas. Use arrow keys to move between nodes, Enter to open details, Escape to clear selection."
+  },
+  "all": "All",
+  "approve": "Approve",
+  "chooseFolder": "Browse...",
+  "customModel": "Custom Model",
+  "deny": "Deny",
+  "fit": "Fit",
+  "maximize": "Maximize",
+  "minimize": "Minimize",
+  "open": "Open",
+  "recent": "Recent",
+  "reject": "Reject",
+  "resetZoom": "Reset zoom",
+  "restore": "Restore",
+  "revoke": "Revoke",
+  "toggleWorkspace": "Toggle workspace",
+  "viewAll": "View all"
 }

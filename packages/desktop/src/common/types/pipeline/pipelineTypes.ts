@@ -106,4 +106,5 @@ export type PublishResult = {
   approvalPending?: boolean;
   approvalId?: string;
   error?: string;
+  metadata?: Record<string, unknown>;
 };

@@ -248,6 +248,23 @@ export function collectMetrics(): QualityMetrics {
   // Common UI emoji range (pictographs, symbols, dingbats, flags)
   const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu;
 
+  // Emoji catalog files contain the characters users pick and insert into
+  // messages — that is content data, not emoji used as UI icons, so the
+  // emoji-as-icon metric excludes them.
+  const emojiCatalogFiles = new Set(['packages/desktop/src/renderer/components/chat/EmojiPicker.tsx']);
+
+  // Hex values assigned to a CSS custom property definition are the token
+  // palette itself (the semantic source other files consume), not hardcoded
+  // component colors. Count hex only on lines that are not definitions.
+  const countHardcodedHex = (content: string): number => {
+    let total = 0;
+    for (const line of content.split(/\r?\n/)) {
+      if (/--[\w-]+['"]?\s*:/.test(line)) continue;
+      total += countMatches(line, /#[0-9a-fA-F]{3,8}\b/g);
+    }
+    return total;
+  };
+
   for (const file of rendererFiles) {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
     if (isTestFile(rel)) continue;
@@ -256,10 +273,12 @@ export function collectMetrics(): QualityMetrics {
 
     if (ext === '.tsx') {
       rawInteractiveHtmlCount += countMatches(content, /<(button|input|select|textarea)\b/g);
-      emojiIconCount += countMatches(content, emojiRegex);
+      if (!emojiCatalogFiles.has(rel)) {
+        emojiIconCount += countMatches(content, emojiRegex);
+      }
     }
     if (ext === '.tsx' || ext === '.css') {
-      hardcodedHexColorCount += countMatches(content, /#[0-9a-fA-F]{3,8}\b/g);
+      hardcodedHexColorCount += countHardcodedHex(content);
     }
   }
 

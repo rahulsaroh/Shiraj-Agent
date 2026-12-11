@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.2.3-beta.1](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.2.2...v2.2.3-beta.1) (2026-12-11)
+
+### Desktop
+
+#### Features
+
+- **organization:** main-process sole execution owner with SQLite-backed state, templates, demo tour, and model fallback (R2–R3)
+- **command palette:** keyboard-first command center with onboarding wizard and org state surfaces (R4)
+- **quality:** semantic theming tokens, complete i18n parity, chaos/perf/a11y/visual test scaffolding (R4–R7)
+- **release:** bundle-budget and security-audit CI gates, SBOM on release (R6)
+
+#### Bug Fixes
+
+- **organization:** fail-closed folder authorization for external department creation (R8)
+- **publishing:** preserve publisher mode through PublishService results (R8)
+
+---
+
 ## [2.2.2](https://github.com/iOfficeAI/AionUi/compare/v2.2.1...v2.2.2) (2026-09-09)
 
 ### Desktop

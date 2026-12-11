@@ -202,7 +202,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     setAutoApprovePermissions = () => {},
     autoResumeOnError = false,
     setAutoResumeOnError = () => {},
-
   } = useOrgStore();
 
   const [inputPrompt, setInputPrompt] = useState('');
@@ -280,10 +279,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           toolName: payload.toolName ? String(payload.toolName) : undefined,
           respond: async (optionId?: string) => {
             const denied =
-              !optionId ||
-              optionId === 'deny' ||
-              optionId === 'proceed_never' ||
-              /deny|reject|decline/i.test(optionId);
+              !optionId || optionId === 'deny' || optionId === 'proceed_never' || /deny|reject|decline/i.test(optionId);
             await ipcBridge.org.decideDirectivePermission({
               requestId,
               allowed: !denied,
@@ -3028,7 +3024,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         })}
                       />
                     </Popover>
-
 
                     <Button
                       size='small'

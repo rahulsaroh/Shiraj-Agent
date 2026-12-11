@@ -9,6 +9,18 @@ import { BrowserSafetyGateService } from '@/process/services/browser/social/Brow
 import { SocialRateLimiter } from '@/process/services/browser/social/SocialRateLimiter';
 import { SocialApiService } from '@/process/services/browser/social/SocialApiService';
 
+// Mock the pipeline PublishService boundary. SocialApiService.post routes
+// through PublishService (pending-approval state machine + idempotency);
+// without this mock the test depends on a working SQLite binding and
+// silently takes the direct-post fallback instead.
+const { mockPublish } = vi.hoisted(() => ({ mockPublish: vi.fn() }));
+
+vi.mock('@/process/services/pipeline', () => ({
+  getPipelineServices: async () => ({
+    publishService: { publish: (...args: unknown[]) => mockPublish(...args) },
+  }),
+}));
+
 // Mock BrowserWorkflowEngine
 vi.mock('@/process/services/browser/BrowserWorkflowEngine', () => {
   return {
@@ -145,6 +157,30 @@ describe('Milestone 6: Social Posting & Safety Gates', () => {
 
     beforeEach(() => {
       apiService = new SocialApiService();
+      mockPublish.mockReset();
+      mockPublish.mockImplementation(
+        async (
+          request: { requireApproval?: boolean },
+          options: {
+            publisher: (
+              request: unknown
+            ) => Promise<{ postId?: string; url?: string; metadata?: Record<string, unknown> }>;
+          }
+        ) => {
+          if (request.requireApproval) {
+            return { success: false, status: 'pending_approval', idempotencyKey: 'test-key' };
+          }
+          const result = await options.publisher(request);
+          return {
+            success: true,
+            status: 'published',
+            idempotencyKey: 'test-key',
+            postId: result.postId,
+            url: result.url,
+            metadata: result.metadata,
+          };
+        }
+      );
     });
 
     it('falls back to browser automation when no official credentials exist', async () => {
@@ -160,7 +196,21 @@ describe('Milestone 6: Social Posting & Safety Gates', () => {
       expect(res.platform).toBe('instagram');
     });
 
+    it('returns pending approval instead of posting when approval is required', async () => {
+      const res = await apiService.post({
+        platform: 'facebook',
+        caption: 'Needs approval',
+        mediaPath: '/media/test.jpg',
+        autoApprove: false,
+      });
+
+      expect(res.success).toBe(false);
+      expect(res.error).toContain('pending approval');
+    });
+
     it('aborts when user rejects safety gate approval', async () => {
+      // Pipeline unavailable: post() falls back to the direct safety-gate path.
+      mockPublish.mockRejectedValue(new Error('pipeline unavailable'));
       const gate = (
         await import('@/process/services/browser/social/BrowserSafetyGateService')
       ).getBrowserSafetyGateService();

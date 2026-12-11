@@ -3347,9 +3347,7 @@ export const org = {
     return () => {};
   },
   /** Typed main-process org events (run progress, ask_user, approvals, proposals). */
-  onOrgEvent: (
-    callback: (event: { type: string; payload?: Record<string, unknown> }) => void
-  ): (() => void) => {
+  onOrgEvent: (callback: (event: { type: string; payload?: Record<string, unknown> }) => void): (() => void) => {
     const unsubscribe = getOrgElectronApi()?.onOrgEvent?.((raw) => {
       const event = raw as { type?: string; payload?: Record<string, unknown> };
       if (event && typeof event.type === 'string') {

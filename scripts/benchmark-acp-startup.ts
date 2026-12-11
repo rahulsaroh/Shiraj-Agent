@@ -482,7 +482,14 @@ async function runBenchmark(
             console.log(`${label} deleting conversation ${conversationId}...`);
             try {
               const deleted = await page.evaluate(async (convId) => {
-                const api = (window as any).electronAPI;
+                const api = (
+                  window as unknown as {
+                    electronAPI?: {
+                      emit: (event: string, data: unknown) => void;
+                      on: (listener: (payload: { value?: string } | undefined) => void) => (() => void) | undefined;
+                    };
+                  }
+                ).electronAPI;
                 if (!api?.emit || !api?.on) return false;
 
                 const reqId = `del_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
@@ -490,7 +497,7 @@ async function runBenchmark(
 
                 return new Promise<boolean>((resolve) => {
                   const timer = setTimeout(() => resolve(false), 15_000);
-                  const off = api.on((payload: any) => {
+                  const off = api.on((payload) => {
                     const parsed = typeof payload?.value === 'string' ? JSON.parse(payload.value) : payload?.value;
                     if (parsed?.name !== callbackName) return;
                     off?.();

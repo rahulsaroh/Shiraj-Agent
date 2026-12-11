@@ -1,0 +1,14 @@
+{
+  "artifacts": "Artifacts:",
+  "rerun": "Re-run",
+  "rerunAll": "Re-run All",
+  "rerunFromHere": "Re-run from this step",
+  "resume": "Resume",
+  "status": {
+    "completed": "Completed",
+    "failed": "Failed",
+    "pending": "Pending",
+    "running": "Running",
+    "skipped": "Skipped"
+  }
+}

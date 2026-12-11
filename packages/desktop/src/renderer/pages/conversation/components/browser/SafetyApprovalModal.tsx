@@ -149,7 +149,7 @@ export const SafetyApprovalModal: React.FC = () => {
           visible={Boolean(currentRequest)}
           title={
             <Space align='center'>
-              <Shield theme='filled' size='18' fill='#FF7D00' />
+              <Shield theme='filled' size='18' fill='var(--warning)' />
               <span>{t('conversation.browser.safetyGateTitle', 'Action Approval Required')}</span>
               <Tag color={getActionColor(currentRequest.actionType)} size='small'>
                 {currentRequest.actionType.toUpperCase()}
@@ -244,7 +244,7 @@ export const SafetyApprovalModal: React.FC = () => {
           visible={Boolean(reloginEvent)}
           title={
             <Space align='center'>
-              <Lock theme='filled' size='18' fill='#F53F3F' />
+              <Lock theme='filled' size='18' fill='var(--danger)' />
               <span>Re-login needed</span>
             </Space>
           }

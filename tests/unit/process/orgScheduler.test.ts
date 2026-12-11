@@ -145,4 +145,34 @@ describe('OrgScheduler', () => {
     scheduler.handleMissedRuns(now);
     expect(handler).not.toHaveBeenCalled();
   });
+
+  it('fires a missed run with the window closed, driven by a fake clock', async () => {
+    vi.useFakeTimers();
+    // Window open on Jan 1 at 08:00 UTC; a daily 09:00 job is registered.
+    vi.setSystemTime(new Date('2026-01-01T08:00:00Z'));
+    scheduler = new OrgScheduler();
+    const handler = vi.fn().mockResolvedValue(undefined);
+    scheduler.setHandler(handler);
+    const job = makeJob({
+      schedule: '0 9 * * *',
+      timezone: 'UTC',
+      missedRunPolicy: 'run-once-on-resume',
+      // The job ran on Dec 31 before the window closed.
+      lastRunAt: Date.parse('2025-12-31T09:00:00Z'),
+    });
+    scheduler.register(job);
+    expect(job.nextRunAt).toBe(Date.parse('2026-01-01T09:00:00Z'));
+
+    // Window closes and the machine stays off past the 09:00 slot. The clock
+    // jumps to Jan 2 10:00 UTC; no timers fire while closed.
+    vi.setSystemTime(new Date('2026-01-02T10:00:00Z'));
+    scheduler.handleMissedRuns();
+
+    // Exactly one catch-up run fires; a second resume does not re-fire it.
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith(job);
+    expect(job.nextRunAt).toBeGreaterThan(Date.now());
+    scheduler.handleMissedRuns();
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
 });

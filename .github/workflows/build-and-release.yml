@@ -305,6 +305,15 @@ jobs:
           SKIP_MACOS: 'true'
         run: bash scripts/prepare-release-assets.sh build-artifacts release-assets
 
+      # Software bill of materials (CycloneDX) attached to every release (R6).
+      - name: Generate SBOM (CycloneDX)
+        if: vars.PUBLISH_RELEASE != 'false'
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: release-assets/sbom.cyclonedx.json
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
@@ -320,6 +329,7 @@ jobs:
             release-assets/**/*.tar.gz
             release-assets/**/*.sha256
             release-assets/install-web.sh
+            release-assets/sbom.cyclonedx.json
           generate_release_notes: true
           draft: ${{ steps.version.outputs.is_dev == 'true' }}
           prerelease: ${{ steps.version.outputs.is_dev == 'true' || contains(steps.version.outputs.tag_name, 'beta') || contains(steps.version.outputs.tag_name, 'alpha') || contains(steps.version.outputs.tag_name, 'rc') }}

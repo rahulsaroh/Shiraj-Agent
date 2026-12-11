@@ -130,7 +130,8 @@
     "idle": "Enter keywords to search messages",
     "empty": "No matching messages found",
     "loadingMore": "Loading more...",
-    "untitled": "Untitled conversation"
+    "untitled": "Untitled conversation",
+    "quickJump": "Quick Jump"
   },
   "dropdown": {
     "cliAgents": "CLI Agents",
@@ -463,7 +464,8 @@
       "terminal": "Terminal",
       "explorer": "File Explorer",
       "browser": "Browser"
-    }
+    },
+    "openFolder": "Open Folder"
   },
   "minimap": {
     "searchAria": "Search conversation",
@@ -930,5 +932,22 @@
     "toggleCard": "Execution & Tasks",
     "tabExecution": "Execution",
     "tabFiles": "Files"
-  }
+  },
+  "compareGenerating": "Generating response...",
+  "compareNoModels": "Configure at least one model provider in Settings to compare outputs.",
+  "compareNoResponse": "No response received.",
+  "compareOpenChat": "Open Chat",
+  "comparePromptPlaceholder": "Enter a prompt to test across two models side-by-side...",
+  "comparePromptRequired": "Enter a prompt to compare models.",
+  "compareReadyHint": "Output will appear here.",
+  "compareRun": "Compare Models",
+  "compareSelectModelPlaceholder": "Select model",
+  "compareSelectModels": "Select two models to compare.",
+  "compareTitle": "Side-by-Side Model Comparison",
+  "modelDisabled": "Model selection disabled",
+  "selectModel": "Select or enter custom model...",
+  "workspacePresetCustomPlaceholder": "Enter custom formatting, tone, or output rules...",
+  "workspacePresetDesc": "Choose a default output style for this workspace.",
+  "workspacePresetSaved": "Workspace output preset saved",
+  "workspacePresetTitle": "Workspace Output Preset"
 }

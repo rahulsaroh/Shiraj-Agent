@@ -53,7 +53,7 @@ function openOrgDb(): OrgLocalDb {
 
 export function execLocalOrgTool(
   tool: string,
-  args: Record<string, any>,
+  args: Record<string, unknown>,
   role: string,
   deptId?: string,
   projectId?: string

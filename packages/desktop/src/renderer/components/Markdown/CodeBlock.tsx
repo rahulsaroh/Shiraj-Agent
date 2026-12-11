@@ -13,8 +13,12 @@ import SyntaxHighlighter from 'react-syntax-highlighter';
 import { vs, vs2015 } from 'react-syntax-highlighter/dist/esm/styles/hljs';
 import { copyText } from '@/renderer/utils/ui/clipboard';
 import MermaidBlock from './MermaidBlock';
-import WavedromBlock from './WavedromBlock';
 import { formatCode, getDiffLineStyle } from './markdownUtils';
+
+// Lazy: wavedrom (~300KB incl. skins) is only needed when a message contains a
+// wavedrom/wavejson fence. Loading it eagerly put it in the vendor chunk for
+// every chat session. Suspense fallback renders the raw source meanwhile.
+const WavedromBlock = React.lazy(() => import('./WavedromBlock'));
 
 const PREVIEW_LINES = 3;
 // code span: font-size 13px, line-height 20px (per ShadowView injection)
@@ -94,7 +98,11 @@ function CodeBlock(props: CodeBlockProps) {
   }
 
   if (language === 'wavedrom' || language === 'wavejson') {
-    return <WavedromBlock code={formatCode(children)} style={props.codeStyle} enablePanZoom={props.diagramPanZoom} />;
+    return (
+      <React.Suspense fallback={<pre className='code-block-loading'>{formatCode(children)}</pre>}>
+        <WavedromBlock code={formatCode(children)} style={props.codeStyle} enablePanZoom={props.diagramPanZoom} />
+      </React.Suspense>
+    );
   }
 
   // Inline code (single line)

@@ -70,10 +70,15 @@ export class SocialApiService {
         };
       }
 
+      const publishedMode = publishRes.metadata?.mode;
       return {
         success: true,
         platform,
-        mode: (publishRes.postId ? 'official_api' : 'browser_automation') as 'official_api' | 'browser_automation',
+        mode: (publishedMode === 'browser_automation' || publishedMode === 'official_api'
+          ? publishedMode
+          : publishRes.postId
+            ? 'official_api'
+            : 'browser_automation') as 'official_api' | 'browser_automation',
         postId: publishRes.postId,
         url: publishRes.url,
         durationMs: Date.now() - startTime,

@@ -5,7 +5,7 @@
  */
 
 import React, { useState } from 'react';
-import { Button, Tooltip, Modal } from '@arco-design/web-react';
+import { Button, Tooltip, Modal, Input } from '@arco-design/web-react';
 import {
   FullScreen,
   Plus,
@@ -18,9 +18,11 @@ import {
   DashboardOne,
   Down,
   Up,
+  Play,
 } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
-import { getOrganizationResetBackup, useOrgStore } from '../store/useOrgStore';
+import { getOrganizationResetBackup, getOrganizationResetSummary, useOrgStore } from '../store/useOrgStore';
+import { runDemoDelegation, type DemoDelegationResult } from '../utils/orgDemoTour';
 import { downloadTextContent } from '@/renderer/utils/file/download';
 
 type OrgCanvasToolbarProps = {
@@ -47,10 +49,37 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
   const { t } = useTranslation();
   const [minimized, setMinimized] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [demoDirective, setDemoDirective] = useState('');
+  const [demoResult, setDemoResult] = useState<DemoDelegationResult | null>(null);
   const toggleLabel = minimized
     ? t('team.organization.restoreCommandCenter', { defaultValue: 'Restore controls' })
     : t('team.organization.minimizeCommandCenter', { defaultValue: 'Minimize' });
-  const { resetToDefault, orgViewMode, setOrgViewMode, activeFilter, setActiveFilter } = useOrgStore();
+  const { resetToDefault, orgViewMode, setOrgViewMode, activeFilter, setActiveFilter, hierarchy, projects } =
+    useOrgStore();
+
+  const openDemoMode = () => {
+    if (!demoDirective.trim()) {
+      const firstProject = projects?.[0];
+      const firstDepartment = hierarchy?.departments?.[0];
+      setDemoDirective(
+        firstProject
+          ? `Add a splash screen to ${firstProject.name}`
+          : firstDepartment
+            ? `Work with the ${firstDepartment.name} department`
+            : 'Improve my organization'
+      );
+    }
+    setDemoResult(null);
+    setDemoOpen(true);
+  };
+
+  const runDemoPreview = () => {
+    if (!hierarchy) return;
+    setDemoResult(runDemoDelegation({ hierarchy, projects: projects ?? [], directive: demoDirective }));
+  };
+
+  const resetSummary = resetOpen ? getOrganizationResetSummary() : null;
 
   return (
     <div className='z-10 mx-auto box-border flex max-h-[48%] w-full max-w-960px shrink-0 flex-col gap-4px px-8px pb-8px'>
@@ -182,12 +211,45 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
               </Button>
             </Tooltip>
 
+            <Tooltip
+              content={t('team.organization.templatesAction', { defaultValue: 'Organization Templates' })}
+              position='top'
+            >
+              <Button
+                size='small'
+                type='secondary'
+                icon={<AllApplication size={13} />}
+                onClick={onOpenSeedModal}
+                className='text-12px'
+              >
+                {t('team.organization.templatesAction', { defaultValue: 'Templates' })}
+              </Button>
+            </Tooltip>
+
             <Tooltip content='Import / Export Org Seed JSON' position='top'>
               <Button size='small' type='text' icon={<Upload size={13} />} onClick={onOpenSeedModal} />
             </Tooltip>
           </div>
 
           <div className='contents'>
+            <Tooltip
+              content={t('team.organization.demoDetails', {
+                defaultValue:
+                  'Demo Mode runs on a throwaway in-memory copy of your organization. It changes no real data and calls no model.',
+              })}
+              position='top'
+            >
+              <Button
+                size='small'
+                type='secondary'
+                icon={<Play size={13} />}
+                onClick={openDemoMode}
+                className='text-12px'
+              >
+                {t('team.organization.demoAction', { defaultValue: 'Demo Mode' })}
+              </Button>
+            </Tooltip>
+
             <Tooltip content={t('team.organization.resetTitle', { defaultValue: 'Reset Organization' })} position='top'>
               <Button
                 size='small'
@@ -232,10 +294,98 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
           </>
         }
       >
-        {t('team.organization.resetDetails', {
-          defaultValue:
-            'Resetting replaces the Organization hierarchy, projects, chats, and scheduled jobs with their defaults. Export a backup first if you need a copy.',
-        })}
+        <div className='flex flex-col gap-10px text-13px text-t-primary'>
+          <div>
+            {t('team.organization.resetDetails', {
+              defaultValue:
+                'Resetting replaces the Organization hierarchy, projects, chats, and scheduled jobs with their defaults. Export a backup first if you need a copy.',
+            })}
+          </div>
+          <div className='font-semibold'>
+            {t('team.organization.resetExportFirst', { defaultValue: 'Export a backup first — recommended.' })}
+          </div>
+          {resetSummary ? (
+            <div className='flex flex-col gap-4px rounded-8px border border-border-2 bg-fill-2 p-10px text-12px'>
+              <div className='font-semibold'>
+                {t('team.organization.resetWillDelete', {
+                  defaultValue: 'This will delete the following current organization data:',
+                })}
+              </div>
+              <div>
+                {t('team.organization.resetDepartments', {
+                  defaultValue: 'Departments ({{count}}): {{names}}',
+                  count: resetSummary.departmentCount,
+                  names: resetSummary.departments.length > 0 ? resetSummary.departments.join(', ') : '—',
+                })}
+              </div>
+              <div>
+                {t('team.organization.resetProjects', {
+                  defaultValue: 'Projects ({{count}}): {{names}}',
+                  count: resetSummary.projects.length,
+                  names: resetSummary.projects.length > 0 ? resetSummary.projects.join(', ') : '—',
+                })}
+              </div>
+              <div>
+                {t('team.organization.resetChats', {
+                  defaultValue: 'Chats ({{count}})',
+                  count: resetSummary.conversations,
+                })}
+              </div>
+              <div>
+                {t('team.organization.resetJobs', {
+                  defaultValue: 'Scheduled jobs ({{count}})',
+                  count: resetSummary.cronJobs,
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        visible={demoOpen}
+        title={t('team.organization.demoTitle', { defaultValue: 'Demo Mode — preview only' })}
+        onCancel={() => setDemoOpen(false)}
+        footer={
+          <>
+            <Button onClick={() => setDemoOpen(false)}>{t('common.cancel')}</Button>
+            <Button type='primary' onClick={runDemoPreview}>
+              {t('team.organization.demoRun', { defaultValue: 'Run demo preview' })}
+            </Button>
+          </>
+        }
+      >
+        <div className='flex flex-col gap-10px'>
+          <div className='rounded-8px border border-primary/40 bg-primary-light-1 p-10px text-13px text-t-primary'>
+            {t('team.organization.demoDetails', {
+              defaultValue:
+                'Demo Mode runs on a throwaway in-memory copy of your organization. It changes no real data and calls no model.',
+            })}
+          </div>
+          <Input.TextArea
+            rows={2}
+            value={demoDirective}
+            onChange={(value) => setDemoDirective(value)}
+            placeholder={t('team.organization.demoDirective', { defaultValue: 'Demo directive' })}
+            aria-label={t('team.organization.demoDirective', { defaultValue: 'Demo directive' })}
+          />
+          {demoResult ? (
+            <div className='flex flex-col gap-6px'>
+              {demoResult.steps.map((step, index) => (
+                <div key={index} className='rounded-6px border border-border-2 bg-fill-2 p-8px text-12px'>
+                  <div className='font-semibold text-t-primary'>
+                    {step.fromName} → {step.toName}
+                  </div>
+                  <div className='text-t-secondary'>{step.message}</div>
+                  {step.workspacePath ? (
+                    <div className='truncate font-mono text-11px text-t-tertiary'>{step.workspacePath}</div>
+                  ) : null}
+                </div>
+              ))}
+              <div className='text-12px text-t-secondary'>{demoResult.synthesis}</div>
+            </div>
+          ) : null}
+        </div>
       </Modal>
     </div>
   );

@@ -323,10 +323,7 @@ async function forwardToolToRenderer(
   if (customToolExecutor) {
     try {
       const res = await customToolExecutor(tool, args, meta);
-      const result = res as
-        | { success?: boolean; error?: string; result?: unknown }
-        | null
-        | undefined;
+      const result = res as { success?: boolean; error?: string; result?: unknown } | null | undefined;
       if (result && typeof result === 'object' && 'success' in result && result.success === false) {
         return {
           success: false,
@@ -411,7 +408,7 @@ type ResolvedKnowledgeTargets = {
 type ResolveTargetsResult = { ok: true; targets: ResolvedKnowledgeTargets } | { ok: false; error: string };
 
 async function resolveKnowledgeTargetsForBridge(
-  args: Record<string, any>,
+  args: Record<string, unknown>,
   meta: { agentId?: string; role?: OrgRole; deptId?: string; projectId?: string; deptWorkspacePath?: string }
 ): Promise<ResolveTargetsResult> {
   const memberIds = [
@@ -466,7 +463,7 @@ async function resolveKnowledgeTargetsForBridge(
 }
 
 async function handleImportGitHubSkills(
-  args: Record<string, any>,
+  args: Record<string, unknown>,
   meta: { agentId?: string; role?: OrgRole; deptId?: string; projectId?: string; deptWorkspacePath?: string }
 ): Promise<OrgToolExecutionResponse> {
   if (args.localSkillPath) {
@@ -501,7 +498,7 @@ async function handleImportGitHubSkills(
 }
 
 async function handleAttachGitHubKnowledge(
-  args: Record<string, any>,
+  args: Record<string, unknown>,
   meta: { agentId?: string; role?: OrgRole; deptId?: string; projectId?: string; deptWorkspacePath?: string }
 ): Promise<OrgToolExecutionResponse> {
   const repoUrlInput = args.repoUrl ? String(args.repoUrl).trim() : '';
@@ -767,13 +764,14 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     if (tool === 'list_dir') {
       result = await executeListDir({ path: String(args.path ?? '') }, ctx, { masterRoot });
     } else if (tool === 'read_file') {
-      result = await executeReadFile(
-        { path: String(args.path ?? '') },
-        ctx,
-        { masterRoot, approvalToken: args.approvalToken ? String(args.approvalToken) : undefined }
-      );
+      result = await executeReadFile({ path: String(args.path ?? '') }, ctx, {
+        masterRoot,
+        approvalToken: args.approvalToken ? String(args.approvalToken) : undefined,
+      });
     } else if (tool === 'write_file') {
-      result = await executeWriteFile({ path: String(args.path ?? ''), content: String(args.content ?? '') }, ctx, { masterRoot });
+      result = await executeWriteFile({ path: String(args.path ?? ''), content: String(args.content ?? '') }, ctx, {
+        masterRoot,
+      });
     } else {
       result = await executeRunShell(
         {
@@ -1081,7 +1079,16 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
   }
 
   // Execute org-state tools in the main process (SQLite-backed)
-  return await forwardToolToRenderer(tool, args, { role, agentId, deptId, teamId, projectId, deptWorkspacePath, runId, depth });
+  return await forwardToolToRenderer(tool, args, {
+    role,
+    agentId,
+    deptId,
+    teamId,
+    projectId,
+    deptWorkspacePath,
+    runId,
+    depth,
+  });
 }
 
 /**

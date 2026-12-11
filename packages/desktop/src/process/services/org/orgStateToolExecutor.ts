@@ -147,27 +147,27 @@ async function ensureFolderWithinBoundary(
   kind: 'department' | 'project'
 ): Promise<string> {
   const absolute = path.resolve(folder);
-  try {
-    const check = await assertWithinScope(absolute, parentRoot);
-    if (check.allowed) {
-      const resolved = check.resolved || absolute;
-      if (!fs.existsSync(resolved)) fs.mkdirSync(resolved, { recursive: true });
-      return resolved;
-    }
-    // Outside the parent boundary: record an explicit workspace grant (the
-    // main-process equivalent of the renderer's folder picker approval).
-    await authorizeWorkspaceFolder(absolute);
-    if (!fs.existsSync(absolute)) fs.mkdirSync(absolute, { recursive: true });
-    void kind;
-    return absolute;
-  } catch {
-    // Outside the parent boundary: record an explicit workspace grant (the
-    // main-process equivalent of the renderer's folder picker approval).
-    await authorizeWorkspaceFolder(absolute);
-    if (!fs.existsSync(absolute)) fs.mkdirSync(absolute, { recursive: true });
-    void kind;
-    return absolute;
+  const check = await assertWithinScope(absolute, parentRoot);
+  if (check.allowed) {
+    const resolved = check.resolved || absolute;
+    if (!fs.existsSync(resolved)) fs.mkdirSync(resolved, { recursive: true });
+    return resolved;
   }
+  // Outside the parent boundary: record an explicit workspace grant (the
+  // main-process equivalent of the renderer's folder picker approval).
+  // Fail closed when validation rejects the folder (system/home/root paths);
+  // never create or use an unauthorized folder.
+  const authorization = await authorizeWorkspaceFolder(absolute);
+  if (!authorization.valid) {
+    throw new Error(
+      authorization.error ||
+        `Folder "${absolute}" is outside the authorized boundary for this ${kind} and was not granted.`
+    );
+  }
+  const resolved = authorization.resolved || absolute;
+  if (!fs.existsSync(resolved)) fs.mkdirSync(resolved, { recursive: true });
+  void kind;
+  return resolved;
 }
 
 function flattenTeams(teams: OrgTeamNode[]): OrgTeamNode[] {

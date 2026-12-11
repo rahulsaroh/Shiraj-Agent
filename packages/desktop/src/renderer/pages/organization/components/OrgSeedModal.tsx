@@ -5,9 +5,11 @@
  */
 
 import React, { useState } from 'react';
-import { Modal, Input, Message } from '@arco-design/web-react';
+import { Modal, Input, Message, Button } from '@arco-design/web-react';
 import { Upload } from '@icon-park/react';
-import { useOrgStore } from '../store/useOrgStore';
+import { useTranslation } from 'react-i18next';
+import { applyOrgTemplateInStore, useOrgStore } from '../store/useOrgStore';
+import { ORG_TEMPLATES } from '../utils/defaultOrgSeed';
 
 type OrgSeedModalProps = {
   visible: boolean;
@@ -15,6 +17,7 @@ type OrgSeedModalProps = {
 };
 
 export const OrgSeedModal: React.FC<OrgSeedModalProps> = ({ visible, onClose }) => {
+  const { t } = useTranslation();
   const { hierarchy } = useOrgStore();
   const [jsonContent, setJsonContent] = useState(() => JSON.stringify(hierarchy, null, 2));
   const [importing, setImporting] = useState(false);
@@ -55,6 +58,44 @@ export const OrgSeedModal: React.FC<OrgSeedModalProps> = ({ visible, onClose }) 
       style={{ width: 620 }}
     >
       <div className='flex flex-col gap-10px'>
+        <div className='text-12px text-t-secondary'>
+          {t('team.organization.templatesDetails', {
+            defaultValue:
+              'Templates add departments, teams, and recommended roles with skills. Applying a template again skips anything that already exists and never overwrites your edits.',
+          })}
+        </div>
+        <div className='flex flex-col gap-6px'>
+          {ORG_TEMPLATES.map((template) => (
+            <div
+              key={template.id}
+              className='flex items-center justify-between gap-8px rounded-6px border border-border-2 bg-fill-2 p-8px'
+            >
+              <div className='min-w-0'>
+                <div className='text-12px font-semibold text-t-primary'>{template.name}</div>
+                <div className='truncate text-11px text-t-secondary'>{template.description}</div>
+              </div>
+              <Button
+                size='mini'
+                type='outline'
+                onClick={() => {
+                  const result = applyOrgTemplateInStore(template.id);
+                  setJsonContent(JSON.stringify(result.hierarchy, null, 2));
+                  Message.success(
+                    t('team.organization.templateApplied', {
+                      defaultValue:
+                        'Template applied: {{createdDepartments}} department(s) and {{createdMembers}} role(s) created; {{skipped}} item(s) already existed.',
+                      createdDepartments: result.createdDepartments.length,
+                      createdMembers: result.createdMembers.length,
+                      skipped: result.skippedDepartments.length + result.skippedMembers.length,
+                    })
+                  );
+                }}
+              >
+                {t('team.organization.templateApply', { defaultValue: 'Apply template' })}
+              </Button>
+            </div>
+          ))}
+        </div>
         <div className='text-12px text-t-secondary'>
           Configure or export the complete corporate hierarchy (Root CEO, Departments, Sub-Teams, Leaders, and
           Specialists).

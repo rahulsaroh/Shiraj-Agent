@@ -1,0 +1,9 @@
+{
+  "deliverChannels": "Send to Channels",
+  "delivered": "Delivered to: {{channels}}",
+  "navTitle": "Today — Morning Digest",
+  "refresh": "Refresh Digest",
+  "refreshed": "Daily digest updated",
+  "shortTitle": "Digest",
+  "title": "Today — Morning Digest ({{dateString}})"
+}

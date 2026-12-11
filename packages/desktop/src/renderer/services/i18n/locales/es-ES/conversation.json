@@ -130,7 +130,8 @@
     "idle": "Ingresa palabras clave para buscar mensajes",
     "empty": "No se encontraron mensajes coincidentes",
     "loadingMore": "Cargando más...",
-    "untitled": "Conversación sin título"
+    "untitled": "Conversación sin título",
+    "quickJump": "Quick Jump"
   },
   "dropdown": {
     "cliAgents": "Agentes CLI",
@@ -463,7 +464,8 @@
       "terminal": "Terminal",
       "explorer": "Explorador de archivos",
       "browser": "Navegador"
-    }
+    },
+    "openFolder": "Open Folder"
   },
   "minimap": {
     "searchAria": "Buscar en conversación",
@@ -508,6 +510,49 @@
       "recordingUnsupported": "La grabación en vivo no está disponible aquí. Por favor sube un archivo de audio",
       "transcriptionFailed": "Error en la transcripción de audio",
       "genericError": "Error en la entrada de voz. Por favor intenta de nuevo"
+    },
+    "jarvis": {
+      "title": "Jarvis Local Voice",
+      "handsFree": "Hands-Free VAD",
+      "autoSpeak": "Speak Replies (Kokoro)",
+      "bargeIn": "Interrupt on Speak",
+      "adaptiveMemory": "Learn & Adapt",
+      "voiceLabel": "Voice",
+      "languageLabel": "Speech Language",
+      "sttEngineLabel": "Speech Recognition",
+      "whisperModelLabel": "Local Model",
+      "geminiKeyLabel": "Gemini API Key (optional if env set)",
+      "viewMemories": "Learned Memories ({{count}})",
+      "stopSpeaking": "Mute",
+      "enableTooltip": "Enable Jarvis Local Voice Mode",
+      "disableTooltip": "Jarvis Voice: {{state}} (Click to stop)",
+      "settingsTooltip": "Jarvis Voice Settings",
+      "memoriesTitle": "Jarvis Learned Memories",
+      "clearMemories": "Clear All Memories",
+      "noMemories": "Talk naturally — Jarvis will remember your preferences and habits here.",
+      "hearing": "Hearing you...",
+      "state": {
+        "idle": "Idle",
+        "listening": "Listening",
+        "transcribing": "Transcribing",
+        "thinking": "Thinking",
+        "speaking": "Speaking",
+        "error": "Error"
+      }
+    },
+    "handy": {
+      "title": "Handy Dictate Anywhere",
+      "shortcutLabel": "Dictation Hotkey",
+      "autoSend": "Auto-send after dictation",
+      "globalHotkey": "Global OS Hotkey",
+      "showPill": "Show Floating Mic Pill",
+      "listening": "Listening…",
+      "transcribing": "Transcribing…",
+      "startTooltip": "Dictate anywhere ({{shortcut}})",
+      "stopTooltip": "Stop & transcribe",
+      "cancelTooltip": "Cancel (Esc)",
+      "settingsTooltip": "Handy Dictation Settings",
+      "copiedClipboard": "Transcribed & copied to clipboard (no input box focused)"
     }
   },
   "sideQuestion": {
@@ -888,5 +933,22 @@
     "toggleCard": "Execution & Tasks",
     "tabExecution": "Execution",
     "tabFiles": "Files"
-  }
+  },
+  "compareGenerating": "Generating response...",
+  "compareNoModels": "Configure at least one model provider in Settings to compare outputs.",
+  "compareNoResponse": "No response received.",
+  "compareOpenChat": "Open Chat",
+  "comparePromptPlaceholder": "Enter a prompt to test across two models side-by-side...",
+  "comparePromptRequired": "Enter a prompt to compare models.",
+  "compareReadyHint": "Output will appear here.",
+  "compareRun": "Compare Models",
+  "compareSelectModelPlaceholder": "Select model",
+  "compareSelectModels": "Select two models to compare.",
+  "compareTitle": "Side-by-Side Model Comparison",
+  "modelDisabled": "Model selection disabled",
+  "selectModel": "Select or enter custom model...",
+  "workspacePresetCustomPlaceholder": "Enter custom formatting, tone, or output rules...",
+  "workspacePresetDesc": "Choose a default output style for this workspace.",
+  "workspacePresetSaved": "Workspace output preset saved",
+  "workspacePresetTitle": "Workspace Output Preset"
 }

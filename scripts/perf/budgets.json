@@ -1,0 +1,31 @@
+{
+  "$comment": "R6 performance budgets. Enforced by scripts/perf/check-bundle-budgets.ts (bundle) and scripts/benchmark-startup.ts reports (startup/memory). Values are raw bytes/ms as measured on the R6 baseline machine (Windows 11, bun 1.4.2, node 26). Tighten as the bundle shrinks; never loosen without a note in docs/security/PERFORMANCE.md.",
+  "bundle": {
+    "vendorJsMaxBytes": 4800000,
+    "mainEntryMaxBytes": 1650000,
+    "totalJsMaxBytes": 13600000,
+    "measured": {
+      "date": "2026-12-11",
+      "vendorJsBytesBefore": 5241190,
+      "vendorJsBytesAfter": 4704967,
+      "mainEntryBytesBefore": 1643770,
+      "mainEntryBytesAfter": 1609630,
+      "totalJsBytesAfter": 13342249,
+      "note": "WavedromBlock lazy-loaded (React.lazy) and removed from the forced-vendor manualChunks rule: vendor -536,223 bytes (-10.2%), wavedrom now a 169.66 kB on-demand chunk. kokoro-js/onnx WASM were already lazy."
+    }
+  },
+  "startup": {
+    "medianTimeToInteractiveMsMax": 10000,
+    "source": "scripts/benchmark-startup.ts --output <json>"
+  },
+  "idleMemory": {
+    "mainRssMedianMaxBytes": 536870912,
+    "rendererUsedMedianMaxBytes": 268435456,
+    "source": "scripts/benchmark-startup.ts --with-memory"
+  },
+  "renderMessages": {
+    "messageCount": 5000,
+    "maxRenderMs": 5000,
+    "source": "tests/unit/perf/render5000Messages.dom.test.tsx (jsdom)"
+  }
+}

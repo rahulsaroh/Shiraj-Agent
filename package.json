@@ -1,6 +1,6 @@
 {
   "name": "shiraj-agent",
-  "version": "2.2.2",
+  "version": "2.2.3-beta.1",
   "description": "Transform your command-line AI agent into a modern, efficient AI Chat interface.",
   "keywords": [],
   "license": "Apache-2.0",
@@ -49,6 +49,7 @@
     "test:integration": "vitest run tests/integration",
     "test:packaged:i18n": "vitest run tests/integration/i18n-packaged.test.ts",
     "bench": "vitest bench",
+    "perf:budgets": "bunx tsx scripts/perf/check-bundle-budgets.ts",
     "bench:db": "bun test ./tests/bench/database.bench.bun.ts",
     "bench:report": "bunx tsx scripts/run-benchmarks.ts",
     "bench:startup": "bunx tsx scripts/benchmark-startup.ts",
@@ -65,6 +66,9 @@
     "test:e2e:team:lifecycle": "playwright test --config playwright.config.ts tests/e2e/cases/teams/team-agent-lifecycle.e2e.ts --reporter=list",
     "test:e2e:team:whitelist": "playwright test --config playwright.config.ts tests/e2e/cases/teams/team-whitelist.e2e.ts --reporter=list",
     "test:e2e:team:comm": "playwright test --config playwright.config.ts tests/e2e/cases/teams/team-communication.e2e.ts --reporter=list",
+    "test:e2e:a11y": "playwright test --config playwright.config.ts tests/e2e/cases/accessibility --reporter=list",
+    "test:e2e:visual": "playwright test --config playwright.config.ts tests/e2e/cases/visual --reporter=list",
+    "test:e2e:visual:update": "playwright test --config playwright.config.ts tests/e2e/cases/visual --update-snapshots --reporter=list",
     "test:e2e:installer:error-codes": "node scripts/smoke-installer-failure-messagebox.js --all-scenarios --auto-consent",
     "test:smoke:installer:failure-messagebox": "node scripts/smoke-installer-failure-messagebox.js",
     "test:smoke:installer:self-lock": "node scripts/smoke-installer-self-lock.js",
@@ -188,6 +192,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@electron/fuses": "^1.8.0",
     "@electron/notarize": "^3.1.0",
     "@playwright/test": "^1.58.2",

@@ -5,7 +5,7 @@
   justify-content: center;
   min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
-  background: var(--bg-1, linear-gradient(135deg, #97a0c5 0%, #596590 100%));
+  background: var(--bg-1);
   overflow: hidden;
 }
 
@@ -97,7 +97,7 @@ body.login-page-active {
   justify-content: flex-end;
   margin-bottom: 16px;
   font-size: 13px;
-  color: var(--text-secondary, #555);
+  color: var(--text-secondary);
 }
 
 .login-page__lang-label {
@@ -107,10 +107,10 @@ body.login-page-active {
 .login-page__lang-select {
   width: auto;
   padding: 6px 12px;
-  border: 1px solid var(--border-base, #ddd);
+  border: 1px solid var(--border-base);
   border-radius: 8px;
   background: var(--bg-base, white);
-  color: var(--text-primary, #333);
+  color: var(--text-primary);
   font-size: 13px;
   cursor: pointer;
   transition:
@@ -120,13 +120,13 @@ body.login-page-active {
 
 .login-page__lang-select:hover,
 .login-page__lang-select:focus {
-  border-color: #667eea;
+  border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
   outline: none;
 }
 
 .login-page__lang-select option {
-  color: #333;
+  color: var(--text-primary);
 }
 
 .login-page__header {
@@ -160,7 +160,7 @@ body.login-page-active {
 .login-page__title {
   font-size: 28px;
   font-weight: 700;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, var(--aou-6) 0%, var(--aou-8) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -170,7 +170,7 @@ body.login-page-active {
 
 .login-page__subtitle {
   font-size: 14px;
-  color: var(--text-secondary, #666);
+  color: var(--text-secondary);
   margin: 0;
   font-weight: 400;
 }
@@ -187,7 +187,7 @@ body.login-page-active {
   display: block;
   margin-bottom: 8px;
   font-weight: 600;
-  color: var(--text-primary, #333);
+  color: var(--text-primary);
   font-size: 14px;
 }
 
@@ -202,7 +202,7 @@ body.login-page-active {
   inset-inline-start: 14px;
   width: 16px;
   height: 16px;
-  color: #999;
+  color: var(--bg-6);
   pointer-events: none;
 }
 
@@ -212,20 +212,20 @@ body.login-page-active {
   padding-block: 10px;
   padding-inline-start: 44px;
   padding-inline-end: 14px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--border-base);
   border-radius: 12px;
   font-size: 15px;
   transition: all 0.3s;
-  background: white;
+  background: var(--bg-base);
 }
 
 .login-page__input:hover {
-  border-color: #667eea;
+  border-color: var(--primary);
 }
 
 .login-page__input:focus {
   outline: none;
-  border-color: #667eea;
+  border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
 }
 
@@ -238,7 +238,7 @@ body.login-page-active {
   border: none;
   background: transparent;
   cursor: pointer;
-  color: #999;
+  color: var(--bg-6);
   transition: color 0.3s;
   display: flex;
   align-items: center;
@@ -246,7 +246,7 @@ body.login-page-active {
 }
 
 .login-page__toggle-password:hover {
-  color: #667eea;
+  color: var(--primary);
 }
 
 .login-page__checkbox {
@@ -261,12 +261,12 @@ body.login-page-active {
   width: 16px;
   height: 16px;
   cursor: pointer;
-  accent-color: #667eea;
+  accent-color: var(--primary);
 }
 
 .login-page__checkbox label {
   font-size: 14px;
-  color: #666;
+  color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
 }
@@ -278,9 +278,9 @@ body.login-page-active {
   font-size: 15px;
   font-weight: 600;
   border-radius: 12px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, var(--aou-6) 0%, var(--aou-8) 100%);
   border: none;
-  color: white;
+  color: var(--text-white);
   cursor: pointer;
   transition: all 0.3s;
   display: flex;
@@ -342,21 +342,21 @@ body.login-page-active {
 }
 
 .login-page__message--error {
-  background-color: #fef2f2;
-  color: #dc2626;
-  border: 1px solid #fecaca;
+  background-color: var(--bg-1);
+  color: var(--danger);
+  border: 1px solid var(--danger);
 }
 
 .login-page__message--success {
-  background-color: #f0fdf4;
-  color: #16a34a;
-  border: 1px solid #bbf7d0;
+  background-color: var(--bg-1);
+  color: var(--success);
+  border: 1px solid var(--success);
 }
 
 .login-page__footer {
   text-align: center;
   padding-top: 20px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--border-light);
 }
 
 .login-page__footer-content {
@@ -365,11 +365,11 @@ body.login-page-active {
   justify-content: center;
   gap: 8px;
   font-size: 13px;
-  color: #999;
+  color: var(--bg-6);
 }
 
 .login-page__footer-divider {
-  color: #ddd;
+  color: var(--text-disabled);
 }
 
 @media (max-width: 600px) {

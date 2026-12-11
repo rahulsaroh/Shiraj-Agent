@@ -386,7 +386,9 @@ async function executeNewDirective(
     logs,
     stoppedByDepthLimit,
     conversationId:
-      resultPayload && typeof resultPayload === 'object' && typeof (resultPayload as { conversationId?: unknown }).conversationId === 'string'
+      resultPayload &&
+      typeof resultPayload === 'object' &&
+      typeof (resultPayload as { conversationId?: unknown }).conversationId === 'string'
         ? (resultPayload as { conversationId: string }).conversationId
         : undefined,
   };

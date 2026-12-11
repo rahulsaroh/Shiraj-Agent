@@ -16,7 +16,7 @@ export const DROPDOWN_SEARCH_THRESHOLD = 5;
 /** Trigger props for a Menu.SubMenu: fly out to the left, auto-flip when there is no room. */
 export const RUNTIME_SUBMENU_TRIGGER_PROPS = { position: 'lt', autoFitPosition: true } as const;
 
-type RuntimeSelectorModel = { id: string; label?: string; description?: string };
+type RuntimeSelectorModel = { id: string; label?: string; description?: string; badges?: string[] };
 
 /** A titled group of models (e.g. one provider), used by the grouped model list. */
 export type RuntimeSelectorModelGroup = { key: string; title: string; models: RuntimeSelectorModel[] };
@@ -128,7 +128,17 @@ export const RuntimeSelectorModelList: React.FC<{
       }}
     >
       <RuntimeSelectorCheckedItem selected={model.id === currentModelId} description={model.description}>
-        {model.label || model.id}
+        <span className='flex min-w-0 items-center gap-6px'>
+          <span className='truncate'>{model.label || model.id}</span>
+          {model.badges?.map((badge) => (
+            <span
+              key={badge}
+              className='shrink-0 rounded-4px bg-fill-3 px-4px py-1px text-10px leading-14px text-t-tertiary'
+            >
+              {badge}
+            </span>
+          ))}
+        </span>
       </RuntimeSelectorCheckedItem>
     </Menu.Item>
   );

@@ -404,7 +404,7 @@ const Layout: React.FC<{
   useEffect(() => {
     const unsubscribe = ipcBridge.application.logStream.on((entry) => {
       const prefix = `%c[Main:${entry.tag}]%c ${entry.message}`;
-      const style = 'color:#7c3aed;font-weight:bold';
+      const style = 'color:var(--aou-6);font-weight:bold';
       if (entry.level === 'error') {
         console.error(prefix, style, 'color:inherit', ...(entry.data !== undefined ? [entry.data] : []));
       } else if (entry.level === 'warn') {

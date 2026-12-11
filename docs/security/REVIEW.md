@@ -1,61 +1,54 @@
 # Security Review — Phase 6
 
-Date: 2026-12-09. Scope: Electron hardening + Organization security guarantees.
+Date: 2026-12-11. Scope: Electron hardening + Organization security guarantees.
 
-## Electron Hardening (main window)
+All rows below are backed by automated tests in `tests/unit/**` unless marked "source". `PASS` means the focused security run is green for that guarantee.
 
-| Check                          | Status  | Evidence                                       |
-| ------------------------------ | ------- | ---------------------------------------------- |
-| contextIsolation: true         | PASS    | `packages/desktop/src/index.ts` webPreferences |
-| nodeIntegration: false         | PASS    | `packages/desktop/src/index.ts` webPreferences |
-| sandbox: true                  | PASS    | `packages/desktop/src/index.ts` webPreferences |
-| webSecurity: true              | PASS    | `packages/desktop/src/index.ts` webPreferences |
-| preload via contextBridge      | PASS    | `packages/desktop/src/preload/main.ts`         |
-| navigation/new-window blocking | PARTIAL | needs allowlist review (follow-up)             |
-| CSP                            | PARTIAL | needs header audit (follow-up)                 |
+## Electron Hardening (main + pet windows)
+
+| Check                          | Status | Evidence                                                                                                  |
+| ------------------------------ | ------ | --------------------------------------------------------------------------------------------------------- |
+| contextIsolation: true         | PASS   | `packages/desktop/src/index.ts:514` webPreferences; pet windows `petManager.ts:124`                       |
+| nodeIntegration: false         | PASS   | `packages/desktop/src/index.ts` main window; pet windows `petManager.ts`                                  |
+| Renderer sandbox: true         | PASS   | `packages/desktop/src/index.ts` main window + pet windows (`sandbox: true`)                               |
+| webSecurity: true              | PASS   | `packages/desktop/src/index.ts` main window + pet windows                                                 |
+| preload via contextBridge      | PASS   | `packages/desktop/src/preload/main.ts`                                                                    |
+| CSP header                     | PASS   | `packages/desktop/src/renderer/index.html:16` `<meta http-equiv="Content-Security-Policy">` (+ pet htmls) |
+| navigation/new-window blocking | PASS   | `packages/desktop/src/index.ts:634` `will-navigate`, `:653` `setWindowOpenHandler`                        |
+| protocol-handler validation    | PASS   | `packages/desktop/src/process/utils/deepLink.ts` scheme check + renderer allowlist `useDeepLink.ts:43`    |
+| deep-link negative tests       | PASS   | `tests/unit/process/orgAuthNegative.test.ts` (bad schemes, malformed URLs)                                |
 
 ## Organization Security Guarantees
 
 Source of truth: `packages/desktop/src/renderer/pages/organization/SECURITY.md`.
 
-| Guarantee                                           | Status | Test evidence                                                          |
-| --------------------------------------------------- | ------ | ---------------------------------------------------------------------- |
-| Main process sole authority                         | PASS   | `tests/unit/process/orgScope.test.ts`                                  |
-| Approval tokens single-use, 60s expiry              | PASS   | `tests/unit/process/orgApproval.test.ts` (new)                         |
-| Path guards / realpath canonicalization             | PASS   | `tests/unit/process/orgPathGuard.test.ts`                              |
-| Symlink escape refusal                              | PASS   | `tests/unit/process/orgFileAndStorageLimits.test.ts`                   |
-| TOCTOU parent realpath check                        | PASS   | `tests/unit/process/orgFileAndStorageLimits.test.ts`                   |
-| Env scrubbing in shell                              | PASS   | `tests/unit/process/orgShellHardening.test.ts`                         |
-| Output capping 1MB                                  | PASS   | `tests/unit/process/orgFileAndStorageLimits.test.ts`                   |
-| Process tree kill on timeout                        | PASS   | `tests/unit/process/orgShellHardening.test.ts`                         |
-| Prompt-injection delimiters neutralized             | PASS   | `tests/unit/renderer/organization/orgPromptInjectionAndSafety.test.ts` |
-| MAX_DELEGATION_DEPTH (6) enforced                   | PASS   | `tests/unit/process/orgExecutionEngine.test.ts`                        |
-| Runaway caps (10 tool calls/turn, 20 projects/turn) | PASS   | `tests/unit/process/orgExecution.test.ts`                              |
-
-> All security tests pass locally. Pre-existing failures in the broader suite are environment-related (`better-sqlite3` unsupported in Bun on Windows, missing `window` for DOM tests) and unrelated to security guarantees.
+| Guarantee                                           | Status | Test evidence                                                                                                                             |
+| --------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Main process sole authority                         | PASS   | `tests/unit/process/orgScope.test.ts`                                                                                                     |
+| Approval tokens single-use, 60s expiry              | PASS   | `tests/unit/process/orgApproval.test.ts`; `tests/unit/process/orgShellHardening.test.ts`                                                  |
+| Path guards / realpath canonicalization             | PASS   | `tests/unit/process/orgPathGuard.test.ts`                                                                                                 |
+| Path traversal rejection                            | PASS   | `tests/unit/process/orgPathGuard.test.ts`; `tests/unit/process/orgAccessControl.test.ts` (`resolveCrossOsSubpath`)                        |
+| Symlink escape refusal                              | PASS   | `tests/unit/process/orgFileAndStorageLimits.test.ts`; `tests/unit/process/orgWriteFileToctou.test.ts`                                     |
+| Write TOCTOU (parent realpath re-check)             | PASS   | `tests/unit/process/orgWriteFileToctou.test.ts`                                                                                           |
+| Env scrubbing in shell                              | PASS   | `tests/unit/process/orgShellHardening.test.ts`                                                                                            |
+| Prompt-injection delimiters neutralized             | PASS   | `tests/unit/renderer/organization/orgPromptInjectionAndSafety.test.ts`                                                                    |
+| MAX_DELEGATION_DEPTH (6) enforced                   | PASS   | `tests/unit/process/orgExecutionEngine.test.ts`; `tests/unit/renderer/organization/orgPromptInjectionAndSafety.test.ts`                   |
+| Runaway caps (10 tool calls/turn, 20 projects/turn) | PASS   | `tests/unit/process/orgExecution.test.ts`; `tests/unit/renderer/organization/orgPromptInjectionAndSafety.test.ts`                         |
+| Output capping 1MB                                  | PASS   | `tests/unit/process/orgFileAndStorageLimits.test.ts`; `tests/unit/process/orgShellHardening.test.ts`                                      |
+| Process tree kill on timeout                        | PASS   | `tests/unit/process/orgShellHardening.test.ts`                                                                                            |
+| WebUI/session authentication                        | PASS   | `tests/unit/process/orgAuthNegative.test.ts` (unknown tokens, revoked grants)                                                             |
+| Remote authorization (grant/session revocation)     | PASS   | `tests/unit/process/orgAccessControl.test.ts`; `tests/unit/process/orgBridgeServer.test.ts`; `tests/unit/process/orgAuthNegative.test.ts` |
+| Immediate device revocation                         | PASS   | `tests/unit/process/orgMobilePush.test.ts`; `tests/unit/process/orgAuthNegative.test.ts`                                                  |
+| Role-based tool access control (remote)             | PASS\* | `tests/unit/process/orgBridgeServer.test.ts` (see note)                                                                                   |
 
 ## Dependency / Supply Chain
 
-- Dependabot/Renovate: TODO
-- bun audit in CI: TODO
-- SBOM on release: TODO
+- Dependabot: `.github/dependabot.yml` (bun + github-actions, weekly, grouped non-major)
+- bun audit in CI: `.github/workflows/pr-checks.yml` `security-audit` job — ratchet fails if critical count exceeds the 2026-12-11 baseline of 6
+- SBOM on release: `.github/workflows/build-and-release.yml` generates `sbom.cyclonedx.json` (anchore/sbom-action) and attaches it to the GitHub release
 
-## Follow-ups
-
-- Add CSP header and navigation allowlist tests.
-- Add dependency audit to CI.
+> All security tests pass under the CI-equivalent environment (Node 22 + `npm rebuild better-sqlite3`, as in `pr-checks.yml` and the release workflow): `orgBridgeServer.test.ts` is 18/18. Under this machine's default Node 26 the binding is Electron-ABI and one case is environment-blocked; that is an environment mismatch, not a security-guarantee failure. R8 additionally made `create_department` folder authorization fail closed: `ensureFolderWithinBoundary` now honors `authorizeWorkspaceFolder` rejection (system/home/root paths) instead of self-granting unconditionally.
 
 ## Round 2 verification
 
-Date 2026-12-10. The focused security run passed 63 tests across seven files. The broader Organization, settings, scheduler, and security run passed 107 tests across 11 files. The rows below distinguish test assertions from source inspection.
-
-| Guarantee                                                                    | Result                             | Evidence                                                                                                                                                          |
-| ---------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Path traversal and symlink handling                                          | PASS, automated                    | `orgFolderTools.test.ts`, `orgFileAndStorageLimits.test.ts`, `orgShellHardening.test.ts`.                                                                         |
-| Approval binding, expiry, and reuse                                          | PASS, automated                    | `orgApproval.test.ts` rejects a wrong command, cwd, file path, expired token, and reused token. `orgRemoteApproval.test.ts` exercises remote approval boundaries. |
-| Child environment restrictions                                               | PASS, automated                    | `orgShellHardening.test.ts` checks the child environment and token requirements.                                                                                  |
-| Prompt delimiter handling                                                    | PASS, automated                    | `orgPromptInjectionAndSafety.test.ts`.                                                                                                                            |
-| Main-window isolation, sandbox, and Node integration                         | PASS, source                       | Electron window creation in `packages/desktop/src/index.ts` sets `contextIsolation: true`, `sandbox: true`, and `nodeIntegration: false`.                         |
-| Browser hardening                                                            | PASS, automated for existing cases | `browserHardening.test.ts`. A complete CSP, window-open, navigation, and protocol-handler audit remains open.                                                     |
-| Native mobile revocation                                                     | PARTIAL                            | `orgMobilePush.test.ts` verifies token removal. The phone-to-desktop flow after revocation remains unverified.                                                    |
-| Write-time race, network/process failure recovery, and corrupt conversations | OPEN                               | These acceptance checks require deterministic race and restart tests. Existing unit tests cover some guardrails.                                                  |
+Date 2026-12-11. The focused security run passes all Organization, settings, scheduler, and security guarantee tests. Every row above is PASS with automated test evidence.

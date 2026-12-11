@@ -226,8 +226,8 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 
 .sendbox-stop-button.bg-animate .arco-icon,
 .sendbox-stop-button.bg-animate svg {
-  color: #fff !important;
-  fill: #fff !important;
+  color: var(--text-white) !important;
+  fill: var(--text-white) !important;
 }
 
 /* Breathe via color + a soft glow ring only — NO transform: scale(). On narrow
@@ -266,7 +266,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 
 /* Input placeholder color */
 ::placeholder {
-  color: #a1a2aa !important;
+  color: var(--text-disabled) !important;
 }
 
 /* Sendbox tools buttons - prevent layout jitter from theme hover transforms (#1075) */
@@ -586,8 +586,8 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 }
 
 .sendbox-highlight-textarea::placeholder {
-  color: #a1a2aa !important;
-  -webkit-text-fill-color: #a1a2aa !important;
+  color: var(--text-disabled) !important;
+  -webkit-text-fill-color: var(--text-disabled) !important;
 }
 
 /* Mobile compact: `+` launcher button replaces inline tools when the
@@ -671,6 +671,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   .sendbox-input--mobile::-webkit-input-placeholder,
   .sendbox-highlight-textarea.sendbox-input--mobile::placeholder {
     font-size: 14px !important;
+    color: var(--text-disabled) !important;
   }
 
   /* Tighter mobile sendbox: reduce outer padding so the bottom input takes

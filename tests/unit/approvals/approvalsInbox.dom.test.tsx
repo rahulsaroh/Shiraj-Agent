@@ -7,6 +7,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { ApprovalsInboxPage } from '@/renderer/pages/approvals/ApprovalsInboxPage';
 import { addInboxItem, clearInboxItems, type InboxApprovalItem } from '@/common/autonomy/approvalsInboxStore';
 
@@ -87,7 +88,11 @@ describe('ApprovalsInboxPage Component', () => {
     addInboxItem(itemAlpha);
     addInboxItem(itemBeta);
 
-    render(<ApprovalsInboxPage />);
+    render(
+      <MemoryRouter>
+        <ApprovalsInboxPage />
+      </MemoryRouter>
+    );
 
     // 1. Verify items from both teams are listed
     const cardAlpha = screen.getByTestId('approval-item-conf-team-alpha');
@@ -120,7 +125,11 @@ describe('ApprovalsInboxPage Component', () => {
     addInboxItem(itemAlpha);
     addInboxItem(itemBeta);
 
-    render(<ApprovalsInboxPage />);
+    render(
+      <MemoryRouter>
+        <ApprovalsInboxPage />
+      </MemoryRouter>
+    );
 
     // Approve item Alpha
     const btnApproveAlpha = screen.getByTestId('btn-approve-conf-team-alpha');

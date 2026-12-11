@@ -23,6 +23,7 @@ import { useOrgStore } from '../store/useOrgStore';
 import { WorkspaceFolderSelect } from '@renderer/components/workspace';
 import { MemberKnowledgePanel, KnowledgeChip } from '@/renderer/components/knowledge';
 import { useModelProviderList } from '@/renderer/hooks/agent/useModelProviderList';
+import { resolveAvailableOrgModel } from '../utils/modelConfig';
 import {
   authorizeOrgWorkspaceFolder,
   requestDepartmentFolder,
@@ -87,7 +88,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
   const [isKnowledgePanelOpen, setIsKnowledgePanelOpen] = useState(false);
   const [projectRepoIds, setProjectRepoIds] = useState<string[]>([]);
   const [draftProjectId] = useState(() => `proj-${Date.now()}`);
-  const [modelId, setModelId] = useState('claude-3-7-sonnet');
+  const [modelId, setModelId] = useState('');
   const [parentDeptId, setParentDeptId] = useState('');
   const [folderPath, setFolderPath] = useState('');
   const [folderPaths, setFolderPaths] = useState<string[]>([]);
@@ -141,19 +142,6 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
         });
       }
     }
-    // Fallback standard options if no providers yet configured
-    if (list.length === 0) {
-      list.push(
-        { label: 'Claude 3.7 Sonnet', value: 'claude-3-7-sonnet' },
-        { label: 'Claude 3.5 Sonnet', value: 'claude-3-5-sonnet' },
-        { label: 'Claude 3.5 Haiku', value: 'claude-3-5-haiku' },
-        { label: 'GPT-4o', value: 'gpt-4o' },
-        { label: 'GPT-4o Mini', value: 'gpt-4o-mini' },
-        { label: 'Gemini 2.0 Flash', value: 'gemini-2.0-flash' },
-        { label: 'DeepSeek V3', value: 'deepseek-chat' },
-        { label: 'DeepSeek R1', value: 'deepseek-reasoner' }
-      );
-    }
     if (modelId && !list.some((o) => o.value === modelId)) {
       list.unshift({
         label: `${t('common.customModel', { defaultValue: 'Custom Model' })}: ${modelId}`,
@@ -163,6 +151,14 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     }
     return list;
   }, [providers, getAvailableModels, formatModelLabel, modelId, t]);
+
+  useEffect(() => {
+    if (!visible || !modelId.trim() || !providers || providers.length === 0) return;
+    const resolved = resolveAvailableOrgModel({ modelId: modelId.trim() }, providers);
+    if (resolved && resolved.modelId !== modelId.trim()) {
+      setModelId(resolved.modelId);
+    }
+  }, [visible, modelId, providers]);
 
   const departmentOptions = useMemo(
     () => hierarchy.departments.map((d) => ({ label: d.name, value: d.id })),
@@ -240,7 +236,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setDescription('Chief Executive Command');
       setHeadName(rootCeo.ceoAgent.name);
       setHeadPrompt(rootCeo.ceoAgent.title ?? '');
-      setModelId(rootCeo.ceoAgent.model?.modelId ?? 'claude-3-7-sonnet');
+      setModelId(rootCeo.ceoAgent.model?.modelId ?? '');
       setFolderPath(rootCeo.workspacePath ?? '');
     } else if (entity === 'department') {
       const dept = data as OrgDepartmentNode;
@@ -259,7 +255,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setTeamParentId(team.parentTeamId ?? '');
       setHeadName(team.teamLeadAgent.name);
       setHeadPrompt(team.teamLeadAgent.title ?? '');
-      setModelId(team.teamLeadAgent.model?.modelId ?? 'claude-3-7-sonnet');
+      setModelId(team.teamLeadAgent.model?.modelId ?? '');
       setHrName(team.hrCoordinatorAgent?.name ?? '');
       setFolderPath(team.workspacePath ?? '');
       setFolderPaths(
@@ -274,7 +270,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setMemberName(member.name);
       setMemberRole(member.title ?? member.role);
       setMemberPrompt(member.systemPrompt ?? '');
-      setModelId(member.model?.modelId ?? 'claude-3-7-sonnet');
+      setModelId(member.model?.modelId ?? '');
       setMemberMcp(member.assistant_backend ?? '');
     } else if (entity === 'project') {
       const project = data as OrgProject;
@@ -393,7 +389,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           ...team.teamLeadAgent,
           name: headName.trim() || team.teamLeadAgent.name,
           title: headPrompt.trim() || team.teamLeadAgent.title,
-          model: { modelId: modelId.trim() || 'claude-3-7-sonnet' },
+          model: modelId.trim() ? { modelId: modelId.trim() } : team.teamLeadAgent.model,
         },
         ...(team.hrCoordinatorAgent
           ? {
@@ -703,13 +699,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-12px text-t-secondary'>Assigned AI Model (Root Default)</span>
-                <Select
-                  value={modelId}
-                  onChange={setModelId}
-                  placeholder='Select model for Root CEO...'
-                  showSearch
-                  allowCreate
-                >
+                <Select value={modelId} onChange={setModelId} placeholder='Select model for Root CEO...' showSearch>
                   {configuredModelOptions.map((opt) => (
                     <Select.Option key={opt.value} value={opt.value}>
                       {opt.label}
@@ -757,7 +747,6 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                   value={modelId || undefined}
                   onChange={(val) => setModelId(val ?? '')}
                   allowClear
-                  allowCreate
                   showSearch
                   placeholder={t('team.organization.inheritModel', { defaultValue: 'Inherit from Root CEO / default' })}
                 >
@@ -942,7 +931,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-12px text-t-secondary'>Assigned AI Bot Model (from App Settings)</span>
-                <Select value={modelId} onChange={setModelId} allowCreate placeholder='Select or type AI model'>
+                <Select value={modelId} onChange={setModelId} showSearch placeholder='Select AI model'>
                   {configuredModelOptions.map((opt) => (
                     <Select.Option key={opt.value} value={opt.value}>
                       {opt.label}
@@ -1040,7 +1029,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-12px text-t-secondary'>Assigned AI Bot Model (from App Settings)</span>
-                <Select value={modelId} onChange={setModelId} allowCreate placeholder='Select or type AI model'>
+                <Select value={modelId} onChange={setModelId} showSearch placeholder='Select AI model'>
                   {configuredModelOptions.map((opt) => (
                     <Select.Option key={opt.value} value={opt.value}>
                       {opt.label}
@@ -1114,7 +1103,6 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 <Select
                   value={modelId}
                   onChange={setModelId}
-                  allowCreate
                   showSearch
                   allowClear
                   placeholder={t('conversation.selectModel', { defaultValue: 'Select or enter custom model...' })}

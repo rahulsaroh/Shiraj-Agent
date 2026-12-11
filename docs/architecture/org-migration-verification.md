@@ -57,14 +57,14 @@ document as evidence that any real user profile was migrated.
 All of the following run against disposable temp databases/profiles —
 never the live profile:
 
-| Claim | Evidence |
-| --- | --- |
-| Backup artifacts written before import; import is idempotent | `orgPersistence.test.ts` — "backs up and imports a legacy bundle only once" (asserts backup files and that the backup DB reads back empty) |
-| Import never overwrites populated SQLite data | "preserves SQLite data if an import would overwrite it" |
-| Additive merge preserves existing SQLite project fields | "adds legacy projects to a populated profile while preserving existing SQLite project fields" |
-| Marker failure rolls back all imported rows; retry then succeeds | "rolls back all imported rows if the version marker cannot be committed" |
-| v41 columns added on a pre-v41 schema and re-run is a no-op | "migration v41 adds org_directives execution-target columns idempotently" |
-| Renderer refreshes from SQLite after main mutations | `orgReadModelRefresh.dom.test.tsx` (`org.stateChanged` → durable bundle applied) |
+| Claim                                                            | Evidence                                                                                                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backup artifacts written before import; import is idempotent     | `orgPersistence.test.ts` — "backs up and imports a legacy bundle only once" (asserts backup files and that the backup DB reads back empty) |
+| Import never overwrites populated SQLite data                    | "preserves SQLite data if an import would overwrite it"                                                                                    |
+| Additive merge preserves existing SQLite project fields          | "adds legacy projects to a populated profile while preserving existing SQLite project fields"                                              |
+| Marker failure rolls back all imported rows; retry then succeeds | "rolls back all imported rows if the version marker cannot be committed"                                                                   |
+| v41 columns added on a pre-v41 schema and re-run is a no-op      | "migration v41 adds org_directives execution-target columns idempotently"                                                                  |
+| Renderer refreshes from SQLite after main mutations              | `orgReadModelRefresh.dom.test.tsx` (`org.stateChanged` → durable bundle applied)                                                           |
 
 Run: `bunx vitest run tests/unit/process/orgPersistence.test.ts tests/unit/renderer/organization/orgReadModelRefresh.dom.test.tsx`
 

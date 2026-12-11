@@ -9,6 +9,13 @@
     <meta name="apple-mobile-web-app-title" content="Shiraj Agent" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#4E5969" />
+    <!-- Content Security Policy: lock the renderer down to its own resources and
+         the local backend. Inline scripts are retained for theme FOUC prevention;
+         external script injection and framing are blocked. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; frame-ancestors 'none'; base-uri 'self';"
+    />
     <link rel="icon" type="image/png" href="./pwa/icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./pwa/icon-180.png" />

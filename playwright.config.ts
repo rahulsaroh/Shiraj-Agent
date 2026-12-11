@@ -4,7 +4,15 @@ export default defineConfig({
   testDir: './tests/e2e',
   testMatch: '**/*.e2e.ts',
   timeout: 60_000,
-  expect: { timeout: 10_000 },
+  expect: {
+    timeout: 10_000,
+    // R4.9 visual regression thresholds (see tests/e2e/cases/visual).
+    toHaveScreenshot: {
+      maxDiffPixelRatio: 0.02,
+      animations: 'disabled',
+      caret: 'hide',
+    },
+  },
   fullyParallel: false, // Electron tests share one app instance
   retries: process.env.CI ? 1 : 0,
   workers: 1, // Must be 1: tests share a singleton Electron app instance

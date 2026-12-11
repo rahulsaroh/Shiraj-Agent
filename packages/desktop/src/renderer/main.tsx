@@ -118,6 +118,8 @@ import {
   showInstallationIntegrityModal,
 } from './components/layout/InstallationIntegrityDialog';
 import { createRuntimeInstallationReconciler } from './services/runtime/runtimeInstallationReconciler';
+import { CommandPalette, ShortcutCheatSheet, useCommandPalette } from './components/command-palette';
+import { OnboardingWizard } from './components/onboarding';
 
 // Arco ships several locales that predate its newer components: sections such
 // as Form, ColorPicker and the Calendar month/year formats are missing there.
@@ -342,6 +344,13 @@ const Config: React.FC<PropsWithChildren> = ({ children }) => {
 const Main = () => {
   const { ready } = useAuth();
   const [configReady, setConfigReady] = useState(false);
+  const {
+    commandPaletteOpen,
+    shortcutCheatSheetOpen,
+    closeCommandPalette,
+    closeShortcutCheatSheet,
+    openShortcutCheatSheet,
+  } = useCommandPalette();
 
   useEffect(() => {
     if (!ready) return;
@@ -358,13 +367,22 @@ const Main = () => {
   }
 
   return (
-    <Router
-      layout={
-        <ConversationHistoryProvider>
-          <Layout sider={<Sider />} />
-        </ConversationHistoryProvider>
-      }
-    />
+    <>
+      <Router
+        layout={
+          <ConversationHistoryProvider>
+            <Layout sider={<Sider />} />
+          </ConversationHistoryProvider>
+        }
+      />
+      <CommandPalette
+        visible={commandPaletteOpen}
+        onClose={closeCommandPalette}
+        onOpenShortcutCheatSheet={openShortcutCheatSheet}
+      />
+      <ShortcutCheatSheet visible={shortcutCheatSheetOpen} onClose={closeShortcutCheatSheet} />
+      <OnboardingWizard />
+    </>
   );
 };
 

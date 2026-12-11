@@ -166,12 +166,12 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({ run, onResume, onRerun
                 label={<div className='text-12px text-t-secondary font-mono mr-12px'>#{step.stepIndex + 1}</div>}
                 dotColor={
                   step.status === 'completed'
-                    ? '#00b42a'
+                    ? 'var(--success)'
                     : step.status === 'running'
-                      ? '#165dff'
+                      ? 'var(--primary)'
                       : step.status === 'failed'
-                        ? '#f53f3f'
-                        : '#86909c'
+                        ? 'var(--danger)'
+                        : 'var(--text-secondary)'
                 }
               >
                 <div

@@ -125,6 +125,8 @@ export function createPetWindow(): void {
       preload: path.join(PRELOAD_DIR, 'petPreload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
     },
   });
 
@@ -156,6 +158,8 @@ export function createPetWindow(): void {
       preload: path.join(PRELOAD_DIR, 'petHitPreload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
     },
   });
 

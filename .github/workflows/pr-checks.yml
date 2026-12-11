@@ -123,13 +123,88 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Run Gitleaks
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Job 1d: Dependency audit (R6). Ratchet: fail if critical vulnerabilities
+  # exceed the recorded baseline (6 critical on 2026-12-11, mostly transitive
+  # dev tooling). Lower the baseline as fixes land; raise only with justification.
+  security-audit:
+    name: Security Audit (bun audit)
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+          cache: true
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run bun audit (ratchet on critical count)
+        shell: bash
+        run: |
+          bun audit > bun-audit.txt 2>&1 || true
+          cat bun-audit.txt
+          critical=$(grep -oiE '[0-9]+ critical' bun-audit.txt | grep -oE '[0-9]+' | head -n 1)
+          critical=${critical:-0}
+          echo "bun audit critical vulnerabilities: $critical (baseline 6)"
+          if [ "$critical" -gt 6 ]; then
+            echo "::error::bun audit critical count $critical exceeds baseline 6. Fix dependencies or update the ratchet in pr-checks.yml with justification."
+            exit 1
+          fi
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bun-audit-report
+          path: bun-audit.txt
+          if-no-files-found: warn
+
+  # Job 1e: Performance budgets (R6). Builds the renderer and enforces
+  # scripts/perf/budgets.json (vendor/main/total JS). Startup and idle-memory
+  # budgets live in the same file and are checked against benchmark reports.
+  perf-budgets:
+    name: Performance Budgets
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+          cache: true
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run postinstall
+        run: npm run postinstall || true
+
+      - name: Build renderer bundle
+        run: bun run package
+
+      - name: Enforce bundle budgets
+        run: bun run perf:budgets
 
   # Job 2: Unit tests across all platforms
   unit-tests:

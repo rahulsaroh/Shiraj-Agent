@@ -398,14 +398,14 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
           aria-label={appTitle}
           title={appTitle}
         >
-          <div className='shrink-0 size-22px rounded-6px bg-[#00e676]/15 border border-[#00e676]/40 flex items-center justify-center shadow-[0_0_8px_rgba(0,230,118,0.25)]'>
+          <div className='shrink-0 size-22px rounded-6px bg-[var(--brand)]/15 border border-[var(--brand)]/40 flex items-center justify-center shadow-[0_0_8px_rgba(var(--brand-rgb),0.25)]'>
             <svg aria-hidden='true' className='w-3.5 h-3.5' viewBox='0 0 80 80' fill='none'>
               <path
                 d='M40 20 Q38 22 25 40 Q23 42 26 42 L30 42 Q32 40 40 30 Q48 40 50 42 L54 42 Q57 42 55 40 Q42 22 40 20'
-                fill='#00e676'
+                fill='var(--brand)'
               />
-              <circle cx='40' cy='46' r='3' fill='#00e676' />
-              <path d='M18 50 Q40 70 62 50' stroke='#00e676' strokeWidth='3.5' fill='none' strokeLinecap='round' />
+              <circle cx='40' cy='46' r='3' fill='var(--brand)' />
+              <path d='M18 50 Q40 70 62 50' stroke='var(--brand)' strokeWidth='3.5' fill='none' strokeLinecap='round' />
             </svg>
           </div>
         </Button>
@@ -526,7 +526,7 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
             {pendingCount > 0 && (
               <span
                 data-testid='titlebar-notifications-dot'
-                className='absolute top-8px right-8px size-6px rounded-full bg-[#00e676] shadow-[0_0_6px_#00e676]'
+                className='absolute top-8px right-8px size-6px rounded-full bg-[var(--danger)] shadow-[0_0_6px_var(--danger)]'
                 aria-hidden='true'
               />
             )}

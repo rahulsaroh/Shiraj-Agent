@@ -158,6 +158,8 @@ function createConfirmWindow(): void {
       preload: path.join(PRELOAD_DIR, 'petConfirmPreload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
     },
   });
 

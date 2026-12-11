@@ -573,7 +573,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                         {t('conversation.history.archiveProject')}
                       </span>
                     </Menu.Item>
-                    <Menu.Item key='delete' className='!text-[var(--color-danger-6,#f53f3f)]'>
+                    <Menu.Item key='delete' className='!text-[var(--color-danger-6)]'>
                       <span className='flex items-center gap-8px'>
                         <Delete theme='outline' size='14' />
                         {t('conversation.history.deleteProject')}

@@ -102,8 +102,7 @@ describe('org.stateChanged read-model refresh', () => {
 
     harness.bundle = bundleWithDepartment('Main Created Dept');
     act(() => {
-      for (const handler of harness.handlers)
-        handler({ type: 'org.stateChanged', payload: { timestamp: Date.now() } });
+      for (const handler of harness.handlers) handler({ type: 'org.stateChanged', payload: { timestamp: Date.now() } });
     });
 
     await vi.waitFor(() => {

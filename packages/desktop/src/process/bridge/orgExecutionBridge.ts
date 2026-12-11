@@ -16,7 +16,11 @@ import {
   resumeRun,
   isEngineBusy,
 } from '../services/org/orgExecutionEngine';
-import { canResumeOrgDirective, resolveOrgDirectivePermission, runOrgDirectiveStep } from '../services/org/orgExecutionService';
+import {
+  canResumeOrgDirective,
+  resolveOrgDirectivePermission,
+  runOrgDirectiveStep,
+} from '../services/org/orgExecutionService';
 import { startOrgMainScheduler } from '../services/org/orgMainScheduler';
 import { executeOrgStateTool, triggerReadyDependentTasksInMain } from '../services/org/orgStateToolExecutor';
 import { orgRunManager } from '../services/org/orgRunManager';
@@ -150,10 +154,7 @@ export function registerOrgExecutionBridge(): void {
 
   ipcMain.handle(
     'org:executeStateTool',
-    async (
-      _event,
-      params: unknown
-    ): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+    async (_event, params: unknown): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
       if (!isRecord(params) || typeof params.tool !== 'string' || !isRecord(params.args)) {
         return { ok: false, error: 'Invalid org:executeStateTool arguments' };
       }

@@ -40,9 +40,7 @@ export type BuildOrgSessionMcpParams = {
   depth?: number;
 };
 
-export async function buildOrgSessionMcpServer(
-  params: BuildOrgSessionMcpParams = {}
-): Promise<OrgSessionMcpServer> {
+export async function buildOrgSessionMcpServer(params: BuildOrgSessionMcpParams = {}): Promise<OrgSessionMcpServer> {
   const scriptPath = getBuiltinMcpScriptPath(BUILTIN_ORG_SCRIPT);
   if (!existsSync(scriptPath)) {
     throw new Error(`Organization tool server is missing: ${scriptPath}. Rebuild the built-in MCP servers.`);
