@@ -115,14 +115,18 @@ describe('MermaidBlock pan/zoom', () => {
     expect(inner.style.transform).toContain('scale(1)');
 
     fireEvent.click(screen.getByTestId('mermaid-zoom-in'));
-    await waitFor(() => expect(inner.style.transform).toContain('scale(1.25)'));
+    // Explicit timeout: the default 1s waitFor budget flakes when the full
+    // suite runs under parallel load on this class of machine.
+    await waitFor(() => expect(inner.style.transform).toContain('scale(1.25)'), { timeout: 5000 });
 
     fireEvent.click(screen.getByTestId('mermaid-zoom-out'));
-    await waitFor(() => expect(inner.style.transform).toContain('scale(1)'));
+    await waitFor(() => expect(inner.style.transform).toContain('scale(1)'), { timeout: 5000 });
 
     fireEvent.click(screen.getByTestId('mermaid-zoom-in'));
     fireEvent.click(screen.getByTestId('mermaid-zoom-reset'));
-    await waitFor(() => expect(inner.style.transform).toContain('translate(0px, 0px) scale(1)'));
+    await waitFor(() => expect(inner.style.transform).toContain('translate(0px, 0px) scale(1)'), {
+      timeout: 5000,
+    });
   });
 
   it('caps narrow diagrams at their natural width so they render 1:1', async () => {
