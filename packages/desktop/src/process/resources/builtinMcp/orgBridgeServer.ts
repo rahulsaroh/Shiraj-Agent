@@ -56,12 +56,16 @@ export type OrgRole = 'ceo' | 'department_head' | 'team_lead' | 'project_head';
 
 export interface OrgToolExecutionRequest {
   tool: string;
-  args: Record<string, any>;
+  args: Record<string, unknown>;
   role?: OrgRole;
   agentId?: string;
   deptId?: string;
+  teamId?: string;
   projectId?: string;
   deptWorkspacePath?: string;
+  /** Durable main-process run id owning this session (runaway counters, nested dispatch depth). */
+  runId?: string;
+  depth?: number;
   /** Project folder jail root for execution tools (defaults to deptWorkspacePath). */
   projectFolder?: string;
   /** Per-project approval policy for execution tools. */
@@ -76,9 +80,9 @@ export interface OrgToolExecutionResponse {
 
 type ToolExecutor = (
   tool: string,
-  args: Record<string, any>,
+  args: Record<string, unknown>,
   meta: { agentId?: string; role?: OrgRole; deptId?: string; projectId?: string; deptWorkspacePath?: string }
-) => Promise<any>;
+) => Promise<unknown>;
 
 type LiveStepListener = (data: { step: string; tool?: string; args?: unknown }) => void;
 
@@ -303,17 +307,30 @@ export function broadcastOrgLiveStep(data: { step: string; tool?: string; args?:
 
 async function forwardToolToRenderer(
   tool: string,
-  args: Record<string, any>,
-  meta: { agentId?: string; role?: OrgRole; deptId?: string; projectId?: string; deptWorkspacePath?: string }
+  args: Record<string, unknown>,
+  meta: {
+    agentId?: string;
+    role?: OrgRole;
+    deptId?: string;
+    teamId?: string;
+    projectId?: string;
+    deptWorkspacePath?: string;
+    runId?: string;
+    depth?: number;
+  }
 ): Promise<OrgToolExecutionResponse> {
   // If custom or in-memory executor is set (e.g. tests or direct bridge), use it
   if (customToolExecutor) {
     try {
       const res = await customToolExecutor(tool, args, meta);
-      if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+      const result = res as
+        | { success?: boolean; error?: string; result?: unknown }
+        | null
+        | undefined;
+      if (result && typeof result === 'object' && 'success' in result && result.success === false) {
         return {
           success: false,
-          error: res.error || 'Tool execution failed.',
+          error: result.error || 'Tool execution failed.',
           result: res,
         };
       }
@@ -326,63 +343,22 @@ async function forwardToolToRenderer(
     }
   }
 
-  // Forward to renderer window via Electron IPC
-  ensureIpcRegistered();
-  let targetWindow: BrowserWindow | null = null;
+  // Phase R2: org-state tools execute in the main process against SQLite.
+  // The renderer is a read model and never executes tool logic.
   try {
-    targetWindow = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null;
-  } catch {
-    targetWindow = null;
-  }
-
-  if (!targetWindow || targetWindow.isDestroyed()) {
+    const { executeOrgStateTool } = await import('@process/services/org/orgStateToolExecutor');
+    const result = await executeOrgStateTool(tool, args, meta);
+    const resultObj = result as { success?: boolean; error?: string } | null | undefined;
+    if (resultObj && typeof resultObj === 'object' && resultObj.success === false) {
+      return { success: false, error: resultObj.error || 'Tool execution failed.', result };
+    }
+    return { success: true, result };
+  } catch (err) {
     return {
       success: false,
-      error: 'No active application window found to handle organization tool execution.',
+      error: err instanceof Error ? err.message : String(err),
     };
   }
-
-  const callId = `tool-call-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-
-  const timeoutSeconds = tool === 'move_department' || tool === 'merge_departments' ? 3600 : 90;
-  return new Promise<OrgToolExecutionResponse>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      pendingCalls.delete(callId);
-      resolve({
-        success: false,
-        error: `Tool execution "${tool}" timed out waiting for renderer response (${timeoutSeconds}s).`,
-      });
-    }, timeoutSeconds * 1000);
-
-    pendingCalls.set(callId, {
-      resolve: (val) => {
-        clearTimeout(timeout);
-        if (val.success && val.result && typeof val.result === 'object') {
-          const resObj = val.result as { success?: boolean; error?: string };
-          if (resObj.success === false) {
-            resolve({
-              success: false,
-              error: resObj.error || 'Tool execution failed.',
-              result: val.result,
-            });
-            return;
-          }
-        }
-        resolve(val);
-      },
-      reject: (err) => {
-        clearTimeout(timeout);
-        reject(err);
-      },
-    });
-
-    targetWindow.webContents.send('org:execute-tool-call', {
-      callId,
-      tool,
-      args,
-      meta,
-    });
-  });
 }
 
 const MAX_RULE_PREVIEW_CHARS = 4000;
@@ -630,10 +606,13 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     agentId,
     role = 'ceo',
     deptId,
+    teamId,
     projectId,
     deptWorkspacePath,
     projectFolder,
     approvalPolicy,
+    runId,
+    depth,
   } = request;
 
   // 1. Role-based tool access control
@@ -786,17 +765,29 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
 
     let result;
     if (tool === 'list_dir') {
-      result = await executeListDir({ path: args.path }, ctx, { masterRoot });
+      result = await executeListDir({ path: String(args.path ?? '') }, ctx, { masterRoot });
     } else if (tool === 'read_file') {
-      result = await executeReadFile({ path: args.path }, ctx, { masterRoot, approvalToken: args.approvalToken });
+      result = await executeReadFile(
+        { path: String(args.path ?? '') },
+        ctx,
+        { masterRoot, approvalToken: args.approvalToken ? String(args.approvalToken) : undefined }
+      );
     } else if (tool === 'write_file') {
-      result = await executeWriteFile({ path: args.path, content: args.content }, ctx, { masterRoot });
+      result = await executeWriteFile({ path: String(args.path ?? ''), content: String(args.content ?? '') }, ctx, { masterRoot });
     } else {
-      result = await executeRunShell({ command: args.command, cwd: args.cwd, timeoutMs: args.timeoutMs }, ctx, {
-        masterRoot,
-        approvalToken: args.approvalToken,
-        projectId: projectId || 'unknown',
-      });
+      result = await executeRunShell(
+        {
+          command: String(args.command ?? ''),
+          cwd: args.cwd ? String(args.cwd) : undefined,
+          timeoutMs: typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined,
+        },
+        ctx,
+        {
+          masterRoot,
+          approvalToken: args.approvalToken ? String(args.approvalToken) : undefined,
+          projectId: projectId || 'unknown',
+        }
+      );
     }
 
     if (result.success) {
@@ -868,9 +859,9 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       (role === 'department_head' || role === 'team_lead') && deptWorkspacePath
         ? deptWorkspacePath
         : masterRoot || undefined;
-    const scanResult = await scanFolderCompact(args.path, {
-      depth: args.depth,
-      maxEntries: args.maxEntries,
+    const scanResult = await scanFolderCompact(args.path ? String(args.path) : undefined, {
+      depth: typeof args.depth === 'number' ? args.depth : undefined,
+      maxEntries: typeof args.maxEntries === 'number' ? args.maxEntries : undefined,
       allowedScope,
     });
     return {
@@ -959,10 +950,10 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
         };
       }
     } else {
-      // The renderer checks the selected department boundary before creating the project.
-      effectiveParentRoot = await resolveEffectiveScope(args.folder).catch(() => masterRoot!);
+      // The main process checks the selected department boundary before creating the project.
+      effectiveParentRoot = await resolveEffectiveScope(String(args.folder)).catch(() => masterRoot!);
     }
-    const check = await assertWithinScope(args.folder, effectiveParentRoot);
+    const check = await assertWithinScope(String(args.folder), effectiveParentRoot);
     if (!check.allowed) {
       return {
         success: false,
@@ -1089,8 +1080,8 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     broadcastOrgLiveStep({ step: `Asking user: ${args.question}`, tool, args });
   }
 
-  // Forward to renderer store
-  return await forwardToolToRenderer(tool, args, { role, agentId, deptId, projectId, deptWorkspacePath });
+  // Execute org-state tools in the main process (SQLite-backed)
+  return await forwardToolToRenderer(tool, args, { role, agentId, deptId, teamId, projectId, deptWorkspacePath, runId, depth });
 }
 
 /**

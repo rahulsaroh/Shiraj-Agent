@@ -9,10 +9,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { OrgConversation, OrgHierarchy, OrgProject } from '@/types/organization';
-import {
-  emitOrgPermissionRequest,
-  type OrgPermissionRequest,
-} from '@/renderer/pages/organization/utils/orgDelegationEngine';
+
+const { orgEventHandlers, decideDirectivePermissionMock } = vi.hoisted(() => ({
+  orgEventHandlers: [] as Array<(event: { type: string; payload?: Record<string, unknown> }) => void>,
+  decideDirectivePermissionMock: vi.fn(async () => true),
+}));
+
+function emitOrgEvent(type: string, payload: Record<string, unknown>): void {
+  for (const handler of orgEventHandlers) handler({ type, payload });
+}
 
 let storeState: Record<string, unknown>;
 
@@ -32,10 +37,16 @@ vi.mock('@/renderer/services/i18n', () => ({
   },
 }));
 
-vi.mock('@/renderer/pages/organization/utils/agentTurn', () => ({
-  runAgentTurn: vi.fn(),
-  buildAgentSystemContext: vi.fn(() => ''),
-}));
+vi.mock('@/renderer/pages/organization/utils/agentTurn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/renderer/pages/organization/utils/agentTurn')>();
+  return {
+    ...actual,
+    runAgentTurn: vi.fn(() => ({
+      events: (async function* () {})(),
+      cancel: vi.fn(async () => {}),
+    })),
+  };
+});
 
 vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
   useModelProviderList: () => ({
@@ -60,6 +71,11 @@ vi.mock('@/common', () => ({
       saveData: vi.fn(async () => undefined),
       loadData: vi.fn(async () => null),
       onLiveStep: vi.fn(() => () => {}),
+      onOrgEvent: vi.fn((cb: (event: { type: string; payload?: Record<string, unknown> }) => void) => {
+        orgEventHandlers.push(cb);
+        return () => {};
+      }),
+      decideDirectivePermission: decideDirectivePermissionMock,
     },
     conversation: { stop: { invoke: vi.fn() } },
     systemSettings: { languageChanged: { on: vi.fn(() => () => {}) } },
@@ -133,25 +149,24 @@ describe('Auto-approve permissions & Queue in OrgChatView', () => {
   });
 
   describe('Toggle persists across reload', () => {
-    it('persists mode changes to localStorage via setAutoApprovePermissionsInStore', () => {
+    it('persists mode changes via setAutoApprovePermissionsInStore (SQLite-backed read model)', () => {
+      // R2: the store no longer writes localStorage; SQLite via saveData is
+      // authoritative and the in-memory snapshot reflects the mode.
       setAutoApprovePermissionsInStore('all');
-      expect(JSON.parse(localStorage.getItem('aionui:org-auto-approve-permissions')!)).toBe('all');
       expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('all');
 
       setAutoApprovePermissionsInStore('read_only');
-      expect(JSON.parse(localStorage.getItem('aionui:org-auto-approve-permissions')!)).toBe('read_only');
       expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('read_only');
 
       setAutoApprovePermissionsInStore('off');
-      expect(JSON.parse(localStorage.getItem('aionui:org-auto-approve-permissions')!)).toBe('off');
       expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('off');
 
       // Boolean backwards compatibility
       setAutoApprovePermissionsInStore(true);
-      expect(JSON.parse(localStorage.getItem('aionui:org-auto-approve-permissions')!)).toBe('all');
+      expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('all');
 
       setAutoApprovePermissionsInStore(false);
-      expect(JSON.parse(localStorage.getItem('aionui:org-auto-approve-permissions')!)).toBe('off');
+      expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('off');
     });
   });
 
@@ -181,36 +196,29 @@ describe('Auto-approve permissions & Queue in OrgChatView', () => {
         </MemoryRouter>
       );
 
-      const respondReq1 = vi.fn().mockResolvedValue(undefined);
-      const req1: OrgPermissionRequest = {
-        id: 'req-1',
-        conversationId: 'conv-ceo-1',
-        callId: 'call-1',
-        msgId: 'msg-1',
-        description: 'Create file src/index.ts',
-        options: [{ option_id: 'allow_once', name: 'Allow Once', kind: 'allow_once' }],
-        agentName: 'Architect Agent',
-        toolName: 'create_file',
-        respond: respondReq1,
-      };
-
-      const respondReq2 = vi.fn().mockResolvedValue(undefined);
-      const req2: OrgPermissionRequest = {
-        id: 'req-2',
-        conversationId: 'conv-ceo-1',
-        callId: 'call-2',
-        msgId: 'msg-2',
-        description: 'Execute build command',
-        options: [],
-        agentName: 'Dev Agent',
-        toolName: 'exec_cmd',
-        respond: respondReq2,
-      };
-
-      // Emit both requests simultaneously
+      // Emit both requests simultaneously (brokered main-process events)
+      decideDirectivePermissionMock.mockClear();
       act(() => {
-        emitOrgPermissionRequest(req1);
-        emitOrgPermissionRequest(req2);
+        emitOrgEvent('org.approvalRequested', {
+          requestId: 'req-1',
+          conversationId: 'conv-ceo-1',
+          callId: 'call-1',
+          msgId: 'msg-1',
+          description: 'Create file src/index.ts',
+          options: [{ option_id: 'allow_once', name: 'Allow Once', kind: 'allow_once' }],
+          agentName: 'Architect Agent',
+          toolName: 'create_file',
+        });
+        emitOrgEvent('org.approvalRequested', {
+          requestId: 'req-2',
+          conversationId: 'conv-ceo-1',
+          callId: 'call-2',
+          msgId: 'msg-2',
+          description: 'Execute build command',
+          options: [],
+          agentName: 'Dev Agent',
+          toolName: 'exec_cmd',
+        });
       });
 
       // Verify req1 is displayed first
@@ -231,7 +239,11 @@ describe('Auto-approve permissions & Queue in OrgChatView', () => {
       });
 
       await waitFor(() => {
-        expect(respondReq1).toHaveBeenCalledWith('allow_once');
+        expect(decideDirectivePermissionMock).toHaveBeenCalledWith({
+          requestId: 'req-1',
+          allowed: true,
+          optionId: 'allow_once',
+        });
       });
 
       // Now req2 should immediately appear
@@ -248,7 +260,11 @@ describe('Auto-approve permissions & Queue in OrgChatView', () => {
       });
 
       await waitFor(() => {
-        expect(respondReq2).toHaveBeenCalledWith('deny');
+        expect(decideDirectivePermissionMock).toHaveBeenCalledWith({
+          requestId: 'req-2',
+          allowed: false,
+          optionId: undefined,
+        });
       });
 
       // Queue is now empty, card is gone

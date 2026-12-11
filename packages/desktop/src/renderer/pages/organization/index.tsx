@@ -18,7 +18,6 @@ import OrgChatView from './components/OrgChatView';
 import { OrgCommandCenter } from './commandCenter';
 import { OrgMasterFolderModal } from './components/OrgMasterFolderModal';
 import { useOrgStore } from './store/useOrgStore';
-import { startOrgAutomationScheduler } from './store/orgTaskAutoRunner';
 import { syncAssignmentRoster } from './store/orgBackendTeam';
 import { ORG_THEME_PALETTE } from './utils/orgTheme';
 import { flattenTeams } from './utils/orgCoherence';
@@ -113,9 +112,7 @@ export const OrganizationPage: React.FC = () => {
     }
   }, [orgViewMode, hasMountedCanvas]);
 
-  React.useEffect(() => {
-    return startOrgAutomationScheduler();
-  }, []);
+  // Automation (cron + recurring tasks) runs in the main process; nothing to start here.
 
   const shouldShowMasterModal = !hierarchy.rootCeo.workspacePath && !masterModalDismissed;
 

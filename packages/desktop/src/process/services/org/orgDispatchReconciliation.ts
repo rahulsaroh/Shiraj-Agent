@@ -1,0 +1,166 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Evidence-based reconciliation of interrupted Organization dispatch
+ * checkpoints (`dispatching` / `acknowledged`) against persisted backend
+ * conversation history. Completion is never inferred: a run is replayed
+ * only from recorded evidence, safely redispatched only when the backend
+ * proves the directive never arrived, and otherwise left interrupted.
+ * Extracted from orgExecutionService (Phase R2 file-size split).
+ */
+
+import { getOrgBackendPort, orgBackendJson as backendJson } from './orgBackendClient';
+
+const RECONCILE_POLL_TIMEOUT_MS = 120_000;
+export function frameText(frame: Record<string, unknown>): string {
+  if (typeof frame.content === 'string' && frame.content) return frame.content;
+  if (typeof frame.text === 'string' && frame.text) return frame.text;
+  if (typeof frame.data === 'string' && frame.data) return frame.data;
+  const data = frame.data as { content?: unknown; text?: unknown } | undefined;
+  if (typeof data?.content === 'string' && data.content) return data.content;
+  if (typeof data?.text === 'string' && data.text) return data.text;
+  return '';
+}
+export type DispatchCheckpoint = {
+  stage: 'prepared' | 'dispatching' | 'acknowledged' | 'finished';
+  conversationId: string;
+  workspace: string;
+  assistantId: string;
+  turnId?: string;
+  summary?: string;
+  targetType?: string;
+  targetId?: string;
+};
+type CoreConversation = {
+  id: string;
+  status?: string;
+  isProcessing?: boolean;
+  is_processing?: boolean;
+  runtime?: { is_processing?: boolean };
+  can_send_message?: boolean;
+  has_more_before?: boolean;
+  has_more_after?: boolean;
+  messages?: Array<Record<string, unknown>>;
+};
+
+/**
+ * Read a conversation plus its persisted messages page. The messages endpoint
+ * must be complete (`has_more_before/has_more_after === false` with an items
+ * array); a partial page is never treated as evidence for reconciliation.
+ */
+export async function readCoreConversation(conversationId: string): Promise<CoreConversation | undefined> {
+  if (!getOrgBackendPort()) return undefined;
+  try {
+    const route = `/api/conversations/${encodeURIComponent(conversationId)}`;
+    const conversation = await backendJson<CoreConversation>(route);
+    if (!conversation || typeof conversation !== 'object') return undefined;
+    const page = await backendJson<{
+      items?: Array<Record<string, unknown>>;
+      has_more_before?: boolean;
+      has_more_after?: boolean;
+    }>(`${route}/messages?limit=100&content_mode=full`);
+    if (page?.has_more_before !== false || page?.has_more_after !== false || !Array.isArray(page.items)) {
+      return undefined;
+    }
+    const processing = conversation.runtime?.is_processing ?? conversation.is_processing ?? conversation.isProcessing;
+    return { ...conversation, messages: page.items, is_processing: processing, isProcessing: processing };
+  } catch {
+    return undefined;
+  }
+}
+
+export function frameTurnId(frame: Record<string, unknown>): string | undefined {
+  return typeof frame.backend_turn_id === 'string' && frame.backend_turn_id ? frame.backend_turn_id : undefined;
+}
+
+function extractFinishedTurn(
+  conversation: CoreConversation,
+  afterUserIndex = -1
+): { turnId?: string; summary: string } | undefined {
+  const messages = conversation.messages ?? [];
+  const finished = messages
+    .map((frame, index) => ({ frame, index }))
+    .filter(
+      ({ frame, index }) =>
+        frame.position === 'left' &&
+        index > afterUserIndex &&
+        (frame.status === 'finish' || frame.type === 'finish') &&
+        frameText(frame).trim()
+    );
+  const last = finished[finished.length - 1];
+  if (!last) return undefined;
+  return { turnId: frameTurnId(last.frame), summary: frameText(last.frame) };
+}
+
+export async function reconcileAcknowledgedTurn(
+  value: DispatchCheckpoint
+): Promise<{ conversationId: string; turnId?: string; summary: string } | undefined> {
+  if (!value.turnId) return undefined;
+  const conversation = await readCoreConversation(value.conversationId);
+  if (!conversation) return undefined;
+  if (
+    conversation.id !== value.conversationId ||
+    conversation.status !== 'finished' ||
+    conversation.isProcessing !== false
+  ) {
+    return undefined;
+  }
+  const turn = (conversation.messages ?? []).filter((frame) => frameTurnId(frame) === value.turnId);
+  if (turn.some((frame) => frame.status === 'error' || frame.type === 'error')) return undefined;
+  const answers = turn
+    .filter(
+      (frame) =>
+        frame.position === 'left' && frame.status === 'finish' && (frame.type === 'text' || frame.type === 'content')
+    )
+    .map((frame) => frameText(frame))
+    .filter(Boolean);
+  return answers.length
+    ? { conversationId: value.conversationId, turnId: value.turnId, summary: answers.join('\n\n') }
+    : undefined;
+}
+
+export type DispatchReconciliation =
+  | { kind: 'finished'; conversationId: string; turnId?: string; summary: string }
+  | { kind: 'redispatch'; conversationId: string }
+  | { kind: 'unresolvable' };
+
+/**
+ * Reconcile a run whose process died in the `dispatching` window (after the
+ * checkpoint, around the backend POST). Evidence-based only:
+ * - matching user message exists + turn finished → finished (never re-send)
+ * - matching user message exists + still processing → wait, then extract
+ * - no matching user message + conversation idle → safe to dispatch again
+ * - anything else (missing conversation, ambiguous state) → unresolvable;
+ *   the run stays interrupted instead of inferring success or duplicating work.
+ */
+export async function reconcileDispatchingTurn(
+  value: DispatchCheckpoint,
+  directive: string
+): Promise<DispatchReconciliation> {
+  const conversation = await readCoreConversation(value.conversationId);
+  if (!conversation) return { kind: 'unresolvable' };
+  const messages = conversation.messages ?? [];
+  const userIndex = messages.findIndex(
+    (frame) => frame.position === 'right' && frameText(frame).trim() === directive.trim()
+  );
+  const processing = conversation.isProcessing === true || conversation.is_processing === true;
+  if (userIndex === -1) {
+    return processing ? { kind: 'unresolvable' } : { kind: 'redispatch', conversationId: value.conversationId };
+  }
+  const finished = extractFinishedTurn(conversation, userIndex);
+  if (finished) return { kind: 'finished', conversationId: value.conversationId, ...finished };
+  if (!processing) return { kind: 'unresolvable' };
+
+  const deadline = Date.now() + RECONCILE_POLL_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const polled = await readCoreConversation(value.conversationId);
+    if (!polled) return { kind: 'unresolvable' };
+    const done = extractFinishedTurn(polled, userIndex);
+    if (done) return { kind: 'finished', conversationId: value.conversationId, ...done };
+    if (!(polled.isProcessing === true || polled.is_processing === true)) return { kind: 'unresolvable' };
+  }
+  return { kind: 'unresolvable' };
+}

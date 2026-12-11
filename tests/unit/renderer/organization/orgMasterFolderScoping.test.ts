@@ -14,8 +14,6 @@ import {
   validateWithinMaster,
 } from '@/renderer/pages/organization/utils/orgPathUtils';
 import { ipcBridge } from '@/common';
-import { OrgDelegationEngine } from '@/renderer/pages/organization/utils/orgDelegationEngine';
-import type { OrgHierarchy } from '@/types/organization';
 
 describe('Organization Master Folder Scoping and Utilities', () => {
   afterEach(() => {
@@ -94,103 +92,6 @@ describe('Organization Master Folder Scoping and Utilities', () => {
       const res = await validateWithinMaster('/other/unrelated/directory', '/workspace/myorg');
       expect(res.valid).toBe(false);
       expect(res.error).toBeDefined();
-    });
-  });
-
-  describe('Automatic Subfolder Scaffolding via Root CEO Directives', () => {
-    function createHierarchyWithMaster(masterPath: string): OrgHierarchy {
-      const now = Date.now();
-      return {
-        rootCeo: {
-          id: 'root-ceo',
-          name: 'Global Executive HQ',
-          parentId: null,
-          lastActiveAt: now,
-          status: 'idle',
-          workspacePath: masterPath,
-          ceoAgent: {
-            id: 'agent-root-ceo',
-            canonicalAgentId: 'canonical-root-ceo',
-            name: 'Global Organization CEO',
-            role: 'ceo',
-            title: 'Chief Executive Officer',
-            assignedTeamIds: [],
-            lastActiveAt: now,
-            status: 'idle',
-          },
-        },
-        departments: [
-          {
-            id: 'dept-eng',
-            name: 'Engineering',
-            parentDepartmentId: 'root-ceo',
-            lastActiveAt: now,
-            status: 'idle',
-            workspacePath: `${masterPath}/departments/engineering`,
-            departmentCeoAgent: {
-              id: 'agent-head-eng',
-              canonicalAgentId: 'canonical-head-eng',
-              name: 'Engineering Head',
-              role: 'department_head',
-              assignedTeamIds: [],
-              lastActiveAt: now,
-              status: 'idle',
-            },
-            teams: [],
-            linkedProjects: [],
-          },
-        ],
-        lastUpdated: now,
-      };
-    }
-
-    it('auto-scaffolds department folder under master root when created via CEO directive', async () => {
-      const masterPath = '/home/company';
-      const hierarchy = createHierarchyWithMaster(masterPath);
-      const engine = new OrgDelegationEngine(hierarchy);
-
-      const result = await engine.executeDirective('Create department Growth Marketing');
-      expect(result.success).toBe(true);
-      expect(result.createdDepartments).toBeDefined();
-      expect(result.createdDepartments?.[0].workspacePath).toBe('/home/company/departments/growth-marketing');
-    });
-
-    it('auto-scaffolds team folder under master root when created via CEO directive', async () => {
-      const masterPath = '/home/company';
-      const hierarchy = createHierarchyWithMaster(masterPath);
-      const engine = new OrgDelegationEngine(hierarchy);
-
-      const result = await engine.executeDirective('Create team Frontend under Engineering');
-      expect(result.success).toBe(true);
-      expect(result.createdTeams).toBeDefined();
-      expect(result.createdTeams?.[0].team.workspacePath).toBe('/home/company/departments/engineering/frontend');
-    });
-
-    it('auto-scaffolds project folder under master root when created via CEO directive', async () => {
-      const masterPath = '/home/company';
-      const hierarchy = createHierarchyWithMaster(masterPath);
-      const engine = new OrgDelegationEngine(hierarchy);
-
-      const result = await engine.executeDirective('Create project Mobile Dashboard in department Engineering');
-      expect(result.success).toBe(true);
-      expect(result.createdProjects).toBeDefined();
-      expect(result.createdProjects?.[0].path).toBe('/home/company/projects/mobile-dashboard');
-    });
-
-    it('aborts explicit direct-message execution outside the org root when natively verified', async () => {
-      const masterPath = '/home/company';
-      const hierarchy = createHierarchyWithMaster(masterPath);
-      const engine = new OrgDelegationEngine(hierarchy);
-      const agent = hierarchy.rootCeo.ceoAgent;
-      vi.spyOn(ipcBridge.org, 'assertWithinScope').mockResolvedValue({
-        allowed: false,
-        reason: 'path outside allowed root',
-        resolved: '/tmp/escape',
-      });
-
-      await expect(engine.executeDirectMessage(agent, 'do work', '/tmp/escape', false)).rejects.toThrow(
-        /outside the organization root/i
-      );
     });
   });
 });

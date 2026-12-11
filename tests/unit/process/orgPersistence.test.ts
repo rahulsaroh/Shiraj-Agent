@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createInMemoryTestDb, createTestDatabase } from '../pipeline/testDbHelper';
 import type { ISqliteDriver } from '@/process/services/database/drivers/ISqliteDriver';
 import { ALL_MIGRATIONS, runMigrations } from '@/process/services/database/migrations';
+import { migration_v41 } from '@/process/services/database/migrations/migrationsV41';
 import { OrgStorageService } from '@/process/services/org/orgStorageService';
 import type { OrgStorageBundle, OrgAgentMember, OrgProject, OrgDepartmentNode } from '@/types/organization';
 
@@ -433,5 +434,27 @@ describe('Organization SQLite Persistence & Migration v33', () => {
     const projects = await service.getProjects('organization');
     expect(projects.some((p) => p.id === 'proj-valid')).toBe(true);
     expect(projects.some((p) => p.id === '')).toBe(false);
+  });
+
+  it('migration v41 adds org_directives execution-target columns idempotently', () => {
+    const columnNames = () =>
+      db
+        .prepare("SELECT name FROM pragma_table_info('org_directives')")
+        .all()
+        .map((row) => (row as { name?: unknown }).name);
+    const added = ['target_type', 'target_id', 'backend_conversation_id', 'files_json', 'system_prompt'];
+    expect(columnNames()).toEqual(expect.arrayContaining(added));
+
+    // Simulate a pre-v41 database, then run the v41 upgrade path.
+    for (const column of added) db.exec(`ALTER TABLE org_directives DROP COLUMN ${column}`);
+    expect(columnNames()).not.toEqual(expect.arrayContaining(added));
+
+    migration_v41.up(db);
+    expect(columnNames()).toEqual(expect.arrayContaining(added));
+
+    // Re-running is a no-op (guarded by pragma_table_info).
+    expect(() => migration_v41.up(db)).not.toThrow();
+    expect(columnNames()).toEqual(expect.arrayContaining(added));
+    expect(ALL_MIGRATIONS.at(-1)?.version).toBe(41);
   });
 });

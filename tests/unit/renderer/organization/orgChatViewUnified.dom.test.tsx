@@ -28,6 +28,7 @@ let storeState: Record<string, unknown>;
 vi.mock('@/renderer/pages/organization/store/useOrgStore', () => ({
   useOrgStore: () => storeState,
   getOrgStoreSnapshot: () => storeState,
+  flushPendingConversations: vi.fn(async () => true),
 }));
 
 vi.mock('@/renderer/pages/organization/utils/agentTurn', async (importOriginal) => {
@@ -86,7 +87,12 @@ const { openFolderWithMock, convUpdateMock } = vi.hoisted(() => ({
 vi.mock('@/common', () => ({
   ipcBridge: {
     shell: { openFolderWith: { invoke: openFolderWithMock } },
-    org: { saveData: vi.fn(async () => undefined), loadData: vi.fn(async () => null) },
+    org: {
+      saveData: vi.fn(async () => undefined),
+      loadData: vi.fn(async () => null),
+      onOrgEvent: vi.fn(() => () => {}),
+      decideDirectivePermission: vi.fn(async () => true),
+    },
     conversation: {
       stop: { invoke: vi.fn(async () => undefined) },
       update: { invoke: convUpdateMock },

@@ -434,12 +434,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
     directive: string;
     fromNodeId: string;
     toNodeId: string;
-    projectId: string;
-    departmentId: string;
-    teamId: string;
+    projectId?: string;
+    departmentId?: string;
+    teamId?: string;
+    targetType?: 'ceo' | 'department_head' | 'project_head' | 'team_lead' | 'member';
+    targetId?: string;
+    backendConversationId?: string;
+    files?: Array<{ path: string; name?: string }>;
+    systemPrompt?: string;
     idempotencyKey?: string;
     depth?: number;
   }) => ipcRenderer.invoke('org:runDirective', params),
+  orgExecuteStateTool: (params: {
+    tool: string;
+    args: Record<string, unknown>;
+    agentId?: string;
+    deptId?: string;
+    projectId?: string;
+  }) => ipcRenderer.invoke('org:executeStateTool', params),
+  orgDecideDirectivePermission: (params: { requestId: string; allowed: boolean; optionId?: string }) =>
+    ipcRenderer.invoke('org:decideDirectivePermission', params),
+  orgTriggerReadyDependentTasks: (params: { completedTaskId: string }) =>
+    ipcRenderer.invoke('org:triggerReadyDependentTasks', params),
   orgApprove: (params: { requestId: string; decision: 'allow' | 'allow_always' | 'deny'; alwaysAllow?: boolean }) =>
     ipcRenderer.invoke('org:approve', params),
   orgCancel: (params: { runId: string }) => ipcRenderer.invoke('org:cancel', params),

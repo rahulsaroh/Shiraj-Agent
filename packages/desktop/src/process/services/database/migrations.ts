@@ -9,6 +9,7 @@ import { createLogger } from '@/common/utils/logger';
 import { MIGRATIONS_V1_TO_13 } from './migrations/migrationsV1To13';
 import { MIGRATIONS_V14_TO_27 } from './migrations/migrationsV14To27';
 import { MIGRATIONS_V28_TO_40 } from './migrations/migrationsV28To40';
+import { MIGRATIONS_V41 } from './migrations/migrationsV41';
 
 const logger = createLogger('migrations');
 
@@ -25,7 +26,12 @@ export interface IMigration {
 /**
  * All migrations in order
  */
-export const ALL_MIGRATIONS: IMigration[] = [...MIGRATIONS_V1_TO_13, ...MIGRATIONS_V14_TO_27, ...MIGRATIONS_V28_TO_40];
+export const ALL_MIGRATIONS: IMigration[] = [
+  ...MIGRATIONS_V1_TO_13,
+  ...MIGRATIONS_V14_TO_27,
+  ...MIGRATIONS_V28_TO_40,
+  ...MIGRATIONS_V41,
+];
 
 /**
  * Get migrations needed to upgrade from one version to another

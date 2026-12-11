@@ -7,7 +7,7 @@
 import React, { useState } from 'react';
 import { Card, Button, Typography, Space, Input, Message } from '@arco-design/web-react';
 import { FolderClose, Check, Close, Edit, Peoples } from '@icon-park/react';
-import { executeOrgToolInStore } from '../store/orgToolExecutor';
+import { ipcBridge } from '@/common';
 import { recordApprovedLineupInStore } from '../store/useOrgStore';
 import type { ProposalCardData } from '../utils/rootCeoAgent';
 import type { OrgCreatedEntityRef } from '@/types/organization';
@@ -110,7 +110,7 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
       for (const dept of proposal.departments) {
         let deptId = '';
         if (dept.name && dept.folder) {
-          const deptRes = (await executeOrgToolInStore('create_department', {
+          const deptRes = (await ipcBridge.org.executeStateTool('create_department', {
             name: dept.name,
             folder: dept.folder,
             description: dept.description,
@@ -124,7 +124,7 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
         }
 
         for (const proj of dept.projects || []) {
-          const projRes = (await executeOrgToolInStore('create_project', {
+          const projRes = (await ipcBridge.org.executeStateTool('create_project', {
             departmentId: deptId || dept.name,
             name: proj.name,
             folder: proj.folder,
@@ -140,7 +140,7 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
       }
 
       for (const member of proposal.suggestedMembers || []) {
-        const memRes = (await executeOrgToolInStore('hire_member', {
+        const memRes = (await ipcBridge.org.executeStateTool('hire_member', {
           name: member.name,
           role: member.role,
         })) as { id: string; name: string };

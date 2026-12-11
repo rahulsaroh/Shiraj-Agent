@@ -47,6 +47,15 @@ export interface OrgEngineContext {
   departmentId?: string;
   teamId?: string;
   priority?: 'low' | 'normal' | 'high' | 'urgent';
+  /** R2: explicit execution target (CEO / department head / project head / team lead / member). */
+  targetType?: 'ceo' | 'department_head' | 'project_head' | 'team_lead' | 'member';
+  targetId?: string;
+  /** Existing AionCore conversation to continue (history preserved by the backend). */
+  backendConversationId?: string;
+  /** Attachment file refs forwarded to the backend message (paths only, renderer never reads them). */
+  files?: Array<{ path: string; name?: string }>;
+  /** Extra system prompt for a newly created backend conversation. */
+  systemPrompt?: string;
   /** Idempotency key: duplicate calls with the same key return the existing run. */
   idempotencyKey: string;
   /** Optional callback performing the actual agent-turn work for this directive. */
@@ -58,6 +67,13 @@ export interface OrgEngineContext {
     projectId?: string;
     departmentId?: string;
     teamId?: string;
+    targetType?: OrgEngineContext['targetType'];
+    targetId?: string;
+    backendConversationId?: string;
+    files?: OrgEngineContext['files'];
+    systemPrompt?: string;
+    fromNodeId?: string;
+    toNodeId?: string;
   }) => Promise<{ success: boolean; summary: string; resultPayload?: unknown }>;
 }
 
@@ -70,6 +86,8 @@ export interface OrgEngineResult {
   summary: string;
   logs: OrgEngineLog[];
   stoppedByDepthLimit: boolean;
+  /** Backend conversation used by the step, when the step reports one. */
+  conversationId?: string;
 }
 
 /** One delegation / execution step log entry. */
@@ -99,6 +117,11 @@ function directiveIdentity(ctx: OrgEngineContext): string {
     ctx.departmentId,
     ctx.projectId,
     ctx.teamId,
+    ctx.targetType,
+    ctx.targetId,
+    ctx.backendConversationId,
+    ctx.files?.map((f) => f.path),
+    ctx.systemPrompt,
   ]);
 }
 
@@ -263,6 +286,11 @@ async function executeNewDirective(
     directive: ctx.directive,
     depth,
     priority: ctx.priority,
+    targetType: ctx.targetType,
+    targetId: ctx.targetId,
+    backendConversationId: ctx.backendConversationId,
+    filesJson: ctx.files ? JSON.stringify(ctx.files) : undefined,
+    systemPrompt: ctx.systemPrompt,
   });
 
   const started = await runManager.startRun({
@@ -320,6 +348,13 @@ async function executeNewDirective(
       projectId: ctx.projectId,
       departmentId: ctx.departmentId,
       teamId: ctx.teamId,
+      targetType: ctx.targetType,
+      targetId: ctx.targetId,
+      backendConversationId: ctx.backendConversationId,
+      files: ctx.files,
+      systemPrompt: ctx.systemPrompt,
+      fromNodeId: ctx.fromNodeId,
+      toNodeId: ctx.toNodeId,
     });
     signal.throwIfAborted();
     success = step.success;
@@ -350,6 +385,10 @@ async function executeNewDirective(
     summary,
     logs,
     stoppedByDepthLimit,
+    conversationId:
+      resultPayload && typeof resultPayload === 'object' && typeof (resultPayload as { conversationId?: unknown }).conversationId === 'string'
+        ? (resultPayload as { conversationId: string }).conversationId
+        : undefined,
   };
   directiveResults.set(directiveId, { identity: directiveIdentity(ctx), result });
   return result;
@@ -395,6 +434,21 @@ export async function resumeRun(runId: string, runStep?: OrgEngineContext['runSt
   const directive = await runManager.getDirective(row.directiveId);
   if (!directive) return null;
 
+  let resumedFiles: OrgEngineContext['files'];
+  if (directive.filesJson) {
+    try {
+      const parsed: unknown = JSON.parse(directive.filesJson);
+      if (Array.isArray(parsed)) {
+        resumedFiles = parsed.filter(
+          (f): f is { path: string; name?: string } =>
+            Boolean(f) && typeof f === 'object' && typeof (f as { path?: unknown }).path === 'string'
+        );
+      }
+    } catch {
+      resumedFiles = undefined;
+    }
+  }
+
   return executeDirective({
     fromNodeId: directive.fromNodeId,
     toNodeId: directive.toNodeId,
@@ -403,6 +457,11 @@ export async function resumeRun(runId: string, runStep?: OrgEngineContext['runSt
     projectId: row.projectId,
     departmentId: row.departmentId,
     teamId: row.teamId,
+    targetType: directive.targetType as OrgEngineContext['targetType'],
+    targetId: directive.targetId,
+    backendConversationId: directive.backendConversationId,
+    files: resumedFiles,
+    systemPrompt: directive.systemPrompt,
     idempotencyKey: row.idempotencyKey,
     runStep,
   });

@@ -2,23 +2,29 @@
  * @license
  * Copyright 2026 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Renderer entry point for Organization chat turns (Phase R2).
+ *
+ * The renderer executes nothing: it composes the user-facing prompt fragments
+ * that only the UI knows (prior local history when there is no backend
+ * conversation yet, resume reconstruction, role guidance) and sends one typed
+ * `org.runDirective` command to the main process, which owns delegation,
+ * model/tool execution, approvals, budgets and run recovery.
  */
 
 import type { ChatFileRef } from '@/common/types/chatFile';
-import { OrgDelegationEngine } from './orgDelegationEngine';
-import { buildResumePromptWithContext, isResumeOrRetryPrompt, runCeoTurn, type CeoEvent } from './ceoExecutionService';
-import { buildOrgDirectory, getOrgDirectoryPrompt } from './orgDirectory';
+import { chatFileRefPath } from '@/common/types/chatFile';
+import { normalizeToolMessages } from '@/common/chat/normalizeToolCall';
 import type { ToolMessage } from '@/common/chat/normalizeToolCall';
 import { createAsyncEventQueue } from '@/common/utils';
 import { org } from '@/common/adapter/ipcBridge';
-import { memberHandbook } from '@/common/adapter/ipcBridge';
-import { buildOrgTeamKnowledge } from '../store/orgTeamKnowledge';
-import {
-  loadKnowledgeRepoMaps,
-  resolveEntityKnowledgeInstructions,
-  withKnowledgeTaskLock,
-} from '@/renderer/components/knowledge';
-import type { OrgAgentMember, OrgConversation, OrgHierarchy, OrgProject } from '@/types/organization';
+import type {
+  OrgAgentMember,
+  OrgConversation,
+  OrgConversationMessage,
+  OrgHierarchy,
+  OrgProject,
+} from '@/types/organization';
 
 export type OrgChatTargetType = 'ceo' | 'department_head' | 'project_head' | 'member';
 
@@ -45,14 +51,17 @@ export interface AgentTurnEvent {
     step?: { from: string; to: string; message: string };
     toolMessages?: ToolMessage[];
     durationMs?: number;
-    createdEntities?: CeoEvent['data']['createdEntities'];
+    createdEntities?: {
+      departments?: import('@/types/organization').OrgDepartmentNode[];
+      teams?: Array<{ departmentId: string; team: import('@/types/organization').OrgTeamNode }>;
+      projects?: OrgProject[];
+      members?: Array<{ teamId: string; member: OrgAgentMember }>;
+    };
     error?: string;
     finalSynthesis?: string;
     backendConversationId?: string;
   };
 }
-
-export type ExecutionMode = 'renderer' | 'main-process';
 
 export interface RunAgentTurnOptions {
   hierarchy: OrgHierarchy;
@@ -69,8 +78,6 @@ export interface RunAgentTurnOptions {
   isCeo?: boolean;
   onNodeStatusUpdate?: (nodeId: string, status: string) => void;
   signal?: AbortSignal;
-  /** Execution mode: 'renderer' (default, uses OrgDelegationEngine) or 'main-process' (uses IPC to org:runDirective) */
-  executionMode?: ExecutionMode;
   mainRun?: { key: string; resume: boolean };
 }
 
@@ -79,307 +86,137 @@ export interface RunAgentTurnResult {
   cancel: () => Promise<void>;
 }
 
-export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
-  const {
-    hierarchy,
-    projects,
-    threadId,
-    target,
-    userText,
-    files,
-    agent,
-    members,
-    workspacePath,
-    systemContext,
-    conversation,
-    isCeo,
-    onNodeStatusUpdate,
-    signal,
-    executionMode = 'renderer',
-  } = options;
+const RESUME_RETRY_PATTERN =
+  /^\s*(?:retry|try\s+again|resume(?:\s+(?:the\s+)?(?:task|prompt|work))?|continue(?:\s+(?:the\s+)?(?:task|prompt|work))?|go\s+on|proceed)\s*[.!]?\s*$/i;
 
-  // Main-process execution path: use IPC to org:runDirective
-  if (executionMode === 'main-process') {
-    return runAgentTurnMainProcess({
-      hierarchy,
-      projects,
-      threadId,
-      target,
-      userText,
-      files,
-      agent,
-      members: members ?? [],
-      workspacePath,
-      systemContext,
-      conversation,
-      isCeo,
-      onNodeStatusUpdate,
-      signal,
-      mainRun: options.mainRun,
-    });
+/** Returns true when the user typed a short retry/resume/continue command instead of repeating the task. */
+export function isResumeOrRetryPrompt(text: string): boolean {
+  return RESUME_RETRY_PATTERN.test(text);
+}
+
+/** Finds the most recent user message containing an actual task/prompt (excluding short retry/resume commands). */
+export function findLastSubstantiveUserMessage(messages: OrgConversationMessage[]): OrgConversationMessage | undefined {
+  return [...messages]
+    .toReversed()
+    .find((m) => m.role === 'user' && (m.files?.length || m.content?.trim()) && !isResumeOrRetryPrompt(m.content));
+}
+
+/** Returns true when a conversation message represents a halted, errored, or empty-reply turn. */
+export function isInterruptedErrorMessage(msg: OrgConversationMessage, haltedPrefix = 'Halted:'): boolean {
+  if (!msg.content) return false;
+  if (msg.role === 'system') {
+    return /^halted:/i.test(msg.content) || msg.content.startsWith(haltedPrefix);
+  }
+  if (msg.role === 'assistant') {
+    return (
+      /\[Error:\s*Agent\s+"[^"]+"\s+failed to respond/i.test(msg.content) ||
+      /^\s*\[Error:\s*Agent\s+/i.test(msg.content) ||
+      msg.content.includes('The agent finished without producing a reply')
+    );
+  }
+  return false;
+}
+
+/**
+ * Reconstructs the interrupted task context when resuming or retrying a failed/halted turn,
+ * so the model remembers the original request, any partial progress, and the error that occurred.
+ */
+export function buildResumePromptWithContext(
+  userText: string,
+  messages: OrgConversationMessage[],
+  rawUserText?: string
+): string {
+  const effectiveCommand = (rawUserText ?? userText).trim();
+  const originalRequest = findLastSubstantiveUserMessage(messages);
+  if (!originalRequest) return userText;
+
+  const originalIdx = messages.lastIndexOf(originalRequest);
+  const trailingMsgs = originalIdx >= 0 ? messages.slice(originalIdx + 1) : [];
+
+  const progressLines = trailingMsgs
+    .filter(
+      (m) =>
+        !isInterruptedErrorMessage(m) &&
+        ((m.role === 'assistant' && Boolean(m.content?.trim())) || (m.role === 'system' && Boolean(m.content?.trim())))
+    )
+    .map((m) => `${m.sender || m.role}: ${m.content.slice(0, 1200)}`)
+    .slice(-4);
+
+  const usedToolNames = Array.from(
+    new Set(
+      normalizeToolMessages(trailingMsgs.flatMap((m) => m.toolMessages ?? []))
+        .map((t) => t.name)
+        .filter((name): name is string => Boolean(name))
+    )
+  );
+  if (usedToolNames.length > 0) {
+    progressLines.push(`Tools already invoked before interruption: ${usedToolNames.join(', ')}`);
   }
 
-  const directoryDoc = buildOrgDirectory({ hierarchy, projects, members });
-  const directoryBlock = getOrgDirectoryPrompt(directoryDoc, {
-    conversationId: conversation?.backendConversationId || conversation?.id,
-  });
+  const lastErrorMsg = [...trailingMsgs].toReversed().find((m) => isInterruptedErrorMessage(m));
 
-  if ((isCeo || target.type === 'ceo') && conversation?.mode !== 'organization') {
-    const msgs = conversation?.messages || [];
-    const lastAssistantIdx = msgs.findLastIndex((m) => m.role === 'assistant');
-    const recentSystemMsgs = msgs
-      .slice(lastAssistantIdx >= 0 ? lastAssistantIdx + 1 : 0)
-      .filter((m) => m.role === 'system' && m.content);
+  const resumeBlockParts = [
+    '[Resume Interrupted Task]',
+    `Original user task:\n${originalRequest.content}`,
+    ...(progressLines.length > 0 ? [`Progress before interruption:\n${progressLines.join('\n\n')}`] : []),
+    ...(lastErrorMsg ? [`Previous attempt failed with:\n${lastErrorMsg.content}`] : []),
+    `User instruction: ${effectiveCommand || 'Resume and complete the task.'}`,
+    'Please resume and complete the original task from where it stopped without losing context.',
+  ];
+  const resumeBlock = resumeBlockParts.join('\n\n');
 
-    let effectivePrompt = `${directoryBlock}\n\n${userText}`;
-    if (recentSystemMsgs.length > 0) {
-      const systemContextPrefix = recentSystemMsgs.map((m) => m.content).join('\n\n');
-      effectivePrompt = `${directoryBlock}\n\n${systemContextPrefix}\n\n${userText}`;
+  if (rawUserText && userText.endsWith(rawUserText)) {
+    const prefix = userText.slice(0, userText.length - rawUserText.length);
+    return `${prefix}${resumeBlock}`;
+  }
+  return resumeBlock;
+}
+
+function buildRoleSystemPrompt(options: RunAgentTurnOptions): string | undefined {
+  const { agent, workspacePath, hierarchy, target } = options;
+  const resolvedWorkspace = workspacePath || agent.workspacePath || hierarchy.rootCeo.workspacePath || '';
+  let resolvedSystemPrompt = agent.systemPrompt || undefined;
+  if (agent.role === 'team_lead' && resolvedWorkspace) {
+    const basePrompt =
+      resolvedSystemPrompt ||
+      `You are ${agent.name}, Team Lead. Coordinate and address the user's directive directly.`;
+    if (!basePrompt.includes(resolvedWorkspace)) {
+      resolvedSystemPrompt = `${basePrompt}\n\nCurrent workspace folder: "${resolvedWorkspace}"\nWhen calling scan_folder or inspecting files, use this path: scan_folder({ path: "${resolvedWorkspace}" })\nYou have full access to inspect, read, create, and modify files (scan_folder, list_dir, read_file, write_file, run_shell) and manage project staffing (hire_member, assign_member, list_org).\nNEVER ask the user to run tools for you — call them yourself.`;
+    } else {
+      resolvedSystemPrompt = basePrompt;
     }
-
-    const effectiveCeoAgent: OrgAgentMember = {
-      ...hierarchy.rootCeo.ceoAgent,
-      model: agent.model || hierarchy.rootCeo.ceoAgent.model,
-      assistant_backend: agent.assistant_backend || hierarchy.rootCeo.ceoAgent.assistant_backend || 'aionrs',
-    };
-    const effectiveHierarchy: OrgHierarchy = {
-      ...hierarchy,
-      rootCeo: {
-        ...hierarchy.rootCeo,
-        ceoAgent: effectiveCeoAgent,
-      },
-    };
-
-    const ceo = runCeoTurn(threadId, effectivePrompt, {
-      hierarchy: effectiveHierarchy,
-      projects,
-      userPrompt: effectivePrompt,
-      rawUserText: userText,
-      files,
-      useRealExecution: true,
-      onNodeStatusUpdate,
-      signal,
-      conversationId: conversation?.backendConversationId,
-      conversation,
-    });
-    return {
-      events: (async function* () {
-        for await (const ev of ceo.events) {
-          // Map CeoEvent to AgentTurnEvent (convert fromName/toName to from/to)
-          let mapped: AgentTurnEvent;
-          if (ev.type === 'step' && ev.data.step) {
-            mapped = {
-              type: ev.type,
-              data: {
-                ...ev.data,
-                step: { from: ev.data.step.fromName, to: ev.data.step.toName, message: ev.data.step.message },
-              },
-            };
-          } else {
-            mapped = ev as unknown as AgentTurnEvent;
-          }
-          yield mapped;
-        }
-      })(),
-      cancel: ceo.cancel,
-    };
-  }
-
-  let cancelled = false;
-  let failed = false;
-  const queue = createAsyncEventQueue<AgentTurnEvent>();
-  const startedAt = Date.now();
-  let latestToolMessages: ToolMessage[] = [];
-  const cancel = async () => {
-    cancelled = true;
-    queue.close();
-  };
-
-  let engine: OrgDelegationEngine | null = null;
-  void (async () => {
-    onNodeStatusUpdate?.(agent.id, 'working');
-    try {
-      engine = new OrgDelegationEngine(hierarchy, undefined, undefined, onNodeStatusUpdate, {
-        projects,
-        onToolActivity: (toolMessages) => {
-          if (cancelled) return;
-          latestToolMessages = toolMessages;
-          queue.push({ type: 'tool-activity', data: { toolMessages } });
-        },
-      });
-
-      const convIdForKnowledge = conversation?.backendConversationId || conversation?.id;
-      const knowledgeMaps = await loadKnowledgeRepoMaps();
-      const enrichedDirectoryDoc = buildOrgDirectory({
-        hierarchy,
-        projects,
-        members,
-        knowledgeReposByMemberId: knowledgeMaps.byMemberId,
-        knowledgeReposByProjectId: knowledgeMaps.byProjectId,
-      });
-      const enrichedDirectoryBlock = getOrgDirectoryPrompt(enrichedDirectoryDoc, {
-        conversationId: convIdForKnowledge,
-      });
-
-      const targetProjectId = target.projectId || conversation?.projectId;
-      const targetProject = targetProjectId ? projects.find((p) => p.id === targetProjectId) : undefined;
-
-      let handbookBlock = '';
-      try {
-        const memberKey = `org:${agent.id}`;
-        const hb = await memberHandbook.getInjectedBlock({
-          memberKey,
-          conversationId: convIdForKnowledge,
-          model: agent.model?.modelId,
-        });
-        if (hb?.promptBlock) {
-          handbookBlock = hb.promptBlock;
-        }
-      } catch (err) {
-        console.warn('[agentTurn] Failed to load agent handbook:', err);
-      }
-
-      const knowledgeRes = await resolveEntityKnowledgeInstructions({
-        memberKey: `org:${agent.id}`,
-        memberName: agent.name,
-        projectId: targetProject?.id,
-        projectRepoIds: targetProject?.context?.repos,
-        conversationId: convIdForKnowledge,
-      });
-      const teamKnowledge =
-        agent.role === 'team_lead' && targetProject?.backendTeamId
-          ? await buildOrgTeamKnowledge(targetProject.backendTeamId)
-          : '';
-      const knowledgeBlock = [knowledgeRes.instructions, teamKnowledge].filter(Boolean).join('\n\n');
-
-      const priorMessages = !conversation?.backendConversationId
-        ? (conversation?.messages ?? [])
-            .slice(0, -1)
-            .filter((message) => message.role === 'user' || message.role === 'assistant')
-            .slice(-30)
-        : [];
-      const conversationHistory = priorMessages
-        .map((message) => `${message.role === 'user' ? 'User' : agent.name}: ${message.content}`)
-        .join('\n\n')
-        .slice(-24_000);
-      const promptBlocks = [
-        enrichedDirectoryBlock,
-        handbookBlock,
-        knowledgeBlock,
-        systemContext,
-        conversation?.mode === 'organization'
-          ? 'Organization staffing uses existing teammates assigned directly to projects. Use list_org to resolve people and projects, assign_member to staff a project, and assign_task to delegate.'
-          : '',
-        isCeo
-          ? 'For department relocation use move_department, for consolidating departments use merge_departments, and for moving existing projects or teams between departments use transfer_project or transfer_team. If the user asks to resume a department move, call move_department with resume: true. The desktop resumes its saved move and any unfinished workspace updates.'
-          : '',
-        conversationHistory ? `Previous conversation:\n${conversationHistory}` : '',
-      ].filter(Boolean);
-      const effectiveUserText = isResumeOrRetryPrompt(userText)
-        ? buildResumePromptWithContext(userText, conversation?.messages ?? [])
-        : userText;
-      const composedPrompt = `${promptBlocks.join('\n\n')}\n\n---\nUser: ${effectiveUserText}`;
-      // For Team Lead and Department Head agents in direct chat, inject workspace path into the system prompt
-      // so the agent knows which path and IDs to pass when calling scan_folder / create_project autonomously.
-      const resolvedWorkspace = workspacePath || agent.workspacePath || hierarchy.rootCeo.workspacePath || '';
-      let resolvedSystemPrompt = agent.systemPrompt || undefined;
-      if (agent.role === 'team_lead' && resolvedWorkspace) {
-        const basePrompt =
-          resolvedSystemPrompt ||
-          `You are ${agent.name}, Team Lead. Coordinate and address the user's directive directly.`;
-        // Inject workspace path into the prompt if it isn't already there
-        if (!basePrompt.includes(resolvedWorkspace)) {
-          resolvedSystemPrompt = `${basePrompt}\n\nCurrent workspace folder: "${resolvedWorkspace}"\nWhen calling scan_folder or inspecting files, use this path: scan_folder({ path: "${resolvedWorkspace}" })\nYou have full access to inspect, read, create, and modify files (scan_folder, list_dir, read_file, write_file, run_shell) and manage project staffing (hire_member, assign_member, list_org).\nNEVER ask the user to run tools for you — call them yourself.`;
-        } else {
-          resolvedSystemPrompt = basePrompt;
-        }
-      } else if (agent.role === 'department_head') {
-        const resolvedDeptId =
-          target.type === 'department_head'
-            ? target.id
-            : hierarchy.departments.find((d) => d.departmentCeoAgent?.id === agent.id)?.id || '';
-        const basePrompt =
-          resolvedSystemPrompt ||
-          `You are ${agent.name}, Department Head. Manage this department, discover projects under its folder, attach GitHub knowledge repositories, and coordinate teams directly.`;
-        const workspaceGuidance =
-          resolvedWorkspace && !basePrompt.includes(resolvedWorkspace)
-            ? `\n\nDepartment ID: "${resolvedDeptId}"\nDepartment workspace folder: "${resolvedWorkspace}"\nWhen asked to search or add projects under your department folder, call scan_folder({ path: "${resolvedWorkspace}", depth: 3 }) and automatically call create_project({ departmentId: "${resolvedDeptId}", name: "<project name>", folder: "<absolute subfolder path>" }) for every discovered project folder not already in list_org().`
-            : `\n\nDepartment ID: "${resolvedDeptId}"`;
-        const githubKnowledgeGuidance = !basePrompt.includes('attach_github_knowledge')
-          ? `\n\nGITHUB KNOWLEDGE & TEAM CREATION:
+  } else if (agent.role === 'department_head') {
+    const resolvedDeptId =
+      target.type === 'department_head'
+        ? target.id
+        : hierarchy.departments.find((d) => d.departmentCeoAgent?.id === agent.id)?.id || '';
+    const basePrompt =
+      resolvedSystemPrompt ||
+      `You are ${agent.name}, Department Head. Manage this department, discover projects under its folder, attach GitHub knowledge repositories, and coordinate teams directly.`;
+    const workspaceGuidance =
+      resolvedWorkspace && !basePrompt.includes(resolvedWorkspace)
+        ? `\n\nDepartment ID: "${resolvedDeptId}"\nDepartment workspace folder: "${resolvedWorkspace}"\nWhen asked to search or add projects under your department folder, call scan_folder({ path: "${resolvedWorkspace}", depth: 3 }) and automatically call create_project({ departmentId: "${resolvedDeptId}", name: "<project name>", folder: "<absolute subfolder path>" }) for every discovered project folder not already in list_org().`
+        : `\n\nDepartment ID: "${resolvedDeptId}"`;
+    const githubKnowledgeGuidance = !basePrompt.includes('attach_github_knowledge')
+      ? `\n\nGITHUB KNOWLEDGE & TEAM CREATION:
 - When the user gives a GitHub repo link and asks to mark/attach it to a teammate (or import skills) as knowledge, call attach_github_knowledge({ repoUrl: "<github url>", memberId: "<teammate name or ID>" }) (pass importSkills: true too if they ask to import SKILL.md skills into Shiraj Agent). This automatically downloads/clones the repo, scans its rules & skills, marks it trusted, and binds it to that teammate.
 - When the user gives a GitHub repo link and asks to create a team, teammates, or assistants around it:
   1. Call attach_github_knowledge({ repoUrl: "<github url>" }) first to download, trust, and inspect the repo's alwaysOnRules, onDemandSkills, and repoMap.
   2. Call list_assistants() to inspect existing catalog assistants and create_team({ departmentId: "${resolvedDeptId}", name: "<team name>" }) to create the team.
   3. Create teammates tailored to the repo's rules & skills using hire_member({ departmentId: "${resolvedDeptId}", teamId: "<teamId>", name, role, skills, systemPrompt, knowledgeRepoIds: ["<repo.id>"] }) or create_assistant({ departmentId: "${resolvedDeptId}", teamId: "<teamId>", name, description, skills, systemPrompt, knowledgeRepoIds: ["<repo.id>"] }) (or assign_existing_assistants + attach_github_knowledge({ repoId: "<repo.id>", memberIds: [...] })).
 - NEVER ask the user to clone, download, or attach the repository manually — call the tools yourself.`
-          : '';
-        resolvedSystemPrompt = `${basePrompt}${workspaceGuidance}${githubKnowledgeGuidance}`;
-      }
-
-      const response = await withKnowledgeTaskLock(knowledgeRes.repoIds, () =>
-        engine.executeDirectMessage(
-          agent,
-          composedPrompt,
-          resolvedWorkspace,
-          true,
-          resolvedSystemPrompt,
-          conversation?.backendConversationId,
-          targetProject?.id,
-          files
-        )
-      );
-
-      if (cancelled) return;
-
-      if (response) {
-        queue.push({ type: 'text-delta', data: { text: response } });
-      }
-      const finalTools = engine.lastToolMessages?.length ? engine.lastToolMessages : latestToolMessages;
-      queue.push({
-        type: 'done',
-        data: {
-          finalSynthesis: response || '',
-          backendConversationId: engine.lastBackendConversationId,
-          toolMessages: finalTools.length > 0 ? finalTools : undefined,
-          durationMs: Date.now() - startedAt,
-        },
-      });
-    } catch (err) {
-      if (cancelled) return;
-      failed = true;
-      queue.push({
-        type: 'error',
-        data: {
-          error: err instanceof Error ? err.message : String(err),
-          backendConversationId: engine?.lastBackendConversationId,
-        },
-      });
-    } finally {
-      onNodeStatusUpdate?.(agent.id, cancelled ? 'idle' : failed ? 'error' : 'recently_finished');
-      queue.close();
-    }
-  })();
-
-  return { events: queue.iterate(), cancel };
+      : '';
+    resolvedSystemPrompt = `${basePrompt}${workspaceGuidance}${githubKnowledgeGuidance}`;
+  }
+  return resolvedSystemPrompt;
 }
 
-/**
- * Main-process execution path for runAgentTurn.
- * Uses IPC to invoke org:runDirective on the main process.
- * This enables directive execution to survive renderer crashes.
- */
-function runAgentTurnMainProcess(options: RunAgentTurnOptions): RunAgentTurnResult {
+export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
   const {
-    hierarchy,
-    projects,
-    threadId,
     target,
     userText,
     files,
     agent,
-    members,
-    workspacePath,
     systemContext,
     conversation,
     isCeo,
@@ -392,102 +229,126 @@ function runAgentTurnMainProcess(options: RunAgentTurnOptions): RunAgentTurnResu
   const queue = createAsyncEventQueue<AgentTurnEvent>();
   const startedAt = Date.now();
   const idempotencyKey = options.mainRun?.key ?? crypto.randomUUID();
-  const runId = 'run-' + idempotencyKey;
-  let capturedFinalSynthesis = '';
+  const runId = `run-${idempotencyKey}`;
 
-  const cancel = async () => {
+  const cancel = async (): Promise<void> => {
     cancelled = true;
     queue.close();
-    await org.cancel({ runId }).catch(() => {});
+    await org.cancel({ runId }).catch((): void => undefined);
   };
 
   void (async () => {
     onNodeStatusUpdate?.(agent.id, 'working');
     try {
-      if (!options.mainRun?.resume && files?.length)
-        throw new Error('Main-process execution does not yet support attachments');
       if (signal?.aborted || cancelled) return;
-      // Build the directive text with full org context
-      const directoryDoc = buildOrgDirectory({ hierarchy, projects, members });
-      const directoryBlock = getOrgDirectoryPrompt(directoryDoc, {
-        conversationId: conversation?.backendConversationId || conversation?.id,
-      });
 
-      let effectivePrompt = `${directoryBlock}\n\n${systemContext}\n\n${userText}`;
+      const effectiveUserText = isResumeOrRetryPrompt(userText)
+        ? buildResumePromptWithContext(userText, conversation?.messages ?? [])
+        : userText;
 
-      // Resolve node IDs
+      // Prior local history is only needed when there is no reused backend
+      // conversation (the backend then owns continuity). Main builds the
+      // directory/handbook/knowledge context itself from SQLite.
+      const priorMessages = !conversation?.backendConversationId
+        ? (conversation?.messages ?? [])
+            .slice(0, -1)
+            .filter((message) => message.role === 'user' || message.role === 'assistant')
+            .slice(-30)
+        : [];
+      const conversationHistory = priorMessages
+        .map((message) => `${message.role === 'user' ? 'User' : agent.name}: ${message.content}`)
+        .join('\n\n')
+        .slice(-24_000);
+
+      const promptBlocks = [
+        systemContext,
+        conversation?.mode === 'organization'
+          ? 'Organization staffing uses existing teammates assigned directly to projects. Use list_org to resolve people and projects, assign_member to staff a project, and assign_task to delegate.'
+          : '',
+        isCeo
+          ? 'For department relocation use move_department, for consolidating departments use merge_departments, and for moving existing projects or teams between departments use transfer_project or transfer_team. If the user asks to resume a department move, call move_department with resume: true. The desktop resumes its saved move and any unfinished workspace updates.'
+          : '',
+        conversationHistory ? `Previous conversation:\n${conversationHistory}` : '',
+        effectiveUserText,
+      ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
+
       const fromNodeId =
         isCeo || target.type === 'ceo'
           ? 'root-ceo'
           : target.type === 'department_head'
-            ? hierarchy.rootCeo.id
+            ? options.hierarchy.rootCeo.id
             : target.type === 'project_head'
-              ? members.find((m) => m.id === target.id)?.departmentId || 'root-ceo'
+              ? agent.departmentId || 'root-ceo'
               : agent.departmentId || agent.assignedTeamIds?.[0] || 'root-ceo';
 
-      const toNodeId = target.id;
-
-      // Resolve project/department/team IDs
       const projectId = conversation?.projectId || (target.type === 'project_head' ? target.id : target.projectId);
-      const deptId = conversation?.departmentId || agent.departmentId;
+      const departmentId =
+        conversation?.departmentId ||
+        agent.departmentId ||
+        (target.type === 'department_head' ? target.id : undefined);
       const teamId = conversation?.teamId || agent.assignedTeamIds?.[0];
+      const targetType =
+        target.type === 'ceo'
+          ? 'ceo'
+          : target.type === 'department_head'
+            ? 'department_head'
+            : target.type === 'project_head'
+              ? 'project_head'
+              : agent.role === 'team_lead'
+                ? 'team_lead'
+                : 'member';
 
-      // Emit initial progress
       queue.push({
         type: 'step',
         data: { step: { from: 'System', to: agent.name, message: 'Directive dispatched to main process' } },
-      } as AgentTurnEvent);
-      onNodeStatusUpdate?.(agent.id, 'working');
+      });
 
-      // Invoke main process directive execution
       const runResult = options.mainRun?.resume
         ? await org.resumeDirective(runId)
         : await org.runDirective({
             fromNodeId,
-            toNodeId,
-            directive: effectivePrompt,
+            toNodeId: target.id,
+            directive: promptBlocks.join('\n\n'),
             depth: 0,
             projectId,
-            departmentId: deptId,
+            departmentId,
             teamId,
+            targetType: targetType as never,
+            targetId: agent.id,
+            backendConversationId: conversation?.backendConversationId,
+            files: files?.length
+              ? files.map((f) => ({
+                  path: chatFileRefPath(f),
+                  name: f.kind === 'local' ? f.path.split(/[\\/]/).pop() : undefined,
+                }))
+              : undefined,
+            systemPrompt: buildRoleSystemPrompt(options),
             idempotencyKey,
           });
 
       if (cancelled) return;
 
-      // Emit progress from logs
-      if (runResult.logs) {
-        for (const log of runResult.logs) {
-          queue.push({
-            type: 'step',
-            data: {
-              step: { from: log.fromNodeId, to: log.toNodeId, message: log.message },
-            },
-          } as AgentTurnEvent);
-        }
+      for (const log of runResult.logs ?? []) {
+        queue.push({
+          type: 'step',
+          data: { step: { from: log.fromNodeId, to: log.toNodeId, message: log.message } },
+        });
       }
-
-      capturedFinalSynthesis = runResult.summary;
 
       if (!runResult.success) {
         failed = true;
-        queue.push({
-          type: 'error',
-          data: {
-            error: runResult.summary,
-          },
-        });
+        queue.push({ type: 'error', data: { error: runResult.summary, backendConversationId: runResult.conversationId } });
         return;
       }
 
-      // Emit final synthesis
-      queue.push({ type: 'text-delta', data: { text: capturedFinalSynthesis } });
-
+      if (runResult.summary) {
+        queue.push({ type: 'text-delta', data: { text: runResult.summary } });
+      }
       queue.push({
         type: 'done',
         data: {
-          finalSynthesis: capturedFinalSynthesis,
-          toolMessages: undefined,
+          finalSynthesis: runResult.summary,
+          backendConversationId: runResult.conversationId,
           durationMs: Date.now() - startedAt,
         },
       });
@@ -496,9 +357,7 @@ function runAgentTurnMainProcess(options: RunAgentTurnOptions): RunAgentTurnResu
       failed = true;
       queue.push({
         type: 'error',
-        data: {
-          error: err instanceof Error ? err.message : String(err),
-        },
+        data: { error: err instanceof Error ? err.message : String(err) },
       });
     } finally {
       onNodeStatusUpdate?.(agent.id, cancelled ? 'idle' : failed ? 'error' : 'recently_finished');
@@ -531,7 +390,6 @@ export function buildAgentSystemContext(opts: {
     for (const folderPath of opts.workspacePaths) parts.push(`- ${folderPath}`);
     parts.push('Work across all assigned folders as needed. Keep file operations inside the listed folders.');
   }
-  // Remind Team Lead agents of their autonomous tool access
   if (opts.agent.role === 'team_lead' && opts.workspacePath) {
     parts.push('');
     parts.push(
@@ -544,7 +402,6 @@ export function buildAgentSystemContext(opts: {
     parts.push(`NEVER ask the user to run tools for you — call them yourself.`);
   }
 
-  // Remind Department Head agents of their autonomous tool access
   if (opts.agent.role === 'department_head') {
     parts.push('');
     parts.push(

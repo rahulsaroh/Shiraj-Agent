@@ -34,6 +34,12 @@ export interface OrgDirectiveRow {
   createdAt: number;
   completedAt?: number;
   parentDirectiveId?: string;
+  /** R2 (migration v41): full execution target for durable resume. */
+  targetType?: string;
+  targetId?: string;
+  backendConversationId?: string;
+  filesJson?: string;
+  systemPrompt?: string;
 }
 
 export interface OrgRunRow {
@@ -93,14 +99,20 @@ export class OrgRunManager {
     depth?: number;
     priority?: string;
     parentDirectiveId?: string;
+    targetType?: string;
+    targetId?: string;
+    backendConversationId?: string;
+    filesJson?: string;
+    systemPrompt?: string;
   }): Promise<boolean> {
     const db = await this.getDriver();
     const now = Date.now();
     try {
       db.prepare(
         `INSERT OR IGNORE INTO org_directives
-         (directive_id, from_node_id, to_node_id, directive, depth, priority, status, created_at, parent_directive_id)
-         VALUES (?, ?, ?, ?, ?, ?, 'planned', ?, ?)`
+         (directive_id, from_node_id, to_node_id, directive, depth, priority, status, created_at, parent_directive_id,
+          target_type, target_id, backend_conversation_id, files_json, system_prompt)
+         VALUES (?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         input.directiveId,
         input.fromNodeId,
@@ -109,7 +121,12 @@ export class OrgRunManager {
         input.depth ?? 0,
         input.priority ?? null,
         now,
-        input.parentDirectiveId ?? null
+        input.parentDirectiveId ?? null,
+        input.targetType ?? null,
+        input.targetId ?? null,
+        input.backendConversationId ?? null,
+        input.filesJson ?? null,
+        input.systemPrompt ?? null
       );
       return true;
     } catch (err) {
@@ -208,6 +225,11 @@ export class OrgRunManager {
       createdAt: Number(row.created_at),
       completedAt: row.completed_at == null ? undefined : Number(row.completed_at),
       parentDirectiveId: (row.parent_directive_id as string) ?? undefined,
+      targetType: (row.target_type as string) ?? undefined,
+      targetId: (row.target_id as string) ?? undefined,
+      backendConversationId: (row.backend_conversation_id as string) ?? undefined,
+      filesJson: (row.files_json as string) ?? undefined,
+      systemPrompt: (row.system_prompt as string) ?? undefined,
     };
   }
 

@@ -517,7 +517,12 @@ export function initSchema(db: ISqliteDriver): void {
     created_at INTEGER NOT NULL,
     updated_at INTEGER,
     completed_at INTEGER,
-    parent_directive_id TEXT
+    parent_directive_id TEXT,
+    target_type TEXT,
+    target_id TEXT,
+    backend_conversation_id TEXT,
+    files_json TEXT,
+    system_prompt TEXT
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS idx_org_directives_status ON org_directives(status)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_org_directives_created ON org_directives(created_at DESC)');
@@ -573,4 +578,4 @@ export function setDatabaseVersion(db: ISqliteDriver, version: number): void {
  * Current database schema version
  * Update this when adding new migrations in migrations.ts
  */
-export const CURRENT_DB_VERSION = 40;
+export const CURRENT_DB_VERSION = 41;

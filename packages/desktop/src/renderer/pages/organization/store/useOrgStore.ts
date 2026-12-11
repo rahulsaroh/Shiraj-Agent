@@ -70,7 +70,6 @@ const STORAGE_KEYS = {
   AGENT_TIMEOUT_SECONDS: 'aionui:org-agent-timeout-seconds',
   AUTO_APPROVE_PERMISSIONS: 'aionui:org-auto-approve-permissions',
   AUTO_RESUME_ON_ERROR: 'aionui:org-auto-resume-on-error',
-  ORG_EXECUTION_MODE: 'aionui:org-execution-mode',
 };
 
 let orgMutationQueue: Promise<unknown> = Promise.resolve();
@@ -94,12 +93,13 @@ function loadStored<T>(key: string, fallback: () => T): T {
   }
 }
 
-async function saveStoredWithRetry<T>(key: string, value: T, isRetry = false): Promise<boolean> {
+const pendingSavePromises = new Set<Promise<boolean>>();
+
+async function saveStoredWithRetryOnce<T>(key: string, value: T, isRetry = false): Promise<boolean> {
   try {
     const serialized = JSON.stringify(value);
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(key, serialized);
-    }
+    // Phase R2 read model: SQLite (main) is the source of truth. Renderer
+    // localStorage is a legacy import source only and is never written.
     const savePromise = ipcBridge.org?.saveData?.(key, serialized);
     if (savePromise) {
       const ok = await savePromise;
@@ -120,6 +120,23 @@ async function saveStoredWithRetry<T>(key: string, value: T, isRetry = false): P
     }
     console.warn(`[useOrgStore] Persistence error: failed to save key "${key}":`, err);
     return false;
+  }
+}
+
+async function saveStoredWithRetry<T>(key: string, value: T, isRetry = false): Promise<boolean> {
+  const promise = saveStoredWithRetryOnce(key, value, isRetry);
+  pendingSavePromises.add(promise);
+  try {
+    return await promise;
+  } finally {
+    pendingSavePromises.delete(promise);
+  }
+}
+
+/** Wait for in-flight renderer saves so a durable refresh never reads stale SQLite state. */
+async function drainPendingSaves(): Promise<void> {
+  while (pendingSavePromises.size > 0) {
+    await Promise.allSettled(pendingSavePromises);
   }
 }
 
@@ -285,8 +302,6 @@ export type OrgQueuedTask = {
 
 export type AutoApprovePermissionsMode = 'off' | 'read_only' | 'all';
 
-export type OrgExecutionMode = 'renderer' | 'main-process';
-
 type OrgStoreState = {
   activeScope: OrgScope;
   hierarchy: OrgHierarchy;
@@ -298,7 +313,6 @@ type OrgStoreState = {
   autoApprovePermissions: AutoApprovePermissionsMode;
   orgAgentTimeoutSeconds: number;
   autoResumeOnError: boolean;
-  orgExecutionMode: OrgExecutionMode;
   nodeStatuses: Record<string, OrgNodeStatus>;
   hoveredCanonicalAgentId: string | null;
   selectedCanonicalAgentId: string | null;
@@ -579,10 +593,7 @@ function createInitialState(): OrgStoreState {
       return 'off';
     })(),
     autoResumeOnError: loadStored<boolean>(STORAGE_KEYS.AUTO_RESUME_ON_ERROR, () => false) === true,
-    orgExecutionMode: (() => {
-      const loaded = loadStored<unknown>(STORAGE_KEYS.ORG_EXECUTION_MODE, () => 'renderer');
-      return loaded === 'main-process' ? 'main-process' : 'renderer';
-    })(),
+
     nodeStatuses: {},
     hoveredCanonicalAgentId: null,
     selectedCanonicalAgentId: null,
@@ -706,6 +717,59 @@ function applyOrgEvent(state: OrgStoreState, event: { type: string; payload: unk
     }
     default:
       return state;
+  }
+}
+
+let refreshRunning = false;
+let refreshQueued = false;
+
+/**
+ * Refresh the renderer read model from SQLite after a main-process mutation
+ * (`org.stateChanged`). Main is the source of truth for org structure; the
+ * renderer re-reads the durable bundle instead of executing anything itself.
+ * In-flight renderer saves are drained first so the refresh cannot clobber
+ * an optimistic local update with a stale bundle.
+ */
+async function refreshFromPersistentStore(): Promise<void> {
+  if (refreshRunning) {
+    refreshQueued = true;
+    return;
+  }
+  refreshRunning = true;
+  try {
+    do {
+      refreshQueued = false;
+      await drainPendingSaves();
+      const durable = (await ipcBridge.org.getFullBundle()) as OrgStorageBundle | null;
+      if (!durable?.hierarchy) continue;
+      const active = globalState.activeScope;
+      projectsByScope.organization = durable.projects.filter((project) => belongsToScope(project, 'organization'));
+      projectsByScope.workplace = durable.projects.filter((project) => belongsToScope(project, 'workplace'));
+      if (durable.conversations) {
+        conversationsByScope.organization = durable.conversations.filter((chat) =>
+          belongsToScope(chat, 'organization')
+        );
+        conversationsByScope.workplace = durable.conversations.filter((chat) => belongsToScope(chat, 'workplace'));
+      }
+      const chats = conversationsByScope[active] ?? globalState.conversations;
+      const current = globalState.selectedConversationId;
+      const selectedConversationId = chats.some((chat) => chat.id === current) ? current : (chats[0]?.id ?? null);
+      globalState = {
+        ...globalState,
+        hierarchy: sanitizeHierarchyTransientStatuses(durable.hierarchy),
+        members: durable.members ?? globalState.members,
+        cronJobs: durable.cronJobs ?? globalState.cronJobs,
+        projects: projectsByScope[active] ?? globalState.projects,
+        conversations: chats,
+        selectedConversationId,
+        openConversationIds: globalState.openConversationIds.filter((id) => chats.some((chat) => chat.id === id)),
+      };
+      notify();
+    } while (refreshQueued);
+  } catch {
+    // Read-model refresh is best-effort; the next stateChanged/hydration re-syncs.
+  } finally {
+    refreshRunning = false;
   }
 }
 
@@ -1157,51 +1221,23 @@ export async function runOrgCronJobImperative(jobId: string): Promise<void> {
   try {
     const sourceBackendTeamId = proj?.backendTeamId || orgTeam?.backendTeamId;
     if (sourceBackendTeamId && job.freshSession !== false) {
-      const { dispatchFreshTeamRun } = await import('./orgTaskAutoRunner');
-      await dispatchFreshTeamRun({
-        sourceBackendTeamId,
-        orgTeam: orgTeam ?? targetTeam,
-        departmentId: dept.id,
-        projectId: proj?.id,
-        teamId: orgTeam?.id,
-        title: job.name,
-        directive: job.taskDirective,
+      await ipcBridge.team.sendMessage.invoke({
+        team_id: sourceBackendTeamId,
+        input: job.taskDirective,
       });
     } else {
-      // Dynamically import to avoid a circular dependency (orgDelegationEngine
-      // imports from this store).
-      const { OrgDelegationEngine } = await import('../utils/orgDelegationEngine');
-      const engine = new OrgDelegationEngine(
-        globalState.hierarchy,
-        (_log) => {
-          // Step events surface via node status / UI polling; keep lightweight here.
-        },
-        undefined,
-        setOrgNodeStatus,
-        {
-          simulationMode: false,
-          projects: globalState.projects,
-          autoApprovePermissions: globalState.autoApprovePermissions,
-        }
-      );
-
-      const workspacePath =
-        proj?.workspacePath ||
-        proj?.path ||
-        orgTeam?.workspacePath ||
-        dept.workspacePath ||
-        globalState.hierarchy.rootCeo.workspacePath ||
-        '';
-
-      const result = await engine.executeDirective(
-        job.taskDirective,
-        dept.id,
-        orgTeam?.id,
-        proj?.id,
-        true,
-        workspacePath
-      );
-
+      const result = await ipcBridge.org.runDirective({
+        fromNodeId: globalState.hierarchy.rootCeo.ceoAgent.id,
+        toNodeId: proj ? proj.id : dept.id,
+        directive: job.taskDirective,
+        depth: 0,
+        projectId: proj?.id,
+        departmentId: dept.id,
+        teamId: orgTeam?.id,
+        targetType: proj ? 'project_head' : 'department_head',
+        targetId: proj?.id || dept.id,
+        idempotencyKey: `cron-manual:${job.id}:${runNowMs}`,
+      });
       if (!result.success) {
         affectedIds.forEach((id) => setOrgNodeStatus(id, 'error'));
         return;
@@ -1224,6 +1260,58 @@ export async function runOrgCronJobImperative(jobId: string): Promise<void> {
   });
 }
 
+/**
+ * Dispatch a queued OrgTask through the main process (Phase R2): task status
+ * transitions stay in SQLite, execution happens in main, dependents are
+ * triggered by main on completion.
+ */
+async function dispatchOrgTaskViaMain(orgTaskId: string): Promise<void> {
+  try {
+    const task = await ipcBridge.orgTasks.get(orgTaskId);
+    if (!task || task.status !== 'planned') return;
+    const base = task.description?.trim() ? `${task.title}\n\n${task.description.trim()}` : task.title;
+    const marker = `[org-task:${task.id}]`;
+    const directive = base.includes(marker) ? base : `${base}\n\n${marker}`;
+    await ipcBridge.orgTasks.update({
+      id: task.id,
+      status: 'in_progress',
+      actorId: 'system:auto-runner',
+      actorName: 'Org Scheduler',
+      actorKind: 'system',
+    });
+    const dispatchRes = (await ipcBridge.org.executeStateTool('assign_task', {
+      project_id: task.projectId ?? undefined,
+      member_id: task.ownerMemberId ?? undefined,
+      text: directive,
+      skip_org_task: true,
+    })) as { dispatched?: boolean; error?: string } | null;
+    if (!dispatchRes?.dispatched) {
+      await ipcBridge.orgTasks.update({
+        id: task.id,
+        status: 'blocked',
+        blockerReason: dispatchRes?.error || 'Automated task dispatch failed.',
+        actorId: 'system:auto-runner',
+        actorName: 'Org Scheduler',
+        actorKind: 'system',
+      });
+      return;
+    }
+    const nextStatus = task.acceptanceCriteria ? 'ready_for_review' : 'completed';
+    await ipcBridge.orgTasks.update({
+      id: task.id,
+      status: nextStatus,
+      actorId: 'system:auto-runner',
+      actorName: 'Org Scheduler',
+      actorKind: 'system',
+    });
+    if (nextStatus === 'completed') {
+      void ipcBridge.org.triggerReadyDependentTasks(task.id);
+    }
+  } catch (err) {
+    console.warn('[useOrgStore] Failed to dispatch org task via main:', orgTaskId, err);
+  }
+}
+
 export async function processOrgTaskQueueImperative(): Promise<void> {
   if (globalState.isProcessingOrgTaskQueue) return;
   if (globalState.orgTaskQueue.length === 0) return;
@@ -1241,8 +1329,7 @@ export async function processOrgTaskQueueImperative(): Promise<void> {
       if (next.cronJobId) {
         await runOrgCronJobImperative(next.cronJobId);
       } else if (next.orgTaskId) {
-        const { dispatchOrgTaskFresh } = await import('./orgTaskAutoRunner');
-        await dispatchOrgTaskFresh(next.orgTaskId);
+        await dispatchOrgTaskViaMain(next.orgTaskId);
       }
 
       globalState = {
@@ -1466,6 +1553,43 @@ export function removeTeamMember(teamId: string, slotOrMemberId: string): boolea
 
 let hydrationPromise: Promise<void> | null = null;
 
+/**
+ * Apply persisted renderer settings (agent inactivity timeout, auto-approve
+ * mode, auto-resume) from SQLite. These keys are written via saveData but the
+ * synchronous initial state can only read the legacy localStorage import
+ * source, so hydration patches them from the durable store.
+ */
+async function applyPersistedSettings(): Promise<void> {
+  const parseStored = (raw: string | null): unknown => {
+    if (raw == null) return undefined;
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      return raw;
+    }
+  };
+  const [timeoutRaw, autoApproveRaw, autoResumeRaw] = await Promise.all([
+    ipcBridge.org.loadData(STORAGE_KEYS.AGENT_TIMEOUT_SECONDS),
+    ipcBridge.org.loadData(STORAGE_KEYS.AUTO_APPROVE_PERMISSIONS),
+    ipcBridge.org.loadData(STORAGE_KEYS.AUTO_RESUME_ON_ERROR),
+  ]);
+  const patch: Partial<OrgStoreState> = {};
+  const timeout = parseStored(timeoutRaw);
+  if (typeof timeout === 'number' && Number.isFinite(timeout)) {
+    patch.orgAgentTimeoutSeconds = Math.max(0, Math.min(3600, Math.round(timeout)));
+  }
+  const autoApprove = parseStored(autoApproveRaw);
+  if (autoApprove === true || autoApprove === 'all') patch.autoApprovePermissions = 'all';
+  else if (autoApprove === 'read_only') patch.autoApprovePermissions = 'read_only';
+  else if (autoApprove === 'off' || autoApprove === false) patch.autoApprovePermissions = 'off';
+  const autoResume = parseStored(autoResumeRaw);
+  if (typeof autoResume === 'boolean') patch.autoResumeOnError = autoResume;
+  if (Object.keys(patch).length > 0) {
+    globalState = { ...globalState, ...patch };
+    notify();
+  }
+}
+
 async function syncFromPersistentStore(): Promise<void> {
   try {
     if (hasLegacyOrgStorage && typeof ipcBridge.org.exportLocalStorage === 'function') {
@@ -1507,6 +1631,7 @@ async function syncFromPersistentStore(): Promise<void> {
             openConversationIds: beforeImport.openConversationIds.filter((id) => chats.some((chat) => chat.id === id)),
           };
           notify();
+          await applyPersistedSettings();
           return;
         }
       }
@@ -1614,6 +1739,7 @@ async function syncFromPersistentStore(): Promise<void> {
         // Non-fatal: organization project hydration in workplace mode is best-effort
       }
     }
+    await applyPersistedSettings();
   } catch (err) {
     console.warn('[useOrgStore] Backend sync notice:', err);
   }
@@ -1634,6 +1760,10 @@ export function useOrgStore() {
     unsubscribeOrgEvent = orgApi.onOrgEvent?.((rawEvent) => {
       const event = rawEvent as { type?: string; payload?: unknown } | undefined;
       if (!event?.type) return;
+      if (event.type === 'org.stateChanged') {
+        void refreshFromPersistentStore();
+        return;
+      }
       const next = applyOrgEvent(globalState, { type: event.type, payload: event.payload });
       if (next !== globalState) {
         globalState = next;
@@ -1802,12 +1932,6 @@ export function useOrgStore() {
   const setAutoResumeOnError = useCallback((enabled: boolean) => {
     globalState = { ...globalState, autoResumeOnError: enabled };
     saveStored(STORAGE_KEYS.AUTO_RESUME_ON_ERROR, enabled);
-    notify();
-  }, []);
-
-  const setOrgExecutionMode = useCallback((mode: OrgExecutionMode) => {
-    globalState = { ...globalState, orgExecutionMode: mode };
-    saveStored(STORAGE_KEYS.ORG_EXECUTION_MODE, mode);
     notify();
   }, []);
 
@@ -3056,7 +3180,6 @@ export function useOrgStore() {
     setOrgViewMode,
     setCommandCenterTab,
     setAutoResumeOnError,
-    setOrgExecutionMode,
     setSelectedConversationId,
     setConversationWorking,
     openConversationSideBySide,
@@ -3400,294 +3523,6 @@ export function getOrganizationResetBackup() {
   };
 }
 
-/** Read Organization projects when a transfer is initiated from Workplace. */
-export function getOrganizationProject(projectId: string): OrgProject | undefined {
-  return projectsByScope.organization.find((project) => project.id === projectId);
-}
-
-type DepartmentMove = {
-  id: string;
-  departmentId: string;
-  departmentIds: string[];
-  source: string;
-  folder: string;
-  completedRuntimeUpdates?: string[];
-};
-
-async function readDepartmentMove(): Promise<DepartmentMove | null> {
-  const local = loadStored<DepartmentMove | null>(STORAGE_KEYS.DEPARTMENT_MOVE, () => null);
-  if (local) return local;
-  try {
-    const saved = await ipcBridge.org.loadData(STORAGE_KEYS.DEPARTMENT_MOVE);
-    return saved ? JSON.parse(saved) : null;
-  } catch {
-    return null;
-  }
-}
-
-function departmentBranch(departmentId: string): Set<string> {
-  const branch = new Set<string>([departmentId]);
-  for (const departmentId of branch) {
-    for (const item of globalState.hierarchy.departments) {
-      if (item.parentDepartmentId === departmentId) branch.add(item.id);
-    }
-  }
-  return branch;
-}
-
-/** Replay a saved move or propose a new one in the desktop. */
-export function relocateDepartmentInStore(departmentId: string, folder: string, resume = false) {
-  return enqueueOrgMutation(async () => {
-    const previous = await readDepartmentMove();
-    const department = globalState.hierarchy.departments.find(
-      (item) => item.id === (resume ? previous?.departmentId : departmentId)
-    );
-    const requested = resume ? previous?.folder : folder.trim();
-    if (!department || !requested || (resume && departmentId && departmentId !== department.id)) {
-      return {
-        success: false,
-        error: resume ? 'No matching department move to resume.' : 'A department and destination are required.',
-      };
-    }
-    if (previous && (previous.departmentId !== department.id || previous.folder !== requested)) {
-      return { success: false, error: 'Another department move is pending. Resume that move first.' };
-    }
-    const source = previous?.source || department.workspacePath;
-    if (!source) return { success: false, error: 'The department has no source folder.' };
-    const move: DepartmentMove = previous || {
-      id: crypto.randomUUID(),
-      departmentId: department.id,
-      departmentIds: [...departmentBranch(department.id)],
-      source,
-      folder: requested,
-    };
-    if (!(await saveStoredWithRetry(STORAGE_KEYS.DEPARTMENT_MOVE, move))) {
-      return { success: false, error: 'Could not save the department move before starting.' };
-    }
-    const branch = new Set(move.departmentIds);
-    const sharedFolders = [
-      ...globalState.hierarchy.departments
-        .filter((item) => !branch.has(item.id))
-        .flatMap((item) => [
-          item.workspacePath,
-          ...(item.retainedWorkspacePaths || []),
-          ...item.teams.flatMap((team) => [team.workspacePath, ...(team.workspacePaths || [])]),
-        ]),
-      ...globalState.projects
-        .filter((project) => !branch.has(project.departmentId))
-        .flatMap((project) => [project.workspacePath, project.path, ...(project.workspacePaths || [])]),
-    ].filter((value): value is string => Boolean(value));
-    const result = await requestDepartmentFolder(requested, source, sharedFolders, move.id);
-    if (result.success === false) {
-      if (result.cancelled) await saveStoredWithRetry(STORAGE_KEYS.DEPARTMENT_MOVE, null);
-      return { ...result, resumable: !result.cancelled };
-    }
-    const { folder: destination, moved } = result;
-    const orgProjects =
-      globalState.activeScope === 'organization' ? globalState.projects : projectsByScope.organization || [];
-    const orgChats =
-      globalState.activeScope === 'organization' ? globalState.conversations : conversationsByScope.organization || [];
-
-    function relocate<T extends string | null | undefined>(value: T): T | string {
-      return value && moved ? rebaseDepartmentPath(value, source!, destination) : value;
-    }
-    const relocateAgent = (member: OrgAgentMember) => ({ ...member, workspacePath: relocate(member.workspacePath) });
-    const projects = orgProjects.map((project) =>
-      branch.has(project.departmentId) && moved
-        ? {
-            ...project,
-            workspacePath: relocate(project.workspacePath),
-            workspacePaths: project.workspacePaths?.map(relocate),
-            context: project.context && {
-              ...project.context,
-              workspacePaths: project.context.workspacePaths?.map(relocate),
-            },
-            path: relocate(project.path),
-          }
-        : project
-    );
-    const departments = globalState.hierarchy.departments.map((item) => {
-      if (!branch.has(item.id)) return item;
-      const workspacePath = item.id === department.id ? destination : relocate(item.workspacePath);
-      return {
-        ...item,
-        workspacePath,
-        retainedWorkspacePaths: moved
-          ? item.retainedWorkspacePaths?.map(relocate)
-          : item.id === department.id
-            ? [...new Set([...(item.retainedWorkspacePaths || []), source])]
-            : item.retainedWorkspacePaths,
-        departmentCeoAgent: { ...item.departmentCeoAgent, workspacePath },
-        pmAgent: item.pmAgent && relocateAgent(item.pmAgent),
-        teams: item.teams.map((team) => ({
-          ...team,
-          workspacePath: relocate(team.workspacePath),
-          workspacePaths: team.workspacePaths?.map(relocate),
-          teamLeadAgent: relocateAgent(team.teamLeadAgent),
-          hrCoordinatorAgent: team.hrCoordinatorAgent && relocateAgent(team.hrCoordinatorAgent),
-          members: team.members?.map(relocateAgent),
-          specialistMembers: team.specialistMembers.map(relocateAgent),
-        })),
-      };
-    });
-    const hierarchy = syncHierarchyProjectReferences(
-      { ...globalState.hierarchy, departments, lastUpdated: Date.now() },
-      projects
-    );
-    const branchTeams = departments.filter((item) => branch.has(item.id)).flatMap((item) => item.teams);
-    const branchProjects = projects.filter((project) => branch.has(project.departmentId));
-    const assignedMemberIds = new Set([
-      ...branchTeams.flatMap((team) =>
-        [...team.specialistMembers, ...(team.members || []), team.teamLeadAgent].map((member) => member.id)
-      ),
-      ...branchProjects.flatMap((project) => project.memberIds || []),
-    ]);
-    const members = moved
-      ? globalState.members.map((member) =>
-          (member.departmentId && branch.has(member.departmentId)) || assignedMemberIds.has(member.id)
-            ? relocateAgent(member)
-            : member
-        )
-      : globalState.members;
-    globalState = {
-      ...globalState,
-      hierarchy,
-      members,
-      ...(globalState.activeScope === 'organization' ? { projects } : {}),
-    };
-    notify();
-    const saved = await Promise.all([
-      saveStoredWithRetry(STORAGE_KEYS.HIERARCHY, hierarchy),
-      moved ? saveScopedProjects(projects, 'organization') : true,
-      moved ? saveStoredWithRetry(STORAGE_KEYS.MEMBERS, members) : true,
-      moved && members.length ? ipcBridge.org.saveMembers(members) : true,
-    ]);
-    if (saved.includes(false)) {
-      return {
-        success: false,
-        folder: destination,
-        moved,
-        resumable: true,
-        error: 'Could not save all workspace bindings. Say resume to retry.',
-      };
-    }
-
-    const runtimeUpdates = new Map<string, string>();
-    const conversationUpdates = new Map<string, string>();
-    if (moved) {
-      const bindings = [...branchTeams, ...branchProjects];
-      const departmentFolders = new Map(departments.map((item) => [item.id, item.workspacePath]));
-      const destinations = new Map(
-        bindings.map((binding) => [
-          binding.id,
-          binding.workspacePath ||
-            binding.workspacePaths?.[0] ||
-            ('path' in binding ? binding.path : undefined) ||
-            departmentFolders.get(binding.departmentId),
-        ])
-      );
-      for (const binding of bindings) {
-        const workspace = destinations.get(binding.id);
-        if (binding.backendTeamId && workspace) runtimeUpdates.set(binding.backendTeamId, workspace);
-      }
-      for (const chat of orgChats) {
-        const workspace = chat.projectId
-          ? destinations.get(chat.projectId)
-          : chat.teamId
-            ? destinations.get(chat.teamId)
-            : departments.find((item) => item.id === chat.departmentId && branch.has(item.id))?.workspacePath;
-        if (chat.backendTeamId && workspace) runtimeUpdates.set(chat.backendTeamId, workspace);
-        else if (chat.backendConversationId && workspace)
-          conversationUpdates.set(chat.backendConversationId, workspace);
-      }
-    }
-    const complete = new Set(move.completedRuntimeUpdates);
-    const updates = [
-      ...[...runtimeUpdates].map(([id, workspace]) => ({
-        key: `team:${id}`,
-        run: () => ipcBridge.team.updateTeam.invoke({ id, workspace }),
-      })),
-      ...[...conversationUpdates].map(([id, workspace]) => ({
-        key: `conversation:${id}`,
-        run: () => ipcBridge.conversation.update.invoke({ id, updates: { extra: { workspace } }, merge_extra: true }),
-      })),
-    ].filter((update) => !complete.has(update.key));
-    const results = await Promise.allSettled(
-      updates.map(async (update) => {
-        const saved = await update.run();
-        if (saved === false) throw new Error('The runtime did not save the new workspace.');
-        complete.add(update.key);
-      })
-    );
-    const runtimeUpdateFailures = results.filter((update) => update.status === 'rejected').length;
-    await saveStoredWithRetry(
-      STORAGE_KEYS.DEPARTMENT_MOVE,
-      runtimeUpdateFailures ? { ...move, completedRuntimeUpdates: [...complete] } : null
-    );
-    return {
-      success: runtimeUpdateFailures === 0,
-      folder: destination,
-      moved,
-      recoveryFolder: result.recoveryFolder,
-      runtimeUpdateFailures,
-      ...(runtimeUpdateFailures
-        ? { resumable: true, error: 'Files moved. Say resume to retry the remaining runtime workspace updates.' }
-        : {}),
-    };
-  });
-}
-
-export function setOrgStoreSnapshot(next: Partial<OrgStoreState>): void {
-  globalState = { ...globalState, ...next };
-  if (next.projects) {
-    projectsByScope[globalState.activeScope] = next.projects;
-  }
-  if (next.conversations) {
-    conversationsByScope[globalState.activeScope] = next.conversations;
-  }
-  notify();
-}
-
-export function recordApprovedLineupInStore(lineup: unknown, proposalId?: string, projectId?: string): string {
-  const id = `lineup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  const record: ApprovedLineupRecord = {
-    id,
-    proposalId,
-    projectId,
-    lineup,
-    approvedAt: Date.now(),
-  };
-  const nextRecords = [record, ...(globalState.approvedLineups || [])].slice(0, 50);
-  globalState = {
-    ...globalState,
-    approvedLineups: nextRecords,
-  };
-  saveStored(STORAGE_KEYS.APPROVED_LINEUPS, nextRecords);
-  notify();
-  return id;
-}
-
-export function updateApprovedLineupInStore(recordId: string, patch: Partial<ApprovedLineupRecord>): void {
-  const existingRecords = globalState.approvedLineups || [];
-  const nextRecords = existingRecords.map((r) => (r.id === recordId ? { ...r, ...patch } : r));
-  globalState = {
-    ...globalState,
-    approvedLineups: nextRecords,
-  };
-  saveStored(STORAGE_KEYS.APPROVED_LINEUPS, nextRecords);
-  notify();
-}
-
-/** Sets the inactivity limit for newly started Organization agent runs. */
-export function setOrgAgentTimeoutSecondsInStore(seconds: number): void {
-  if (!Number.isFinite(seconds)) return;
-  const normalized = Math.max(0, Math.min(3600, Math.round(seconds)));
-  if (globalState.orgAgentTimeoutSeconds === normalized) return;
-  globalState = { ...globalState, orgAgentTimeoutSeconds: normalized };
-  saveStored(STORAGE_KEYS.AGENT_TIMEOUT_SECONDS, normalized);
-  notify();
-}
-
 export function setAutoApprovePermissionsInStore(mode: boolean | AutoApprovePermissionsMode): void {
   const finalMode: AutoApprovePermissionsMode = typeof mode === 'boolean' ? (mode ? 'all' : 'off') : mode;
   globalState = {
@@ -3695,12 +3530,6 @@ export function setAutoApprovePermissionsInStore(mode: boolean | AutoApprovePerm
     autoApprovePermissions: finalMode,
   };
   saveStored(STORAGE_KEYS.AUTO_APPROVE_PERMISSIONS, finalMode);
-  notify();
-}
-
-export function setOrgExecutionModeInStore(mode: OrgExecutionMode): void {
-  globalState = { ...globalState, orgExecutionMode: mode };
-  saveStored(STORAGE_KEYS.ORG_EXECUTION_MODE, mode);
   notify();
 }
 

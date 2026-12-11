@@ -17,7 +17,6 @@ import type {
   OrgTaskFilter,
 } from '@/types/orgTasks';
 import { getOrgStoreSnapshot } from './useOrgStore';
-import { triggerReadyDependentTasks } from './orgTaskAutoRunner';
 
 type OrgTasksState = {
   tasks: OrgTask[];
@@ -388,7 +387,7 @@ function ensureTaskSubscription(): void {
         await Promise.all([refreshOrgTasks(), refreshAllOrgTasks(), refreshOrgReport()]);
         for (const syncedTask of syncedTasks) {
           if (syncedTask.status === 'completed') {
-            void triggerReadyDependentTasks(syncedTask.id);
+            void ipcBridge.org.triggerReadyDependentTasks(syncedTask.id);
           }
         }
       } catch (err) {
@@ -423,7 +422,7 @@ export function useOrgTasksStore() {
     const updated = await ipcBridge.orgTasks.update(input);
     await Promise.all([refreshOrgTasks(), refreshAllOrgTasks(), refreshOrgReport()]);
     if (updated.status === 'completed') {
-      void triggerReadyDependentTasks(updated.id);
+      void ipcBridge.org.triggerReadyDependentTasks(updated.id);
     }
     return updated;
   }, []);

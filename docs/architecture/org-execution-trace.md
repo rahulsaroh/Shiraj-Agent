@@ -1,110 +1,72 @@
-# Org Execution Trace — Directive Flow (Pre-R2 Baseline)
+# Org Execution Trace — Directive Flow (R2 Verified)
 
-**Status:** Baseline snapshot taken before Phase R2.
-**Location:** `docs/architecture/org-execution-trace.md`
-**Purpose:** Trace one real directive from `OrgChatView` to the model call, showing which process executes each step today.
-
----
-
-## Overview
-
-Two engines exist today:
-
-| Engine                | Location                                                   | Responsibility                                                      |
-| --------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
-| `OrgDelegationEngine` | `renderer/pages/organization/utils/orgDelegationEngine.ts` | Delegation, tool execution, task queue, model call (renderer-side)  |
-| `orgExecutionEngine`  | `process/services/org/orgExecutionEngine.ts`               | Main-process orchestration (partially wired, not yet sole executor) |
-
-Both process directives concurrently → double bugs, no guarantee tasks survive window close.
+**Status:** Re-verified 2026-12-11 during Phase R2 main-process migration completion.
+**Purpose:** Trace one real directive from `OrgChatView` to the model call, showing which process executes each step as of this revision, and which steps R2 moves.
 
 ---
 
-## Step-by-step trace: "Tell Root CEO to analyze department folder X"
+## 1. Verified flow today (pre-R2-completion baseline)
 
-### Step 1 — User opens OrgChatView
+Two execution paths exist, selected per chat by the renderer-side `orgExecutionMode`
+(`renderer` default | `main-process`), stored in `useOrgStore` state and toggled in
+`OrgChatView`. Queued/cron/inspector paths ignore the mode entirely and always use the
+renderer engine.
 
-- **Process:** Renderer
-- **File:** `renderer/pages/organization/components/OrgChatView.tsx`
-- **What happens:** Chat view renders. The user types a directive (e.g. "Analyze department engineering folder") and hits send.
-- **Owner:** Renderer (presentational only)
+| Step | Renderer-mode owner | Main-mode owner |
+| --- | --- | --- |
+| Chat submit (`OrgChatView` → `runAgentTurn`) | `renderer/pages/organization/utils/agentTurn.ts` | same entry, typed IPC after submit |
+| Prompt composition (directory, handbook, knowledge, history) | Renderer: `buildOrgDirectory`, `memberHandbook.getInjectedBlock`, `resolveEntityKnowledgeInstructions` | Renderer builds `directoryBlock + systemContext + userText` only |
+| Delegation / direct-message execution | `utils/orgDelegationEngine.ts` (`executeDirective` / `executeDirectMessage` → `runOrgAgentStep`) | `process/services/org/orgExecutionEngine.ts` (`executeDirective`) |
+| Model call | Renderer `ipcBridge.conversation.sendMessage` → `POST /api/conversations/{id}/messages` | Main `orgExecutionService` → same AionCore HTTP/WS (`globalThis.__backendPort`) |
+| Conversation create | Renderer, with `selected_session_mcp_servers` from `org:getSessionMcpServer`, model resolution via `/api/assistants` + `/api/providers`, `backendConversationId` reuse | Main creates a **new** conversation per run, project-lead assistant only, no MCP attach, no reuse |
+| Org state tools (`create_department`, `hire_member`, `assign_task`, …) | Agent → builtin MCP (`orgServer.ts`) → main bridge (`orgBridgeServer.ts`) → **forwards to renderer** `org:execute-tool-call` → `orgToolExecutor.ts` executes against renderer store/localStorage → response back to main | Same forwarding (tools are not main-resident yet) |
+| Shell/file tools (`run_shell`, `read_file`, `write_file`, `list_dir`) | Main: `orgExecution.ts` + `folderTools.ts`, approval broker `rendererApprovalBroker` (120 s, denies on timeout/no window) | Same main path |
+| ACP permission frames (`permission`/`acp_permission`) | Renderer engine auto-approve rules + permission card; answers `POST /api/conversations/{id}/confirmations/{call_id}/confirm` | Main `executeCoreTurn` **fails the turn** ("requires an interactive approval") |
+| Attachments | Renderer passes `ChatFileRef[]` in send body | Main path throws "does not yet support attachments" |
+| Budget checks | None before the model call (cost ledger only) | `orgBudgetGuard.enforceModelCallBudget` — but only for `project_head` role with a linked project |
+| Runaway limits | Depth check in renderer engine; no tool-call cap | `ORG_RUNAWAY_CAPS` in main engine (depth, concurrency); tool/project caps not enforced on the agent-turn path |
+| Task queue / cron / automation | Renderer: `useOrgStore.processOrgTaskQueueImperative`, `orgTaskAutoRunner` 30 s tick (lives only while the Organization page is mounted), `OrgInspectorDrawer` constructs `OrgDelegationEngine` directly | `orgScheduler` exists but is never instantiated in production; `orgTaskService` stores data only |
+| Run state / recovery | Renderer localStorage queue (lost on window close) | Main `orgRunManager` SQLite (`org_run_state`/`org_directives`), `prepared → dispatching → acknowledged → finished` checkpoints in `result_payload`; startup `recoverInFlightRuns` marks `interrupted` |
+| Persistence | Renderer dual-write: `localStorage` primary + `ipcBridge.org.saveData/saveMembers/saveProjects` mirror to SQLite `org_state` | SQLite is written, but renderer localStorage still wins on load |
+| Progress events | Renderer store callbacks | Main `orgEventBus` → `org:event` → renderer `applyOrgEvent` (runProgress → node status only) |
 
-### Step 2 — Directive enters the store
+### Renderer-path callers of `OrgDelegationEngine` (verified by grep)
 
-- **Process:** Renderer
-- **File:** `renderer/pages/organization/store/useOrgStore.ts`
-- **What happens:** `enqueueOrgTaskImperative(task)` appends an `OrgQueuedTask` to `orgTaskQueue` and calls `processOrgTaskQueueImperative()`.
-- **Storage:** `localStorage` (renderer) — not yet SQLite in main.
+- `utils/agentTurn.ts` — direct chat (`executeDirectMessage`) and CEO chat via `utils/ceoExecutionService.ts` (`executeDirective`)
+- `store/useOrgStore.ts:1173` — cron-job runs (`runOrgCronJobImperative`)
+- `store/orgTaskAutoRunner.ts:200` — fresh org-task dispatch (fallback when no backend team)
+- `store/orgToolExecutor.ts:2002` — `assign_task` tool dispatch
+- `components/OrgInspectorDrawer.tsx:492` — inspector "dispatch directive"
 
-### Step 3 — Task queue processing
+### Main-path gaps (verified in source)
 
-- **Process:** Renderer
-- **File:** `renderer/pages/organization/store/useOrgStore.ts` → `processOrgTaskQueueImperative()` (line ~1140)
-- **What happens:** Pops queued task, checks cron/fresh-session path, then constructs an `OrgDelegationEngine` from `globalState.hierarchy` and calls `engine.executeDirective(...)`.
-- **Owner:** Renderer — **this is the double-execution source of truth.**
+`process/services/org/orgExecutionService.ts`:
 
-### Step 4 — Delegation engine runs
+1. Requires a stored project with `workspacePath` + `leadAssistantId`; CEO, department-head,
+   team-lead and plain-member targets cannot execute.
+2. Budget role hard-coded to `project_head`; project model only; no provider/model fallback.
+3. Creates a conversation without the org session MCP server, so org-state tools are
+   unavailable (and would forward to the renderer anyway).
+4. No `backendConversationId` reuse → conversation history is lost between turns.
+5. Attachments rejected; permission frames fail the turn; no tool-call counting.
+6. Dispatch checkpoints exist, but the `dispatching` stage (died between checkpoint and
+   AionCore acknowledgement) is not reconciled — resume throws.
 
-- **Process:** Renderer
-- **File:** `renderer/pages/organization/utils/orgDelegationEngine.ts` (~3,378 lines)
-- **What happens:**
-  - Resolves team members, builds department/team knowledge.
-  - For each delegatee: constructs an agent-turn prompt, calls the model via `chatLib`/ACP.
-  - Performs tool execution (folder scan, file read, shell) via `orgToolExecutor.ts` (renderer-side, ~2,516 lines).
-  - Tracks delegation depth against `MAX_DELEGATION_DEPTH`.
-  - Emits progress logs; updates `nodeStatuses` in the store.
-- **Owner:** Renderer — delegation logic should move to `process/services/org/`.
+## 2. Target ownership after R2 (this migration)
 
-### Step 5 — Tool execution
+| Concern | Owner after R2 |
+| --- | --- |
+| Delegation, task queueing, cron/automation tick | Main: `orgExecutionEngine`, `orgRunManager`, wired `orgScheduler` + task dispatch in `orgExecutionBridge` |
+| Assistant/provider/model/workspace/skill resolution | Main: `orgTargetResolver` from SQLite bundle + AionCore `/api/assistants`, `/api/providers` (same fallback order as the former renderer engine) |
+| Prompt context (directory, handbook, knowledge) | Main: org directory from bundle, `handbookService.getInjectedBlock`, `knowledgeRepoService` instructions |
+| Model calls + attachments | Main `orgExecutionService` (AionCore conversations API) |
+| Org state tools | Main `orgStateToolExecutor` behind `orgBridgeServer` (no renderer forwarding) |
+| Shell/file tools + approval tokens | Main `orgExecution`/`folderTools` (unchanged guarantees) |
+| ACP permission frames | Main broker: auto-approve rules mirrored from the former renderer engine, otherwise `org.approvalRequested` event + typed decision IPC, answered via AionCore confirm endpoint |
+| Budget + runaway limits | Main: `orgBudgetGuard` per resolved target role; `ORG_RUNAWAY_CAPS` (depth 6, 10 tool calls/turn incl. MCP tools per run, 20 projects/turn, concurrency 4) |
+| Run state, progress, cancel, resume/reconcile | Main `orgRunManager` + dispatch checkpoints; renderer applies `org.runProgress`/`org.stateChanged` events |
+| Persistence | SQLite (`orgStorageService`) source of truth; renderer `useOrgStore` becomes a read model (typed save commands for UI CRUD, state refreshed from main events/`getFullBundle`); localStorage only as the one-time legacy import source |
+| Renderer | Sends typed commands (`org.runDirective`, approvals, cancel/resume), renders events. No delegation or tool-execution implementation remains in `renderer/pages/organization`. |
 
-- **Process:** Renderer
-- **File:** `renderer/pages/organization/store/orgToolExecutor.ts` (~2,516 lines) + `orgTaskAutoRunner.ts`
-- **What happens:** Executes shell/folder/file tools directly from renderer (scope checks are "fail closed" fallbacks here; real enforcement is main-process `pathGuard.ts`/`orgScope.ts` but not wired through these calls).
-- **Owner:** Renderer — must move to main (`process/services/org/`) so scope/approval guards enforce before any filesystem touch.
-
-### Step 6 — Model call
-
-- **Process:** Renderer
-- **File:** `renderer/pages/organization/utils/orgDelegationEngine.ts` → `chatLib` → ACP/LLM provider
-- **What happens:** The actual LLM turn is invoked from the renderer. No main-process budget/approval gate sits between the directive and the model call today.
-- **Owner:** Renderer — the single trusted execution point must move to main.
-
-### Step 7 — Progress surfaced to UI
-
-- **Process:** Renderer
-- **File:** `renderer/pages/organization/store/useOrgStore.ts` → `applyOrgEvent()` (line ~685)
-- **What happens:** `org.runProgress` events map to `nodeStatuses` (working/recently_finished/error/idle). Currently the store also persists hierarchy/projects back to `localStorage`.
-- **Owner:** Renderer (read-model only after R2).
-
-### Step 8 — Approvals (if required)
-
-- **Process:** Split
-- **File:** `process/services/org/orgApproval.ts` (main) + `renderer/orgApproval*` UI
-- **What happens:** Approval tokens are minted in main, but the renderer-side delegation engine may bypass or loosely gate them. After R2, all approval gating runs in main.
-
----
-
-## Which process executes each step today
-
-| Step | Delegation | Tool execution | Approval gating | Budget checks | Model call | Persistence             |
-| ---- | ---------- | -------------- | --------------- | ------------- | ---------- | ----------------------- |
-| 1-8  | Renderer   | Renderer       | Split           | Renderer      | Renderer   | localStorage (renderer) |
-
----
-
-## Where each step must run after R2
-
-| Step           | Process               | File                                                                  |
-| -------------- | --------------------- | --------------------------------------------------------------------- |
-| 1-2 (enqueue)  | Renderer → command    | `useOrgStore` sends `org.runDirective` IPC                            |
-| 3 (queue)      | Main                  | `process/services/org/orgRunManager.ts`                               |
-| 4 (delegation) | Main                  | `process/services/org/orgExecutionEngine.ts` + moved delegation logic |
-| 5 (tools)      | Main                  | `process/services/org/` (folderTools, pathGuard, scope guards)        |
-| 6 (model call) | Main                  | `process/services/org/` (budget guard + approval gate before call)    |
-| 7 (progress)   | Renderer (read-model) | `applyOrgEvent` applies `org.stateChanged`/`org.runProgress`          |
-| 8 (approvals)  | Main                  | `process/services/org/orgApproval.ts`                                 |
-
----
-
-## Migration record
-
-R2 deletes (not dead-copies) `orgDelegationEngine`, `orgToolExecutor`, and `orgTaskAutoRunner` logic from `renderer/`. Renderer keeps only presentational helpers. The migration plan, affected files, and rollback procedure are documented in `docs/architecture/` per Phase R2.3.
+Sections below record completion as each item lands; the table in §1 is the
+pre-migration baseline for comparison.

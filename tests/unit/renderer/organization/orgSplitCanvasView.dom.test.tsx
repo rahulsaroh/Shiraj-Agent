@@ -17,7 +17,16 @@ let storeState: Record<string, unknown>;
 
 vi.mock('@/renderer/pages/organization/store/useOrgStore', () => ({
   useOrgStore: () => storeState,
+  getOrgStoreSnapshot: () => storeState,
+  flushPendingConversations: vi.fn(async () => true),
   getOrganizationResetBackup: () => ({ version: 1, projects: [], conversations: [], cronJobs: [] }),
+  getOrganizationResetSummary: () => ({
+    departments: (storeState.hierarchy?.departments ?? []).map((dept: { name: string }) => dept.name),
+    departmentCount: (storeState.hierarchy?.departments ?? []).length,
+    projects: (storeState.projects ?? []).map((project: { name: string }) => project.name),
+    conversations: (storeState.conversations ?? []).length,
+    cronJobs: (storeState.cronJobs ?? []).length,
+  }),
 }));
 
 vi.mock('@/renderer/utils/file/download', () => ({
@@ -47,7 +56,12 @@ vi.mock('@/renderer/pages/organization/OrganizationCanvasView', () => ({
 vi.mock('@/common', () => ({
   ipcBridge: {
     shell: { openFolderWith: { invoke: vi.fn(async () => undefined) } },
-    org: { saveData: vi.fn(async () => undefined), loadData: vi.fn(async () => null) },
+    org: {
+      saveData: vi.fn(async () => undefined),
+      loadData: vi.fn(async () => null),
+      onOrgEvent: vi.fn(() => () => {}),
+      decideDirectivePermission: vi.fn(async () => true),
+    },
     team: { get: { invoke: vi.fn(async () => null) } },
     conversation: {
       stop: { invoke: vi.fn(async () => undefined) },

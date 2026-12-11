@@ -27,6 +27,14 @@ import { orgRunManager } from '@/process/services/org/orgRunManager';
 import { orgStorageService } from '@/process/services/org/orgStorageService';
 import * as orgScope from '@/process/services/org/orgScope';
 
+vi.mock('../../../packages/desktop/src/process/services/org/orgSessionMcp', () => ({
+  buildOrgSessionMcpServer: vi.fn(async () => ({
+    id: 'builtin-org',
+    name: 'Organization',
+    transport: { type: 'stdio', command: 'node', args: ['orgServer.js'], env: {} },
+  })),
+}));
+
 function newManager(): OrgRunManager {
   return new OrgRunManager(createInMemoryTestDb());
 }
@@ -54,12 +62,14 @@ describe('OrgExecutionEngine', () => {
 
   it('keeps an unbound directive away from AionCore', async () => {
     const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue(null);
+    const bundle = vi.spyOn(orgStorageService, 'getFullBundle').mockResolvedValue(null);
     const projects = vi.spyOn(orgStorageService, 'getProjects').mockResolvedValue([]);
     const request = vi.spyOn(globalThis, 'fetch');
     try {
       await expect(
         runOrgDirectiveStep({
           runId: 'unbound-project',
+          projectId: 'missing-project',
           directive: 'Analyze',
           depth: 0,
           signal: new AbortController().signal,
@@ -68,6 +78,7 @@ describe('OrgExecutionEngine', () => {
       expect(request).not.toHaveBeenCalled();
     } finally {
       getRun.mockRestore();
+      bundle.mockRestore();
       projects.mockRestore();
       request.mockRestore();
     }
@@ -183,6 +194,206 @@ describe('OrgExecutionEngine', () => {
     }
   });
 
+  it('reconciles a dispatching checkpoint from backend evidence without re-dispatching', async () => {
+    const read = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue({
+      runId: 'dispatching-run',
+      directiveId: 'directive',
+      directive: 'Analyze',
+      status: 'interrupted',
+      startedAt: 1,
+      updatedAt: 2,
+      depth: 0,
+      idempotencyKey: 'key',
+      recovered: 1,
+      resultPayload: {
+        stage: 'dispatching',
+        conversationId: 'existing',
+        workspace: '/workspace/project',
+        assistantId: 'project-assistant',
+      },
+    });
+    vi.stubGlobal('__backendPort', 13400);
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      expect(init?.method ?? 'GET').toBe('GET');
+      if (String(input).includes('/messages?')) {
+        return Response.json({
+          data: {
+            has_more_before: false,
+            has_more_after: false,
+            items: [
+              { position: 'right', type: 'user', content: 'Analyze' },
+              { position: 'left', type: 'text', status: 'finish', content: 'Recovered from dispatching' },
+            ],
+          },
+        });
+      }
+      return Response.json({ data: { id: 'existing', status: 'finished', runtime: { is_processing: false } } });
+    });
+    try {
+      await expect(canResumeOrgDirective('dispatching-run')).resolves.toBe(true);
+      await expect(
+        runOrgDirectiveStep({
+          runId: 'dispatching-run',
+          directive: 'Analyze',
+          depth: 0,
+          signal: new AbortController().signal,
+        })
+      ).resolves.toMatchObject({ success: true, summary: 'Recovered from dispatching' });
+      const posts = request.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === 'POST');
+      expect(posts).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+      read.mockRestore();
+      request.mockRestore();
+    }
+  });
+
+  it('redispatches a dispatching checkpoint only when the backend has no matching user message', async () => {
+    const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue({
+      runId: 'dispatching-redispatch',
+      directiveId: 'directive',
+      directive: 'Analyze',
+      status: 'interrupted',
+      startedAt: 1,
+      updatedAt: 2,
+      depth: 0,
+      idempotencyKey: 'key',
+      recovered: 1,
+      resultPayload: {
+        stage: 'dispatching',
+        conversationId: 'conversation-1',
+        workspace: '/workspace/project',
+        assistantId: 'project-assistant',
+      },
+    });
+    const updateRun = vi.spyOn(orgRunManager, 'updateRun').mockResolvedValue(true);
+    const projects = vi.spyOn(orgStorageService, 'getProjects').mockResolvedValue([
+      {
+        id: 'project-1',
+        name: 'Project',
+        departmentId: 'dept-1',
+        teamIds: [],
+        workspacePath: '/workspace/project',
+        leadAssistantId: 'project-assistant',
+        status: 'active',
+      },
+    ]);
+    const member = (id: string, role: string) =>
+      ({
+        id,
+        canonicalAgentId: id,
+        name: id,
+        role,
+        assignedTeamIds: [],
+        lastActiveAt: null,
+        status: 'idle',
+        workspacePath: null,
+      }) as never;
+    const bundle = vi.spyOn(orgStorageService, 'getFullBundle').mockResolvedValue({
+      hierarchy: {
+        rootCeo: {
+          id: 'root-ceo',
+          name: 'Root CEO',
+          parentId: null,
+          ceoAgent: member('root-ceo', 'ceo'),
+          lastActiveAt: null,
+          status: 'idle',
+          workspacePath: '/workspace',
+        },
+        departments: [
+          {
+            id: 'dept-1',
+            name: 'Dept',
+            parentDepartmentId: null,
+            departmentCeoAgent: member('dept-head', 'department_head'),
+            teams: [],
+            linkedProjects: [],
+            lastActiveAt: null,
+            status: 'idle',
+          },
+        ],
+        lastUpdated: 1,
+      },
+      projects: [
+        {
+          id: 'project-1',
+          name: 'Project',
+          departmentId: 'dept-1',
+          teamIds: [],
+          workspacePath: '/workspace/project',
+          leadAssistantId: 'project-assistant',
+          status: 'active',
+        },
+      ],
+    } as never);
+    const members = vi.spyOn(orgStorageService, 'getMembers').mockResolvedValue([]);
+    const scope = vi.spyOn(orgScope, 'resolveEffectiveScope').mockResolvedValue('/workspace/project');
+    const socket = Object.assign(new EventTarget(), { close: () => {} });
+    const CoreSocket = vi.fn(function () {
+      queueMicrotask(() => socket.dispatchEvent(new Event('open')));
+      return socket;
+    });
+    const send = (data: object) =>
+      socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ event: 'message.stream', data }) }));
+    vi.stubGlobal('WebSocket', CoreSocket);
+    vi.stubGlobal('__backendPort', 13400);
+    const request = vi.spyOn(globalThis, 'fetch');
+    let messagePosts = 0;
+    request.mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && url.includes('/api/assistants')) {
+        return Response.json({
+          data: [{ id: 'project-assistant', name: 'Project Assistant', enabled: true, agent: { type: 'aionrs' } }],
+        });
+      }
+      if (method === 'GET' && url.includes('/api/providers')) {
+        return Response.json({ data: [{ id: 'provider-1', enabled: true, models: ['model-1'] }] });
+      }
+      if (method === 'GET' && url.includes('/messages?')) {
+        return Response.json({
+          data: {
+            has_more_before: false,
+            has_more_after: false,
+            items: [{ position: 'right', type: 'user', content: 'Unrelated earlier message' }],
+          },
+        });
+      }
+      if (method === 'GET' && url.includes('/api/conversations/conversation-1')) {
+        return Response.json({ data: { id: 'conversation-1', status: 'finished', runtime: { is_processing: false } } });
+      }
+      if (method === 'POST' && url.includes('/messages')) {
+        messagePosts += 1;
+        send({ type: 'text', conversation_id: 'conversation-1', msg_id: '1', data: 'Redispatched answer' });
+        send({ type: 'finish', conversation_id: 'conversation-1' });
+        return Response.json({ data: { turn_id: 'turn-9' } });
+      }
+      throw new Error(`Unexpected backend request: ${method} ${url}`);
+    });
+    try {
+      await expect(canResumeOrgDirective('dispatching-redispatch')).resolves.toBe(true);
+      await expect(
+        runOrgDirectiveStep({
+          runId: 'dispatching-redispatch',
+          projectId: 'project-1',
+          directive: 'Analyze',
+          depth: 0,
+          signal: new AbortController().signal,
+        })
+      ).resolves.toMatchObject({ success: true, summary: 'Redispatched answer' });
+      expect(messagePosts).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+      getRun.mockRestore();
+      updateRun.mockRestore();
+      projects.mockRestore();
+      bundle.mockRestore();
+      members.mockRestore();
+      scope.mockRestore();
+      request.mockRestore();
+    }
+  });
+
   it.each([false, true])('dispatches a scoped turn with a durable checkpoint (resumed: %s)', async (resumed) => {
     const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue(null);
     const updateRun = vi.spyOn(orgRunManager, 'updateRun').mockResolvedValue(true);
@@ -216,6 +427,55 @@ describe('OrgExecutionEngine', () => {
         status: 'active',
       },
     ]);
+    const member = (id: string, role: string) =>
+      ({
+        id,
+        canonicalAgentId: id,
+        name: id,
+        role,
+        assignedTeamIds: [],
+        lastActiveAt: null,
+        status: 'idle',
+        workspacePath: null,
+      }) as never;
+    const bundle = vi.spyOn(orgStorageService, 'getFullBundle').mockResolvedValue({
+      hierarchy: {
+        rootCeo: {
+          id: 'root-ceo',
+          name: 'Root CEO',
+          parentId: null,
+          ceoAgent: member('root-ceo', 'ceo'),
+          lastActiveAt: null,
+          status: 'idle',
+          workspacePath: '/workspace',
+        },
+        departments: [
+          {
+            id: 'dept-1',
+            name: 'Dept',
+            parentDepartmentId: null,
+            departmentCeoAgent: member('dept-head', 'department_head'),
+            teams: [],
+            linkedProjects: [],
+            lastActiveAt: null,
+            status: 'idle',
+          },
+        ],
+        lastUpdated: 1,
+      },
+      projects: [
+        {
+          id: 'project-1',
+          name: 'Project',
+          departmentId: 'dept-1',
+          teamIds: [],
+          workspacePath: '/workspace/project',
+          leadAssistantId: 'project-assistant',
+          status: 'active',
+        },
+      ],
+    } as never);
+    const members = vi.spyOn(orgStorageService, 'getMembers').mockResolvedValue([]);
     const scope = vi.spyOn(orgScope, 'resolveEffectiveScope').mockResolvedValue('/workspace/project');
     const socket = Object.assign(new EventTarget(), { close: () => {} });
     const CoreSocket = vi.fn(function () {
@@ -231,14 +491,32 @@ describe('OrgExecutionEngine', () => {
     vi.stubGlobal('WebSocket', CoreSocket);
     vi.stubGlobal('__backendPort', 13400);
     const request = vi.spyOn(globalThis, 'fetch');
-    if (!resumed) request.mockResolvedValueOnce(Response.json({ data: { id: 'conversation-1' } }));
-    request.mockImplementationOnce(async () => {
-      expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
-        resultPayload: expect.stringContaining('"stage":"dispatching"'),
-      });
-      send({ type: 'text', conversation_id: 'conversation-1', msg_id: '1', data: 'Answer' });
-      send({ type: 'finish', conversation_id: 'conversation-1' });
-      return Response.json({ data: { turn_id: 'turn-1' } });
+    let createCalls = 0;
+    request.mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && url.includes('/api/assistants')) {
+        return Response.json({
+          data: [{ id: 'project-assistant', name: 'Project Assistant', enabled: true, agent: { type: 'aionrs' } }],
+        });
+      }
+      if (method === 'GET' && url.includes('/api/providers')) {
+        return Response.json({ data: [{ id: 'provider-1', enabled: true, models: ['model-1'] }] });
+      }
+      if (method === 'POST' && url.endsWith('/api/conversations')) {
+        createCalls += 1;
+        return Response.json({ data: { id: 'conversation-1' } });
+      }
+      if (method === 'POST' && url.includes('/messages')) {
+        expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
+          status: 'running',
+          resultPayload: expect.stringContaining('"stage":"dispatching"'),
+        });
+        send({ type: 'text', conversation_id: 'conversation-1', msg_id: '1', data: 'Answer' });
+        send({ type: 'finish', conversation_id: 'conversation-1' });
+        return Response.json({ data: { turn_id: 'turn-1' } });
+      }
+      throw new Error(`Unexpected backend request: ${method} ${url}`);
     });
     try {
       await expect(canResumeOrgDirective('bound-project')).resolves.toBe(resumed);
@@ -251,8 +529,11 @@ describe('OrgExecutionEngine', () => {
           signal: new AbortController().signal,
         })
       ).resolves.toMatchObject({ success: true, summary: 'Answer' });
-      expect(request).toHaveBeenCalledTimes(resumed ? 1 : 2);
+      expect(createCalls).toBe(resumed ? 0 : 1);
+      // assistants + providers (+ conversation create when fresh) + message dispatch
+      expect(request).toHaveBeenCalledTimes(resumed ? 3 : 4);
       expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
+        status: 'running',
         resultPayload: expect.stringContaining('"turnId":"turn-1"'),
       });
     } finally {
@@ -260,6 +541,8 @@ describe('OrgExecutionEngine', () => {
       getRun.mockRestore();
       updateRun.mockRestore();
       projects.mockRestore();
+      bundle.mockRestore();
+      members.mockRestore();
       scope.mockRestore();
       request.mockRestore();
     }
@@ -344,6 +627,13 @@ describe('OrgExecutionEngine', () => {
       projectId: undefined,
       departmentId: undefined,
       teamId: undefined,
+      targetType: undefined,
+      targetId: undefined,
+      backendConversationId: undefined,
+      files: undefined,
+      systemPrompt: undefined,
+      fromNodeId: 'root-ceo',
+      toNodeId: 'dept-1',
     });
   });
 

@@ -16,7 +16,9 @@ import {
   resumeRun,
   isEngineBusy,
 } from '../services/org/orgExecutionEngine';
-import { canResumeOrgDirective, runOrgDirectiveStep } from '../services/org/orgExecutionService';
+import { canResumeOrgDirective, resolveOrgDirectivePermission, runOrgDirectiveStep } from '../services/org/orgExecutionService';
+import { startOrgMainScheduler } from '../services/org/orgMainScheduler';
+import { executeOrgStateTool, triggerReadyDependentTasksInMain } from '../services/org/orgStateToolExecutor';
 import { orgRunManager } from '../services/org/orgRunManager';
 import { orgStorageService } from '../services/org/orgStorageService';
 import { setOrgEventBroadcast, emitOrgEvent, type OrgEvent } from '../services/org/orgEventBus';
@@ -41,6 +43,16 @@ function parseRunDirectiveParams(params: unknown): OrgEngineContext | null {
   const depthRaw = params.depth;
   const depth = typeof depthRaw === 'number' && Number.isFinite(depthRaw) ? Math.max(0, Math.floor(depthRaw)) : 0;
   const priority = params.priority;
+  const targetType = params.targetType;
+  const files = Array.isArray(params.files)
+    ? params.files
+        .filter(
+          (f): f is { path: string; name?: string } =>
+            isRecord(f) && typeof f.path === 'string' && f.path.length > 0 && f.path.length <= 4096
+        )
+        .slice(0, 20)
+        .map((f) => ({ path: f.path, ...(typeof f.name === 'string' ? { name: f.name } : {}) }))
+    : undefined;
   return {
     fromNodeId,
     toNodeId,
@@ -50,6 +62,21 @@ function parseRunDirectiveParams(params: unknown): OrgEngineContext | null {
     ...(typeof params.projectId === 'string' ? { projectId: params.projectId } : {}),
     ...(typeof params.departmentId === 'string' ? { departmentId: params.departmentId } : {}),
     ...(typeof params.teamId === 'string' ? { teamId: params.teamId } : {}),
+    ...(targetType === 'ceo' ||
+    targetType === 'department_head' ||
+    targetType === 'project_head' ||
+    targetType === 'team_lead' ||
+    targetType === 'member'
+      ? { targetType }
+      : {}),
+    ...(typeof params.targetId === 'string' && params.targetId ? { targetId: params.targetId } : {}),
+    ...(typeof params.backendConversationId === 'string' && params.backendConversationId
+      ? { backendConversationId: params.backendConversationId }
+      : {}),
+    ...(files?.length ? { files } : {}),
+    ...(typeof params.systemPrompt === 'string' && params.systemPrompt.length <= 20000
+      ? { systemPrompt: params.systemPrompt }
+      : {}),
     ...(priority === 'low' || priority === 'normal' || priority === 'high' || priority === 'urgent'
       ? { priority }
       : {}),
@@ -63,6 +90,8 @@ export function registerOrgExecutionBridge(): void {
   // not mark work started by this process as interrupted.
   const startupRecovery = recoverInFlightRuns();
   void startupRecovery.catch((error: unknown) => logger.error('[orgExecutionBridge] Startup recovery failed:', error));
+  // Automation (cron jobs + recurring tasks) runs in main, windows or not.
+  startOrgMainScheduler();
 
   ipcMain.handle(
     'org:generateFinalReport',
@@ -114,6 +143,60 @@ export function registerOrgExecutionBridge(): void {
         return result.success ? { ok: true, data: result } : { ok: false, data: result, error: result.summary };
       } catch (err) {
         logger.error('[orgExecutionBridge] org:runDirective failed:', err);
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+  );
+
+  ipcMain.handle(
+    'org:executeStateTool',
+    async (
+      _event,
+      params: unknown
+    ): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+      if (!isRecord(params) || typeof params.tool !== 'string' || !isRecord(params.args)) {
+        return { ok: false, error: 'Invalid org:executeStateTool arguments' };
+      }
+      try {
+        // User-initiated UI actions (proposal approval, task dispatch) run
+        // with Root CEO authority in main; per-role MCP sessions keep their
+        // own role checks inside the bridge server.
+        const result = await executeOrgStateTool(params.tool, params.args, {
+          role: 'ceo',
+          agentId: typeof params.agentId === 'string' ? params.agentId : undefined,
+          deptId: typeof params.deptId === 'string' ? params.deptId : undefined,
+          projectId: typeof params.projectId === 'string' ? params.projectId : undefined,
+        });
+        return { ok: true, data: result };
+      } catch (err) {
+        logger.error('[orgExecutionBridge] org:executeStateTool failed:', err);
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+  );
+
+  ipcMain.handle('org:decideDirectivePermission', (_event, params: unknown): { ok: boolean } => {
+    if (!isRecord(params) || typeof params.requestId !== 'string' || typeof params.allowed !== 'boolean') {
+      return { ok: false };
+    }
+    const ok = resolveOrgDirectivePermission(params.requestId, {
+      allowed: params.allowed,
+      optionId: typeof params.optionId === 'string' ? params.optionId : undefined,
+    });
+    return { ok };
+  });
+
+  ipcMain.handle(
+    'org:triggerReadyDependentTasks',
+    async (_event, params: unknown): Promise<{ ok: boolean; data?: string[]; error?: string }> => {
+      if (!isRecord(params) || typeof params.completedTaskId !== 'string') {
+        return { ok: false, error: 'Invalid org:triggerReadyDependentTasks arguments' };
+      }
+      try {
+        const dispatched = await triggerReadyDependentTasksInMain(params.completedTaskId);
+        return { ok: true, data: dispatched };
+      } catch (err) {
+        logger.error('[orgExecutionBridge] org:triggerReadyDependentTasks failed:', err);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     }
@@ -275,7 +358,7 @@ export function registerOrgExecutionBridge(): void {
       if (!ctx) return { ok: false, error: 'Invalid org:runDirective arguments' };
       try {
         await startupRecovery;
-        const result = await executeDirective(ctx);
+        const result = await executeDirective({ ...ctx, runStep: runOrgDirectiveStep });
         return result.success ? { ok: true, data: result } : { ok: false, data: result, error: result.summary };
       } catch (err) {
         logger.error('[orgExecutionBridge] remote org:runDirective failed:', err);
@@ -304,7 +387,8 @@ export function registerOrgExecutionBridge(): void {
       if (!runId) return { ok: false, error: 'Invalid org:runDirective arguments' };
       try {
         await startupRecovery;
-        const result = await resumeRun(runId);
+        const executor = (await canResumeOrgDirective(runId)) ? runOrgDirectiveStep : undefined;
+        const result = await resumeRun(runId, executor);
         return {
           ok: result?.success ?? false,
           data: result ?? null,

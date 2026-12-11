@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyMergeDepartments,
   applyTransferProject,
@@ -12,8 +12,7 @@ import {
   createDepartmentShell,
   createTeamShell,
 } from '@/renderer/pages/organization/utils/orgCoherence';
-import { executeOrgToolInStore } from '@/renderer/pages/organization/store/orgToolExecutor';
-import { getOrgStoreSnapshot, setOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
+import { setOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
 import { ipcBridge } from '@/common';
 import type { OrgConversation, OrgCronJob, OrgHierarchy, OrgProject } from '@/types/organization';
 
@@ -251,61 +250,5 @@ describe('Department consolidation & transfer helpers', () => {
     if (!res.ok) {
       expect(res.error).toContain('different');
     }
-  });
-});
-
-describe('executeOrgToolInStore consolidation tools', () => {
-  beforeEach(() => {
-    setOrgStoreSnapshot({
-      activeScope: 'organization',
-      hierarchy: makeHierarchy(),
-      projects: makeProjects(),
-      members: [makeHierarchy().departments[1]!.teams[0]!.specialistMembers[0]!],
-      conversations: makeConversations(),
-      cronJobs: makeCronJobs(),
-    });
-  });
-
-  it('rejects merge_departments from non-CEO callers', async () => {
-    const res = (await executeOrgToolInStore(
-      'merge_departments',
-      { sourceDepartmentId: 'dept-yt-weekly', targetDepartmentId: 'dept-yt-main' },
-      { role: 'department_head', deptId: 'dept-yt-main' }
-    )) as { success: boolean; error?: string };
-
-    expect(res.success).toBe(false);
-    expect(res.error).toContain('Root CEO');
-  });
-
-  it('executes merge_departments in store for Root CEO', async () => {
-    const res = (await executeOrgToolInStore(
-      'merge_departments',
-      { sourceDepartmentId: 'dept-yt-weekly', targetDepartmentId: 'dept-yt-main' },
-      { role: 'ceo' }
-    )) as { success: boolean; movedTeamsCount: number; movedProjectsCount: number };
-
-    expect(res.success).toBe(true);
-    expect(res.movedTeamsCount).toBe(1);
-    expect(res.movedProjectsCount).toBe(1);
-    expect(getOrgStoreSnapshot().hierarchy.departments).toHaveLength(1);
-  });
-
-  it('executes transfer_project and transfer_team in store for Root CEO', async () => {
-    await executeOrgToolInStore(
-      'transfer_project',
-      { projectId: 'proj-weekly', targetDepartmentId: 'dept-yt-main' },
-      { role: 'ceo' }
-    );
-    await executeOrgToolInStore(
-      'transfer_team',
-      { teamId: 'team-weekly', targetDepartmentId: 'dept-yt-main' },
-      { role: 'ceo' }
-    );
-
-    const snap = getOrgStoreSnapshot();
-    expect(snap.projects.find((p) => p.id === 'proj-weekly')?.departmentId).toBe('dept-yt-main');
-    expect(snap.hierarchy.departments.find((d) => d.id === 'dept-yt-main')?.teams.map((t) => t.id)).toContain(
-      'team-weekly'
-    );
   });
 });

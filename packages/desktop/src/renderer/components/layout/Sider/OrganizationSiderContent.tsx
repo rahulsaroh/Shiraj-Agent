@@ -11,7 +11,6 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
-import { OrgDelegationEngine } from '@/renderer/pages/organization/utils/orgDelegationEngine';
 import { computeLifecycleStatus } from '@/renderer/pages/organization/utils/orgTheme';
 import { createDepartmentShell, createTeamShell, flattenTeams } from '@/renderer/pages/organization/utils/orgCoherence';
 import {

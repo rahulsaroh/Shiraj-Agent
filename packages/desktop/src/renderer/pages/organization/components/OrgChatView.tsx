@@ -31,7 +31,6 @@ import {
   Refresh,
   Attention,
   Crown,
-  BoltOne,
 } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -50,12 +49,14 @@ import {
   type AutoApprovePermissionsMode,
 } from '../store/useOrgStore';
 import { OrgModelSelector } from './OrgModelSelector';
-import { runAgentTurn, buildAgentSystemContext, type OrgChatTarget } from '../utils/agentTurn';
 import {
+  runAgentTurn,
+  buildAgentSystemContext,
   buildResumePromptWithContext,
   findLastSubstantiveUserMessage,
   isInterruptedErrorMessage,
-} from '../utils/ceoExecutionService';
+  type OrgChatTarget,
+} from '../utils/agentTurn';
 import { OrgMasterFolderModal } from './OrgMasterFolderModal';
 import { OrgProposalCard, type StructureProposalData } from './OrgProposalCard';
 import { OrgTeamChatHeader } from './teamChat/OrgTeamChatHeader';
@@ -71,14 +72,27 @@ import {
   WORKSPACE_TOGGLE_EVENT,
 } from '@/renderer/utils/workspace/workspaceEvents';
 import { OrgChatRightSidebar } from '../rightSidebar/OrgChatRightSidebar';
-import {
-  setupOrgToolBridgeListener,
-  onStructureProposed,
-  onAskUser,
-  handleUserAnswerAsk,
-  type AskUserPayload,
-} from '../store/orgToolExecutor';
-import { onOrgPermissionRequested, type OrgPermissionRequest } from '../utils/orgDelegationEngine';
+import { handleUserAnswerAsk, type AskUserPayload } from '../store/orgAskUser';
+
+export type OrgPermissionOption = {
+  option_id?: string;
+  value?: string;
+  name?: string;
+  label?: string;
+  kind?: string;
+};
+
+export type OrgPermissionRequest = {
+  id: string;
+  conversationId: string;
+  callId: string;
+  msgId: string;
+  description: string;
+  options: OrgPermissionOption[];
+  respond: (optionId?: string) => Promise<void>;
+  agentName?: string;
+  toolName?: string;
+};
 import { useModelProviderList } from '@/renderer/hooks/agent/useModelProviderList';
 import { computeAutoTitle } from '../utils/orgCoherence';
 import { teamRoster } from '../utils/orgRoster';
@@ -188,8 +202,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     setAutoApprovePermissions = () => {},
     autoResumeOnError = false,
     setAutoResumeOnError = () => {},
-    orgExecutionMode = 'renderer',
-    setOrgExecutionMode = () => {},
+
   } = useOrgStore();
 
   const [inputPrompt, setInputPrompt] = useState('');
@@ -240,30 +253,51 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   };
 
   useEffect(() => {
-    const unsubBridge = setupOrgToolBridgeListener();
-    const unsubProposal = onStructureProposed((proposal) => {
-      setActiveProposal(proposal);
-    });
-    const unsubAskUser = onAskUser((payload) => {
-      lastAskUserPayloadRef.current = payload;
-      const members = payload.suggestedMembers || payload.members;
-      if (payload.asked && members) {
-        setActiveAskLineup(payload);
+    // Main-process events: structure proposals, ask_user payloads and ACP
+    // permission requests brokered by the main execution engine.
+    const unsub = ipcBridge.org.onOrgEvent((event) => {
+      const payload = (event.payload ?? {}) as Record<string, unknown>;
+      if (event.type === 'org.structureProposed') {
+        setActiveProposal(payload as unknown as StructureProposalData);
+      } else if (event.type === 'org.askUser') {
+        const askPayload = payload as unknown as AskUserPayload;
+        lastAskUserPayloadRef.current = askPayload;
+        const members = askPayload.suggestedMembers || askPayload.members;
+        if (askPayload.asked && members) {
+          setActiveAskLineup(askPayload);
+        }
+      } else if (event.type === 'org.approvalRequested') {
+        const requestId = String(payload.requestId ?? '');
+        if (!requestId) return;
+        const req: OrgPermissionRequest = {
+          id: requestId,
+          conversationId: String(payload.conversationId ?? ''),
+          callId: String(payload.callId ?? ''),
+          msgId: String(payload.msgId ?? ''),
+          description: String(payload.description ?? 'Permission requested by agent'),
+          options: (payload.options as OrgPermissionOption[]) || [],
+          agentName: payload.agentName ? String(payload.agentName) : undefined,
+          toolName: payload.toolName ? String(payload.toolName) : undefined,
+          respond: async (optionId?: string) => {
+            const denied =
+              !optionId ||
+              optionId === 'deny' ||
+              optionId === 'proceed_never' ||
+              /deny|reject|decline/i.test(optionId);
+            await ipcBridge.org.decideDirectivePermission({
+              requestId,
+              allowed: !denied,
+              optionId: denied ? undefined : optionId,
+            });
+          },
+        };
+        setPermissionQueue((prev) => {
+          if (prev.some((p) => p.id === req.id)) return prev;
+          return [...prev, req];
+        });
       }
     });
-    const unsubPermission = onOrgPermissionRequested((req) => {
-      if (!req) return;
-      setPermissionQueue((prev) => {
-        if (prev.some((p) => p.id === req.id)) return prev;
-        return [...prev, req];
-      });
-    });
-    return () => {
-      unsubBridge();
-      unsubProposal();
-      unsubAskUser();
-      unsubPermission();
-    };
+    return unsub;
   }, []);
 
   const activePermission = permissionQueue[0] || null;
@@ -793,7 +827,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           isCeo: false,
           onNodeStatusUpdate: updateNodeStatus,
           signal: memberAbortController.signal,
-          executionMode: orgExecutionMode,
         });
 
         for await (const event of events) {
@@ -1186,7 +1219,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         content: promptToSend,
         ...(files?.length ? { files } : {}),
         timestamp: Date.now(),
-        ...(orgExecutionMode === 'main-process' ? { mainRunKey: crypto.randomUUID() } : {}),
+        mainRunKey: crypto.randomUUID(),
       };
 
       const targetConvId =
@@ -1282,13 +1315,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       }
 
       const scheduleAutoResume = (failedConv: OrgConversation) => {
-        if (
-          userMessage.mainRunKey ||
-          orgExecutionMode === 'main-process' ||
-          !autoResumeOnError ||
-          abortController.signal.aborted
-        )
-          return;
+        if (userMessage.mainRunKey || !autoResumeOnError || abortController.signal.aborted) return;
         const attempts = autoResumeAttemptsRef.current[targetConvId] ?? 0;
         const maxAttempts = 3;
         if (attempts >= maxAttempts) return;
@@ -1343,7 +1370,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           isCeo: isCeoDirective,
           onNodeStatusUpdate: updateNodeStatus,
           signal: abortController.signal,
-          executionMode: userMessage.mainRunKey ? 'main-process' : orgExecutionMode,
           mainRun: userMessage.mainRunKey
             ? { key: userMessage.mainRunKey, resume: Boolean(existingUserMessage) }
             : undefined,
@@ -1566,7 +1592,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       updateNodeStatus,
       isHaltedMessage,
       autoResumeOnError,
-      orgExecutionMode,
       t,
     ]
   );
@@ -3004,67 +3029,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       />
                     </Popover>
 
-                    <Popover
-                      trigger='click'
-                      position='tl'
-                      title={
-                        <div className='font-semibold text-13px text-t-primary'>
-                          {t('team.organization.executionModeTitle', {
-                            defaultValue: 'Execution Mode',
-                          })}
-                        </div>
-                      }
-                      content={
-                        <div className='flex flex-col gap-8px max-w-240px p-4px'>
-                          <div className='text-12px text-t-secondary leading-snug'>
-                            {t('team.organization.executionModeHelp', {
-                              defaultValue:
-                                'Renderer: Executes in renderer process (default). Main Process: Executes via IPC in main process - survives renderer crashes.',
-                            })}
-                          </div>
-                          <Radio.Group
-                            type='button'
-                            value={orgExecutionMode}
-                            onChange={setOrgExecutionMode}
-                            className='flex flex-col gap-2'
-                          >
-                            <Radio value='renderer' className='w-full justify-start'>
-                              <span className='font-medium text-13px'>
-                                {t('team.organization.executionModeRenderer', { defaultValue: 'Renderer' })}
-                              </span>
-                              <span className='text-12px text-t-tertiary'>
-                                {t('team.organization.executionModeRendererDesc', {
-                                  defaultValue: 'Default, runs in renderer process',
-                                })}
-                              </span>
-                            </Radio>
-                            <Radio value='main-process' className='w-full justify-start'>
-                              <span className='font-medium text-13px'>
-                                {t('team.organization.executionModeMainProcess', { defaultValue: 'Main Process' })}
-                              </span>
-                              <span className='text-12px text-t-tertiary'>
-                                {t('team.organization.executionModeMainProcessDesc', {
-                                  defaultValue: 'Survives renderer crashes, runs via IPC',
-                                })}
-                              </span>
-                            </Radio>
-                          </Radio.Group>
-                        </div>
-                      }
-                    >
-                      <Button
-                        size='small'
-                        type={orgExecutionMode === 'main-process' ? 'primary' : 'secondary'}
-                        icon={<BoltOne size={13} theme='outline' />}
-                        className='!rounded-8px !size-28px !p-0'
-                        title={t('team.organization.executionModeTitle', {
-                          defaultValue: 'Execution Mode',
-                        })}
-                        aria-label={t('team.organization.executionModeTitle', {
-                          defaultValue: 'Execution Mode',
-                        })}
-                      />
-                    </Popover>
 
                     <Button
                       size='small'

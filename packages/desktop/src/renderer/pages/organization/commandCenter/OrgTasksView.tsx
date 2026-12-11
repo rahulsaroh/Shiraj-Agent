@@ -33,7 +33,6 @@ import type {
   OrgTaskViewPreset,
 } from '@/types/orgTasks';
 import { useOrgStore } from '../store/useOrgStore';
-import { executeOrgToolInStore } from '../store/orgToolExecutor';
 import { useOrgTasksStore } from '../store/useOrgTasksStore';
 import { OrgTaskDetailDrawer } from './OrgTaskDetailDrawer';
 import { RecurrencePicker } from './RecurrencePicker';
@@ -229,7 +228,7 @@ export const OrgTasksView: React.FC<OrgTasksViewProps> = ({
       let dispatchOk = true;
       if (dispatchOnCreate && proj && newDependsOnIds.length === 0) {
         try {
-          const dispatchRes = (await executeOrgToolInStore('assign_task', {
+          const dispatchRes = (await ipcBridge.org.executeStateTool('assign_task', {
             project_id: proj.id,
             member_id: owner?.id,
             text: newDesc.trim()

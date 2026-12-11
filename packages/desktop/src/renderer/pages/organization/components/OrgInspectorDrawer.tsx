@@ -26,7 +26,6 @@ import { useOrgStore } from '../store/useOrgStore';
 import { ipcBridge } from '@/common';
 import { ORG_THEME_PALETTE, computeLifecycleStatus } from '../utils/orgTheme';
 import { resolveProjectHead } from '../utils/openOrgChat';
-import { OrgDelegationEngine } from '../utils/orgDelegationEngine';
 import { authorizeOrgWorkspaceFolder, requestDepartmentFolder } from '../utils/orgPathUtils';
 import { findTeamInList, flattenTeams } from '../utils/orgCoherence';
 import { OrgModelSelector } from './OrgModelSelector';
@@ -489,23 +488,6 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
     setExecutionLogs((prev) => [`[${new Date().toLocaleTimeString()}] Directive initiated: "${prompt}"`, ...prev]);
     updateNodeStatus(selectedNodeId, 'working');
 
-    const engine = new OrgDelegationEngine(
-      hierarchy,
-      (step) => {
-        setExecutionLogs((prev) => [
-          `[${new Date(step.timestamp).toLocaleTimeString()}] (Depth ${step.depth}) ${step.fromName} -> ${step.toName}: ${step.message}`,
-          ...prev,
-        ]);
-      },
-      (text) => {
-        setExecutionLogs((prev) => [`[${new Date().toLocaleTimeString()}] ${text}`, ...prev]);
-      },
-      (nodeId, status) => {
-        updateNodeStatus(nodeId, status);
-      },
-      { projects }
-    );
-
     try {
       const targetProj = selectedNodeType === 'project' ? projects.find((p) => p.id === selectedNodeId) : undefined;
       const targetDeptId =
@@ -564,19 +546,36 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
 
       const agent = targetProj ? resolveProjectHead(targetProj, hierarchy) : targetAgentMember;
       if (!agent) throw new Error('No agent is configured for this conversation.');
-      const workspace =
-        targetProj?.workspacePath ||
-        agent.workspacePath ||
-        hierarchy.departments.find((dept) => dept.id === targetDeptId)?.workspacePath;
-      const response = await engine.executeDirectMessage(
-        agent,
-        prompt,
-        workspace,
-        true,
-        undefined,
-        activeConversation?.targetAgentId === agent.id ? activeConversation?.backendConversationId : undefined,
-        targetProjectId
-      );
+      const targetType =
+        selectedNodeType === 'ceo'
+          ? 'ceo'
+          : selectedNodeType === 'department'
+            ? 'department_head'
+            : selectedNodeType === 'project'
+              ? 'project_head'
+              : selectedNodeType === 'team'
+                ? 'team_lead'
+                : 'member';
+      const runResult = await ipcBridge.org.runDirective({
+        fromNodeId: selectedNodeId || 'root-ceo',
+        toNodeId: agent.id,
+        directive: prompt,
+        depth: 0,
+        projectId: targetProjectId,
+        departmentId: targetDeptId,
+        teamId: targetTeamId,
+        targetType: targetType as never,
+        targetId: agent.id,
+        backendConversationId:
+          activeConversation?.targetAgentId === agent.id ? activeConversation?.backendConversationId : undefined,
+        idempotencyKey: `inspector-${targetConvId}-${Date.now()}`,
+      });
+      if (!runResult.success) throw new Error(runResult.summary || 'Directive execution failed.');
+      const response = runResult.summary;
+      setExecutionLogs((prev) => [
+        `[${new Date().toLocaleTimeString()}] ${leaderName || agent.name}: ${response.slice(0, 200)}`,
+        ...prev,
+      ]);
       const agentMessage: OrgConversationMessage = {
         id: `msg-${Date.now()}-a`,
         sender: leaderName || 'Assistant',
@@ -591,7 +590,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
         summary: response || prompt,
         targetAgentId: agent.id,
         targetRole: agent.role,
-        backendConversationId: engine.lastBackendConversationId,
+        backendConversationId: runResult.conversationId ?? activeConversation?.backendConversationId,
         messages: [...existingMessages, userMessage, agentMessage],
       };
       addOrgConversation(finalConv);

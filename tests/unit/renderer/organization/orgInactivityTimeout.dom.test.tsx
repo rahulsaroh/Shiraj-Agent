@@ -12,7 +12,6 @@ import {
   useOrgStore,
   touchNodeActivity,
 } from '@/renderer/pages/organization/store/useOrgStore';
-import { OrgDelegationEngine } from '@/renderer/pages/organization/utils/orgDelegationEngine';
 import { ipcBridge } from '@/common';
 
 describe('Inactivity-based stale timeout and automations', () => {
@@ -28,16 +27,34 @@ describe('Inactivity-based stale timeout and automations', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps a disabled agent timeout after reloading the store', () => {
-    const { result, unmount } = renderHook(() => useOrgStore());
+  it('keeps a disabled agent timeout after reloading the store', async () => {
+    const backing = new Map<string, string>();
+    (window as unknown as { electronAPI?: unknown }).electronAPI = {
+      orgSaveData: async ({ key, value }: { key: string; value: string }) => {
+        backing.set(key, value);
+        return true;
+      },
+      orgLoadData: async ({ key }: { key: string }) => backing.get(key) ?? null,
+    };
+    try {
+      const first = renderHook(() => useOrgStore());
+      act(() => first.result.current.setOrgAgentTimeoutSeconds(0));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(backing.get('aionui:org-agent-timeout-seconds')).toBe('0');
+      first.unmount();
 
-    act(() => result.current.setOrgAgentTimeoutSeconds(0));
-    unmount();
-    resetOrgStoreForTesting();
-    expect(getOrgStoreSnapshot().orgAgentTimeoutSeconds).toBe(0);
-
-    localStorage.clear();
-    resetOrgStoreForTesting();
+      resetOrgStoreForTesting();
+      const second = renderHook(() => useOrgStore());
+      await vi.waitFor(() => {
+        expect(getOrgStoreSnapshot().orgAgentTimeoutSeconds).toBe(0);
+      });
+      second.unmount();
+    } finally {
+      delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+      resetOrgStoreForTesting();
+    }
   });
 
   it('resets a working node to idle after full inactivity window (10 min)', () => {
@@ -191,15 +208,13 @@ describe('Inactivity-based stale timeout and automations', () => {
       result.current.addOrgCronJob(testJob);
     });
 
-    vi.spyOn(OrgDelegationEngine.prototype, 'executeDirective').mockResolvedValue({
+    const runDirectiveSpy = vi.spyOn(ipcBridge.org, 'runDirective').mockResolvedValue({
+      runId: 'run-cron-1',
+      directiveId: 'cron-manual:cron-test-1',
       success: true,
-      directiveId: testJob.id,
-      userPrompt: testJob.taskDirective,
+      summary: 'Completed',
       logs: [],
-      finalSynthesis: 'Completed',
-      involvedDepartmentIds: [dept.id],
-      involvedTeamIds: [team.id],
-    });
+    } as never);
     // Mock ipcBridge.cron.runNow
     const runNowSpy = vi.spyOn(ipcBridge.cron.runNow, 'invoke').mockResolvedValue({ conversation_id: 'conv-cron' });
 
@@ -208,6 +223,14 @@ describe('Inactivity-based stale timeout and automations', () => {
     });
 
     expect(runNowSpy).toHaveBeenCalledWith({ job_id: testJob.id });
+    expect(runDirectiveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetType: 'department_head',
+        departmentId: dept.id,
+        directive: testJob.taskDirective,
+        idempotencyKey: expect.stringMatching(/^cron-manual:cron-test-1:\d+$/),
+      })
+    );
 
     // After run, nodes were set to recently_finished
     expect(result.current.nodeStatuses[rootCeo.id]).toBe('recently_finished');

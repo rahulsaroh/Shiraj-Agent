@@ -9,8 +9,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { OrgHierarchy, OrgConversation, OrgConversationMessage } from '@/types/organization';
-import { emitAskUser } from '@/renderer/pages/organization/store/orgToolExecutor';
 import { getOrgStoreSnapshot, setOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
+
+const { orgEventHandlers } = vi.hoisted(() => ({
+  orgEventHandlers: [] as Array<(event: { type: string; payload?: Record<string, unknown> }) => void>,
+}));
+
+function emitOrgEvent(type: string, payload: Record<string, unknown>): void {
+  for (const handler of orgEventHandlers) handler({ type, payload });
+}
 
 const { runAgentTurnMock } = vi.hoisted(() => ({ runAgentTurnMock: vi.fn() }));
 
@@ -70,7 +77,11 @@ vi.mock('@/common', () => ({
       saveData: vi.fn(async () => undefined),
       loadData: vi.fn(async () => null),
       onLiveStep: vi.fn(() => () => {}),
-      onOrgEvent: vi.fn(() => () => {}),
+      onOrgEvent: vi.fn((cb: (event: { type: string; payload?: Record<string, unknown> }) => void) => {
+        orgEventHandlers.push(cb);
+        return () => {};
+      }),
+      decideDirectivePermission: vi.fn(async () => true),
     },
     conversation: { stop: { invoke: vi.fn(async () => undefined) } },
   },
@@ -164,8 +175,8 @@ describe('OrgChatView Ask User and Proposal Approval Paths', () => {
   it('handles affirmative reply to ask_user via chat path and appends approved_lineup_id to prompt', async () => {
     renderView();
 
-    // 1. Simulate CEO tool call asking user to recruit members
-    emitAskUser({
+    // 1. Simulate the main-process ask_user tool emitting its event
+    emitOrgEvent('org.askUser', {
       asked: true,
       question: 'Should we recruit Alex as QA Lead and Sam as Architect?',
       members: [

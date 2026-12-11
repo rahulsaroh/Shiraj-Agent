@@ -16,9 +16,6 @@ import {
   ORG_THEME_PALETTE,
   getOrgNodeStyle,
 } from '@/renderer/pages/organization/utils/orgTheme';
-import { OrgDelegationEngine } from '@/renderer/pages/organization/utils/orgDelegationEngine';
-import { createDepartmentShell, createTeamShell } from '@/renderer/pages/organization/utils/orgCoherence';
-import { MAX_DELEGATION_DEPTH, type OrgHierarchy } from '@/types/organization';
 
 describe('Corporate Hierarchy Data Model & Clean Slate Initialization', () => {
   const hierarchy = createDefaultOrgHierarchy();
@@ -76,77 +73,5 @@ describe('Eye-Friendly Palette & Lifecycle Glow System (Phase 5)', () => {
     const eightDaysAgo = Date.now() - 8 * 24 * 3600 * 1000;
     const status = computeLifecycleStatus(eightDaysAgo, 'idle');
     expect(status).toBe('dormant');
-  });
-});
-
-describe('Cascading Top-Down Delegation Engine (Phase 3)', () => {
-  function createTestHierarchy(): OrgHierarchy {
-    const base = createDefaultOrgHierarchy();
-    const appDept = createDepartmentShell('App Builder Department');
-    appDept.id = 'dept-app-builder';
-    const appTeam = createTeamShell('dept-app-builder', 'Mobile App Team');
-    appTeam.id = 'team-app-mobile';
-    appDept.teams = [appTeam];
-
-    const ytDept = createDepartmentShell('YouTube Automation Department');
-    ytDept.id = 'dept-youtube';
-    const ytTeam = createTeamShell('dept-youtube', 'Stoic Channel Team');
-    ytTeam.id = 'team-yt-stoic';
-    ytDept.teams = [ytTeam];
-
-    return {
-      ...base,
-      departments: [appDept, ytDept],
-    };
-  }
-
-  it('cascades user directive down from Root CEO to Dept CEO to Team Manager and Specialists', async () => {
-    const hierarchy = createTestHierarchy();
-    const engine = new OrgDelegationEngine(hierarchy);
-    const result = await engine.executeDirective('Deploy biometric authentication for mobile app', 'dept-app-builder');
-
-    expect(result.success).toBe(true);
-    expect(result.involvedDepartmentIds).toContain('dept-app-builder');
-    expect(result.logs.length).toBeGreaterThanOrEqual(4);
-
-    // Verify chain of command in logs
-    expect(result.logs[0].fromRole).toBe('User');
-    expect(result.logs[1].toRole).toBe('Department CEO');
-    expect(result.logs[result.logs.length - 1].toRole).toBe('Root CEO');
-
-    // Verify max depth constraint
-    result.logs.forEach((log) => {
-      expect(log.depth).toBeLessThanOrEqual(MAX_DELEGATION_DEPTH);
-    });
-  });
-
-  it('automatically routes specialized YouTube keywords to YouTube Automation Department', async () => {
-    const hierarchy = createTestHierarchy();
-    const engine = new OrgDelegationEngine(hierarchy);
-    const result = await engine.executeDirective('Produce a stoic channel philosophical video about Marcus Aurelius');
-
-    expect(result.success).toBe(true);
-    expect(result.involvedDepartmentIds).toContain('dept-youtube');
-  });
-
-  it('supports direct 1:1 conversation execution with specific agents', async () => {
-    const hierarchy = createTestHierarchy();
-    const engine = new OrgDelegationEngine(hierarchy);
-    const specialist = hierarchy.departments[0].teams[0].teamLeadAgent;
-    const response = await engine.executeDirectMessage(specialist, 'Review our sprint items', undefined, false);
-
-    expect(response).toContain('Team Lead');
-    expect(response).toContain('Review our sprint items');
-  });
-
-  it('handles folder access inquiries with clear instructions', async () => {
-    const hierarchy = createTestHierarchy();
-    const engine = new OrgDelegationEngine(hierarchy);
-    const result = await engine.executeDirective(
-      'how can i give you a folder to access everything about our organization'
-    );
-
-    expect(result.success).toBe(true);
-    expect(result.finalSynthesis).toContain('Bind Folder');
   });
 });

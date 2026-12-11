@@ -4,32 +4,23 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import type { OrgHierarchy, OrgProject } from '@/types/organization';
 import { org } from '@/common/adapter/ipcBridge';
-
-const mocks = vi.hoisted(() => {
-  const runCeoTurnMock = vi.fn();
-  const executeDirectMessageMock = vi.fn();
-  const OrgDelegationEngineMock = vi.fn().mockImplementation(function () {
-    this.executeDirectMessage = executeDirectMessageMock;
-  });
-  return { runCeoTurnMock, executeDirectMessageMock, OrgDelegationEngineMock };
-});
-
-vi.mock('@/renderer/pages/organization/utils/ceoExecutionService', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/renderer/pages/organization/utils/ceoExecutionService')>();
-  return {
-    ...actual,
-    runCeoTurn: mocks.runCeoTurnMock,
-  };
-});
-
-vi.mock('@/renderer/pages/organization/utils/orgDelegationEngine', () => ({
-  OrgDelegationEngine: mocks.OrgDelegationEngineMock,
-}));
-
 import { runAgentTurn } from '@/renderer/pages/organization/utils/agentTurn';
+
+type RunDirectiveResult = Awaited<ReturnType<typeof org.runDirective>>;
+
+function successResult(overrides: Partial<RunDirectiveResult> = {}): RunDirectiveResult {
+  return {
+    runId: 'run-test',
+    directiveId: 'test-key',
+    success: true,
+    summary: 'ok',
+    logs: [],
+    ...overrides,
+  } as RunDirectiveResult;
+}
 
 const hierarchy: OrgHierarchy = {
   rootCeo: {
@@ -57,53 +48,38 @@ const hierarchy: OrgHierarchy = {
 const projects: OrgProject[] = [];
 
 describe('runAgentTurn', () => {
+  let runDirectiveSpy: ReturnType<typeof vi.spyOn<typeof org, 'runDirective'>>;
+  let resumeSpy: ReturnType<typeof vi.spyOn<typeof org, 'resumeDirective'>>;
+
   beforeEach(() => {
-    mocks.runCeoTurnMock.mockReset();
-    mocks.executeDirectMessageMock.mockReset();
-    mocks.OrgDelegationEngineMock.mockClear();
+    runDirectiveSpy = vi.spyOn(org, 'runDirective').mockResolvedValue(successResult());
+    resumeSpy = vi.spyOn(org, 'resumeDirective').mockResolvedValue(successResult({ summary: 'Recovered result' }));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('resumes the saved main-process run without dispatching a new directive', async () => {
-    const Resume = vi.spyOn(org, 'resumeDirective').mockResolvedValue({
-      runId: 'run-saved-key',
-      directiveId: 'saved-key',
-      success: true,
-      summary: 'Recovered result',
-      logs: [],
+    const result = runAgentTurn({
+      hierarchy,
+      projects,
+      threadId: 'saved-chat',
+      target: { type: 'ceo', id: 'root-ceo' },
+      userText: 'Resume',
+      agent: hierarchy.rootCeo.ceoAgent,
+      workspacePath: '/root',
+      systemContext: 'ctx',
+      mainRun: { key: 'saved-key', resume: true },
     });
-    const dispatch = vi.spyOn(org, 'runDirective');
-    try {
-      const result = runAgentTurn({
-        hierarchy,
-        projects,
-        threadId: 'saved-chat',
-        target: { type: 'ceo', id: 'root-ceo' },
-        userText: 'Resume',
-        agent: hierarchy.rootCeo.ceoAgent,
-        workspacePath: '/root',
-        systemContext: 'ctx',
-        executionMode: 'main-process',
-        mainRun: { key: 'saved-key', resume: true },
-      });
-      const events = [];
-      for await (const event of result.events) events.push(event);
-      expect(Resume).toHaveBeenCalledWith('run-saved-key');
-      expect(dispatch).not.toHaveBeenCalled();
-      expect(events.at(-1)).toMatchObject({ type: 'done', data: { finalSynthesis: 'Recovered result' } });
-    } finally {
-      Resume.mockRestore();
-      dispatch.mockRestore();
-    }
+    const events = [];
+    for await (const event of result.events) events.push(event);
+    expect(resumeSpy).toHaveBeenCalledWith('run-saved-key');
+    expect(runDirectiveSpy).not.toHaveBeenCalled();
+    expect(events.at(-1)).toMatchObject({ type: 'done', data: { finalSynthesis: 'Recovered result' } });
   });
 
-  it('routes CEO turns through runCeoTurn, not executeDirectMessage', async () => {
-    mocks.runCeoTurnMock.mockReturnValue({
-      events: (async function* () {
-        yield { type: 'done', data: { finalSynthesis: 'ok' } };
-      })(),
-      cancel: vi.fn(async () => {}),
-    });
-
+  it('dispatches CEO turns to the main process with the ceo target type', async () => {
     const result = runAgentTurn({
       hierarchy,
       projects,
@@ -118,18 +94,21 @@ describe('runAgentTurn', () => {
 
     const events = [];
     for await (const ev of result.events) events.push(ev);
-    expect(mocks.runCeoTurnMock).toHaveBeenCalledTimes(1);
-    expect(mocks.executeDirectMessageMock).not.toHaveBeenCalled();
+    expect(runDirectiveSpy).toHaveBeenCalledTimes(1);
+    expect(runDirectiveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetType: 'ceo',
+        targetId: 'agent-root-ceo',
+        fromNodeId: 'root-ceo',
+        directive: expect.stringContaining('hello'),
+      })
+    );
+    expect(resumeSpy).not.toHaveBeenCalled();
     expect(events.some((e) => e.type === 'done')).toBe(true);
   });
 
-  it('forwards conversation.backendConversationId to runCeoTurn', async () => {
-    mocks.runCeoTurnMock.mockReturnValue({
-      events: (async function* () {
-        yield { type: 'done', data: { finalSynthesis: 'ok', backendConversationId: 'backend-conv-123' } };
-      })(),
-      cancel: vi.fn(async () => {}),
-    });
+  it('forwards conversation.backendConversationId to the main-process directive', async () => {
+    runDirectiveSpy.mockResolvedValue(successResult({ conversationId: 'backend-conv-123' }));
 
     const result = runAgentTurn({
       hierarchy,
@@ -153,15 +132,13 @@ describe('runAgentTurn', () => {
 
     const events = [];
     for await (const ev of result.events) events.push(ev);
-    expect(mocks.runCeoTurnMock).toHaveBeenCalledWith(
-      't1',
-      expect.stringMatching(/Organization Directory[\s\S]*hello$/),
-      expect.objectContaining({ conversationId: 'backend-conv-123' })
+    expect(runDirectiveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ backendConversationId: 'backend-conv-123', targetType: 'ceo' })
     );
+    expect(events.at(-1)).toMatchObject({ type: 'done', data: { backendConversationId: 'backend-conv-123' } });
   });
 
-  it('routes non-CEO turns through executeDirectMessage, not runCeoTurn', async () => {
-    mocks.executeDirectMessageMock.mockResolvedValue('direct response');
+  it('dispatches non-CEO member turns with the member target type', async () => {
     const agent = {
       id: 'agent-x',
       canonicalAgentId: 'canon-x',
@@ -186,14 +163,14 @@ describe('runAgentTurn', () => {
 
     const events = [];
     for await (const ev of result.events) events.push(ev);
-    expect(mocks.runCeoTurnMock).not.toHaveBeenCalled();
-    expect(mocks.OrgDelegationEngineMock).toHaveBeenCalled();
-    expect(mocks.executeDirectMessageMock).toHaveBeenCalledTimes(1);
+    expect(runDirectiveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ targetType: 'member', targetId: 'agent-x' })
+    );
     expect(events.some((e) => e.type === 'done')).toBe(true);
   });
 
   it('keeps a failed turn in the error state instead of showing it as finished', async () => {
-    mocks.executeDirectMessageMock.mockRejectedValue(new Error('runtime failed'));
+    runDirectiveSpy.mockResolvedValue(successResult({ success: false, summary: 'runtime failed' }));
     const onNodeStatusUpdate = vi.fn();
     const result = runAgentTurn({
       hierarchy,
@@ -213,35 +190,7 @@ describe('runAgentTurn', () => {
     expect(onNodeStatusUpdate).not.toHaveBeenCalledWith('audio', 'recently_finished');
   });
 
-  it('passes rawUserText to runCeoTurn and preserves original task when resuming non-CEO chat with backendConversationId', async () => {
-    mocks.runCeoTurnMock.mockReturnValue({
-      events: (async function* () {
-        yield { type: 'done', data: { finalSynthesis: 'resumed ok' } };
-      })(),
-      cancel: vi.fn(async () => {}),
-    });
-
-    const ceoResult = runAgentTurn({
-      hierarchy,
-      projects,
-      threadId: 't-ceo-resume',
-      target: { type: 'ceo', id: 'root-ceo' },
-      userText: 'resume',
-      agent: hierarchy.rootCeo.ceoAgent,
-      workspacePath: '/root',
-      systemContext: 'ctx',
-      isCeo: true,
-    });
-    for await (const _ev of ceoResult.events) {
-      // drain
-    }
-    expect(mocks.runCeoTurnMock).toHaveBeenCalledWith(
-      't-ceo-resume',
-      expect.any(String),
-      expect.objectContaining({ rawUserText: 'resume' })
-    );
-
-    mocks.executeDirectMessageMock.mockResolvedValue('resumed direct response');
+  it('preserves the original task when resuming a non-CEO chat with backendConversationId', async () => {
     const deptHead = {
       id: 'dept-head-1',
       canonicalAgentId: 'canon-dh',
@@ -278,10 +227,13 @@ describe('runAgentTurn', () => {
     for await (const _ev of directResult.events) {
       // drain
     }
-    expect(mocks.executeDirectMessageMock).toHaveBeenCalledTimes(1);
-    const composedPrompt = mocks.executeDirectMessageMock.mock.calls[0][1] as string;
-    expect(composedPrompt).toContain('[Resume Interrupted Task]');
-    expect(composedPrompt).toContain('Refactor auth module and add tests');
-    expect(composedPrompt).toContain('Halted: Model rate limit');
+    expect(runDirectiveSpy).toHaveBeenCalledTimes(1);
+    const directive = runDirectiveSpy.mock.calls[0][0].directive as string;
+    expect(directive).toContain('[Resume Interrupted Task]');
+    expect(directive).toContain('Refactor auth module and add tests');
+    expect(directive).toContain('Halted: Model rate limit');
+    expect(runDirectiveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ targetType: 'department_head', backendConversationId: 'backend-dh-1' })
+    );
   });
 });

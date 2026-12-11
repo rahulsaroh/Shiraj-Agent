@@ -10,7 +10,6 @@ import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 import { ipcBridge } from '@/common';
 import { RootCeoAgent } from '@/renderer/pages/organization/utils/rootCeoAgent';
 import { DepartmentHeadAgent, ProjectHeadAgent } from '@/renderer/pages/organization/utils/headAgents';
-import { OrgDelegationEngine } from '@/renderer/pages/organization/utils/orgDelegationEngine';
 import type { OrgDepartmentNode, OrgProject, OrgAgentMember, OrgHierarchy } from '@/types/organization';
 
 describe('Phase 2.5: Renderer Store Validation, Agent Status Guard & Concurrency', () => {
@@ -168,55 +167,6 @@ describe('Phase 2.5: Renderer Store Validation, Agent Status Guard & Concurrency
       );
 
       await expect(agent.runShell('npm test')).rejects.toThrow(/is dormant and cannot execute shell commands/i);
-    });
-
-    it('OrgDelegationEngine refuses direct execution on dormant agent or error department', async () => {
-      const hierarchy: OrgHierarchy = {
-        rootCeo: {
-          id: 'root-ceo',
-          name: 'CEO',
-          workspacePath: masterRoot,
-          ceoAgent: { id: 'ceo', name: 'Root CEO', role: 'ceo', status: 'idle' },
-        },
-        departments: [
-          {
-            id: 'dept-broken',
-            name: 'Broken Dept',
-            workspacePath: '/broken',
-            status: 'error',
-            departmentCeoAgent: { id: 'head-1', name: 'Head', role: 'head', status: 'error' },
-            teams: [],
-          },
-        ],
-      };
-
-      const dormantAgent: OrgAgentMember = {
-        id: 'agent-dormant',
-        name: 'Sleeping Agent',
-        role: 'specialist',
-        status: 'dormant',
-      };
-
-      const engine = new OrgDelegationEngine(hierarchy, vi.fn(), vi.fn(), vi.fn(), {
-        projects: [],
-        simulationMode: true,
-      });
-
-      // Direct message to dormant agent should throw
-      await expect(engine.executeDirectMessage(dormantAgent, 'Run task', undefined, false)).rejects.toThrow(
-        /agent has dormant status/i
-      );
-
-      // Directive to broken department returns error result
-      const result = await engine.executeDirective(
-        'Perform departmental audit',
-        'dept-broken',
-        undefined,
-        undefined,
-        false
-      );
-      expect(result.success).toBe(false);
-      expect(result.finalSynthesis).toMatch(/department has error status/i);
     });
   });
 

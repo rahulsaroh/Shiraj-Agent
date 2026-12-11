@@ -2988,6 +2988,7 @@ type OrgDirectiveResult = {
   success: boolean;
   summary: string;
   logs: Array<{ fromNodeId: string; toNodeId: string; message: string }>;
+  conversationId?: string;
 };
 
 type OrgElectronApi = {
@@ -2999,9 +3000,29 @@ type OrgElectronApi = {
     projectId?: string;
     departmentId?: string;
     teamId?: string;
+    targetType?: 'ceo' | 'department_head' | 'project_head' | 'team_lead' | 'member';
+    targetId?: string;
+    backendConversationId?: string;
+    files?: Array<{ path: string; name?: string }>;
+    systemPrompt?: string;
     priority?: 'low' | 'normal' | 'high' | 'urgent';
     idempotencyKey: string;
   }) => Promise<{ ok: boolean; data?: OrgDirectiveResult; error?: string }>;
+  orgExecuteStateTool?: (params: {
+    tool: string;
+    args: Record<string, unknown>;
+    agentId?: string;
+    deptId?: string;
+    projectId?: string;
+  }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+  orgDecideDirectivePermission?: (params: {
+    requestId: string;
+    allowed: boolean;
+    optionId?: string;
+  }) => Promise<{ ok: boolean }>;
+  orgTriggerReadyDependentTasks?: (params: {
+    completedTaskId: string;
+  }) => Promise<{ ok: boolean; data?: string[]; error?: string }>;
   orgResumeRun?: (params: { runId: string }) => Promise<{ ok: boolean; data?: OrgDirectiveResult; error?: string }>;
   orgRecoverRuns?: () => Promise<{ ok: boolean; data?: { interrupted: number; resumed: number }; error?: string }>;
   orgGetRunState?: (params?: { runId?: string }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
@@ -3325,6 +3346,18 @@ export const org = {
     }
     return () => {};
   },
+  /** Typed main-process org events (run progress, ask_user, approvals, proposals). */
+  onOrgEvent: (
+    callback: (event: { type: string; payload?: Record<string, unknown> }) => void
+  ): (() => void) => {
+    const unsubscribe = getOrgElectronApi()?.onOrgEvent?.((raw) => {
+      const event = raw as { type?: string; payload?: Record<string, unknown> };
+      if (event && typeof event.type === 'string') {
+        callback({ type: event.type, payload: event.payload ?? {} });
+      }
+    });
+    return unsubscribe ?? (() => {});
+  },
 
   onApprovalRequest: (
     callback: (payload: {
@@ -3388,6 +3421,34 @@ export const org = {
   resumeDirective: async (runId: string): Promise<OrgDirectiveResult> => {
     const reply = await getOrgElectronApi()?.orgResumeRun?.({ runId });
     if (!reply?.data) throw new Error(reply?.error ?? 'Organization recovery did not return a result');
+    return reply.data;
+  },
+
+  /** Answer a main-process brokered ACP permission request (`org.approvalRequested`). */
+  decideDirectivePermission: async (params: {
+    requestId: string;
+    allowed: boolean;
+    optionId?: string;
+  }): Promise<{ ok: boolean }> => {
+    const reply = await getOrgElectronApi()?.orgDecideDirectivePermission?.(params);
+    return reply ?? { ok: false };
+  },
+
+  /** Ask main to dispatch tasks made ready by a just-completed task. */
+  triggerReadyDependentTasks: async (completedTaskId: string): Promise<string[]> => {
+    const reply = await getOrgElectronApi()?.orgTriggerReadyDependentTasks?.({ completedTaskId });
+    return reply?.data ?? [];
+  },
+
+  /** Execute an org-state tool in main (proposal approval, task dispatch UI actions). */
+  executeStateTool: async (
+    tool: string,
+    args: Record<string, unknown>,
+    meta?: { agentId?: string; deptId?: string; projectId?: string }
+  ): Promise<unknown> => {
+    const reply = await getOrgElectronApi()?.orgExecuteStateTool?.({ tool, args, ...meta });
+    if (!reply) throw new Error('Org state tools are only supported in desktop mode');
+    if (!reply.ok) throw new Error(reply.error ?? 'Organization tool execution failed');
     return reply.data;
   },
 
