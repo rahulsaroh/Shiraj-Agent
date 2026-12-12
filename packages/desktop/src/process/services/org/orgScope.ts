@@ -170,6 +170,13 @@ export function isForbiddenSystemOrRootPath(canonicalPath: string): { forbidden:
   }
 
   // 4. System directories (e.g. /etc, /usr, /var/lib, C:\Windows) and any sub-path inside them
+  // Canonicalize the input as well: on Linux /var/run is a symlink to /run,
+  // so comparing the raw input against realpath'd system dirs misses it.
+  let canonicalInput = canonicalPath;
+  try {
+    canonicalInput = fs.realpathSync(canonicalPath);
+  } catch {}
+  const normInput = normalizePathForCompare(canonicalInput);
   const sysDirs = getSystemDirectories();
   for (const sysDir of sysDirs) {
     let canonicalSys: string;
@@ -179,7 +186,7 @@ export function isForbiddenSystemOrRootPath(canonicalPath: string): { forbidden:
       canonicalSys = path.resolve(sysDir);
     }
     const normSys = normalizePathForCompare(canonicalSys);
-    if (normCanonical === normSys || normCanonical.startsWith(normSys + path.sep)) {
+    if (normInput === normSys || normInput.startsWith(normSys + path.sep)) {
       return {
         forbidden: true,
         reason: `Cannot set system directory "${sysDir}" as master organization root`,

@@ -83,18 +83,32 @@ export function killCommand(id: string): { success: boolean; error?: string } {
   }
 
   try {
-    // On Windows, use taskkill; on Unix, use kill
+    // On Windows, use taskkill; on Unix, use kill. The group signal only
+    // works when the child was spawned detached (process-group leader);
+    // fall back to signalling the tracked process directly with ESRCH-proof
+    // handling so tracking is always removed.
     const isWindows = process.platform === 'win32';
     if (isWindows) {
       spawn('taskkill', ['/PID', String(entry.pid), '/T', '/F'], { windowsHide: true });
     } else {
-      process.kill(-entry.pid, 'SIGTERM'); // kill process group
-      // Force kill after 2s
-      setTimeout(() => {
+      const signalGroup = (signal: NodeJS.Signals): void => {
         try {
-          process.kill(-entry.pid, 'SIGKILL');
+          process.kill(-entry.pid, signal);
+        } catch {
+          try {
+            entry.proc.kill(signal);
+          } catch {}
+        }
+      };
+      if (entry.pid > 0) {
+        signalGroup('SIGTERM');
+      } else {
+        try {
+          entry.proc.kill('SIGTERM');
         } catch {}
-      }, 2000);
+      }
+      // Force kill after 2s
+      setTimeout(() => signalGroup('SIGKILL'), 2000);
     }
     runningCommands.delete(id);
     return { success: true };

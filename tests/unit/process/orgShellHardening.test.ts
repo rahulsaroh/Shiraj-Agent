@@ -120,7 +120,7 @@ describe('Phase 3: Shell Hardening, Sandboxing, and Main Process Approval', () =
       const riskyCmd =
         process.platform === 'win32'
           ? 'Write-Output "approved"; iex "Write-Output ok"'
-          : 'echo "approved"; iex "echo ok"';
+          : 'echo "approved"; rm -rf ./approval_probe_dir';
       const token = issueCommandApprovalToken(riskyCmd, workspaceDir);
 
       // First call with valid token succeeds

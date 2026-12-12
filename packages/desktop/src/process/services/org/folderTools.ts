@@ -212,9 +212,11 @@ export function checkRiskyCommand(cmd: string, cwd?: string): { isRisky: boolean
     };
   }
 
-  // Redirection or tee targeting paths outside workspace or system locations
+  // Redirection or tee targeting paths outside workspace or system locations.
+  // Well-known sink devices (/dev/null, /dev/stdout, /dev/stderr) are not
+  // filesystem targets and must not trip the absolute-path rules below.
   if (
-    /(?:>>?|[|]\s*tee\s+)\s*(\.\.|\/|[a-zA-Z]:|~|\$|%)/i.test(normalized) ||
+    /(?:>>?|[|]\s*tee\s+)\s*(?!\/?dev\/(null|stdout|stderr)\b)(\.\.|\/|[a-zA-Z]:|~|\$|%)/i.test(normalized) ||
     />\s*(\/etc|\/boot|\/bin|\/usr|\/var|C:\\Windows|C:\\Program Files)/i.test(normalized)
   ) {
     return {
@@ -238,10 +240,12 @@ export function checkRiskyCommand(cmd: string, cwd?: string): { isRisky: boolean
     }
   }
 
-  const unixAbsMatches = normalized.match(
-    /(?:^|[\s"'`=])(\/(?:etc|boot|bin|usr|var|tmp|home|root|opt|sbin|dev|sys|proc|windows)[^\s"'`<>|]*)/gi
-  );
-  if (unixAbsMatches) {
+  const unixAbsMatches = (
+    normalized.match(
+      /(?:^|[\s"'`=])(\/(?:etc|boot|bin|usr|var|tmp|home|root|opt|sbin|dev|sys|proc|windows)[^\s"'`<>|]*)/gi
+    ) || []
+  ).filter((m) => !/^\W*\/dev\/(null|stdout|stderr)\b/i.test(m));
+  if (unixAbsMatches.length > 0) {
     return {
       isRisky: true,
       reason: `Command references system absolute path: ${unixAbsMatches[0].trim()}`,
@@ -632,6 +636,11 @@ export class OrgFolderTools {
       const child = spawn(shellExe, shellArgs, {
         cwd,
         env: minimalEnv,
+        // POSIX: become a process-group leader so killProcessTree can signal
+        // the whole tree (-pid). Without this, grandchildren (e.g. `sleep`)
+        // survive the shell kill and keep stdout/stderr pipes open, delaying
+        // the 'close' event until they exit on their own.
+        detached: process.platform !== 'win32',
       });
 
       // Track running command
