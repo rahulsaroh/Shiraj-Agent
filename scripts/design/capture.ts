@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const playwright = require.resolve('@playwright/test/cli');
 const result = spawnSync(
-  process.execPath,
+  'node',
   [playwright, 'test', '--config', 'playwright.config.ts', 'design-baseline.e2e.ts', '--reporter=list'],
   {
     cwd: root,

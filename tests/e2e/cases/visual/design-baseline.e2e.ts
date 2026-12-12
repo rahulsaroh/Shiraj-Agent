@@ -18,6 +18,11 @@ test.skip(!output, 'Run scripts/design/capture.ts to collect the design baseline
 
 test.use({ useIsolatedUserData: true });
 
+test.afterEach(async ({ electronApp }) => {
+  // Exit the disposable instance before the fixture removes its profile.
+  await electronApp.evaluate(({ app }) => app.exit(0)).catch(() => {});
+});
+
 test('capture design baseline', async ({ page }) => {
   if (!output) throw new Error('Missing screenshot output directory');
   test.setTimeout(480_000);
