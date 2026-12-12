@@ -77,12 +77,16 @@ test('capture design baseline', async ({ page }) => {
         await expect(page.getByText(/applied theme:/i)).toBeHidden();
         await expect(page.locator('.layout-sider')).toHaveCSS('width', `${sidebar}px`);
 
-        const screenshot = async (screen: string, show: () => Promise<unknown>) => {
+        const screenshot = async (
+          section: 'app' | 'organization' | 'workplace',
+          screen: string,
+          show: () => Promise<unknown>
+        ) => {
           const name = `${theme}-${screen}-${width}-sidebar${sidebar}`;
           try {
             await show();
             await page.screenshot({
-              path: join(output, `${name}.png`),
+              path: join(output, theme, `${width}-sidebar${sidebar}`, section, `${screen}.png`),
               animations: 'disabled',
               caret: 'hide',
               scale: 'css',
@@ -96,18 +100,18 @@ test('capture design baseline', async ({ page }) => {
           }
         };
 
-        await screenshot('settings', () => expect(page.getByTestId('theme-card-dark')).toBeVisible());
+        await screenshot('app', 'settings', () => expect(page.getByTestId('theme-card-dark')).toBeVisible());
         await navigate(page, '#/guid');
-        await screenshot('workplace-home', async () => {
+        await screenshot('workplace', 'workplace-home', async () => {
           await expect(page.getByTestId('guid-input')).toBeVisible();
           await expect(page.getByTestId('guid-input')).toHaveAttribute('placeholder', /type \/ for commands/i);
         });
-        await screenshot('empty', async () => {
+        await screenshot('app', 'empty', async () => {
           await navigate(page, '#/scheduled');
           await expect(page.getByText('No scheduled tasks', { exact: true })).toBeVisible({ timeout: 3000 });
         });
         await navigate(page, '#/guid');
-        await screenshot('command-palette', async () => {
+        await screenshot('app', 'command-palette', async () => {
           await page.evaluate(() => {
             if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
             const mac = /mac/i.test(navigator.platform);
@@ -115,29 +119,29 @@ test('capture design baseline', async ({ page }) => {
           });
           await expect(page.getByPlaceholder(/search commands/i)).toBeVisible({ timeout: 3000 });
         });
-        await screenshot('onboarding', async () => {
+        await screenshot('app', 'onboarding', async () => {
           await page.evaluate(() => window.dispatchEvent(new CustomEvent('open-onboarding-wizard')));
           await expect(onboarding).toBeVisible({ timeout: 3000 });
         });
         if (await skipSetup.isVisible()) await skipSetup.click();
 
-        await screenshot('conversation', async () => {
+        await screenshot('workplace', 'conversation', async () => {
           if (!conversationId) throw new Error('Conversation could not be seeded');
           await navigate(page, `#/conversation/${conversationId}`);
           await expect(page.getByTestId('single-chat-empty-state')).toBeVisible({ timeout: 5000 });
         });
-        await screenshot('team', async () => {
+        await screenshot('workplace', 'team', async () => {
           if (!teamId) throw new Error('Team could not be seeded');
           await navigate(page, `#/team/${teamId}`);
           await expect(page.getByText('Baseline team', { exact: true }).last()).toBeVisible({ timeout: 3000 });
         });
-        await screenshot('error', async () => {
+        await screenshot('app', 'error', async () => {
           await navigate(page, '#/conversation/baseline-missing');
           await expect(page.getByText('Conversation not found or has been deleted')).toBeVisible({ timeout: 3000 });
         });
 
         await expect(page.getByText('Conversation not found or has been deleted')).toBeHidden();
-        await screenshot('organization-ceo-chat', async () => {
+        await screenshot('organization', 'organization-ceo-chat', async () => {
           await navigate(page, '#/organization');
           const skipFolder = page.getByRole('button', { name: 'Skip for now', exact: true });
           const ceoInput = page.getByPlaceholder(/tell your root ceo/i);
@@ -154,23 +158,23 @@ test('capture design baseline', async ({ page }) => {
           await expect(skipFolder).toBeHidden({ timeout: 3000 });
           await expect(page.locator('.arco-message-content')).toHaveCount(0);
         });
-        await screenshot('organization-canvas', async () => {
+        await screenshot('organization', 'organization-canvas', async () => {
           await page.getByText('Organization Canvas', { exact: true }).first().click({ timeout: 3000 });
           await expect(page.getByText('2D Org Command Center', { exact: true })).toBeVisible({ timeout: 3000 });
         });
-        await screenshot('command-center', async () => {
+        await screenshot('organization', 'command-center', async () => {
           await page.getByRole('button', { name: 'Command Center', exact: true }).click({ timeout: 3000 });
           await expect(page.getByText('No tasks yet', { exact: true })).toBeVisible({ timeout: 3000 });
         });
 
         const surfaces = [
-          ['scheduled-tasks', '#/scheduled', /scheduled tasks/i],
-          ['automation', '#/automation', /^automation dashboard$/i],
-          ['digest', '#/today', /morning digest/i],
-          ['costs', '#/costs', /costs? (?:&|tracking)/i],
+          ['workplace', 'scheduled-tasks', '#/scheduled', /scheduled tasks/i],
+          ['organization', 'automation', '#/automation', /^automation dashboard$/i],
+          ['organization', 'digest', '#/today', /morning digest/i],
+          ['organization', 'costs', '#/costs', /costs? (?:&|tracking)/i],
         ] as const;
-        for (const [screen, route, label] of surfaces) {
-          await screenshot(screen, async () => {
+        for (const [section, screen, route, label] of surfaces) {
+          await screenshot(section, screen, async () => {
             await navigate(page, route);
             await expect(page.getByText(label).first()).toBeVisible({ timeout: 3000 });
           });
