@@ -42,7 +42,9 @@ export const SiderOrganizationEntry: React.FC<SiderOrganizationEntryProps> = ({
           data-testid='sider-nav-organization'
           className={classNames(
             'w-full h-34px flex items-center justify-center cursor-pointer transition-colors rd-8px text-t-primary relative',
-            isActive ? 'bg-fill-3 text-primary font-semibold' : 'hover:bg-fill-3 active:bg-fill-4'
+            isActive
+              ? 'bg-primary/10 text-primary font-semibold shadow-[inset_3px_0_0_0_var(--primary)]'
+              : 'hover:bg-fill-2 active:bg-fill-3'
           )}
           onClick={onClick}
         >
@@ -68,7 +70,9 @@ export const SiderOrganizationEntry: React.FC<SiderOrganizationEntryProps> = ({
         className={classNames(
           'box-border group h-34px w-full flex items-center justify-between gap-8px ps-10px pe-8px rd-0.5rem cursor-pointer shrink-0 transition-all text-t-primary',
           isMobile && 'sider-action-btn-mobile',
-          isActive ? 'bg-fill-3 text-primary font-semibold' : 'hover:bg-fill-3 active:bg-fill-4'
+          isActive
+            ? 'bg-primary/10 text-primary font-semibold shadow-[inset_3px_0_0_0_var(--primary)]'
+            : 'hover:bg-fill-2 active:bg-fill-3'
         )}
         onClick={onClick}
       >

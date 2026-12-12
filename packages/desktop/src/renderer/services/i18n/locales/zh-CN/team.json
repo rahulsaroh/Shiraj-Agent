@@ -485,6 +485,8 @@
     "filterDormant": "Dormant",
     "filterShared": "Shared",
     "departments": "Departments",
+    "possibleDuplicate": "可能重名",
+    "possibleDuplicateShort": "重名",
     "teams": "Teams",
     "projects": "Projects",
     "noMatchingTeams": "No matching teams.",

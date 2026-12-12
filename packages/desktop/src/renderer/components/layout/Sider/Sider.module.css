@@ -310,13 +310,23 @@
   color: var(--text-primary);
 }
 
-/* Compact quick-link pill for secondary Org views */
+/* Compact quick-link pill for secondary Org views — equal-width tiles,
+   labels never truncate (short keys used). */
 .quickLinkPill {
   background: color-mix(in srgb, var(--bg-1) 70%, transparent) !important;
   border: 1px solid color-mix(in srgb, var(--color-border-2) 85%, transparent) !important;
   border-radius: 7px !important;
   color: var(--text-secondary) !important;
-  transition: all 0.15s ease !important;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--motion-ease, ease),
+    color var(--motion-fast, 120ms) var(--motion-ease, ease),
+    border-color var(--motion-fast, 120ms) var(--motion-ease, ease) !important;
+}
+
+.quickLinkPill span {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
 }
 
 .quickLinkPill:hover {

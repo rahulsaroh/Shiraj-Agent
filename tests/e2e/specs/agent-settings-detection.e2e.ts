@@ -86,6 +86,34 @@ test.describe('Agent Settings Detection', () => {
     await expectNoText(page, TEXT.startChat);
   });
 
+  test('loads the Claude Code logo from the local backend', async ({ page }) => {
+    const managedAgents = await httpGet<ManagedAgent[]>(page, '/api/agents/management');
+    const claude = managedAgents.find((agent) => agent.backend === 'claude' || agent.agent_type === 'claude');
+    if (!claude) throw new Error('Claude Code is missing from the management catalog');
+
+    const skipSetup = page.getByRole('button', { name: 'Skip setup', exact: true });
+    if (await skipSetup.isVisible()) await skipSetup.click();
+    await goToSettings(page, 'agent');
+    const card = page.getByTestId(`agent-row-${claude.id}`);
+    const logo = card.getByRole('img', { name: claude.name, exact: true });
+    await expect(logo).toBeVisible();
+    const loaded = await logo.evaluate(async (element) => {
+      if (element instanceof HTMLImageElement) {
+        await element.decode();
+        return element.naturalWidth > 0;
+      }
+
+      const mask = getComputedStyle(element).maskImage;
+      const url = /^url\("(.*)"\)$/.exec(mask)?.[1];
+      if (!url) return false;
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return image.naturalWidth > 0;
+    });
+    expect(loaded).toBe(true);
+  });
+
   test('opens the custom agent editor from the diagnostics page', async ({ page }) => {
     await goToSettings(page, 'agent');
 

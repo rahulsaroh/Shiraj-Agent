@@ -11,7 +11,7 @@ import { useCronJobsMap } from '@/renderer/pages/cron';
 import { restrictToVerticalAxis } from '@/renderer/utils/ui/dndModifiers';
 import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Button, Dropdown, Empty, Input, Menu, Modal, Tag, Tooltip } from '@arco-design/web-react';
+import { Button, Dropdown, Empty, Input, Menu, Modal, Tooltip } from '@arco-design/web-react';
 import { Delete, FolderClose, MoreOne, NetworkTree, Plus, Right } from '@icon-park/react';
 import classNames from 'classnames';
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -302,19 +302,30 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
 
   return (
     <>
-      {/* Tag / Folder Filter Pills */}
-      <div className='px-12px pb-8px pt-2px flex items-center gap-8px flex-wrap text-12px text-t-secondary'>
-        <span className='shrink-0'>Filter:</span>
-        {(['all', 'work', 'personal', 'dev', 'archive'] as const).map((tag) => (
-          <Tag
+      <div
+        role='group'
+        aria-label={t('common.conversationFilter.label')}
+        className='flex w-full items-center gap-1 overflow-x-auto px-2 py-1 scrollbar-hide'
+      >
+        {(
+          [
+            ['all', 'common.all'],
+            ['work', 'common.conversationFilter.work'],
+            ['personal', 'common.conversationFilter.personal'],
+            ['dev', 'common.conversationFilter.dev'],
+            ['archive', 'conversation.history.archive'],
+          ] as const
+        ).map(([tag, label]) => (
+          <Button
             key={tag}
-            size='small'
-            color={activeTagFilter === tag ? 'arcoblue' : undefined}
-            className='cursor-pointer capitalize'
+            type='text'
+            size='mini'
+            className='chat-filter-chip shrink-0 whitespace-nowrap !h-24px !px-10px'
+            aria-pressed={activeTagFilter === tag}
             onClick={() => setActiveTagFilter(tag)}
           >
-            {tag}
-          </Tag>
+            {t(label)}
+          </Button>
         ))}
       </div>
       <Modal

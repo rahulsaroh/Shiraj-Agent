@@ -366,5 +366,34 @@
   "restore": "Restore",
   "revoke": "Revoke",
   "toggleWorkspace": "Toggle workspace",
-  "viewAll": "View all"
+  "viewAll": "View all",
+  "chatError": {
+    "access": {
+      "title": "Zugriff verweigert",
+      "cause": "Prüfe die Kontobestätigung, Lizenz oder API-Zugangsdaten."
+    },
+    "rateLimit": {
+      "title": "Anfragelimit des Modells erreicht",
+      "cause": "Warte kurz oder wähle ein anderes Modell."
+    },
+    "timeout": {
+      "title": "Das Modell hat zu lange gebraucht",
+      "cause": "Versuche es erneut oder wähle ein anderes Modell."
+    },
+    "unavailable": {
+      "title": "Der Modelldienst ist nicht verfügbar",
+      "cause": "Versuche es später erneut oder wähle ein anderes Modell."
+    },
+    "unknown": {
+      "title": "Die Anfrage ist fehlgeschlagen",
+      "cause": "Versuche es erneut oder prüfe die Fehlerdetails."
+    },
+    "switchModel": "Modell wechseln"
+  },
+  "conversationFilter": {
+    "label": "Unterhaltungen filtern",
+    "work": "Arbeit",
+    "personal": "Privat",
+    "dev": "Entwicklung"
+  }
 }

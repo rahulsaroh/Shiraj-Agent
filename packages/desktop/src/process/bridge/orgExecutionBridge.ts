@@ -55,7 +55,7 @@ function parseRunDirectiveParams(params: unknown): OrgEngineContext | null {
             isRecord(f) && typeof f.path === 'string' && f.path.length > 0 && f.path.length <= 4096
         )
         .slice(0, 20)
-        .map((f) => ({ path: f.path, ...(typeof f.name === 'string' ? { name: f.name } : {}) }))
+        .map((f) => Object.assign({ path: f.path }, typeof f.name === `string` ? { name: f.name } : {}))
     : undefined;
   return {
     fromNodeId,

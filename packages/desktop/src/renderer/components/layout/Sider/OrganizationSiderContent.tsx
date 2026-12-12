@@ -10,9 +10,15 @@ import { Tooltip, Modal, Input, Message, Button } from '@arco-design/web-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
+import { formatNumber } from '@/renderer/services/i18n/format';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 import { computeLifecycleStatus } from '@/renderer/pages/organization/utils/orgTheme';
-import { createDepartmentShell, createTeamShell, flattenTeams } from '@/renderer/pages/organization/utils/orgCoherence';
+import {
+  createDepartmentShell,
+  createTeamShell,
+  findDuplicateNames,
+  flattenTeams,
+} from '@/renderer/pages/organization/utils/orgCoherence';
 import {
   MAX_TEAM_DEPTH,
   type OrgConversation,
@@ -45,7 +51,7 @@ import SiderEmptyState from './SiderEmptyState';
 import OrgCronJobManager from '@/renderer/pages/organization/components/OrgCronJobManager';
 import type { DepartmentRowAction } from './SiderDepartmentHeader';
 
-import { NetworkTree, AlarmClock, SunOne, Finance, Checklist, Plus, Lightning } from '@icon-park/react';
+import { NetworkTree, AlarmClock, SunOne, Wallet, Checklist, Plus, Lightning } from '@icon-park/react';
 
 const RECENT_CEO_CHAT_COUNT = 2;
 
@@ -109,7 +115,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const [deptSubTabs, setDeptSubTabs] = useState<Record<string, 'chats' | 'teams' | 'projects'>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [openingTeamId, setOpeningTeamId] = useState<string | null>(null);
-  const [collapsedDepts, setCollapsedDepts] = useState<Set<string>>(new Set());
+  // Departments collapse by default except the active one; state persists per session (V3).
+  const [collapsedDepts, setCollapsedDepts] = useState<Set<string>>(() => {
+    const active = new Set<string>();
+    for (const d of hierarchy.departments) {
+      if (d.id !== selectedDepartmentId) active.add(d.id);
+    }
+    return active;
+  });
   const [expandedTeamIds, setExpandedTeamIds] = useState<Set<string>>(new Set());
   const [expandedProjectIds, setExpandedProjectIds] = useState<Set<string>>(new Set());
   const [expandedMemberIds, setExpandedMemberIds] = useState<Set<string>>(new Set());
@@ -364,43 +377,28 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     [nodeStatuses]
   );
 
-  const isProjectActivelyWorking = useCallback(
-    (proj: OrgProject): boolean => {
-      if (selectedProjectId === proj.id) return true;
-      const currentConv = conversations.find((c) => c.id === selectedConversationId);
-      if (currentConv?.projectId === proj.id) return true;
-      if (nodeStatuses[proj.id] === 'working') return true;
-      if (proj.teamIds?.some((tId) => nodeStatuses[tId] === 'working' || (selectedTeamId && selectedTeamId === tId))) {
-        return true;
+  const activeProjects = useMemo(() => {
+    const chattedProjectIds = new Set<string>();
+    for (const { projectId, messages, backendTeamId, summary } of conversations) {
+      // Native chats store their latest sent prompt in the conversation summary.
+      if (projectId && (messages.some((message) => message.role === 'user') || (backendTeamId && summary))) {
+        chattedProjectIds.add(projectId);
       }
-      return false;
-    },
-    [selectedProjectId, selectedConversationId, conversations, nodeStatuses, selectedTeamId]
-  );
+    }
+    return projects.filter((project) => chattedProjectIds.has(project.id));
+  }, [conversations, projects]);
 
   const query = searchQuery.trim().toLowerCase();
   const filteredDepartments = useMemo(() => {
     let list = hierarchy.departments;
     if (activeFilter === 'active') {
-      const hasAnyWorkingOrSelected =
-        projects.some(isProjectActivelyWorking) ||
-        allTeams.some((t) => nodeStatuses[t.id] === 'working' || (selectedTeamId && selectedTeamId === t.id));
-      list = list.filter((dept) => {
-        const dStatus = deptStatus(dept);
-        const deptTeams = allTeams.filter((t) => t.departmentId === dept.id);
-        const deptProjects = projects.filter((p) => p.departmentId === dept.id);
-        if (hasAnyWorkingOrSelected) {
-          return (
-            deptProjects.some(isProjectActivelyWorking) ||
-            deptTeams.some((t) => nodeStatuses[t.id] === 'working' || selectedTeamId === t.id)
-          );
-        }
-        return (
-          dStatus !== 'dormant' ||
-          deptTeams.some((t) => teamStatus(t) !== 'dormant') ||
-          deptProjects.some((p) => p.status !== 'dormant')
-        );
-      });
+      return list.filter((dept) =>
+        activeProjects.some(
+          (project) =>
+            project.departmentId === dept.id &&
+            (dept.name.toLowerCase().includes(query) || project.name.toLowerCase().includes(query))
+        )
+      );
     } else if (activeFilter === 'dormant') {
       list = list.filter((dept) => {
         const dStatus = deptStatus(dept);
@@ -434,7 +432,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       const deptProjects = projects.filter((p) => p.departmentId === dept.id);
       return deptProjects.some((p) => p.name.toLowerCase().includes(query));
     });
-  }, [hierarchy.departments, allTeams, projects, activeFilter, deptStatus, teamStatus, query]);
+  }, [hierarchy.departments, allTeams, projects, activeProjects, activeFilter, deptStatus, teamStatus, query]);
 
   const teamsInSelectedDept = useMemo(() => {
     if (selectedDepartmentId) {
@@ -772,12 +770,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
 
   // Filter options with counts (moved above early return to fix Rules-of-Hooks violation)
   const filterOptions = useMemo(() => {
-    let activeCount = 0;
     let dormantCount = 0;
     let sharedCount = 0;
-
-    const workingProjects = projects.filter(isProjectActivelyWorking);
-    const workingTeams = allTeams.filter((t) => nodeStatuses[t.id] === 'working' || selectedTeamId === t.id);
 
     allTeams.forEach((team) => {
       const status = teamStatus(team);
@@ -790,18 +784,6 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       if (proj.teamIds.length > 1) sharedCount++;
     });
 
-    if (workingProjects.length > 0 || workingTeams.length > 0) {
-      activeCount = workingProjects.length + workingTeams.length;
-    } else {
-      allTeams.forEach((team) => {
-        const status = teamStatus(team);
-        if (status !== 'dormant') activeCount++;
-      });
-      projects.forEach((proj) => {
-        if (proj.status !== 'dormant') activeCount++;
-      });
-    }
-
     return [
       {
         key: 'all' as const,
@@ -811,7 +793,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       {
         key: 'active' as const,
         label: t('team.organization.filterActive', { defaultValue: 'Active' }),
-        count: activeCount,
+        count: activeProjects.length,
       },
       {
         key: 'dormant' as const,
@@ -824,16 +806,13 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         count: sharedCount,
       },
     ];
-  }, [
-    hierarchy.departments,
-    allTeams,
-    projects,
-    t,
-    teamStatus,
-    isProjectActivelyWorking,
-    nodeStatuses,
-    selectedTeamId,
-  ]);
+  }, [hierarchy.departments, allTeams, projects, t, teamStatus, activeProjects.length]);
+
+  // Case-insensitive duplicate department names → "Possible duplicate" badge
+  const duplicateDeptNames = useMemo(
+    () => findDuplicateNames(hierarchy.departments.map((d) => d.name)),
+    [hierarchy.departments]
+  );
 
   if (collapsed) {
     return (
@@ -899,7 +878,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           position='right'
         >
           <SiderNavRow
-            icon={<Finance size={16} theme='outline' fill='currentColor' />}
+            icon={<Wallet size={16} theme='outline' fill='currentColor' />}
             label=''
             selected={isCostsActive}
             onClick={() => {
@@ -954,8 +933,17 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
               />
             </Tooltip>
           </div>
-          <Button size='mini' type='text' className='!justify-start' onClick={() => setAllMembersVisible(true)}>
-            {t('team.allMembers', { defaultValue: 'All members' })} ({organizationMembers.length})
+          <Button
+            size='mini'
+            type='text'
+            className='!justify-start'
+            onClick={() => setAllMembersVisible(true)}
+            title={`${t('team.allMembers', { defaultValue: 'All members' })} (${organizationMembers.length})`}
+          >
+            <span className='text-t-secondary'>{t('team.allMembers', { defaultValue: 'All members' })}</span>
+            <span className='text-10px tabular-nums text-t-tertiary'>
+              {formatNumber(organizationMembers.length, undefined, { notation: 'compact' })}
+            </span>
           </Button>
           {/* Recent CEO chats */}
           {ceoConversations.length > 0 && (
@@ -1011,7 +999,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
               void navigate('/organization');
             }}
           />
-          <div className='grid grid-cols-4 gap-4px pt-2px'>
+          <div className='grid grid-cols-3 gap-4px pt-2px'>
             <Tooltip
               {...siderTooltipProps}
               content={t('team.organization.automation', { defaultValue: 'Automation' })}
@@ -1078,7 +1066,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   isCostsActive && styles.quickLinkPillActive
                 )}
               >
-                <Finance size={14} theme='outline' fill='currentColor' />
+                <Wallet size={14} theme='outline' fill='currentColor' />
                 <span className='text-10px leading-none truncate w-full text-center'>
                   {t('costs.shortTitle', { defaultValue: 'Costs' })}
                 </span>
@@ -1147,7 +1135,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 const isDeptExpanded = !collapsedDepts.has(dept.id);
                 const deptTeams = allTeams.filter((teamItem) => teamItem.departmentId === dept.id);
                 const deptProjects = projects.filter((p) => p.departmentId === dept.id);
-                const subTab = deptSubTabs[dept.id] ?? 'chats';
+                const subTab = activeFilter === 'active' ? 'projects' : (deptSubTabs[dept.id] ?? 'chats');
                 const deptChats = conversations
                   .filter((c) => {
                     if (c.departmentId !== dept.id) return false;
@@ -1185,15 +1173,15 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 };
                 const departmentMembers = listDepartmentTeamMembers(dept).filter(memberVisible);
 
-                const hasWorkingProjectsInDept = deptProjects.some(isProjectActivelyWorking);
-                const filteredProjects = deptProjects.filter((proj) => {
+                const visibleProjects = activeFilter === 'active' ? activeProjects : deptProjects;
+                const filteredProjects = visibleProjects.filter((proj) => {
                   if (activeFilter === 'all') return true;
                   if (activeFilter === 'shared') return proj.teamIds.length > 1;
                   if (activeFilter === 'dormant') return proj.status === 'dormant';
-                  if (hasWorkingProjectsInDept || projects.some(isProjectActivelyWorking)) {
-                    return isProjectActivelyWorking(proj);
-                  }
-                  return proj.status === 'active';
+                  return (
+                    proj.departmentId === dept.id &&
+                    (dept.name.toLowerCase().includes(query) || proj.name.toLowerCase().includes(query))
+                  );
                 });
 
                 const teamMatchesFilter = (team: OrgTeamNode): boolean => {
@@ -1249,14 +1237,15 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                       department={dept}
                       status={status}
                       isSelected={isSelected}
+                      isDuplicate={duplicateDeptNames.has(dept.name.trim().toLocaleLowerCase())}
                       isExpanded={isDeptExpanded}
                       teamsCount={deptTeams.length}
-                      projectsCount={deptProjects.length}
+                      projectsCount={filteredProjects.length}
                       subTab={subTab}
                       onOpenChat={() => handleOpenDepartmentChat(dept.id)}
                       onNewChat={() => handleOpenDepartmentChat(dept.id, true)}
                       onToggleExpand={() => toggleDept(dept.id)}
-                      onToggleSubTab={(tab) => setDeptSubTab(dept.id, tab)}
+                      onToggleSubTab={activeFilter === 'active' ? undefined : (tab) => setDeptSubTab(dept.id, tab)}
                       onAction={(action: DepartmentRowAction) => {
                         if (action === 'edit' || action === 'set-folder') {
                           handleOpenEntityEdit('department', dept, { departmentId: dept.id });
@@ -1510,7 +1499,12 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                                   const isProjectExpanded = expandedProjectIds.has(proj.id);
                                   const projectConversations = conversations
                                     .filter((c) => c.projectId === proj.id)
-                                    .filter((c) => c.messages.length > 0 || c.id === selectedConversationId)
+                                    .filter(
+                                      (c) =>
+                                        c.messages.length > 0 ||
+                                        (c.backendTeamId && c.summary) ||
+                                        c.id === selectedConversationId
+                                    )
                                     .toSorted((a, b) => b.timestamp - a.timestamp);
                                   return (
                                     <div

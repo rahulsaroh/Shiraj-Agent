@@ -10,6 +10,7 @@ import { Close, Peoples } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
+import { formatNumber } from '@/renderer/services/i18n/format';
 
 type BreadcrumbPart = {
   label: string;
@@ -125,7 +126,11 @@ export const SiderBreadcrumb: React.FC<SiderBreadcrumbProps> = ({
             aria-label={t('team.allMembers', { defaultValue: 'All members' })}
           >
             <Peoples size={12} theme='outline' />
-            {membersCount !== undefined && <span className='text-10px tabular-nums'>{membersCount}</span>}
+            {membersCount !== undefined && (
+              <span className='text-10px tabular-nums'>
+                {formatNumber(membersCount, undefined, { notation: 'compact' })}
+              </span>
+            )}
           </Button>
         </Tooltip>
       )}

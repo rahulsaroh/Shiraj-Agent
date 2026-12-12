@@ -78,6 +78,37 @@
   transition: none !important;
 }
 
+/* Filter chips (conversation history tag filters) — pill shape with visible
+   resting/hover/selected/focus states in every theme. */
+.chat-filter-chip {
+  background: var(--bg-1);
+  color: var(--text-secondary);
+  border: 1px solid var(--color-border-2);
+  border-radius: 9999px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.chat-filter-chip:hover {
+  background: var(--color-fill-2);
+  color: var(--text-primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--color-border-2));
+}
+
+.chat-filter-chip[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--bg-base);
+  border-color: var(--primary);
+  font-weight: 600;
+}
+
+.chat-filter-chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
 /* Sidebar item transitions (shared by chat-history and settings-sider) */
 .chat-history__item,
 .settings-sider__item {

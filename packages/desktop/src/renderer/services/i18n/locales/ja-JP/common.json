@@ -366,5 +366,34 @@
   "restore": "Restore",
   "revoke": "Revoke",
   "toggleWorkspace": "Toggle workspace",
-  "viewAll": "View all"
+  "viewAll": "View all",
+  "chatError": {
+    "access": {
+      "title": "アクセスが拒否されました",
+      "cause": "アカウントの確認、ライセンス、API 認証情報を確認してください。"
+    },
+    "rateLimit": {
+      "title": "モデルの使用上限に達しました",
+      "cause": "少し待つか、別のモデルを選択してください。"
+    },
+    "timeout": {
+      "title": "モデルの応答がタイムアウトしました",
+      "cause": "再試行するか、別のモデルを選択してください。"
+    },
+    "unavailable": {
+      "title": "モデルサービスを利用できません",
+      "cause": "少し待って再試行するか、別のモデルを選択してください。"
+    },
+    "unknown": {
+      "title": "リクエストに失敗しました",
+      "cause": "再試行するか、エラーの詳細を確認してください。"
+    },
+    "switchModel": "モデルを切り替え"
+  },
+  "conversationFilter": {
+    "label": "会話を絞り込む",
+    "work": "仕事",
+    "personal": "個人",
+    "dev": "開発"
+  }
 }

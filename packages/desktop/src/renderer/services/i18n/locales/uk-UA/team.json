@@ -812,6 +812,8 @@
     "automationStatusCancelled": "Cancelled",
     "automationStatusSkipped": "Skipped",
     "departments": "Departments",
+    "possibleDuplicate": "Можливе дубльоване ім’я",
+    "possibleDuplicateShort": "Дубль",
     "teams": "Teams",
     "projects": "Projects",
     "noMatchingTeams": "No matching teams.",

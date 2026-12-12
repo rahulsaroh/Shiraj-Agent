@@ -19,6 +19,7 @@ type SiderDepartmentHeaderProps = {
   department: OrgDepartmentNode;
   status: OrgNodeStatus;
   isSelected: boolean;
+  isDuplicate?: boolean;
   isExpanded: boolean;
   teamsCount: number;
   projectsCount: number;
@@ -26,7 +27,7 @@ type SiderDepartmentHeaderProps = {
   onOpenChat: () => void;
   onNewChat?: () => void;
   onToggleExpand: () => void;
-  onToggleSubTab: (tab: 'chats' | 'teams' | 'projects') => void;
+  onToggleSubTab?: (tab: 'chats' | 'teams' | 'projects') => void;
   onAction: (action: DepartmentRowAction) => void;
   siderTooltipProps: SiderTooltipProps;
 };
@@ -35,6 +36,7 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
   department,
   status,
   isSelected,
+  isDuplicate = false,
   isExpanded,
   teamsCount: _teamsCount,
   projectsCount: _projectsCount,
@@ -104,15 +106,24 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
 
   return (
     <div
+      role='button'
+      tabIndex={0}
       onClick={(e) => {
         e.stopPropagation();
         onOpenChat();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          onOpenChat();
+        }
       }}
       className={classNames(
         'group flex items-center justify-between px-10px py-7px cursor-pointer transition-colors text-12px select-none min-h-34px',
         isExpanded && 'border-b border-[var(--color-border-2)]/75',
         isSelected
-          ? 'bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-t-primary'
+          ? 'bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-t-primary shadow-[inset_2px_0_0_var(--primary)]'
           : 'hover:bg-fill-2/60 text-t-primary'
       )}
     >
@@ -148,45 +159,62 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
             boxShadow: status === 'working' ? `0 0 6px ${theme.borderColor}` : undefined,
           }}
         />
-        <span
-          className='font-semibold truncate text-12px text-t-primary'
-          title={department.name}
-          aria-label={t('team.organization.openDepartmentChat', {
-            defaultValue: 'Open chat with {{name}}',
-            name: department.name,
-          })}
-        >
-          {department.name}
-        </span>
+        <Tooltip {...siderTooltipProps} content={department.name} position='right'>
+          <span
+            className='font-semibold truncate text-12px text-t-primary'
+            aria-label={t('team.organization.openDepartmentChat', {
+              defaultValue: 'Open chat with {{name}}',
+              name: department.name,
+            })}
+          >
+            {department.name}
+          </span>
+        </Tooltip>
+        {isDuplicate && (
+          <Tooltip
+            {...siderTooltipProps}
+            content={t('team.organization.possibleDuplicate', { defaultValue: 'Possible duplicate name' })}
+            position='top'
+          >
+            <span
+              className='text-9px px-4px py-1px rounded-full bg-warning/15 text-warning font-medium shrink-0'
+              data-testid='duplicate-badge'
+            >
+              {t('team.organization.possibleDuplicateShort', { defaultValue: 'Dupe' })}
+            </span>
+          </Tooltip>
+        )}
       </div>
       <div className='flex items-center gap-4px shrink-0'>
-        <div className='flex items-center bg-[var(--bg-2)] border border-[var(--color-border-2)] rounded-6px p-1px shrink-0'>
-          {subTabs.map((tab) => {
-            const isActive = subTab === tab.key;
-            return (
-              <Tooltip key={tab.key} {...siderTooltipProps} content={tab.label} position='top'>
-                <Button
-                  type='text'
-                  size='mini'
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleSubTab(tab.key);
-                  }}
-                  className={classNames(
-                    '!px-5px !py-0 !h-18px !min-w-20px flex items-center justify-center transition-colors shrink-0 rounded-4px leading-none border-none',
-                    isActive
-                      ? '!bg-[var(--color-fill-3)] !text-t-primary'
-                      : '!bg-transparent !text-t-tertiary hover:!text-t-primary'
-                  )}
-                  aria-label={tab.label}
-                  aria-pressed={isActive}
-                >
-                  {tab.icon}
-                </Button>
-              </Tooltip>
-            );
-          })}
-        </div>
+        {onToggleSubTab && (
+          <div className='flex items-center bg-[var(--bg-2)] border border-[var(--color-border-2)] rounded-6px p-1px shrink-0'>
+            {subTabs.map((tab) => {
+              const isActive = subTab === tab.key;
+              return (
+                <Tooltip key={tab.key} {...siderTooltipProps} content={tab.label} position='top'>
+                  <Button
+                    type='text'
+                    size='mini'
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleSubTab(tab.key);
+                    }}
+                    className={classNames(
+                      '!px-5px !py-0 !h-18px !min-w-20px flex items-center justify-center transition-colors shrink-0 rounded-4px leading-none border-none',
+                      isActive
+                        ? '!bg-[var(--color-fill-3)] !text-t-primary'
+                        : '!bg-transparent !text-t-tertiary hover:!text-t-primary'
+                    )}
+                    aria-label={tab.label}
+                    aria-pressed={isActive}
+                  >
+                    {tab.icon}
+                  </Button>
+                </Tooltip>
+              );
+            })}
+          </div>
+        )}
         <div className='flex items-center shrink-0' onClick={(e) => e.stopPropagation()}>
           <Dropdown trigger='click' position='br' droplist={menu}>
             <Button

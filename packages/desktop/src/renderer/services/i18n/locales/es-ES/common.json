@@ -366,5 +366,34 @@
   "restore": "Restore",
   "revoke": "Revoke",
   "toggleWorkspace": "Toggle workspace",
-  "viewAll": "View all"
+  "viewAll": "View all",
+  "chatError": {
+    "access": {
+      "title": "Acceso denegado",
+      "cause": "Comprueba la verificación de la cuenta, la licencia o las credenciales de la API."
+    },
+    "rateLimit": {
+      "title": "Se ha alcanzado el límite del modelo",
+      "cause": "Espera un momento o elige otro modelo."
+    },
+    "timeout": {
+      "title": "El modelo tardó demasiado",
+      "cause": "Vuelve a intentarlo o elige otro modelo."
+    },
+    "unavailable": {
+      "title": "El servicio del modelo no está disponible",
+      "cause": "Inténtalo de nuevo en unos instantes o elige otro modelo."
+    },
+    "unknown": {
+      "title": "La solicitud ha fallado",
+      "cause": "Vuelve a intentarlo o consulta los detalles del error."
+    },
+    "switchModel": "Cambiar de modelo"
+  },
+  "conversationFilter": {
+    "label": "Filtrar conversaciones",
+    "work": "Trabajo",
+    "personal": "Personal",
+    "dev": "Desarrollo"
+  }
 }

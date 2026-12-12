@@ -252,6 +252,7 @@ screenshot_window.png
 electron_extracted/
 electron_full_extracted/
 *.zip
+!/resources/recovered-logos.zip
 simple-electron.js
 test-electron.js
 \${env.ELECTRON_CACHE}/

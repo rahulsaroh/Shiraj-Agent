@@ -129,7 +129,9 @@ export const SiderPrimaryNav: React.FC<SiderPrimaryNavProps> = ({
                 data-testid={`sider-tab-${tab.id}`}
                 className={classNames(
                   'w-full h-34px flex items-center justify-center cursor-pointer transition-colors rd-8px text-t-primary relative',
-                  tab.isActive ? 'bg-fill-3 text-primary font-semibold' : 'hover:bg-fill-3 active:bg-fill-4'
+                  tab.isActive
+                    ? 'bg-primary/10 text-primary font-semibold shadow-[inset_3px_0_0_0_var(--primary)]'
+                    : 'hover:bg-fill-2 active:bg-fill-3'
                 )}
                 onClick={tab.onClick}
               >

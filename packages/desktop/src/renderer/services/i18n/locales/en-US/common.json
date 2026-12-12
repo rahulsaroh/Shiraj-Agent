@@ -366,5 +366,34 @@
   "restore": "Restore",
   "revoke": "Revoke",
   "toggleWorkspace": "Toggle workspace",
-  "viewAll": "View all"
+  "viewAll": "View all",
+  "chatError": {
+    "access": {
+      "title": "Access denied",
+      "cause": "Check your account verification, license, or API credentials."
+    },
+    "rateLimit": {
+      "title": "Model rate limit reached",
+      "cause": "Wait a moment or choose another model."
+    },
+    "timeout": {
+      "title": "The model took too long",
+      "cause": "Try again or choose another model."
+    },
+    "unavailable": {
+      "title": "The model service is unavailable",
+      "cause": "Try again in a moment or choose another model."
+    },
+    "unknown": {
+      "title": "The request failed",
+      "cause": "Retry or review the error details."
+    },
+    "switchModel": "Switch model"
+  },
+  "conversationFilter": {
+    "label": "Filter conversations",
+    "work": "Work",
+    "personal": "Personal",
+    "dev": "Dev"
+  }
 }

@@ -366,5 +366,34 @@
   "restore": "Restore",
   "revoke": "Revoke",
   "toggleWorkspace": "Toggle workspace",
-  "viewAll": "View all"
+  "viewAll": "View all",
+  "chatError": {
+    "access": {
+      "title": "Accès refusé",
+      "cause": "Vérifiez votre compte, votre licence ou vos identifiants API."
+    },
+    "rateLimit": {
+      "title": "Limite de requêtes du modèle atteinte",
+      "cause": "Patientez un instant ou choisissez un autre modèle."
+    },
+    "timeout": {
+      "title": "Le modèle a mis trop de temps à répondre",
+      "cause": "Réessayez ou choisissez un autre modèle."
+    },
+    "unavailable": {
+      "title": "Le service du modèle est indisponible",
+      "cause": "Réessayez dans un instant ou choisissez un autre modèle."
+    },
+    "unknown": {
+      "title": "La requête a échoué",
+      "cause": "Réessayez ou consultez les détails de l’erreur."
+    },
+    "switchModel": "Changer de modèle"
+  },
+  "conversationFilter": {
+    "label": "Filtrer les conversations",
+    "work": "Travail",
+    "personal": "Personnel",
+    "dev": "Développement"
+  }
 }

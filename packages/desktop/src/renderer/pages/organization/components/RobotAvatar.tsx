@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 
 export interface RobotAvatarProps {
   name?: string;
@@ -23,14 +23,15 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
   isWorking = false,
   className = '',
 }) => {
-  // If a valid custom image URL or data URI is provided
-  if (icon && (icon.startsWith('http') || icon.startsWith('data:') || icon.startsWith('/'))) {
+  const [imgFailed, setImgFailed] = useState(false);
+  // If a valid custom image URL or data URI is provided (and has not failed to load)
+  if (icon && !imgFailed && (icon.startsWith('http') || icon.startsWith('data:') || icon.startsWith('/'))) {
     return (
       <div
         style={{ width: size, height: size }}
         className={`relative shrink-0 rounded-full overflow-hidden bg-slate-800 ${className}`}
       >
-        <img src={icon} alt={name} className='size-full object-cover' />
+        <img src={icon} alt={name} className='size-full object-cover' onError={() => setImgFailed(true)} />
       </div>
     );
   }

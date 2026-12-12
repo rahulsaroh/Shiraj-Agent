@@ -23,6 +23,7 @@ interface OrgModelSelectorProps {
   onSelectModel: (model: OrgAgentModelConfig) => void;
   disabled?: boolean;
   className?: string;
+  label?: string;
 }
 
 const BADGE_I18N_KEYS: Record<OrgModelCapabilityBadge, { key: string; defaultValue: string }> = {
@@ -37,6 +38,7 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
   onSelectModel,
   disabled = false,
   className,
+  label,
 }) => {
   const { t } = useTranslation();
   const { providers, getAvailableModels, formatModelLabel } = useModelProviderList();
@@ -138,7 +140,7 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
           style={{ cursor: 'default' }}
         >
           <Brain theme='outline' size='13' fill={iconColors.secondary} className='shrink-0' />
-          <span className='truncate max-w-140px'>{activeDisplayLabel}</span>
+          <span className='truncate max-w-140px'>{label ?? activeDisplayLabel}</span>
         </Button>
       </Tooltip>
     );
@@ -174,7 +176,7 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
         )}
       >
         <Brain theme='outline' size='13' fill={iconColors.secondary} className='shrink-0 text-primary' />
-        <span className='truncate max-w-160px font-medium'>{activeDisplayLabel}</span>
+        <span className='truncate max-w-160px font-medium'>{label ?? activeDisplayLabel}</span>
         <Down theme='outline' size='11' className='shrink-0 text-t-tertiary' />
       </Button>
     </Dropdown>

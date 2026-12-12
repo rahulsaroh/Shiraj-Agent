@@ -810,6 +810,8 @@
     "automationStatusCancelled": "Cancelled",
     "automationStatusSkipped": "Skipped",
     "departments": "Departments",
+    "possibleDuplicate": "نام Possibly تکراری",
+    "possibleDuplicateShort": "تکراری",
     "teams": "Teams",
     "projects": "Projects",
     "noMatchingTeams": "No matching teams.",

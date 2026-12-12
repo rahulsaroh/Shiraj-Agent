@@ -106,19 +106,27 @@ export type ThemedLogoProps = {
 
 const ThemedLogo: React.FC<ThemedLogoProps> = ({ src, alt, className, style, title, fallback = null }) => {
   const tintable = useTintableLogo(src);
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const fallbackLabel = Array.from(alt.trim())[0]?.toLocaleUpperCase() ?? '•';
+  const resolvedFallback = fallback ?? (
+    <span
+      role={alt ? 'img' : undefined}
+      aria-label={alt || undefined}
+      aria-hidden={alt ? undefined : true}
+      title={title}
+      className={`inline-flex items-center justify-center rounded-full shrink-0 bg-fill-2 text-t-primary text-xs ${className ?? ''}`}
+      style={style}
+    >
+      {fallbackLabel}
+    </span>
+  );
 
-  if (!src) return <>{fallback}</>;
+  if (!src || failedSrc === src) return <>{resolvedFallback}</>;
 
   // Detection still in flight — render nothing visible (avoids the black
   // flash of a tintable SVG rendered through <img> before detection settles).
   if (tintable === undefined) {
-    return (
-      <span
-        aria-hidden='true'
-        className={className}
-        style={{ display: 'inline-block', visibility: 'hidden', ...style }}
-      />
-    );
+    return <>{resolvedFallback}</>;
   }
 
   if (tintable) {
@@ -148,7 +156,17 @@ const ThemedLogo: React.FC<ThemedLogoProps> = ({ src, alt, className, style, tit
     );
   }
 
-  return <img src={src} alt={alt} title={title} className={className} style={style} />;
+  return (
+    <img
+      key={src}
+      src={src}
+      alt={alt}
+      title={title}
+      className={className}
+      style={style}
+      onError={() => setFailedSrc(src)}
+    />
+  );
 };
 
 /**

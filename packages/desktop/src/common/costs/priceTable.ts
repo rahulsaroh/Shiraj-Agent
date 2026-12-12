@@ -113,19 +113,25 @@ export function calculateCost(
 }
 
 /**
- * Formats cost amount. If null or undefined, returns 'unknown'.
+ * Formats cost amount in USD via the system locale, so ₹/¥/€ render correctly
+ * for the user's locale. If null or undefined, returns 'unknown'.
  */
 export function formatCost(amount: number | null | undefined): string {
   if (amount === null || amount === undefined) {
     return 'unknown';
   }
-  if (amount === 0) {
-    return '$0.00';
+  const locale = typeof navigator !== 'undefined' ? navigator.language : undefined;
+  const digits = amount !== 0 && Math.abs(amount) < 0.01 ? 4 : 2;
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(amount);
+  } catch {
+    return `$${amount.toFixed(digits)}`;
   }
-  if (amount < 0.01) {
-    return `$${amount.toFixed(4)}`;
-  }
-  return `$${amount.toFixed(2)}`;
 }
 
 /**

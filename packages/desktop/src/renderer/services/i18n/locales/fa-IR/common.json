@@ -366,5 +366,34 @@
   "restore": "Restore",
   "revoke": "Revoke",
   "toggleWorkspace": "Toggle workspace",
-  "viewAll": "View all"
+  "viewAll": "View all",
+  "chatError": {
+    "access": {
+      "title": "دسترسی رد شد",
+      "cause": "تأیید حساب، مجوز یا اطلاعات ورود API را بررسی کنید."
+    },
+    "rateLimit": {
+      "title": "سقف درخواست‌های مدل پر شده است",
+      "cause": "کمی صبر کنید یا مدل دیگری انتخاب کنید."
+    },
+    "timeout": {
+      "title": "پاسخ مدل بیش از حد طول کشید",
+      "cause": "دوباره تلاش کنید یا مدل دیگری انتخاب کنید."
+    },
+    "unavailable": {
+      "title": "سرویس مدل در دسترس نیست",
+      "cause": "کمی بعد دوباره تلاش کنید یا مدل دیگری انتخاب کنید."
+    },
+    "unknown": {
+      "title": "درخواست ناموفق بود",
+      "cause": "دوباره تلاش کنید یا جزئیات خطا را بررسی کنید."
+    },
+    "switchModel": "تغییر مدل"
+  },
+  "conversationFilter": {
+    "label": "فیلتر گفتگوها",
+    "work": "کار",
+    "personal": "شخصی",
+    "dev": "توسعه"
+  }
 }

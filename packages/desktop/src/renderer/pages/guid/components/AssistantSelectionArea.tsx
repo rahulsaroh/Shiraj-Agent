@@ -249,7 +249,19 @@ const AssistantSelectionArea: React.FC<AssistantSelectionAreaProps> = ({
       >
         <span className='inline-flex h-20px w-20px items-center justify-center overflow-hidden rounded-999px bg-fill-2'>
           {avatar.kind === 'image' ? (
-            <ThemedLogo src={avatar.value} alt='' className='object-contain' style={{ width: 20, height: 20 }} />
+            <ThemedLogo
+              src={avatar.value}
+              alt=''
+              className='object-contain size-5'
+              fallback={
+                <span
+                  aria-hidden='true'
+                  className='inline-flex size-5 items-center justify-center rounded-full bg-fill-2 text-t-primary text-xs'
+                >
+                  {Array.from(assistant.name.trim())[0]?.toLocaleUpperCase()}
+                </span>
+              }
+            />
           ) : avatar.kind === 'emoji' ? (
             <span className={styles.assistantCardEmoji}>{avatar.value}</span>
           ) : (

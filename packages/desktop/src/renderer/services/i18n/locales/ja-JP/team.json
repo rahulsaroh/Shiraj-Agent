@@ -810,6 +810,8 @@
     "automationStatusCancelled": "Cancelled",
     "automationStatusSkipped": "Skipped",
     "departments": "Departments",
+    "possibleDuplicate": "重複の可能性がある名前",
+    "possibleDuplicateShort": "重複",
     "teams": "Teams",
     "projects": "Projects",
     "noMatchingTeams": "No matching teams.",

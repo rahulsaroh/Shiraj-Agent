@@ -366,5 +366,34 @@
   "restore": "Restore",
   "revoke": "Revoke",
   "toggleWorkspace": "Toggle workspace",
-  "viewAll": "View all"
+  "viewAll": "View all",
+  "chatError": {
+    "access": {
+      "title": "存取被拒絕",
+      "cause": "請檢查帳戶驗證、授權或 API 憑證。"
+    },
+    "rateLimit": {
+      "title": "已達模型速率限制",
+      "cause": "請稍候或選擇其他模型。"
+    },
+    "timeout": {
+      "title": "模型回應逾時",
+      "cause": "請重試或選擇其他模型。"
+    },
+    "unavailable": {
+      "title": "模型服務無法使用",
+      "cause": "請稍後重試或選擇其他模型。"
+    },
+    "unknown": {
+      "title": "請求失敗",
+      "cause": "請重試或查看錯誤詳細資料。"
+    },
+    "switchModel": "切換模型"
+  },
+  "conversationFilter": {
+    "label": "篩選對話",
+    "work": "工作",
+    "personal": "個人",
+    "dev": "開發"
+  }
 }

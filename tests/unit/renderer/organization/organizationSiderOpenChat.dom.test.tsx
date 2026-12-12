@@ -196,6 +196,38 @@ describe('OrganizationSiderContent openChat wiring', () => {
     };
   });
 
+  it('shows zero active projects when a working team has a selected but empty project chat', () => {
+    storeState.activeFilter = 'active';
+    storeState.nodeStatuses = { 'team-1': 'working' };
+    storeState.selectedProjectId = 'proj-1';
+    storeState.selectedConversationId = 'empty-chat';
+    storeState.conversations = [
+      { id: 'empty-chat', projectId: 'proj-1', backendTeamId: 'native-team', messages: [], summary: '' },
+    ];
+
+    renderSider();
+
+    expect(screen.getByRole('button', { name: 'Active 0' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Open chat with Engineering')).toBeNull();
+  });
+
+  it.each([
+    { messages: [{ role: 'user', content: 'Plan the project.' }] },
+    { messages: [], backendTeamId: 'native-team', summary: 'Plan the project.' },
+  ])('shows only projects with a sent prompt under Active', (chat) => {
+    storeState.activeFilter = 'active';
+    storeState.projects = [makeProject(), { ...makeProject(), id: 'proj-2', name: 'Untouched Project' }];
+    storeState.conversations = [
+      { ...chat, id: 'project-chat', title: 'Project planning', projectId: 'proj-1', timestamp: 1 },
+    ];
+
+    renderSider();
+
+    expect(screen.getByRole('button', { name: 'Active 1' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Open chat with Project One')).toBeInTheDocument();
+    expect(screen.queryByText('Untouched Project')).toBeNull();
+  });
+
   it('opens the department head chat from the department row', () => {
     renderSider();
     fireEvent.click(screen.getByLabelText('Open chat with Engineering'));

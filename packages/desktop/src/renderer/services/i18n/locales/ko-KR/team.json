@@ -810,6 +810,8 @@
     "automationStatusCancelled": "Cancelled",
     "automationStatusSkipped": "Skipped",
     "departments": "Departments",
+    "possibleDuplicate": "중복 이름 가능성",
+    "possibleDuplicateShort": "중복",
     "teams": "Teams",
     "projects": "Projects",
     "noMatchingTeams": "No matching teams.",

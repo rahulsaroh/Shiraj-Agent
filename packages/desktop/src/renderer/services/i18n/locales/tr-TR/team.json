@@ -810,6 +810,8 @@
     "automationStatusCancelled": "Cancelled",
     "automationStatusSkipped": "Skipped",
     "departments": "Departments",
+    "possibleDuplicate": "Olası yinelenen ad",
+    "possibleDuplicateShort": "Yine",
     "teams": "Teams",
     "projects": "Projects",
     "noMatchingTeams": "No matching teams.",

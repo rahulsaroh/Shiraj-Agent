@@ -27,12 +27,14 @@ export const migration_v41: IMigration = {
   version: 41,
   name: 'org_directives execution target (R2 durable resume)',
   up: (db: ISqliteDriver) => {
-    const existing = db
-      .prepare("SELECT name FROM pragma_table_info('org_directives')")
-      .all()
-      .map((row) => (row as { name?: unknown }).name);
+    const existing = new Set(
+      db
+        .prepare("SELECT name FROM pragma_table_info('org_directives')")
+        .all()
+        .map((row) => (row as { name?: unknown }).name)
+    );
     for (const [column, type] of ADDED_COLUMNS) {
-      if (!existing.includes(column)) {
+      if (!existing.has(column)) {
         db.exec(`ALTER TABLE org_directives ADD COLUMN ${column} ${type}`);
       }
     }

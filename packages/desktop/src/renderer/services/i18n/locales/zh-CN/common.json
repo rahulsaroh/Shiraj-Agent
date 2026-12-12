@@ -366,5 +366,34 @@
   "restore": "Restore",
   "revoke": "Revoke",
   "toggleWorkspace": "Toggle workspace",
-  "viewAll": "View all"
+  "viewAll": "View all",
+  "chatError": {
+    "access": {
+      "title": "访问被拒绝",
+      "cause": "请检查账户验证、许可证或 API 凭据。"
+    },
+    "rateLimit": {
+      "title": "已达到模型速率限制",
+      "cause": "请稍等片刻或选择其他模型。"
+    },
+    "timeout": {
+      "title": "模型响应超时",
+      "cause": "请重试或选择其他模型。"
+    },
+    "unavailable": {
+      "title": "模型服务不可用",
+      "cause": "请稍后重试或选择其他模型。"
+    },
+    "unknown": {
+      "title": "请求失败",
+      "cause": "请重试或查看错误详情。"
+    },
+    "switchModel": "切换模型"
+  },
+  "conversationFilter": {
+    "label": "筛选对话",
+    "work": "工作",
+    "personal": "个人",
+    "dev": "开发"
+  }
 }

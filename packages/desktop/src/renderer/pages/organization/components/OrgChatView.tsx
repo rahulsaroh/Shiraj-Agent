@@ -49,6 +49,8 @@ import {
   type AutoApprovePermissionsMode,
 } from '../store/useOrgStore';
 import { OrgModelSelector } from './OrgModelSelector';
+import ErrorCard from '@/renderer/components/chat/ErrorCard';
+import { isChatFailure } from '@/renderer/components/chat/chatError';
 import {
   runAgentTurn,
   buildAgentSystemContext,
@@ -2488,6 +2490,37 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                   !isExecuting &&
                   errorState?.threadId !== activeConversation?.id &&
                   Boolean(findLastSubstantiveUserMessage(messages));
+                const isFailure =
+                  !isUser &&
+                  (isChatFailure(displayContent, msg.role === 'system', isHaltedMessage(msg)) ||
+                    msg.role === 'system_error');
+                if (isFailure) {
+                  const latest = idx === messages.length - 1 && !isExecuting;
+                  if (latest && errorState?.threadId === activeConversation?.id) return null;
+                  return (
+                    <div key={msg.id} className='w-full max-w-screen-md'>
+                      <ErrorCard
+                        payload={displayContent}
+                        onCopy={() => void copyToClipboard(displayContent, msg.id)}
+                        onRetry={showPersistedRecovery ? () => void retryExecution() : undefined}
+                        onResume={showPersistedRecovery ? () => void resumeExecution() : undefined}
+                        onOpenSettings={() => void navigate('/settings/model')}
+                        modelAction={
+                          latest ? (
+                            <OrgModelSelector
+                              label={t('common.chatError.switchModel')}
+                              currentModel={currentAgentModel}
+                              onSelectModel={(model) =>
+                                void handleSelectChatModel(currentTargetAgent, activeConversation, model)
+                              }
+                              disabled={changingModelIds.includes(currentTargetAgent.id)}
+                            />
+                          ) : undefined
+                        }
+                      />
+                    </div>
+                  );
+                }
                 return (
                   <div
                     key={msg.id}
@@ -2587,7 +2620,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                           <div className='mt-10px flex items-center gap-8px flex-wrap'>
                             <Button
                               size='small'
-                              type='primary'
+                              type='secondary'
                               icon={<PlayOne size={12} theme='outline' />}
                               onClick={() => void resumeExecution()}
                               className='!text-11px'
@@ -2860,37 +2893,25 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 </div>
               )}
 
-              {/* Inline error with resume & retry */}
               {errorState && errorState.threadId === activeConversation?.id && !isExecuting && (
-                <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-red-500/20 text-red-400 border border-red-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
-                    <Robot size={16} theme='outline' className='text-red-400' />
-                  </div>
-                  <div className='flex flex-col gap-4px max-w-[85%]'>
-                    <div className='p-12px rounded-14px bg-red-500/10 border border-red-500/30 text-red-400 rounded-tl-2px flex items-center gap-10px flex-wrap shadow-sm text-12px'>
-                      <span className='truncate flex-1 min-w-0'>{errorState.message}</span>
-                      <div className='flex items-center gap-6px ml-auto shrink-0'>
-                        <Button
-                          size='small'
-                          type='primary'
-                          icon={<PlayOne size={12} theme='outline' />}
-                          onClick={() => void resumeExecution()}
-                          className='!text-11px'
-                        >
-                          {t('team.organization.resume', { defaultValue: 'Resume' })}
-                        </Button>
-                        <Button
-                          size='small'
-                          type='secondary'
-                          icon={<Refresh size={12} theme='outline' />}
-                          onClick={() => void retryExecution()}
-                          className='!text-11px'
-                        >
-                          {t('team.organization.retry', { defaultValue: 'Retry' })}
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
+                <div className='w-full max-w-screen-md'>
+                  <ErrorCard
+                    payload={errorState.message}
+                    onCopy={() => void copyToClipboard(errorState.message, 'error-details')}
+                    onRetry={() => void retryExecution()}
+                    onResume={() => void resumeExecution()}
+                    onOpenSettings={() => void navigate('/settings/model')}
+                    modelAction={
+                      <OrgModelSelector
+                        label={t('common.chatError.switchModel')}
+                        currentModel={currentAgentModel}
+                        onSelectModel={(model) =>
+                          void handleSelectChatModel(currentTargetAgent, activeConversation, model)
+                        }
+                        disabled={changingModelIds.includes(currentTargetAgent.id)}
+                      />
+                    }
+                  />
                 </div>
               )}
             </>
@@ -3013,9 +3034,13 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     >
                       <Button
                         size='small'
-                        type={autoApprovePermissions !== 'off' ? 'primary' : 'secondary'}
+                        type='text'
                         icon={<Setting size={13} theme='outline' />}
-                        className='!rounded-8px !size-28px !p-0'
+                        aria-pressed={autoApprovePermissions !== 'off'}
+                        className={classNames(
+                          '!rounded-8px !size-28px !p-0',
+                          autoApprovePermissions !== 'off' ? '!text-primary' : 'text-t-secondary hover:text-t-primary'
+                        )}
                         title={t('team.organization.autoApprovePermissionsTitle', {
                           defaultValue: 'Auto-approve agent tool permissions',
                         })}
@@ -3027,7 +3052,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
                     <Button
                       size='small'
-                      type={autoResumeOnError ? 'primary' : 'secondary'}
+                      type='text'
                       icon={<PlayOne size={13} theme='outline' />}
                       aria-pressed={autoResumeOnError}
                       title={t('team.organization.autoResumeTooltip', {
@@ -3039,7 +3064,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                           : t('team.organization.autoResumeOff', { defaultValue: 'Auto-resume: Off' })
                       }
                       onClick={() => setAutoResumeOnError(!autoResumeOnError)}
-                      className='!rounded-8px !size-28px !p-0'
+                      className={classNames(
+                        '!rounded-8px !size-28px !p-0',
+                        autoResumeOnError ? '!text-primary' : 'text-t-secondary hover:text-t-primary'
+                      )}
                     />
                   </div>
                 </div>
@@ -3090,7 +3118,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         changingModelIds.includes(currentTargetAgent.id))
                     }
                     onClick={() => void (isExecuting ? stopExecution() : handleSendMessage())}
-                    className='!rounded-8px !px-14px !h-28px !font-medium shrink-0'
+                    className='chat-send-action !rounded-8px !px-14px !h-28px !font-medium shrink-0'
                   >
                     {isExecuting
                       ? t('team.organization.stop', { defaultValue: 'Stop' })

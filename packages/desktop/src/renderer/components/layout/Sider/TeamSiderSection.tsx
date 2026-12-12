@@ -495,7 +495,9 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                       data-testid={`collapsed-team-item-${team.id}`}
                       className={classNames(
                         'relative w-full h-40px flex items-center justify-center cursor-pointer transition-colors rd-8px',
-                        isActive ? '!bg-active' : 'hover:bg-fill-3 active:bg-fill-4'
+                        isActive
+                          ? 'bg-primary/10 shadow-[inset_3px_0_0_0_var(--primary)]'
+                          : 'hover:bg-fill-2 active:bg-fill-3'
                       )}
                       onClick={() => handleTeamClick(team.id)}
                       onMouseEnter={() => handleTeamHover(team.id)}

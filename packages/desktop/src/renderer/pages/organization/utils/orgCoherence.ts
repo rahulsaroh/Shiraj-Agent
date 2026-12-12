@@ -1051,3 +1051,19 @@ export function applyMergeDepartments(params: {
     reparentedDepartmentsCount,
   };
 }
+
+/**
+ * Case-insensitive duplicate-name detection for departments/teams.
+ * Returns the set of lowercased names that appear more than once.
+ */
+export function findDuplicateNames(names: string[]): Set<string> {
+  const seen = new Set<string>();
+  const dupes = new Set<string>();
+  for (const raw of names) {
+    const key = raw.trim().toLocaleLowerCase();
+    if (!key) continue;
+    if (seen.has(key)) dupes.add(key);
+    else seen.add(key);
+  }
+  return dupes;
+}

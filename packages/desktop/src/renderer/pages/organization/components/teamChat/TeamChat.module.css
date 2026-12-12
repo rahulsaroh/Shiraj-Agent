@@ -50,31 +50,12 @@
   overflow: hidden;
   border: 1px solid var(--org-line);
   border-radius: 14px;
-  background: linear-gradient(155deg, var(--org-panel), var(--org-base) 65%);
+  /* Flat surface: no diagonal gradient crossing message/input text (V1 defect). */
+  background: var(--org-panel);
   box-shadow:
     0 10px 28px color-mix(in srgb, var(--org-base) 65%, transparent),
     inset 0 1px var(--org-line);
   box-sizing: border-box;
-}
-.slot::before,
-.slot::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  z-index: -1;
-  width: 160%;
-  height: 170px;
-  inset-inline-start: -25%;
-  bottom: 80px;
-  border-radius: 50%;
-  transform: rotate(-20deg);
-  border-top: 1px solid color-mix(in srgb, var(--org-accent) 18%, transparent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--org-accent) 8%, transparent), transparent 75%);
-}
-.slot::after {
-  bottom: 60px;
-  transform: rotate(16deg);
-  opacity: 0.45;
 }
 .messages {
   position: relative;
@@ -808,4 +789,9 @@
 }
 .reply .fileLink code {
   color: inherit;
+}
+
+.composerInput::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
 }

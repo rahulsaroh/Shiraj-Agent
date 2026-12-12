@@ -366,5 +366,34 @@
   "restore": "Restore",
   "revoke": "Revoke",
   "toggleWorkspace": "Toggle workspace",
-  "viewAll": "View all"
+  "viewAll": "View all",
+  "chatError": {
+    "access": {
+      "title": "Erişim reddedildi",
+      "cause": "Hesap doğrulamanızı, lisansınızı veya API kimlik bilgilerinizi kontrol edin."
+    },
+    "rateLimit": {
+      "title": "Model istek sınırına ulaşıldı",
+      "cause": "Biraz bekleyin veya başka bir model seçin."
+    },
+    "timeout": {
+      "title": "Model zamanında yanıt vermedi",
+      "cause": "Yeniden deneyin veya başka bir model seçin."
+    },
+    "unavailable": {
+      "title": "Model hizmeti kullanılamıyor",
+      "cause": "Biraz sonra yeniden deneyin veya başka bir model seçin."
+    },
+    "unknown": {
+      "title": "İstek başarısız oldu",
+      "cause": "Yeniden deneyin veya hata ayrıntılarını inceleyin."
+    },
+    "switchModel": "Modeli değiştir"
+  },
+  "conversationFilter": {
+    "label": "Sohbetleri filtrele",
+    "work": "İş",
+    "personal": "Kişisel",
+    "dev": "Geliştirme"
+  }
 }

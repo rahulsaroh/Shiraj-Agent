@@ -810,6 +810,8 @@
     "automationStatusCancelled": "Cancelled",
     "automationStatusSkipped": "Skipped",
     "departments": "Departments",
+    "possibleDuplicate": "Möglicher doppelter Name",
+    "possibleDuplicateShort": "Dup.",
     "teams": "Teams",
     "projects": "Projects",
     "noMatchingTeams": "No matching teams.",

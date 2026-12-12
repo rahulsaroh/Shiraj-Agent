@@ -19,7 +19,7 @@ import {
   Progress,
   Message,
 } from '@arco-design/web-react';
-import { Finance, Robot, Peoples, SettingConfig, Left } from '@icon-park/react';
+import { Wallet, Robot, Peoples, SettingConfig, Left } from '@icon-park/react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -353,7 +353,7 @@ export const CostsPage: React.FC = () => {
         <div className='flex items-center gap-12px'>
           <Button icon={<Left size={16} />} size='small' onClick={() => navigate(-1)} />
           <div className='flex items-center gap-8px'>
-            <Finance size={24} className='text-primary' />
+            <Wallet size={24} className='text-primary' />
             <Title heading={4} style={{ margin: 0 }}>
               {t('costs.title', { defaultValue: 'Cost Tracking & Budgets' })}
             </Title>
