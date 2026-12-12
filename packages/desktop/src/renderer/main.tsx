@@ -46,6 +46,7 @@ import './components/workspace/registerWebFsPicker';
 import type { PropsWithChildren } from 'react';
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { HashRouter } from 'react-router-dom';
 import { SWRConfig } from 'swr';
 import type { TFunction } from 'i18next';
 
@@ -521,7 +522,9 @@ root.render(
     )}
     renderApp={() => (
       <AppProviders>
-        <App />
+        <HashRouter>
+          <App />
+        </HashRouter>
       </AppProviders>
     )}
   />
