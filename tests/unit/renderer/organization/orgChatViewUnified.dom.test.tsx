@@ -100,6 +100,12 @@ vi.mock('@/common', () => ({
   },
 }));
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
+  }),
+}));
+
 import { OrgChatView } from '@/renderer/pages/organization/components/OrgChatView';
 import { OrgMessageContent } from '@/renderer/pages/organization/components/teamChat/OrgMessageContent';
 import { PasteService } from '@/renderer/services/PasteService';
@@ -513,7 +519,8 @@ describe('OrgChatView unified agent turn', () => {
     renderView();
     await sendPrompt('hello again');
 
-    const retryButton = await screen.findByText('Retry');
+    await waitFor(() => expect(runAgentTurnMock).toHaveBeenCalledTimes(1));
+    const retryButton = await screen.findByText('common.retry');
     fireEvent.click(retryButton);
 
     await waitFor(() => expect(runAgentTurnMock).toHaveBeenCalledTimes(2));

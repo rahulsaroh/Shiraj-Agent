@@ -126,7 +126,13 @@ const ThemedLogo: React.FC<ThemedLogoProps> = ({ src, alt, className, style, tit
   // Detection still in flight — render nothing visible (avoids the black
   // flash of a tintable SVG rendered through <img> before detection settles).
   if (tintable === undefined) {
-    return <>{resolvedFallback}</>;
+    return (
+      <span
+        aria-hidden='true'
+        className={className}
+        style={{ display: 'inline-block', visibility: 'hidden', ...style }}
+      />
+    );
   }
 
   if (tintable) {
