@@ -161,13 +161,15 @@ detect_platform_arch() {
 resolve_version() {
     # Trigger GitHub API resolution when:
     # - VERSION is "latest" (explicit)
-    # - VERSION still contains the CI placeholder pattern (letters/underscores,
-    #   i.e. sed did NOT run and we have the raw "__VERSION__" token)
-    # Note: a real version number is digits+dots only, so `[a-zA-Z_]` is a
-    # reliable marker of "placeholder". We avoid literal "__VERSION__" here
-    # because the CI sed replacement rewrites every occurrence in this file,
-    # including the comparison string.
-    if [[ "$VERSION" == "latest" || "$VERSION" =~ [a-zA-Z_] ]]; then
+    # - VERSION still contains the CI placeholder (sed did NOT run and we
+    #   have the raw "__VERSION__" token: double underscores, or a value
+    #   that does not start with a digit)
+    # Note: prerelease versions such as "2.2.3-beta.1" contain letters but
+    # are real pinned versions and must NOT be treated as the placeholder.
+    # We avoid the literal placeholder token here because the CI sed
+    # replacement rewrites every occurrence in this file, including any
+    # comparison string.
+    if [[ "$VERSION" == "latest" || "$VERSION" == *"__"* || ! "$VERSION" =~ ^[0-9] ]]; then
         info "Resolving latest version from GitHub API..."
 
         if command -v curl &>/dev/null; then
