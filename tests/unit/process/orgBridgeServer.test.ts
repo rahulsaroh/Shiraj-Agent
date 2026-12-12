@@ -16,6 +16,7 @@ import {
 } from '@/process/resources/builtinMcp/orgBridgeServer';
 import { setMasterRootForTesting, resetMasterRoot } from '@/process/services/org/orgScope';
 import { setOrgBashApprovalBroker } from '@/process/services/org/orgExecution';
+import { createInMemoryTestDb } from '../pipeline/testDbHelper';
 
 describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
   let tempBase: string;
@@ -249,6 +250,10 @@ describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
     // SQLite. The former renderer window-picker approval ("No active
     // application window") no longer exists; without an initialized
     // Organization bundle the executor must refuse rather than guess.
+    // Inject a deterministic empty DB: the singleton otherwise reads the
+    // shared developer database, whose state depends on prior local runs.
+    const { orgStorageService } = await import('@/process/services/org/orgStorageService');
+    (orgStorageService as unknown as { driver: unknown }).driver = createInMemoryTestDb();
     const outsideFolder = path.join(tempBase, 'outside_marketing');
     fs.mkdirSync(outsideFolder, { recursive: true });
 
