@@ -1,0 +1,182 @@
+/* oxlint-disable no-await-in-loop */
+import { join } from 'node:path';
+import { expect, test, type Page } from '../../fixtures';
+
+const output = process.env.DESIGN_CAPTURE_DIR;
+const themes = ['dark', 'light', 'notebook'] as const;
+const widths = [1280, 1920] as const;
+const sidebarWidths = [200, 360] as const;
+
+async function navigate(page: Page, route: string): Promise<void> {
+  await page.evaluate((hash) => {
+    window.location.hash = hash;
+  }, route);
+  await expect.poll(() => new URL(page.url()).hash).toBe(route);
+}
+
+test.skip(!output, 'Run scripts/design/capture.ts to collect the design baseline');
+
+test.use({ useIsolatedUserData: true });
+
+test('capture design baseline', async ({ page }) => {
+  if (!output) throw new Error('Missing screenshot output directory');
+  test.setTimeout(480_000);
+
+  const onboarding = page.getByRole('dialog').filter({ hasText: /skip setup/i });
+  const skipSetup = onboarding.getByRole('button', { name: /skip setup/i });
+  if (await skipSetup.isVisible()) await skipSetup.click();
+
+  await navigate(page, '#/guid');
+  await expect(page.getByTestId('guid-input')).toBeVisible();
+  await page.waitForFunction(() => Boolean((window as Window & { __backendPort?: number }).__backendPort));
+  const conversationId = await page
+    .evaluate(async () => {
+      const port = (window as Window & { __backendPort?: number }).__backendPort;
+      const response = await fetch(`http://127.0.0.1:${port}/api/conversations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'acp', name: 'Baseline conversation', extra: {} }),
+      });
+      if (!response.ok) throw new Error(`Conversation seed returned HTTP ${response.status}`);
+      const { data } = (await response.json()) as { data?: { id?: string } };
+      if (!data?.id) throw new Error('Conversation seed did not return an ID');
+      return data.id;
+    })
+    .catch((error: unknown) => {
+      console.error('Conversation seed failed:', error);
+      return undefined;
+    });
+  const teamId = await (async () => {
+    await page.getByTestId('team-create-btn').first().click({ timeout: 3000 });
+    const modal = page.locator('.team-create-modal');
+    await modal.getByTestId('team-create-name-input').fill('Baseline team');
+    await modal
+      .locator('[data-testid^="team-create-agent-option-"]:not([class*="cursor-not-allowed"])')
+      .first()
+      .click({ timeout: 3000 });
+    await modal.locator('.arco-btn-primary').click({ timeout: 3000 });
+    await page.waitForURL(/#\/team\/[^/?#]+/, { timeout: 5000 });
+    return new URL(page.url()).hash.split('/').at(-1);
+  })().catch(async (error: unknown) => {
+    await page.keyboard.press('Escape');
+    console.error('Team seed failed:', error);
+    return undefined;
+  });
+
+  const failures: string[] = [];
+  // The same Electron page is used for every matrix entry, so navigation must be sequential.
+  for (const sidebar of sidebarWidths) {
+    await page.evaluate((width) => localStorage.setItem('sider-width-px', String(width)), sidebar);
+    await page.reload();
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const theme of themes) {
+        await navigate(page, '#/settings/appearance');
+        await page.getByTestId(`theme-card-${theme}`).click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme-id', theme);
+        await expect(page.getByText(/applied theme:/i)).toBeHidden();
+        await expect(page.locator('.layout-sider')).toHaveCSS('width', `${sidebar}px`);
+
+        const screenshot = async (screen: string, show: () => Promise<unknown>) => {
+          const name = `${theme}-${screen}-${width}-sidebar${sidebar}`;
+          try {
+            await show();
+            await page.screenshot({
+              path: join(output, `${name}.png`),
+              animations: 'disabled',
+              caret: 'hide',
+              scale: 'css',
+            });
+          } catch (error) {
+            console.error(name, error);
+            failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+          } finally {
+            await page.keyboard.press('Escape');
+            await page.mouse.move(width - 5, 45);
+          }
+        };
+
+        await screenshot('settings', () => expect(page.getByTestId('theme-card-dark')).toBeVisible());
+        await navigate(page, '#/guid');
+        await screenshot('workplace-home', async () => {
+          await expect(page.getByTestId('guid-input')).toBeVisible();
+          await expect(page.getByTestId('guid-input')).toHaveAttribute('placeholder', /type \/ for commands/i);
+        });
+        await screenshot('empty', async () => {
+          await navigate(page, '#/scheduled');
+          await expect(page.getByText('No scheduled tasks', { exact: true })).toBeVisible({ timeout: 3000 });
+        });
+        await navigate(page, '#/guid');
+        await screenshot('command-palette', async () => {
+          await page.evaluate(() => {
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            const mac = /mac/i.test(navigator.platform);
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: !mac, metaKey: mac }));
+          });
+          await expect(page.getByPlaceholder(/search commands/i)).toBeVisible({ timeout: 3000 });
+        });
+        await screenshot('onboarding', async () => {
+          await page.evaluate(() => window.dispatchEvent(new CustomEvent('open-onboarding-wizard')));
+          await expect(onboarding).toBeVisible({ timeout: 3000 });
+        });
+        if (await skipSetup.isVisible()) await skipSetup.click();
+
+        await screenshot('conversation', async () => {
+          if (!conversationId) throw new Error('Conversation could not be seeded');
+          await navigate(page, `#/conversation/${conversationId}`);
+          await expect(page.getByTestId('single-chat-empty-state')).toBeVisible({ timeout: 5000 });
+        });
+        await screenshot('team', async () => {
+          if (!teamId) throw new Error('Team could not be seeded');
+          await navigate(page, `#/team/${teamId}`);
+          await expect(page.getByText('Baseline team', { exact: true }).last()).toBeVisible({ timeout: 3000 });
+        });
+        await screenshot('error', async () => {
+          await navigate(page, '#/conversation/baseline-missing');
+          await expect(page.getByText('Conversation not found or has been deleted')).toBeVisible({ timeout: 3000 });
+        });
+
+        await expect(page.getByText('Conversation not found or has been deleted')).toBeHidden();
+        await screenshot('organization-ceo-chat', async () => {
+          await navigate(page, '#/organization');
+          const skipFolder = page.getByRole('button', { name: 'Skip for now', exact: true });
+          const ceoInput = page.getByPlaceholder(/tell your root ceo/i);
+          if (await skipFolder.isVisible()) await skipFolder.click();
+          const ceoCard = page.getByRole('button', { name: 'Talk to Root CEO', exact: true });
+          try {
+            await ceoCard.click({ timeout: 3000 });
+          } catch (error) {
+            if (!(await skipFolder.isVisible())) throw error;
+            await skipFolder.click();
+            await ceoCard.click({ timeout: 3000 });
+          }
+          await expect(ceoInput).toBeVisible({ timeout: 3000 });
+          await expect(skipFolder).toBeHidden({ timeout: 3000 });
+          await expect(page.locator('.arco-message-content')).toHaveCount(0);
+        });
+        await screenshot('organization-canvas', async () => {
+          await page.getByText('Organization Canvas', { exact: true }).first().click({ timeout: 3000 });
+          await expect(page.getByText('2D Org Command Center', { exact: true })).toBeVisible({ timeout: 3000 });
+        });
+        await screenshot('command-center', async () => {
+          await page.getByRole('button', { name: 'Command Center', exact: true }).click({ timeout: 3000 });
+          await expect(page.getByText('No tasks yet', { exact: true })).toBeVisible({ timeout: 3000 });
+        });
+
+        const surfaces = [
+          ['scheduled-tasks', '#/scheduled', /scheduled tasks/i],
+          ['automation', '#/automation', /^automation dashboard$/i],
+          ['digest', '#/today', /morning digest/i],
+          ['costs', '#/costs', /costs? (?:&|tracking)/i],
+        ] as const;
+        for (const [screen, route, label] of surfaces) {
+          await screenshot(screen, async () => {
+            await navigate(page, route);
+            await expect(page.getByText(label).first()).toBeVisible({ timeout: 3000 });
+          });
+        }
+      }
+    }
+  }
+  expect(failures, 'Every baseline surface must render before capture').toEqual([]);
+});
