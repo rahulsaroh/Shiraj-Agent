@@ -127,7 +127,7 @@ export const SiderBreadcrumb: React.FC<SiderBreadcrumbProps> = ({
           >
             <Peoples size={12} theme='outline' />
             {membersCount !== undefined && (
-              <span className='text-xs tabular-nums'>
+              <span className='ml-2px text-xs tabular-nums'>
                 {formatNumber(membersCount, undefined, { notation: 'compact' })}
               </span>
             )}

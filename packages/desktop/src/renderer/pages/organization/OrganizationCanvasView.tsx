@@ -811,7 +811,7 @@ const CanvasInner: React.FC = () => {
     if (!focusedNodeId) return;
     const node = getNode(focusedNodeId);
     if (node) {
-      setCenter(node.position.x, node.position.y, { duration: motionDuration(400) });
+      setCenter(node.position.x, node.position.y, { duration: motionDuration(260) });
     }
   }, [focusedNodeId, getNode, setCenter]);
 
@@ -897,6 +897,7 @@ const CanvasInner: React.FC = () => {
         className='min-h-0 min-w-0 flex-1'
         nodes={displayNodes}
         edges={displayEdges}
+        nodesFocusable
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeMouseEnter={(_event, node) => setHoveredNodeId(node.id)}
@@ -911,7 +912,7 @@ const CanvasInner: React.FC = () => {
         }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color='rgba(99, 102, 241, 0.15)' gap={24} size={1} />
+        <Background color='var(--canvas-bg)' gap={24} size={1} />
         <Controls
           orientation='horizontal'
           className='!max-w-[calc(70%-30px)] flex-wrap !bg-2/90 !border-b-base !rounded-10px shadow-lg text-t-primary'
@@ -934,7 +935,7 @@ const CanvasInner: React.FC = () => {
       <OrgCanvasToolbar
         direction={direction}
         onToggleDirection={() => setDirection((d) => (d === 'TB' ? 'LR' : 'TB'))}
-        onFitView={() => void fitView({ padding: 0.25, duration: motionDuration(400) })}
+        onFitView={() => void fitView({ padding: 0.25, duration: motionDuration(260) })}
         onToggleExpandAll={handleToggleExpandAll}
         isAllExpanded={
           !isRootCollapsed &&

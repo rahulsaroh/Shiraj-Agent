@@ -84,7 +84,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
       {isWorking && (
         <div className='p-6px rounded bg-primary/50 border border-primary/30 text-primary text-xs flex flex-col gap-2px my-2px'>
           <div className='flex items-center gap-4px text-xs font-mono text-primary font-semibold uppercase'>
-            <span className='size-5px rounded-full bg-primary animate-ping' />
+            <span className='size-5px rounded-full bg-primary animate-ping-fast' />
             <span>Active Directive</span>
           </div>
           <span className='text-primary line-clamp-2 leading-tight font-sans'>{activeDirective}</span>

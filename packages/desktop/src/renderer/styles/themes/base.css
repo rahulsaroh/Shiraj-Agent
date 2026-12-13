@@ -120,6 +120,17 @@ body,
   animation: team-warmup-breathe 1.6s ease-in-out infinite;
 }
 
+/* W5: base theme animations honor reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .loading,
+  .bg-animate,
+  .team-warmup-sweep,
+  .team-warmup-breathe,
+  .team-tab-breathe {
+    animation: none;
+  }
+}
+
 .collapsed {
   .collapsed-hidden {
     display: none;
@@ -152,17 +163,17 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: transparent;
+  background: var(--scrollbar-thumb);
   border-radius: 3px;
-  transition: background 0.3s;
+  transition: background var(--motion-base) var(--motion-ease);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.2);
+  background: color-mix(in srgb, var(--scrollbar-thumb), white 30%);
 }
 
 [data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--scrollbar-thumb), white 30%);
 }
 
 /* Hide scrollbar while keeping scroll behavior */

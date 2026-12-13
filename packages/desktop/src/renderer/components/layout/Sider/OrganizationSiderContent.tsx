@@ -941,7 +941,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
             title={`${t('team.allMembers', { defaultValue: 'All members' })} (${organizationMembers.length})`}
           >
             <span className='text-t-secondary'>{t('team.allMembers', { defaultValue: 'All members' })}</span>
-            <span className='text-xs tabular-nums text-t-tertiary'>
+            <span className='ml-2px text-xs tabular-nums text-t-tertiary'>
               {formatNumber(organizationMembers.length, undefined, { notation: 'compact' })}
             </span>
           </Button>

@@ -113,7 +113,7 @@ export const DelegationEdge: React.FC<EdgeProps> = ({
             }}
             className='nodrag nopan z-20'
           >
-            <div className='flex items-center gap-6px px-8px py-3px rounded-full bg-warning/90 text-[var(--warning-ink)] shadow-lg text-xs font-mono backdrop-blur-sm border border-solid border-warning animate-bounce'>
+            <div className='flex items-center gap-6px px-8px py-3px rounded-full bg-warning/90 text-[var(--warning-ink)] shadow-lg text-xs font-mono backdrop-blur-sm border border-solid border-warning animate-bounce-fast'>
               <LoadingOne theme='outline' size={12} className='animate-spin' />
               <span className='font-semibold'>Delegating:</span>
               <span className='max-w-160px truncate' title={handoff.taskDirective}>

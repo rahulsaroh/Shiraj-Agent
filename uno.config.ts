@@ -169,6 +169,9 @@ export default defineConfig({
     // Wiggle animation for attention indicators (e.g. pending permission badge)
     // Shakes briefly then pauses — 3s cycle, active in first ~20%
     ['animate-wiggle', { animation: 'wiggle 3s ease-in-out infinite' }],
+    // V8 craft: motion-token animations (nothing > 300ms)
+    ['animate-ping-fast', { animation: 'ping-base var(--motion-base) ease-in-out infinite' }],
+    ['animate-bounce-fast', { animation: 'bounce-base var(--motion-base) ease-in-out infinite' }],
   ],
   // Preflights - Global base styles 全局基础样式
   preflights: [
@@ -204,6 +207,14 @@ export default defineConfig({
           8% { transform: rotate(-8deg); }
           12% { transform: rotate(6deg); }
           16% { transform: rotate(-4deg); }
+        }
+        /* V8 craft: motion-token animations — nothing > 300ms */
+        @keyframes ping-base {
+          75%, 100% { transform: scale(2); opacity: 0; }
+        }
+        @keyframes bounce-base {
+          0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8,0,1,1); }
+          50% { transform: none; animation-timing-function: cubic-bezier(0,0,0.2,1); }
         }
       `,
     },

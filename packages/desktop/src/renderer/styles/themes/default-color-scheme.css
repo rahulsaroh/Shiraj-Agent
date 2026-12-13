@@ -104,6 +104,8 @@
   --neutral-400: #81a491;
   --neutral-500: #52705f;
   --neutral-600: #405749;
+  --canvas-bg: rgba(15, 40, 30, 0.08); /* Canvas grid background - light mode */
+  --scrollbar-thumb: rgba(64, 87, 73, 0.55); /* Scrollbar thumb - light mode */
 }
 
 /* Dark Mode */
@@ -207,6 +209,7 @@
   --neutral-400: #6f9c84;
   --neutral-500: #9eb3a6;
   --neutral-600: #c9d8cf;
+  --scrollbar-thumb: rgba(201, 216, 207, 0.55); /* Scrollbar thumb - dark mode */
 }
 
 /* Warm Notebook Mode (off-white, warm paper, reduced blue light) */
