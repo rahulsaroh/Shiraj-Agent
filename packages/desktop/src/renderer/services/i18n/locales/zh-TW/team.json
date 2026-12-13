@@ -978,6 +978,10 @@
     "teamMembers": "Team Members",
     "topLevelTeam": "Department root (Level 1)",
     "unassignedMembers": "Other members",
+    "cardRoleTeam": "團隊",
+    "cardRoleDepartment": "部門",
+    "cardMetricSpecialists": "{{count}} 名專家",
+    "cardMetricProjects": "{{count}} 個項目",
     "seedImportExport": "Import / Export Org Seed JSON"
   },
   "knowledgeRepos": {

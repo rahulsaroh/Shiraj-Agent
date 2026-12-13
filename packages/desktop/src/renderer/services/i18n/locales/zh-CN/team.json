@@ -653,6 +653,10 @@
     "teamMembers": "Team Members",
     "topLevelTeam": "Department root (Level 1)",
     "unassignedMembers": "Other members",
+    "cardRoleTeam": "团队",
+    "cardRoleDepartment": "部门",
+    "cardMetricSpecialists": "{{count}} 名专家",
+    "cardMetricProjects": "{{count}} 个项目",
     "seedImportExport": "Import / Export Org Seed JSON"
   },
   "activeMembers": {

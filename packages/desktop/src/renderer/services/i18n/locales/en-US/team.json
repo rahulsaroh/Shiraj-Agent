@@ -654,7 +654,11 @@
     "tasks": "Tasks",
     "teamMembers": "Team Members",
     "topLevelTeam": "Department root (Level 1)",
-    "unassignedMembers": "Other members"
+    "unassignedMembers": "Other members",
+    "cardRoleTeam": "Team",
+    "cardRoleDepartment": "Department",
+    "cardMetricSpecialists": "{{count}} specialists",
+    "cardMetricProjects": "{{count}} projects"
   },
   "activeMembers": {
     "title": "Active Members",

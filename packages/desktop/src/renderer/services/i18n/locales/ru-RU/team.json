@@ -980,6 +980,10 @@
     "teamMembers": "Team Members",
     "topLevelTeam": "Department root (Level 1)",
     "unassignedMembers": "Other members",
+    "cardRoleTeam": "Команда",
+    "cardRoleDepartment": "Отдел",
+    "cardMetricSpecialists": "{{count}} специалистов",
+    "cardMetricProjects": "{{count}} проектов",
     "seedImportExport": "Import / Export Org Seed JSON"
   },
   "knowledgeRepos": {

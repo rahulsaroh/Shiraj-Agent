@@ -10,7 +10,7 @@ import { Tag, Tooltip, Button } from '@arco-design/web-react';
 import { Peoples, Plus, Minus, Edit, FolderPlus, FolderOpen, MessageOne } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import type { OrgDepartmentNode, OrgNodeStatus } from '@/types/organization';
-import { ORG_THEME_PALETTE, computeLifecycleStatus, getDepartmentAccent } from '../utils/orgTheme';
+import { ORG_THEME_PALETTE, computeLifecycleStatus } from '../utils/orgTheme';
 import { useOrgStore } from '../store/useOrgStore';
 import { RobotAvatar } from './RobotAvatar';
 
@@ -61,8 +61,8 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
   const theme = ORG_THEME_PALETTE[effectiveStatus];
   const isWorking = effectiveStatus === 'working' || isDescendantWorking;
 
-  const accent = getDepartmentAccent(deptIndex, department.color);
-  const borderGlow = isWorking ? `0 0 22px ${accent.glow}, 0 0 4px ${accent.border}` : `0 0 14px ${accent.glow}`;
+  const baseShadow = theme.boxShadow === 'none' ? undefined : theme.boxShadow;
+  const borderGlow = isWorking ? theme.boxShadow : (baseShadow ?? `0 0 14px ${theme.accentColor}80`);
 
   const targetHandlePos = orientation === 'LR' ? Position.Left : Position.Top;
   const sourceHandlePos = orientation === 'LR' ? Position.Right : Position.Bottom;
@@ -74,9 +74,9 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
     <div
       onClick={() => onSelectNode?.(department.id, 'department')}
       style={{
-        borderColor: accent.border,
-        boxShadow: selected ? `0 0 0 2px ${accent.border}, ${borderGlow}` : borderGlow,
-        backgroundColor: 'rgba(15, 23, 42, 0.85)',
+        borderColor: theme.borderColor,
+        boxShadow: selected ? `0 0 0 2px ${theme.borderColor}, ${borderGlow}` : borderGlow,
+        backgroundColor: theme.backgroundColor,
       }}
       className={`group/dept relative w-320px rounded-14px cursor-pointer text-t-primary backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
         isWorking ? 'working-pulse' : ''
@@ -86,14 +86,14 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
         type='target'
         position={targetHandlePos}
         className='!w-9px !h-9px !border-2 !border-b-light hover:!scale-125 transition-transform'
-        style={{ backgroundColor: accent.border }}
+        style={{ backgroundColor: theme.borderColor }}
       />
 
-      {/* Header: Icon + Name + Subtitle + Accent Color Tag */}
+      {/* Header: Icon + Name + Subtitle + Status Tag */}
       <div
         style={{
-          borderBottom: `1px solid ${accent.border}33`,
-          background: `linear-gradient(90deg, ${accent.bg} 0%, rgba(15, 23, 42, 0.4) 100%)`,
+          borderBottom: `1px solid ${theme.borderColor}44`,
+          backgroundColor: theme.backgroundColor,
         }}
         className='p-12px pb-10px flex items-center justify-between'
       >
@@ -102,15 +102,15 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
           <div
             className='relative rounded-full p-2px shrink-0 transition-all duration-300'
             style={{
-              border: `1.5px solid ${accent.border}`,
-              boxShadow: isWorking ? `0 0 10px ${accent.border}` : undefined,
+              border: `1.5px solid ${theme.borderColor}`,
+              boxShadow: isWorking ? `0 0 10px ${theme.accentColor}` : undefined,
             }}
           >
             <RobotAvatar
               name={department.departmentCeoAgent.name}
               icon={department.icon}
               size={30}
-              accentColor={accent.border}
+              accentColor={theme.accentColor}
               isWorking={isWorking}
             />
           </div>
@@ -120,9 +120,9 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
               <Tag
                 size='small'
                 style={{
-                  borderColor: accent.border,
-                  color: accent.text,
-                  backgroundColor: `${accent.border}1a`,
+                  borderColor: theme.borderColor,
+                  color: theme.textColor,
+                  backgroundColor: `${theme.borderColor}1a`,
                 }}
                 className='font-bold text-xs px-4px py-0 rounded font-mono'
               >
@@ -130,6 +130,17 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
               </Tag>
               <span className='font-bold text-sm text-t-primary truncate' title={department.name}>
                 {department.name}
+              </span>
+            </div>
+            <div className='flex flex-col items-end gap-1px min-w-0'>
+              <span className='font-medium text-xs text-t-secondary truncate' title={department.name}>
+                {t('team.organization.cardRoleDepartment', { defaultValue: 'Department' })}
+              </span>
+              <span
+                className='text-xs font-mono text-t-secondary tabular-nums'
+                title={t('team.organization.cardMetricProjects', { count: deptProjects.length })}
+              >
+                {deptProjects.length} projects
               </span>
             </div>
             <span className='text-xs text-t-secondary font-medium truncate mt-1px' title={subtitle}>
@@ -179,7 +190,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
         {/* Department Head */}
         <div className='flex items-center justify-between gap-6px px-8px py-4px rounded-8px bg-2/40 border border-b-base/50 text-xs'>
           <div className='flex items-center gap-6px truncate text-t-secondary min-w-0'>
-            <Peoples size={12} style={{ color: accent.border }} className='shrink-0' />
+            <Peoples size={12} style={{ color: theme.borderColor }} className='shrink-0' />
             <span className='font-medium truncate'>{department.departmentCeoAgent.name}</span>
           </div>
           <div className='flex items-center gap-4px shrink-0'>
@@ -212,7 +223,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
         {department.workspacePath && (
           <Tooltip content={department.workspacePath}>
             <div className='flex items-center gap-6px px-8px py-4px rounded-8px bg-2/40 border border-b-base/50 text-xs text-t-secondary min-w-0'>
-              <FolderOpen size={12} style={{ color: accent.border }} className='shrink-0' />
+              <FolderOpen size={12} style={{ color: theme.borderColor }} className='shrink-0' />
               <span className='truncate font-mono'>{department.workspacePath}</span>
             </div>
           </Tooltip>
@@ -253,7 +264,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
         <div className='flex items-center gap-5px truncate'>
           <span
             className='size-5px rounded-full shrink-0'
-            style={{ backgroundColor: isWorking ? accent.border : theme.borderColor }}
+            style={{ backgroundColor: isWorking ? theme.borderColor : theme.borderColor }}
           />
           <span className='truncate text-t-secondary'>
             {isWorking ? 'Department Active' : isCollapsed ? 'Branch Collapsed' : 'Ready'}
@@ -265,7 +276,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
         type='source'
         position={sourceHandlePos}
         className='!w-9px !h-9px !border-2 !border-b-light hover:!scale-125 transition-transform'
-        style={{ backgroundColor: accent.border }}
+        style={{ backgroundColor: theme.borderColor }}
       />
     </div>
   );

@@ -6,7 +6,17 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const playwright = require.resolve('@playwright/test/cli');
 const result = spawnSync(
   'node',
-  [playwright, 'test', '--config', 'playwright.config.ts', 'design-baseline.e2e.ts', '--reporter=list'],
+  [
+    playwright,
+    'test',
+    '--config',
+    'playwright.config.ts',
+    'design-baseline.e2e.ts',
+    // Phase W3: dense/locale/content stress fixtures land in the same
+    // baseline tree under `<theme>/<width>-sidebar<n>/stress/`.
+    'stress-fixtures.e2e.ts',
+    '--reporter=list',
+  ],
   {
     cwd: root,
     env: {

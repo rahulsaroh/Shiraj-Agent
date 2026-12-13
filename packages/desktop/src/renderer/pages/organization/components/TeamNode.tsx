@@ -10,7 +10,7 @@ import { Button, Tag, Tooltip } from '@arco-design/web-react';
 import { Plus, Minus, Workbench } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import type { OrgTeamNode, OrgNodeStatus } from '@/types/organization';
-import { ORG_THEME_PALETTE, computeLifecycleStatus, TIER_NEON_THEMES } from '../utils/orgTheme';
+import { ORG_THEME_PALETTE, computeLifecycleStatus } from '../utils/orgTheme';
 import { useOrgStore } from '../store/useOrgStore';
 import AgentMemberPill from './AgentMemberPill';
 
@@ -50,10 +50,8 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
   const theme = ORG_THEME_PALETTE[effectiveStatus];
   const isWorking = effectiveStatus === 'working' || isDescendantWorking;
 
-  const greenBorder = TIER_NEON_THEMES.team.border;
-  const greenGlow = isWorking
-    ? '0 0 20px rgba(16, 185, 129, 0.65), 0 0 3px var(--org-team)'
-    : '0 0 14px rgba(16, 185, 129, 0.35)';
+  const baseShadow = theme.boxShadow === 'none' ? undefined : theme.boxShadow;
+  const borderGlow = isWorking ? theme.boxShadow : (baseShadow ?? `0 0 14px ${theme.accentColor}80`);
 
   const targetHandlePos = orientation === 'LR' ? Position.Left : Position.Top;
   const sourceHandlePos = orientation === 'LR' ? Position.Right : Position.Bottom;
@@ -64,9 +62,9 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
     <div
       onClick={() => onSelectNode?.(team.id, 'team')}
       style={{
-        borderColor: greenBorder,
-        boxShadow: selected ? `0 0 0 2px ${greenBorder}, ${greenGlow}` : greenGlow,
-        backgroundColor: 'rgba(15, 23, 42, 0.85)',
+        borderColor: theme.borderColor,
+        boxShadow: selected ? `0 0 0 2px ${theme.borderColor}, ${borderGlow}` : borderGlow,
+        backgroundColor: theme.backgroundColor,
       }}
       className={`group/team relative w-280px rounded-12px cursor-pointer text-t-primary backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
         isWorking ? 'working-pulse' : ''
@@ -76,18 +74,34 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
         type='target'
         position={targetHandlePos}
         className='!w-8px !h-8px !border-2 !border-b-light hover:!scale-125 transition-transform'
-        style={{ backgroundColor: greenBorder }}
+        style={{ backgroundColor: theme.borderColor }}
       />
 
-      {/* Header: Team name + Green neon badge */}
-      <div className='px-10px py-8px border-b border-primary/20 bg-gradient-to-r from-primary/30 via-bg-2/30 to-primary/20 flex items-center justify-between'>
+      {/* Header: Team name + Status badge */}
+      <div className='px-10px py-8px border-b border-b-base/50 bg-2/60 flex items-center justify-between'>
         <div className='flex items-center gap-6px min-w-0'>
-          <span className='size-20px rounded-6px bg-accent-soft text-[var(--brand-hover)] flex items-center justify-center shrink-0 border border-primary/30'>
-            <Workbench size={12} theme='outline' fill='currentColor' />
+          <span
+            className='size-20px rounded-8px shrink-0 border border-b-base/50 bg-2/40 flex items-center justify-center'
+            style={{ borderColor: theme.borderColor, backgroundColor: theme.backgroundColor }}
+          >
+            <Workbench size={12} theme='outline' fill={theme.textColor} />
           </span>
           <span className='font-bold text-xs text-t-primary truncate' title={team.name}>
             {team.name}
           </span>
+        </div>
+        <div className='flex flex-col items-end gap-1px min-w-0'>
+          <span className='font-medium text-xs text-t-secondary truncate' title={team.name}>
+            {t('team.organization.cardRoleTeam', { defaultValue: 'Team' })}
+          </span>
+          {team.specialistMembers?.length !== undefined && (
+            <span
+              className='text-xs font-mono text-t-secondary tabular-nums'
+              title={t('team.organization.cardMetricSpecialists', { count: team.specialistMembers.length })}
+            >
+              {team.specialistMembers.length} specialists
+            </span>
+          )}
         </div>
 
         {onToggleCollapse && (
@@ -109,9 +123,9 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
         <Tag
           size='small'
           style={{
-            borderColor: greenBorder,
-            color: 'rgb(var(--success-6))',
-            backgroundColor: 'rgba(16, 185, 129, 0.15)',
+            borderColor: theme.borderColor,
+            color: theme.textColor,
+            backgroundColor: `${theme.borderColor}1a`,
           }}
           className='text-xs font-semibold px-4px py-0 rounded font-mono shrink-0'
         >
@@ -187,7 +201,7 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
         type='source'
         position={sourceHandlePos}
         className='!w-8px !h-8px !border-2 !border-b-light hover:!scale-125 transition-transform'
-        style={{ backgroundColor: greenBorder }}
+        style={{ backgroundColor: theme.borderColor }}
       />
       {/* Additional target handle at bottom for tether connections from shared members */}
       <Handle

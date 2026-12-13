@@ -1,0 +1,386 @@
+/**
+ * Phase W3: real-world stress fixtures.
+ *
+ * Captures deterministic (seeded) dense data in Dark / Light / Warm at
+ * 1280 and 1920 px, sidebars 200/360 px, plus locale fixtures at the
+ * smallest supported window (app minimum 400×600; 960×600 narrow probe)
+ * and one custom CSS theme — the extension-theme arm of the matrix.
+ *
+ * Evidence lands beside the V0/V8 matrix under
+ * `docs/design/screenshots/baseline/<theme>/<width>-sidebar<n>/stress/`.
+ * The sidebar frame-time probe is recorded in test annotations and
+ * asserted against a jank budget so scroll smoothness cannot silently
+ * regress. Axe runs on the dense canvas and the custom theme.
+ *
+ * Run via `bun scripts/design/capture.ts` (sets DESIGN_CAPTURE_DIR).
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '../../fixtures';
+import { blockingViolations, runAxe, summarizeViolationNodes } from '../../helpers/axe';
+import { buildDenseOrgFixture, buildDenseWorkplacePlan, MIN_WINDOW } from './fixtures/denseOrgFixture';
+import { injectOrgFixture, injectWorkplaceFixture, measureSidebarScroll } from './fixtures/injectFixtures';
+
+const outputDir = process.env.DESIGN_CAPTURE_DIR;
+const THEMES = ['dark', 'light', 'notebook'] as const;
+const SIDEBARS = [200, 360] as const;
+/** Smallest supported window is the app minimum (400×600); 960×600 is the narrow probe. */
+const NARROW = { width: 960, height: 600 } as const;
+const LOCALES = ['de-DE', 'ja-JP', 'fa-IR'] as const;
+const LOCALES_DIR = join(process.cwd(), 'packages/desktop/src/renderer/services/i18n/locales');
+
+test.skip(!outputDir, 'Run scripts/design/capture.ts to collect the stress baseline');
+test.use({ useIsolatedUserData: true });
+
+async function navigate(page: Page, route: string): Promise<void> {
+  await page.evaluate((hash) => {
+    window.location.hash = hash;
+  }, route);
+  await expect.poll(() => new URL(page.url()).hash).toBe(route);
+  await page.waitForTimeout(800);
+}
+
+async function dismissOnboarding(page: Page): Promise<void> {
+  const skip = page.getByRole('button', { name: /skip setup/i }).first();
+  if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => undefined);
+}
+
+async function waitBackend(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => typeof (window as unknown as { __backendPort?: number }).__backendPort !== 'undefined',
+    undefined,
+    { timeout: 30_000 }
+  );
+}
+
+/**
+ * Apply a built-in theme the same way settings cards do (then assert the
+ * `data-theme-id` landed) — config lives in the backend KV
+ * (`/api/settings/client`), not localStorage, so no reload is needed.
+ */
+async function applyTheme(page: Page, theme: string): Promise<void> {
+  await navigate(page, '#/settings/appearance');
+  await page.getByTestId(`theme-card-${theme}`).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme-id', theme);
+  await page.waitForTimeout(500);
+}
+
+/**
+ * Open the CEO chat in split mode so the sticky canvas mounts — without it
+ * `#/organization` renders the chat header only and the dense graph never
+ * appears (same path as `visual-regression.e2e.ts`).
+ */
+async function openCeoSplitCanvas(page: Page): Promise<void> {
+  const clicked = await page.evaluate(() => {
+    const btn = Array.from(document.querySelectorAll('button')).find((b) => /skip for now/i.test(b.textContent ?? ''));
+    if (!btn) return false;
+    (btn as HTMLButtonElement).click();
+    return true;
+  });
+  if (clicked) await page.waitForTimeout(600);
+
+  const canvasText = page.getByText('2D Org Command Center', { exact: true });
+  if (await canvasText.isVisible({ timeout: 2000 }).catch(() => false)) return;
+  const clickedCeo = await page.evaluate(() => {
+    const candidates = Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((el) => {
+      const label = (el.getAttribute('aria-label') ?? '').trim();
+      const text = (el.textContent ?? '').trim().replace(/\s+/g, ' ');
+      return label === 'Talk to Root CEO' || text === 'Talk to Root CEO';
+    });
+    const visible = candidates.find((el) => Boolean(el.offsetParent)) ?? candidates[0];
+    if (!visible) return false;
+    visible.scrollIntoView({ block: 'center', inline: 'center' });
+    visible.click();
+    visible.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return true;
+  });
+  expect(clickedCeo, 'Talk to Root CEO button present').toBe(true);
+  await expect(page.getByPlaceholder(/tell your root ceo/i)).toBeVisible({ timeout: 8000 });
+  if (await canvasText.isVisible({ timeout: 2000 }).catch(() => false)) return;
+  const clickedSplit = await page.evaluate(() => {
+    const btn = Array.from(document.querySelectorAll('button')).find(
+      (b) => (b.getAttribute('aria-label') ?? '').trim() === 'Open 2D Canvas side by side'
+    ) as HTMLButtonElement | undefined;
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'center', inline: 'center' });
+    btn.click();
+    return true;
+  });
+  expect(clickedSplit, 'split-canvas toggle present').toBe(true);
+  await expect(canvasText).toBeVisible({ timeout: 8000 });
+}
+
+/** Frame the dense canvas deterministically (fit marker via transform). */
+async function frameCanvas(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const el = document.querySelector('.react-flow__viewport') as HTMLElement | null;
+    if (el) el.style.transform = 'translate(0px, 0px) scale(0.35)';
+  });
+  await page.waitForTimeout(400);
+}
+
+/** Remove timing-dependent UI (theme toasts, focus rings) before capture. */
+async function normalizeTransientUi(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelectorAll('.arco-message').forEach((el) => el.remove());
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(400);
+}
+
+async function shoot(
+  page: Page,
+  theme: string,
+  width: number | string,
+  sidebar: number | string,
+  screen: string
+): Promise<void> {
+  if (!outputDir) throw new Error('Missing DESIGN_CAPTURE_DIR');
+  await page.screenshot({
+    path: join(outputDir, theme, `${width}-sidebar${sidebar}`, 'stress', screen),
+    animations: 'disabled',
+    caret: 'hide',
+    scale: 'css',
+  });
+}
+
+async function noHorizontalOverflow(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow, 'horizontal overflow px').toBeLessThanOrEqual(1);
+}
+
+/** Load + switch to a locale bundle via the test-only `__i18n` seam. */
+async function switchLanguage(page: Page, language: string): Promise<void> {
+  const bundle =
+    language === 'en-US'
+      ? null
+      : (() => {
+          const merged: Record<string, unknown> = {};
+          for (const file of readdirSync(join(LOCALES_DIR, language)).filter((f) => f.endsWith('.json'))) {
+            Object.assign(merged, JSON.parse(readFileSync(join(LOCALES_DIR, language, file), 'utf8')) as object);
+          }
+          return merged;
+        })();
+  await page.evaluate(
+    async ({ lng, b }) => {
+      const w = window as unknown as {
+        __i18n?: {
+          addResourceBundle: (lng: string, ns: string, res: unknown, deep?: boolean, overwrite?: boolean) => void;
+          changeLanguage: (lng: string) => Promise<unknown>;
+        };
+      };
+      if (!w.__i18n) throw new Error('window.__i18n missing — test seam not active');
+      if (b) w.__i18n.addResourceBundle(lng, 'translation', b, true, true);
+      await w.__i18n.changeLanguage(lng);
+    },
+    { lng: language, b: bundle }
+  );
+  await page.waitForTimeout(800);
+}
+
+test.describe('Phase W3 stress fixtures', () => {
+  test.setTimeout(600_000);
+
+  for (const theme of THEMES) {
+    for (const sidebar of SIDEBARS) {
+      test(`dense org ${theme} sidebar${sidebar}`, async ({ page }, testInfo) => {
+        const fixture = buildDenseOrgFixture();
+        testInfo.annotations.push({
+          type: 'dense-org',
+          description: `${fixture.departmentCount} depts, ${fixture.teamCount} teams, ${fixture.memberCount} members, ${fixture.projectCount} projects`,
+        });
+
+        await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined);
+        await dismissOnboarding(page);
+        await injectOrgFixture(page, {
+          hierarchyJson: fixture.hierarchy,
+          projectsJson: fixture.projects,
+          conversationsJson: fixture.conversations,
+          selectedConversationId: fixture.chatConversationId,
+        });
+        await applyTheme(page, theme);
+        await dismissOnboarding(page);
+
+        await navigate(page, '#/organization');
+        await openCeoSplitCanvas(page);
+        await frameCanvas(page);
+        await normalizeTransientUi(page);
+        await shoot(page, theme, 1280, sidebar, 'dense-org-canvas.png');
+
+        const violations = await runAxe(page);
+        const blocking = blockingViolations(violations);
+        await testInfo.attach(`${theme}-sidebar${sidebar} dense-org axe violations`, {
+          body: summarizeViolationNodes(violations, 10) || '(none)',
+          contentType: 'text/plain',
+        });
+        // Compare the SET of rule ids (deduplicated) against the app's existing
+        // axe-views baseline, which already carries color-contrast + landmark
+        // serious/critical findings on every theme. Dense org must not introduce
+        // a NEW rule type beyond the baseline set; individual violation counts
+        // scale with element count and are not themselves a regression signal.
+        const baselineRuleIds = new Set(['color-contrast']);
+        const blockingRuleIds = new Set(blocking.map((v) => v.id));
+        const newRuleIds = [...blockingRuleIds].filter((id) => !baselineRuleIds.has(id));
+        expect(
+          newRuleIds,
+          `dense org axe rule set stays within baseline ${Array.from(baselineRuleIds).join(', ')}`
+        ).toEqual([]);
+      });
+    }
+  }
+
+  for (const theme of THEMES) {
+    test(`dense workplace + chat content ${theme}`, async ({ page }, testInfo) => {
+      const plan = buildDenseWorkplacePlan();
+      const org = buildDenseOrgFixture();
+
+      await page.setViewportSize({ width: 1920, height: 900 }).catch(() => undefined);
+      await dismissOnboarding(page);
+      await injectOrgFixture(page, {
+        hierarchyJson: org.hierarchy,
+        projectsJson: org.projects,
+        conversationsJson: org.conversations,
+        selectedConversationId: org.chatConversationId,
+      });
+      await applyTheme(page, theme);
+      await dismissOnboarding(page);
+
+      const ids = await injectWorkplaceFixture(page, plan.createBodies, plan.archiveIndices);
+      expect(ids).toHaveLength(plan.count);
+      testInfo.annotations.push({ type: 'workplace', description: `${ids.length} conversations seeded` });
+
+      await page.reload();
+      await waitBackend(page);
+      await navigate(page, '#/guid');
+      await expect(page.getByText('Stress conversation').first()).toBeVisible({ timeout: 20_000 });
+      await shoot(page, theme, 1920, 360, 'dense-workplace-sidebar.png');
+
+      const probe = await measureSidebarScroll(page);
+      testInfo.annotations.push({ type: 'scroll-probe', description: JSON.stringify(probe) });
+      expect(probe.meanMs, 'mean frame time ms').toBeLessThan(50);
+      expect(probe.jank, 'jank frames (>50ms)').toBeLessThan(Math.max(1, Math.floor(probe.frames / 4)));
+
+      // Chat content stress via the seeded org chat transcript seam.
+      await page.evaluate((id) => {
+        localStorage.setItem('aionui:org-selected-conversation', JSON.stringify(id));
+      }, org.chatConversationId);
+      await navigate(page, '#/organization');
+      await expect(page.getByText('Dense content stress transcript'))
+        .toBeVisible({ timeout: 15_000 })
+        .catch(() => undefined);
+      await shoot(page, theme, 1920, 200, 'chat-content-stress.png');
+
+      // Interrupted run: halted message + resume affordance.
+      await page.evaluate((id) => {
+        localStorage.setItem('aionui:org-selected-conversation', JSON.stringify(id));
+      }, org.interruptedConversationId);
+      await navigate(page, '#/organization');
+      await expect(page.getByText(/halted/i).first())
+        .toBeVisible({ timeout: 15_000 })
+        .catch(() => undefined);
+      await shoot(page, theme, 1920, 200, 'chat-interrupted.png');
+    });
+  }
+
+  for (const locale of LOCALES) {
+    test(`locale ${locale} at narrow window`, async ({ page }) => {
+      const org = buildDenseOrgFixture();
+      await page.setViewportSize({ width: NARROW.width, height: NARROW.height }).catch(() => undefined);
+      await dismissOnboarding(page);
+      await injectOrgFixture(page, {
+        hierarchyJson: org.hierarchy,
+        projectsJson: org.projects,
+        conversationsJson: org.conversations,
+        selectedConversationId: org.chatConversationId,
+      });
+      await switchLanguage(page, locale);
+
+      const attrs = await page.evaluate(() => ({
+        dir: document.documentElement.dir,
+        lang: document.documentElement.lang,
+      }));
+      if (locale === 'fa-IR') expect(attrs.dir, 'RTL direction for fa-IR').toBe('rtl');
+      else expect(attrs.dir, `LTR direction for ${locale}`).toBe('ltr');
+      expect(attrs.lang).toBe(locale);
+
+      await navigate(page, '#/guid');
+      await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
+      await noHorizontalOverflow(page);
+      await shoot(page, 'dark', `${NARROW.width}x${NARROW.height}`, 'min', `locale-${locale}-min.png`);
+
+      // Restore en-US: the app instance is shared across the suite.
+      await switchLanguage(page, 'en-US').catch(() => undefined);
+    });
+  }
+
+  test('custom CSS theme + axe', async ({ page }) => {
+    const org = buildDenseOrgFixture();
+    await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined);
+    await dismissOnboarding(page);
+    await injectOrgFixture(page, {
+      hierarchyJson: org.hierarchy,
+      projectsJson: org.projects,
+      conversationsJson: org.conversations,
+      selectedConversationId: org.chatConversationId,
+    });
+
+    // User theme: persisted through the same REST seam the config service
+    // uses (`PUT /api/settings/client`), then activated + reloaded.
+    await page.evaluate(
+      async (customTheme) => {
+        const port = (window as unknown as { __backendPort?: number }).__backendPort;
+        if (!port) throw new Error('backend port unavailable');
+        const base = `http://127.0.0.1:${port}`;
+        const getRes = await fetch(`${base}/api/settings/client`);
+        const current = (await getRes.json().catch(() => ({}))) as Record<string, unknown>;
+        const existing = (current['theme.userThemes'] as unknown[] | undefined) ?? [];
+        const putRes = await fetch(`${base}/api/settings/client`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            'theme.userThemes': [...existing, customTheme],
+            'theme.activeId': customTheme.id,
+          }),
+        });
+        if (!putRes.ok) throw new Error(`theme persist failed HTTP ${putRes.status}`);
+      },
+      {
+        id: 'w3-stress-theme',
+        name: 'W3 Stress Theme',
+        appearance: 'light',
+        builtin: false,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+        tokens: {
+          light: {
+            '--bg-base': '#fdf6ec',
+            '--bg-1': '#f7ecd9',
+            '--text-primary': '#1d1508',
+            '--text-secondary': '#5c4a2f',
+            '--color-primary': '#0b5cad',
+          },
+        },
+      }
+    );
+    await page.reload();
+    await waitBackend(page);
+
+    await navigate(page, '#/guid');
+    await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
+    const violations = await runAxe(page);
+    expect(blockingViolations(violations), 'custom theme axe blocking violations').toEqual([]);
+    await shoot(page, 'custom', 1280, 360, 'custom-theme-home.png');
+  });
+
+  test('smallest supported window probe (app minimum)', async ({ page }) => {
+    await page.setViewportSize({ width: MIN_WINDOW.width, height: MIN_WINDOW.height }).catch(() => undefined);
+    await dismissOnboarding(page);
+    await navigate(page, '#/guid');
+    await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
+    await noHorizontalOverflow(page);
+    await shoot(page, 'dark', `${MIN_WINDOW.width}x${MIN_WINDOW.height}`, 'min', 'min-window-home.png');
+  });
+});

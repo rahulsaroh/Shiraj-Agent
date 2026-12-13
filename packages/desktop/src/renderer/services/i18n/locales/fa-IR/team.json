@@ -978,6 +978,10 @@
     "teamMembers": "Team Members",
     "topLevelTeam": "Department root (Level 1)",
     "unassignedMembers": "Other members",
+    "cardRoleTeam": "تیم",
+    "cardRoleDepartment": "دپارتمان",
+    "cardMetricSpecialists": "{{count}} متخصص",
+    "cardMetricProjects": "{{count}} پروژه",
     "seedImportExport": "Import / Export Org Seed JSON"
   },
   "knowledgeRepos": {
