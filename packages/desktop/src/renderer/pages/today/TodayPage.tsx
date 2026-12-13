@@ -29,16 +29,11 @@ export const TodayPage: React.FC = () => {
     const fresh = generateMorningDigest();
     saveLatestDigest(fresh);
     refresh();
-    Message.success(t('today.refreshed', { defaultValue: 'Daily digest updated' }));
   };
 
   const handleDeliverToChannels = async () => {
     const res = await deliverDigest(currentDigest);
-    Message.success(
-      t('today.delivered', {
-        defaultValue: `Delivered to: ${res.deliveredChannels.join(', ')}`,
-      })
-    );
+    Message.success(t('today.delivered', { channels: res.deliveredChannels.join(', ') }));
   };
 
   return (
@@ -50,7 +45,7 @@ export const TodayPage: React.FC = () => {
           <div className='flex items-center gap-8px'>
             <SunOne size={24} className='text-orange-500' />
             <Title heading={4} style={{ margin: 0 }}>
-              {t('today.title', { defaultValue: `Today — Morning Digest (${currentDigest.dateString})` })}
+              {t('today.title', { dateString: currentDigest.dateString })}
             </Title>
           </div>
         </div>
