@@ -108,8 +108,6 @@ extraResources:
     to: .
   - from: resources/app.png
     to: app.png
-  - from: resources/recovered-logos.zip
-    to: Recovered Logos.zip
   # aioncore binary (pre-compiled per platform/arch, ships its own bun runtime)
   - from: resources/bundled-aioncore
     to: bundled-aioncore
@@ -171,6 +169,8 @@ linux:
   target:
     - deb
   icon: resources/app.png
+  # No space: top-level executableName ("Shiraj Agent") breaks dpkg update-alternatives
+  executableName: shiraj-agent
   artifactName: ${productName}-${version}-${os}-${arch}.${ext}
   category: Utility
   maintainer: shiraj-agent

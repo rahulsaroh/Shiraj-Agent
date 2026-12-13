@@ -17,6 +17,9 @@ import type { InboxApprovalItem } from '@/common/autonomy/approvalsInboxStore';
 describe('Morning Digest Content Generator', () => {
   beforeEach(() => {
     clearCostLedgerForTesting();
+    // Pin locale so the currency symbol in the snapshot is platform-stable
+    // (formatCost follows navigator.language: en-IN → ₹, en-US → $).
+    Object.defineProperty(navigator, 'language', { value: 'en-US', configurable: true });
   });
 
   it('generates accurate digest summary matching expected structure and snapshot', () => {
