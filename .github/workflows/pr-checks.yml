@@ -584,13 +584,17 @@ jobs:
           Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -NoNewWindow
 
           $candidates = @(
+            "$env:LOCALAPPDATA\\Programs\\Shiraj Agent\\Shiraj Agent.exe",
+            "$env:ProgramFiles\\Shiraj Agent\\Shiraj Agent.exe",
+            "${env:ProgramFiles(x86)}\\Shiraj Agent\\Shiraj Agent.exe",
             "$env:LOCALAPPDATA\\Programs\\AionUi\\AionUi.exe",
             "$env:ProgramFiles\\AionUi\\AionUi.exe",
-            "$env:ProgramFiles(x86)\\AionUi\\AionUi.exe"
+            "${env:ProgramFiles(x86)}\\AionUi\\AionUi.exe"
           )
 
           $installedExe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $installedExe) {
+            Get-ChildItem -Path "$env:LOCALAPPDATA\\Programs", $env:ProgramFiles -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
             throw "Silent install finished but app executable not found in expected locations"
           }
 
