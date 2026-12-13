@@ -79,7 +79,14 @@ test('capture design baseline', async ({ page }) => {
         await navigate(page, '#/settings/appearance');
         await page.getByTestId(`theme-card-${theme}`).click();
         await expect(page.locator('html')).toHaveAttribute('data-theme-id', theme);
-        await expect(page.getByText(/applied theme:/i)).toBeHidden();
+        // Wait out any transient theme-apply toast so it is never captured in a
+        // baseline screenshot (V8 issue #8). The toast may not be in the DOM yet
+        // when the theme is applied, so wait for it to appear and then disappear.
+        const themeToast = page.getByText(/applied theme:/i);
+        await expect(themeToast)
+          .toBeVisible({ timeout: 2500 })
+          .catch(() => {});
+        await expect(themeToast).toBeHidden();
         await expect(page.locator('.layout-sider')).toHaveCSS('width', `${sidebar}px`);
 
         const screenshot = async (
