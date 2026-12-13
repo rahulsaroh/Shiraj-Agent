@@ -36,7 +36,7 @@ const SessionMentionAction: React.FC<{
   const { t } = useTranslation();
   const { available, pending, mention } = useMentionSessionFromMessage();
 
-  const chipClass = chip ? 'px-6px py-2px rounded-6px text-12px text-t-secondary' : undefined;
+  const chipClass = chip ? 'px-6px py-2px rounded-6px text-xs text-t-secondary' : undefined;
   const chipStyle = chip ? { background: 'var(--color-fill-2)' } : undefined;
 
   if (!available) {

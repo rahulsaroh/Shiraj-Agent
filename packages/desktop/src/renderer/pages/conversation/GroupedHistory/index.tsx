@@ -18,6 +18,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'reac
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { SkeletonRows } from '@/renderer/components/org-states';
 import WorkspaceCollapse from '../components/WorkspaceCollapse';
 import { MoveToProjectModal } from '../components/MoveToProjectModal';
 import type { MoveToOrgTarget } from '@/renderer/pages/organization/move';
@@ -51,6 +52,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
 
   const {
     conversations,
+    conversationsLoaded,
     isConversationGenerating,
     isConversationWaitingConfirmation,
     hasCompletionUnread,
@@ -89,7 +91,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
           className='group/label sider-section-label flex items-center px-12px h-28px select-none sticky top-0 z-10 mt-8px cursor-pointer'
           onClick={() => toggleSection(sectionKey)}
         >
-          <span className='text-14px text-t-tertiary sider-section-title group-hover/label:text-t-primary transition-colors font-[500] leading-none'>
+          <span className='text-base text-t-tertiary sider-section-title group-hover/label:text-t-primary transition-colors font-[500] leading-none'>
             {label}
           </span>
           <span className='ms-2px flex items-center justify-center opacity-0 group-hover/label:opacity-100 transition-opacity text-t-tertiary shrink-0'>
@@ -290,11 +292,22 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
   );
 
   if (timelineSections.length === 0 && pinnedConversations.length === 0) {
+    if (!conversationsLoaded) {
+      return (
+        <>
+          {afterPinnedContent}
+          <SkeletonRows rows={5} />
+        </>
+      );
+    }
     return (
       <>
         {afterPinnedContent}
         <div className='py-48px flex-center'>
           <Empty description={t('conversation.history.noHistory')} />
+          <Button type='primary' size='small' onClick={() => navigate('/guid')} className='m-t-12px'>
+            {t('conversation.welcome.newConversation')}
+          </Button>
         </div>
       </>
     );
@@ -354,12 +367,12 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
       {batchMode && !collapsed && (
         <div className='px-12px pb-8px pt-2px sticky top-0 z-20 bg-[var(--bg-2)]'>
           <div className='rd-8px bg-fill-1 p-10px flex flex-col gap-8px border border-solid border-[rgba(var(--primary-6),0.08)]'>
-            <div className='text-12px leading-18px text-t-secondary'>
+            <div className='text-xs leading-18px text-t-secondary'>
               {t('conversation.history.selectedCount', { count: selectedCount })}
             </div>
             <div className='grid grid-cols-4 gap-6px'>
               <Button
-                className='!w-full !justify-center !min-w-0 !h-30px !px-4px !text-12px whitespace-nowrap'
+                className='!w-full !justify-center !min-w-0 !h-30px !px-4px !text-xs whitespace-nowrap'
                 size='mini'
                 type='secondary'
                 onClick={handleToggleSelectAll}
@@ -367,7 +380,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                 {allSelected ? t('common.cancel') : t('conversation.history.selectAll')}
               </Button>
               <Button
-                className='!w-full !justify-center !min-w-0 !h-30px !px-4px !text-12px whitespace-nowrap'
+                className='!w-full !justify-center !min-w-0 !h-30px !px-4px !text-xs whitespace-nowrap'
                 size='mini'
                 type='secondary'
                 onClick={handleBatchArchive}
@@ -375,7 +388,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                 {t('conversation.history.batchArchive')}
               </Button>
               <Button
-                className='!w-full !justify-center !min-w-0 !h-30px !px-4px !text-12px whitespace-nowrap'
+                className='!w-full !justify-center !min-w-0 !h-30px !px-4px !text-xs whitespace-nowrap'
                 size='mini'
                 type='secondary'
                 onClick={() => handleBatchMove(conversations)}
@@ -383,7 +396,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                 {t('conversation.history.batchMove')}
               </Button>
               <Button
-                className='!w-full !justify-center !min-w-0 !h-30px !px-4px !text-12px whitespace-nowrap'
+                className='!w-full !justify-center !min-w-0 !h-30px !px-4px !text-xs whitespace-nowrap'
                 size='mini'
                 status='danger'
                 type='primary'
@@ -410,7 +423,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
           <div className='flex justify-end gap-12px pt-16px'>
             <button
               type='button'
-              className='px-24px py-8px rounded-20px text-14px font-medium transition-all'
+              className='px-24px py-8px rounded-20px text-base font-medium transition-all'
               style={{
                 border: '1px solid var(--color-border-2)',
                 backgroundColor: 'var(--color-fill-2)',
@@ -431,7 +444,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
             </button>
             <button
               type='button'
-              className='px-24px py-8px rounded-20px text-14px font-medium transition-all'
+              className='px-24px py-8px rounded-20px text-base font-medium transition-all'
               style={{
                 border: '1px solid rgb(var(--primary-6))',
                 backgroundColor: 'transparent',
@@ -455,7 +468,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
           </div>
         }
       >
-        <div className='text-14px leading-22px text-t-secondary'>
+        <div className='text-base leading-22px text-t-secondary'>
           {t('conversation.history.archiveProjectConfirm', {
             name: archiveProjectTarget?.name ?? '',
             count: archiveProjectTarget?.conversations.length ?? 0,
@@ -489,7 +502,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
           </div>
         }
       >
-        <div className='text-14px leading-22px text-t-secondary'>
+        <div className='text-base leading-22px text-t-secondary'>
           {t('conversation.history.deleteProjectConfirm', {
             name: deleteProjectTarget?.name ?? '',
             count: deleteProjectTarget?.conversations.length ?? 0,
@@ -601,7 +614,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                       stickyHeader
                       stickyTop={28}
                       header={
-                        <span className='text-14px font-[500] truncate flex-1 text-t-primary min-w-0'>
+                        <span className='text-base font-[500] truncate flex-1 text-t-primary min-w-0'>
                           {group.displayName}
                         </span>
                       }
@@ -673,7 +686,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                 <div key={section.timeline} className='min-w-0'>
                   {!collapsed && conversationOnlySections.length > 1 && (
                     <div className='flex items-center px-16px h-24px select-none'>
-                      <span className='text-12px text-t-secondary font-[500] leading-none'>{section.timeline}</span>
+                      <span className='text-xs text-t-secondary font-[500] leading-none'>{section.timeline}</span>
                     </div>
                   )}
                   {section.items.map((item) =>

@@ -51,13 +51,13 @@ export const SiderNavRow: React.FC<SiderNavRowProps> = ({
       >
         {icon}
       </span>
-      <span className='text-12px font-medium text-t-primary truncate leading-none'>{label}</span>
+      <span className='text-xs font-medium text-t-primary truncate leading-none'>{label}</span>
       {showBadge && (
         <span
           className={classNames(
-            'ms-auto inline-flex items-center gap-4px text-10px font-medium px-7px py-2px rounded-6px shrink-0 leading-none border',
+            'ms-auto inline-flex items-center gap-4px text-xs font-medium px-7px py-2px rounded-6px shrink-0 leading-none border',
             isLiveBadge
-              ? 'bg-[color-mix(in_srgb,var(--primary)_12%,var(--bg-1))] text-primary border-[color-mix(in_srgb,var(--primary)_35%,transparent)]'
+              ? 'bg-[color-mix(in_srgb,var(--primary)_12%,var(--bg-1))] text-[var(--brand-hover)] border-[color-mix(in_srgb,var(--primary)_35%,transparent)]'
               : 'bg-[var(--bg-1)] text-t-secondary border-[var(--color-border-2)]',
             badgeClassName
           )}

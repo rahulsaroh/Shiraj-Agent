@@ -50,9 +50,9 @@ export const SiderCommandCard: React.FC<SiderCommandCardProps> = ({
         className='shrink-0 text-[rgb(var(--warning-6))]'
         style={{ lineHeight: 0 }}
       />
-      <span className='font-semibold text-13px text-t-primary truncate leading-none flex-1'>{label}</span>
+      <span className='font-semibold text-sm text-t-primary truncate leading-none flex-1'>{label}</span>
       {Boolean(shortcut?.trim()) && (
-        <span className='text-10px font-medium px-5px py-1px rounded bg-fill-2 text-t-secondary border border-[var(--color-border-2)] leading-tight shrink-0'>
+        <span className='text-xs font-medium px-5px py-1px rounded bg-fill-2 text-t-secondary border border-[var(--color-border-2)] leading-tight shrink-0'>
           {shortcut}
         </span>
       )}

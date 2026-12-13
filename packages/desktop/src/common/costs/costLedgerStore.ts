@@ -479,6 +479,8 @@ export function useCostLedger(): {
   getSpendForTeam: typeof getSpendForTeam;
   setBudget: typeof setBudget;
   updateRunStatus: typeof updateRunStatus;
+  /** False until initStorage() has run (V4 skeleton gate). */
+  loaded: boolean;
 } {
   const [, setTick] = useState(0);
 
@@ -492,6 +494,7 @@ export function useCostLedger(): {
   }, []);
 
   return {
+    loaded: isInitialized,
     runs: listRuns(),
     budgets: listBudgets(),
     todaySpend: getSpendToday(),

@@ -599,7 +599,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 );
               })
             ) : (
-              <div className='px-6px py-2px text-10px text-t-tertiary italic'>
+              <div className='px-6px py-2px text-xs text-t-tertiary italic'>
                 {t('team.organization.noChatsYet', { defaultValue: 'No chats yet' })}
               </div>
             )}
@@ -941,7 +941,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
             title={`${t('team.allMembers', { defaultValue: 'All members' })} (${organizationMembers.length})`}
           >
             <span className='text-t-secondary'>{t('team.allMembers', { defaultValue: 'All members' })}</span>
-            <span className='text-10px tabular-nums text-t-tertiary'>
+            <span className='text-xs tabular-nums text-t-tertiary'>
               {formatNumber(organizationMembers.length, undefined, { notation: 'compact' })}
             </span>
           </Button>
@@ -973,7 +973,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   size='mini'
                   aria-expanded={showAllCeoChats}
                   onClick={() => setShowAllCeoChats((visible) => !visible)}
-                  className='text-10px text-t-primary self-start px-4px py-2px bg-transparent border-none cursor-pointer shrink-0 hover:bg-fill-2'
+                  className='text-xs text-t-primary self-start px-4px py-2px bg-transparent border-none cursor-pointer shrink-0 hover:bg-fill-2'
                 >
                   {showAllCeoChats
                     ? t('team.organization.showLess', { defaultValue: 'Show less' })
@@ -1019,7 +1019,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 )}
               >
                 <Lightning size={14} theme='outline' fill='currentColor' />
-                <span className='text-10px leading-none truncate w-full text-center'>
+                <span className='text-xs leading-none truncate w-full text-center'>
                   {t('team.organization.automationShort', { defaultValue: 'Automation' })}
                 </span>
               </Button>
@@ -1043,7 +1043,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 )}
               >
                 <SunOne size={14} theme='outline' fill='currentColor' />
-                <span className='text-10px leading-none truncate w-full text-center'>
+                <span className='text-xs leading-none truncate w-full text-center'>
                   {t('today.shortTitle', { defaultValue: 'Digest' })}
                 </span>
               </Button>
@@ -1067,7 +1067,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 )}
               >
                 <Wallet size={14} theme='outline' fill='currentColor' />
-                <span className='text-10px leading-none truncate w-full text-center'>
+                <span className='text-xs leading-none truncate w-full text-center'>
                   {t('costs.shortTitle', { defaultValue: 'Costs' })}
                 </span>
               </Button>
@@ -1286,7 +1286,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                             {expandedDeptChats.has(dept.id) && (
                               <div className='flex flex-col gap-1px'>
                                 {deptChats.length === 0 ? (
-                                  <div className='px-6px py-4px text-10px text-t-tertiary'>
+                                  <div className='px-6px py-4px text-xs text-t-tertiary'>
                                     {t('team.organization.noChatsYet', { defaultValue: 'No chats yet' })}
                                   </div>
                                 ) : (
@@ -1322,7 +1322,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                             />
                             <div className='flex flex-col gap-1px'>
                               {filteredTeams.length === 0 ? (
-                                <div className='px-6px py-4px text-10px text-t-tertiary'>
+                                <div className='px-6px py-4px text-xs text-t-tertiary'>
                                   {activeFilter === 'all'
                                     ? t('team.organization.noTeams', {
                                         defaultValue: 'No teams in this department yet.',
@@ -1412,7 +1412,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                                                 ))}
                                             </div>
                                             {teamMembers.length === 0 && childTeams.length === 0 ? (
-                                              <div className='h-24px px-6px flex items-center text-11px text-t-tertiary pl-16px pr-4px border-l border-[var(--color-border-2)]/20 ml-10px'>
+                                              <div className='h-24px px-6px flex items-center text-xs text-t-tertiary pl-16px pr-4px border-l border-[var(--color-border-2)]/20 ml-10px'>
                                                 {t('team.organization.noProjectMembers', {
                                                   defaultValue: 'No team members on this team.',
                                                 })}
@@ -1484,7 +1484,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                             />
                             <div className='flex flex-col gap-1px'>
                               {filteredProjects.length === 0 ? (
-                                <div className='px-6px py-4px text-10px text-t-tertiary'>
+                                <div className='px-6px py-4px text-xs text-t-tertiary'>
                                   {activeFilter === 'all'
                                     ? t('team.organization.noProjects', {
                                         defaultValue: 'No projects in this department.',
@@ -1566,7 +1566,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                                               );
                                             })}
                                           {projectConversations.length === 0 && (
-                                            <div className='h-24px px-6px flex items-center text-11px text-t-tertiary'>
+                                            <div className='h-24px px-6px flex items-center text-xs text-t-tertiary'>
                                               {t('team.organization.noChats', { defaultValue: 'No chats yet.' })}
                                             </div>
                                           )}
@@ -1655,8 +1655,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
               className='flex items-center justify-between gap-8px px-6px py-4px rounded-6px hover:bg-fill-2'
             >
               <div className='min-w-0'>
-                <div className='truncate text-12px text-t-primary'>{member.name}</div>
-                <div className='truncate text-10px text-t-tertiary'>
+                <div className='truncate text-xs text-t-primary'>{member.name}</div>
+                <div className='truncate text-xs text-t-tertiary'>
                   {teamName} · {member.title || member.role}
                 </div>
               </div>

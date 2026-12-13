@@ -35,6 +35,7 @@ import { useAionrsModelSelection } from '@/renderer/pages/conversation/platforms
 import AcpRuntimeRestartButton, { useAcpRuntimeRestart } from '@/renderer/components/agent/AcpRuntimeRestartButton';
 import { CronJobManager } from '@/renderer/pages/cron';
 import { resolveCronJobId } from '@/renderer/pages/cron/cronUtils';
+import { OrgEmptyState } from '@/renderer/components/org-states';
 import TeamTabs, { TeamActiveMembers } from './components/TeamTabs';
 import orgChatStyles from '@/renderer/pages/organization/components/teamChat/TeamChat.module.css';
 import TeamChatView from './components/TeamChatView';
@@ -1239,6 +1240,20 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                     style={{ scrollSnapType: isSingleView ? undefined : 'x proximity' }}
                   >
                     {/* Keep each chat mounted while changing how its pane is displayed. */}
+                    {assistants.length === 0 ? (
+                      <div className='flex-1 flex items-center justify-center' data-testid='team-no-members-empty'>
+                        <OrgEmptyState
+                          title={t('team.noMembersTitle')}
+                          description={t('team.noMembersDescription')}
+                          primaryAction={{
+                            label: t('team.addMember.title', { defaultValue: 'Add member' }),
+                            onClick: () => {
+                              document.querySelector<HTMLElement>('[data-testid="team-tab-add-member"]')?.click();
+                            },
+                          }}
+                        />
+                      </div>
+                    ) : null}
                     {assistants.map((assistant, index) => {
                       const isSingleCol = assistants.length <= 2;
                       const isLeaderSlot = assistant.slot_id === leadAssistant?.slot_id;

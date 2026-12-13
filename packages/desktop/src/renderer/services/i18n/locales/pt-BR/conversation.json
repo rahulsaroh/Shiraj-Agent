@@ -766,7 +766,8 @@
       "placeholder": "Buscar arquivos por nome",
       "searching": "Buscando…",
       "empty": "Nenhum arquivo corresponde",
-      "limitReached": "Mostrando os primeiros {{count}} — refine a busca"
+      "limitReached": "Mostrando os primeiros {{count}} — refine a busca",
+      "clearAction": "Limpar pesquisa"
     },
     "scm": {
       "notARepository": "Esta pasta não está sob controle de versão",
@@ -855,8 +856,8 @@
     "copyFailed": "Falha ao copiar o caminho",
     "showSizes": "Mostrar tamanhos dos arquivos",
     "showDates": "Mostrar datas dos arquivos",
-    "followAgentOn": "Seguindo atividade do agente (auto-revelar)",
-    "followAgentOff": "Seguir agente desativado"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "Executando",

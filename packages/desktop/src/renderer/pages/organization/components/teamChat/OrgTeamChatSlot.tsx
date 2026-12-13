@@ -124,16 +124,16 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
   const isDuplicateRole = !isLeader && !isHr && isRoleDuplicate(memberDisplayName, roleLabel);
 
   const memberColorClass = isLeader
-    ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+    ? 'border-warning/30 bg-warning/10 text-warning'
     : isHr
-      ? 'border-blue-500/30 bg-blue-500/10 text-blue-300'
-      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300';
+      ? 'border-info/30 bg-info/10 text-info'
+      : 'border-primary/30 bg-accent-soft text-[var(--brand-hover)]';
 
   const roleTagClass = isLeader
-    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+    ? 'bg-warning/15 text-warning border-warning/30'
     : isHr
-      ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+      ? 'bg-info/15 text-info border-info/30'
+      : 'bg-accent-soft text-[var(--brand-hover)] border-primary/30';
 
   return (
     <section className={styles.slot}>
@@ -142,7 +142,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
         <div className={styles.slotIdentity}>
           <span
             className={classNames(
-              'size-24px rounded-6px flex items-center justify-center text-12px shrink-0 border',
+              'size-24px rounded-6px flex items-center justify-center text-xs shrink-0 border',
               memberColorClass
             )}
           >
@@ -162,7 +162,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
               <Tag
                 size='small'
                 className={classNames(
-                  'text-9px font-mono font-semibold px-4px py-0 rounded border shrink-0',
+                  'text-xs font-mono font-semibold px-4px py-0 rounded border shrink-0',
                   roleTagClass
                 )}
               >
@@ -221,8 +221,8 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                 <div className='flex items-center gap-6px text-t-secondary'>
                   <span
                     className={classNames('size-6px rounded-full shrink-0', {
-                      'bg-emerald-400 animate-pulse': isExecuting,
-                      'bg-emerald-500': !isExecuting,
+                      'bg-primary animate-pulse': isExecuting,
+                      'bg-primary': !isExecuting,
                     })}
                     title={isExecuting ? 'Running...' : 'Idle'}
                   />
@@ -287,7 +287,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
           <div className={styles.emptyState}>
             <div
               className={classNames(
-                'size-40px rounded-12px flex items-center justify-center text-20px mb-12px border shadow-sm',
+                'size-40px rounded-12px flex items-center justify-center text-xl mb-12px border shadow-sm',
                 memberColorClass
               )}
             >
@@ -299,9 +299,9 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                 <Robot size={20} theme='outline' />
               )}
             </div>
-            <h4 className='text-13px font-bold text-t-primary mb-4px'>{memberDisplayName}</h4>
+            <h4 className='text-sm font-bold text-t-primary mb-4px'>{memberDisplayName}</h4>
             <div className={classNames(styles.emptyDescription, 'relative group max-w-260px')}>
-              <p className='text-11px leading-normal mb-14px'>
+              <p className='text-xs leading-normal mb-14px'>
                 {isLeader
                   ? t('team.organization.leadPromptDesc', {
                       defaultValue: 'Direct team lead to coordinate work, assign tasks, or report progress.',
@@ -354,7 +354,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
               >
                 <div
                   className={classNames(
-                    'size-26px rounded-full flex items-center justify-center text-12px shrink-0 mt-1px shadow-xs',
+                    'size-26px rounded-full flex items-center justify-center text-xs shrink-0 mt-1px shadow-xs',
                     isUser ? 'bg-message-user text-primary border border-primary/20' : memberColorClass
                   )}
                 >
@@ -375,7 +375,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                     isUser ? 'items-end' : 'items-start'
                   )}
                 >
-                  <div className='flex items-center gap-4px text-10px font-mono text-t-tertiary px-2px select-none'>
+                  <div className='flex items-center gap-4px text-xs font-mono text-t-tertiary px-2px select-none'>
                     <span className='font-semibold text-t-secondary'>{msg.sender}</span>
                     <span>•</span>
                     <span>
@@ -389,17 +389,17 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                       aria-label='Copy message'
                       className='!px-2px !h-16px text-t-tertiary hover:text-primary ml-auto'
                     />
-                    {copiedId === msg.id && <span className='text-9px text-emerald-400 ml-2px'>Copied</span>}
+                    {copiedId === msg.id && <span className='text-xs text-primary ml-2px'>Copied</span>}
                   </div>
 
                   <div
                     className={classNames(
                       styles.messageBubble,
-                      'p-10px rounded-12px text-12px leading-relaxed border shadow-xs select-text whitespace-pre-wrap break-words',
+                      'p-10px rounded-12px text-xs leading-relaxed border shadow-xs select-text whitespace-pre-wrap break-words',
                       isUser
                         ? 'bg-message-user border-primary/15 text-t-primary rounded-tr-2px'
                         : msg.role === 'system'
-                          ? 'bg-orange-500/10 border-orange-500/30 text-t-primary rounded-tl-2px'
+                          ? 'bg-warning/10 border-warning/30 text-t-primary rounded-tl-2px'
                           : 'bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px'
                     )}
                   >
@@ -425,9 +425,9 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                             type='secondary'
                             size='mini'
                             onClick={() => onSelectCreatedEntity?.(ref)}
-                            className='!text-11px !h-22px !px-6px !rounded-4px'
+                            className='!text-xs !h-22px !px-6px !rounded-4px'
                           >
-                            <span className='text-9px font-mono uppercase opacity-75 mr-4px'>[{ref.type}]</span>
+                            <span className='text-xs font-mono uppercase opacity-75 mr-4px'>[{ref.type}]</span>
                             <span className='truncate max-w-160px'>{ref.name}</span>
                           </Button>
                         ))}
@@ -445,7 +445,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
           <div className='flex gap-8px w-full mr-auto'>
             <div
               className={classNames(
-                'size-26px rounded-full flex items-center justify-center text-12px shrink-0 mt-1px shadow-xs',
+                'size-26px rounded-full flex items-center justify-center text-xs shrink-0 mt-1px shadow-xs',
                 memberColorClass
               )}
             >
@@ -460,14 +460,14 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
 
             <div className='flex flex-col gap-4px min-w-0 max-w-full'>
               {(streamingContent || liveToolMessages?.length || liveStepText) && (
-                <div className='p-10px rounded-12px text-12px leading-relaxed border shadow-xs select-text whitespace-pre-wrap break-words bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px relative group'>
+                <div className='p-10px rounded-12px text-xs leading-relaxed border shadow-xs select-text whitespace-pre-wrap break-words bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px relative group'>
                   <OrgMessageContent
                     workspacePath={workspacePath}
                     content={streamingContent || ''}
                     toolMessages={liveToolMessages}
                     activityText={liveStepText}
                   />
-                  <span className='inline-block w-6px h-12px bg-emerald-400 ml-2px animate-pulse' />
+                  <span className='inline-block w-6px h-12px bg-primary ml-2px animate-pulse' />
                   <Button
                     type='text'
                     size='mini'

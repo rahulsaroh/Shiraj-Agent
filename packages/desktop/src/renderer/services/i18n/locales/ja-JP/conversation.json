@@ -760,7 +760,8 @@
       "placeholder": "ファイル名で検索",
       "searching": "検索中…",
       "empty": "一致するファイルがありません",
-      "limitReached": "最初の {{count}} 件を表示 — 絞り込んでください"
+      "limitReached": "最初の {{count}} 件を表示 — 絞り込んでください",
+      "clearAction": "検索をクリア"
     },
     "scm": {
       "notARepository": "このフォルダーはバージョン管理されていません",
@@ -849,8 +850,8 @@
     "copyFailed": "パスのコピーに失敗しました",
     "showSizes": "ファイルサイズを表示",
     "showDates": "更新日時を表示",
-    "followAgentOn": "エージェント追跡中（自動展開）",
-    "followAgentOff": "エージェント追跡を無効化"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "実行中",

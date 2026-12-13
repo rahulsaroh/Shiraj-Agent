@@ -61,7 +61,7 @@ export const FileTreeHeader: React.FC<FileTreeHeaderProps> = ({
     <div className='flex flex-col flex-shrink-0 border-b border-[var(--bg-3)] select-none'>
       {/* 1. Branch Bar (claude-code-filetree header style) */}
       {branchName && (
-        <div className='flex items-center justify-between px-12px py-3px text-11px bg-[var(--bg-2)]/40 border-b border-[var(--bg-3)]/60 font-mono'>
+        <div className='flex items-center justify-between px-12px py-3px text-xs bg-[var(--bg-2)]/40 border-b border-[var(--bg-3)]/60 font-mono'>
           <div className='flex items-center gap-4px min-w-0 overflow-hidden'>
             <Branch theme='outline' size='13' className='text-primary flex-shrink-0' />
             <span className='font-semibold text-t-primary truncate' title={branchName}>
@@ -69,7 +69,7 @@ export const FileTreeHeader: React.FC<FileTreeHeaderProps> = ({
             </span>
           </div>
 
-          <div className='flex items-center gap-6px flex-shrink-0 text-10px'>
+          <div className='flex items-center gap-6px flex-shrink-0 text-xs'>
             {totalChanges === 0 ? (
               <span className='text-t-tertiary font-sans'>clean</span>
             ) : (
@@ -103,7 +103,7 @@ export const FileTreeHeader: React.FC<FileTreeHeaderProps> = ({
           >
             {t('conversation.explorer.tabs.changes')}
             {totalChanges > 0 && (
-              <span className='ms-4px px-4px py-0px text-10px rounded-full bg-primary/15 text-primary font-mono'>
+              <span className='ms-4px px-4px py-0px text-xs rounded-full bg-accent-soft text-[var(--brand-hover)] font-mono'>
                 {totalChanges}
               </span>
             )}
@@ -126,7 +126,7 @@ export const FileTreeHeader: React.FC<FileTreeHeaderProps> = ({
               <Button
                 type='text'
                 size='small'
-                className={`flex items-center justify-center font-serif text-13px ${metaMode === 'size' ? '!text-primary font-bold' : '!text-t-secondary'}`}
+                className={`flex items-center justify-center font-serif text-sm ${metaMode === 'size' ? '!text-primary font-bold' : '!text-t-secondary'}`}
                 aria-label='Toggle file sizes and dates'
                 onClick={toggleMetadataMode}
               >
@@ -140,8 +140,8 @@ export const FileTreeHeader: React.FC<FileTreeHeaderProps> = ({
             <Tooltip
               content={
                 followAgent
-                  ? t('conversation.explorer.followAgentOn', 'Follow agent: ON')
-                  : t('conversation.explorer.followAgentOff', 'Follow agent: OFF')
+                  ? t('conversation.explorer.followAgentOn', 'AUTO: ON')
+                  : t('conversation.explorer.followAgentOff', 'AUTO: OFF')
               }
               mini
               position='br'
@@ -149,8 +149,13 @@ export const FileTreeHeader: React.FC<FileTreeHeaderProps> = ({
               <Button
                 type='text'
                 size='small'
-                className={`flex items-center justify-center text-11px font-mono ${followAgent ? '!text-primary font-semibold' : '!text-t-tertiary'}`}
-                aria-label='Toggle follow agent'
+                className={`flex items-center justify-center text-xs font-mono ${followAgent ? '!text-[var(--brand-hover)] font-semibold' : '!text-t-tertiary'}`}
+                aria-label={
+                  followAgent
+                    ? t('conversation.explorer.followAgentOn', 'AUTO: ON')
+                    : t('conversation.explorer.followAgentOff', 'AUTO: OFF')
+                }
+                aria-pressed={followAgent}
                 onClick={() => setFollowAgent(!followAgent)}
               >
                 AUTO

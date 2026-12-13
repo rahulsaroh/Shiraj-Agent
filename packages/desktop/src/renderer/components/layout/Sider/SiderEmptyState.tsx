@@ -21,7 +21,7 @@ export const SiderEmptyState: React.FC<SiderEmptyStateProps> = ({ message, hasSe
       })
     : t('team.organization.noDepartments', { defaultValue: 'No departments found.' });
 
-  return <div className='px-12px py-16px text-center text-11px text-t-tertiary'>{message ?? defaultMessage}</div>;
+  return <div className='px-12px py-16px text-center text-xs text-t-tertiary'>{message ?? defaultMessage}</div>;
 };
 
 export default React.memo(SiderEmptyState);

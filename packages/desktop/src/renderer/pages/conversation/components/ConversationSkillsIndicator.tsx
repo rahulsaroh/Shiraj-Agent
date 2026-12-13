@@ -43,14 +43,14 @@ const ConversationSkillsIndicator: React.FC<ConversationSkillsIndicatorProps> = 
 
   const content = (
     <div className='max-w-320px max-h-300px overflow-y-auto'>
-      <div className='text-12px font-500 text-t-secondary mb-8px'>
+      <div className='text-xs font-500 text-t-secondary mb-8px'>
         {t('conversation.skills.loaded')} ({names.length})
       </div>
       <div className='flex flex-col gap-4px'>
         {names.map((name) => (
           <div
             key={name}
-            className='flex items-center gap-8px py-4px px-8px rounded-4px hover:bg-2 cursor-pointer text-13px text-t-primary truncate'
+            className='flex items-center gap-8px py-4px px-8px rounded-4px hover:bg-2 cursor-pointer text-sm text-t-primary truncate'
             onClick={() => handleSkillClick(name)}
             title={descriptionByName.get(name) ?? ''}
           >
@@ -68,7 +68,7 @@ const ConversationSkillsIndicator: React.FC<ConversationSkillsIndicatorProps> = 
         data-testid='skills-indicator'
       >
         <Lightning theme='filled' size={14} fill={iconColors.primary} strokeWidth={2} style={{ lineHeight: 0 }} />
-        <span className='text-13px text-t-primary lh-[1]' data-testid='skills-indicator-count'>
+        <span className='text-sm text-t-primary lh-[1]' data-testid='skills-indicator-count'>
           {names.length}
         </span>
       </span>

@@ -18,6 +18,13 @@
   "downloadFailed": "Failed to download",
   "imageLoadFailed": "Failed to load image",
   "scrollToBottom": "Scroll to bottom",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "Conversation message anchors",
     "tickAria": "Jump to message {{index}}",
@@ -125,5 +132,10 @@
     "output": "Output",
     "loading": "Loading...",
     "loadError": "Failed to load full output"
+  },
+  "runStatus": {
+    "stopped": "Stopped",
+    "interrupted": "Interrupted",
+    "failed": "Failed"
   }
 }

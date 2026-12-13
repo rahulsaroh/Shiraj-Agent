@@ -84,10 +84,10 @@ export const OrgChatHistoryPopover: React.FC<OrgChatHistoryPopoverProps> = ({
       }}
       title={
         <div className='flex items-center justify-between gap-8px'>
-          <span className='font-semibold text-13px text-t-primary'>
+          <span className='font-semibold text-sm text-t-primary'>
             {t('team.organization.messageHistoryTitle', { defaultValue: 'Message History' })}
           </span>
-          <span className='text-11px text-t-tertiary'>{filteredConversations.length}</span>
+          <span className='text-xs text-t-tertiary'>{filteredConversations.length}</span>
         </div>
       }
       content={
@@ -139,13 +139,13 @@ export const OrgChatHistoryPopover: React.FC<OrgChatHistoryPopoverProps> = ({
                     )}
                   >
                     <div className='flex items-center justify-between gap-8px'>
-                      <span className='text-12px font-semibold text-t-primary truncate flex-1'>
+                      <span className='text-xs font-semibold text-t-primary truncate flex-1'>
                         {conv.title || t('team.organization.newChat', { defaultValue: 'New chat' })}
                       </span>
-                      <span className='text-10px text-t-tertiary shrink-0'>{formatRelativeTime(conv.timestamp)}</span>
+                      <span className='text-xs text-t-tertiary shrink-0'>{formatRelativeTime(conv.timestamp)}</span>
                     </div>
-                    {snippet && <div className='text-11px text-t-secondary line-clamp-2 break-words'>{snippet}</div>}
-                    <div className='text-10px text-t-tertiary'>
+                    {snippet && <div className='text-xs text-t-secondary line-clamp-2 break-words'>{snippet}</div>}
+                    <div className='text-xs text-t-tertiary'>
                       {t('team.organization.messageCount', {
                         defaultValue: '{{count}} messages',
                         count: msgCount,
@@ -163,7 +163,7 @@ export const OrgChatHistoryPopover: React.FC<OrgChatHistoryPopoverProps> = ({
         size='small'
         type='secondary'
         icon={<History size={13} theme='outline' />}
-        className='!rounded-8px !text-12px'
+        className='!rounded-8px !text-xs'
         data-testid='org-chat-history-btn'
         title={historyLabel}
         aria-label={historyLabel}

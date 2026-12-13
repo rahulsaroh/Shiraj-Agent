@@ -35,7 +35,9 @@
     "teamsTab": "Teams",
     "addSubTeam": "Add Sub-Team",
     "deleteCascadeConfirm": "Delete Department and All Sub-Teams?",
-    "deleteCascadeContent": "This department contains {{count}} sub-team(s). Deleting it will cascade and delete all nested sub-teams."
+    "deleteCascadeContent": "This department contains {{count}} sub-team(s). Deleting it will cascade and delete all nested sub-teams.",
+    "emptyTitle": "チームはまだありません",
+    "emptyDescription": "最初のチームを作成して始めましょう。"
   },
   "activeMembers": {
     "title": "ç¨¼åƒä¸­ã®ãƒ¡ãƒ³ãƒãƒ¼",
@@ -975,7 +977,8 @@
     "tasks": "Tasks",
     "teamMembers": "Team Members",
     "topLevelTeam": "Department root (Level 1)",
-    "unassignedMembers": "Other members"
+    "unassignedMembers": "Other members",
+    "seedImportExport": "Import / Export Org Seed JSON"
   },
   "knowledgeRepos": {
     "title": "ナレッジ",
@@ -1101,5 +1104,7 @@
   },
   "healthy": "All systems operational",
   "scrollLeft": "Scroll left",
-  "scrollRight": "Scroll right"
+  "scrollRight": "Scroll right",
+  "noMembersTitle": "メンバーはまだいません",
+  "noMembersDescription": "最初のメンバーを追加してコラボレーションを始めましょう。"
 }

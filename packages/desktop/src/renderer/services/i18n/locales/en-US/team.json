@@ -36,7 +36,9 @@
     "moveToOrgShort": "Move to Org",
     "addSubTeam": "Add Sub-Team",
     "deleteCascadeConfirm": "Delete Department and All Sub-Teams?",
-    "deleteCascadeContent": "This department contains {{count}} sub-team(s). Deleting it will cascade and delete all nested sub-teams."
+    "deleteCascadeContent": "This department contains {{count}} sub-team(s). Deleting it will cascade and delete all nested sub-teams.",
+    "emptyTitle": "No teams yet",
+    "emptyDescription": "Create your first team to get started."
   },
   "navigation": {
     "workplace": "Workplace",
@@ -60,7 +62,8 @@
     "demoRun": "Run demo preview",
     "templatesAction": "Templates",
     "templatesTitle": "Organization Templates",
-    "templatesDetails": "Templates add departments, teams, and recommended roles with skills. Applying a template again skips anything that already exists and never overwrites your edits.",
+    "templatesDetails": "Templates add departments, teams, and recommended roles with skills. Applying a template again skips anything that already exists and never removes existing items.",
+    "seedImportExport": "Import / Export Org Seed JSON",
     "templateApply": "Apply template",
     "templateApplied": "Template applied: {{createdDepartments}} department(s) and {{createdMembers}} role(s) created; {{skipped}} item(s) already existed.",
     "modelNoProviders": "No models configured in Settings. Add a provider in Settings first.",
@@ -1101,5 +1104,7 @@
   },
   "healthy": "All systems operational",
   "scrollLeft": "Scroll left",
-  "scrollRight": "Scroll right"
+  "scrollRight": "Scroll right",
+  "noMembersTitle": "No members yet",
+  "noMembersDescription": "Add your first member to start collaborating."
 }

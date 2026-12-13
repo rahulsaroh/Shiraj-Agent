@@ -32,7 +32,7 @@ const GoogleModelSelector: React.FC<{
     const display_label = customLabel || t('conversation.welcome.useCliModel');
 
     if (variant === 'settings') {
-      return <div className='text-14px text-t-secondary min-w-160px'>{display_label}</div>;
+      return <div className='text-base text-t-secondary min-w-160px'>{display_label}</div>;
     }
 
     return (

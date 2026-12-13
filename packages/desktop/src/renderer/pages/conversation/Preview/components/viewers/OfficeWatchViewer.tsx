@@ -254,7 +254,7 @@ const OfficeWatchViewer: React.FC<OfficeWatchViewerProps> = ({ docType, fileRef,
       <div className='h-full w-full flex items-center justify-center bg-bg-1'>
         <div className='flex flex-col items-center gap-12px'>
           <Spin size={32} />
-          <span className='text-13px text-t-secondary'>
+          <span className='text-sm text-t-secondary'>
             {status === 'installing' ? t(keys.installing) : t(keys.loading)}
           </span>
         </div>
@@ -271,15 +271,15 @@ const OfficeWatchViewer: React.FC<OfficeWatchViewerProps> = ({ docType, fileRef,
     return (
       <div className='h-full w-full flex items-center justify-center bg-bg-1'>
         <div className='text-center max-w-400px'>
-          <div className='text-16px text-danger mb-8px'>{error.message}</div>
-          {!error.code && <div className='text-12px text-t-secondary mb-12px'>{t(keys.installHint)}</div>}
+          <div className='text-lg text-danger mb-8px'>{error.message}</div>
+          {!error.code && <div className='text-xs text-t-secondary mb-12px'>{t(keys.installHint)}</div>}
           {showServerInstallGuide && (
             <div className='text-start mb-12px'>
-              <div className='text-12px text-t-secondary mb-8px'>{t('preview.office.serverInstall.hint')}</div>
-              <code className='block select-all rounded-8px bg-2 px-10px py-8px text-12px text-t-primary'>
+              <div className='text-xs text-t-secondary mb-8px'>{t('preview.office.serverInstall.hint')}</div>
+              <code className='block select-all rounded-8px bg-2 px-10px py-8px text-xs text-t-primary'>
                 {OFFICECLI_SERVER_INSTALL_COMMAND}
               </code>
-              <div className='text-12px text-t-secondary mt-8px'>{t('preview.office.serverInstall.icuNote')}</div>
+              <div className='text-xs text-t-secondary mt-8px'>{t('preview.office.serverInstall.icuNote')}</div>
             </div>
           )}
           {showInstallLink && (

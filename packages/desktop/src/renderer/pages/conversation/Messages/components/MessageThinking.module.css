@@ -7,7 +7,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--aou-6);
   cursor: pointer;
   user-select: none;
@@ -45,14 +45,14 @@
 }
 
 .body {
-  color: #86909c;
-  font-size: 13px;
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
   line-height: 1.7;
   padding: 10px 14px;
   margin-top: 6px;
   margin-inline-start: 20px;
   background: color-mix(in srgb, var(--aou-1) 50%, #fff);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   white-space: pre-wrap;
   word-break: break-word;
   overflow: hidden;
@@ -72,7 +72,7 @@
 
 @media (max-width: 767px) {
   .body {
-    font-size: 13px;
+    font-size: var(--text-sm);
     line-height: 1.4;
   }
 }

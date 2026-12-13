@@ -43,7 +43,7 @@ export const SiderOrganizationEntry: React.FC<SiderOrganizationEntryProps> = ({
           className={classNames(
             'w-full h-34px flex items-center justify-center cursor-pointer transition-colors rd-8px text-t-primary relative',
             isActive
-              ? 'bg-primary/10 text-primary font-semibold shadow-[inset_3px_0_0_0_var(--primary)]'
+              ? 'bg-accent-soft text-[var(--brand-hover)] font-semibold shadow-[inset_3px_0_0_0_var(--primary)]'
               : 'hover:bg-fill-2 active:bg-fill-3'
           )}
           onClick={onClick}
@@ -56,7 +56,7 @@ export const SiderOrganizationEntry: React.FC<SiderOrganizationEntryProps> = ({
             style={{ lineHeight: 0 }}
           />
           {badgeCount > 0 && (
-            <span className='size-6px rounded-full bg-cyan-400 animate-pulse absolute top-1 right-2' />
+            <span className='size-6px rounded-full bg-info animate-pulse absolute top-1 right-2' />
           )}
         </div>
       </Tooltip>
@@ -71,7 +71,7 @@ export const SiderOrganizationEntry: React.FC<SiderOrganizationEntryProps> = ({
           'box-border group h-34px w-full flex items-center justify-between gap-8px ps-10px pe-8px rd-0.5rem cursor-pointer shrink-0 transition-all text-t-primary',
           isMobile && 'sider-action-btn-mobile',
           isActive
-            ? 'bg-primary/10 text-primary font-semibold shadow-[inset_3px_0_0_0_var(--primary)]'
+            ? 'bg-accent-soft text-[var(--brand-hover)] font-semibold shadow-[inset_3px_0_0_0_var(--primary)]'
             : 'hover:bg-fill-2 active:bg-fill-3'
         )}
         onClick={onClick}
@@ -86,11 +86,11 @@ export const SiderOrganizationEntry: React.FC<SiderOrganizationEntryProps> = ({
               style={{ lineHeight: 0 }}
             />
           </span>
-          <span className='collapsed-hidden text-14px font-[500] leading-24px truncate'>{label}</span>
+          <span className='collapsed-hidden text-base font-[500] leading-24px truncate'>{label}</span>
         </div>
         <div className='flex items-center gap-4px shrink-0 collapsed-hidden'>
           {badgeCount > 0 && <Badge count={badgeCount} maxCount={99} />}
-          <span className='text-10px font-mono text-t-tertiary px-4px py-1px rounded bg-fill-2 border border-[var(--color-border-2)]'>
+          <span className='text-xs font-mono text-t-tertiary px-4px py-1px rounded bg-fill-2 border border-[var(--color-border-2)]'>
             {shortcutHint}
           </span>
         </div>

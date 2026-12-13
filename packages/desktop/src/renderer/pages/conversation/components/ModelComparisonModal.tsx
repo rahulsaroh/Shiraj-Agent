@@ -213,7 +213,7 @@ export const ModelComparisonModal: React.FC<ModelComparisonModalProps> = ({
   ) => (
     <div className='flex flex-col gap-10px p-12px rd-10px border border-border-1 bg-fill-1 min-h-[280px]'>
       <div className='flex items-center justify-between gap-8px'>
-        <span className='font-600 text-13px text-t-primary shrink-0'>{title}</span>
+        <span className='font-600 text-sm text-t-primary shrink-0'>{title}</span>
         <Select
           size='small'
           showSearch
@@ -231,7 +231,7 @@ export const ModelComparisonModal: React.FC<ModelComparisonModalProps> = ({
         </Select>
       </div>
 
-      <div className='flex items-center justify-between text-11px text-t-tertiary'>
+      <div className='flex items-center justify-between text-xs text-t-tertiary'>
         <div className='flex items-center gap-6px'>
           {slot.status === 'running' && <Spin size={12} />}
           {typeof slot.durationMs === 'number' && (
@@ -255,7 +255,7 @@ export const ModelComparisonModal: React.FC<ModelComparisonModalProps> = ({
         )}
       </div>
 
-      <div className='flex-1 overflow-y-auto max-h-[260px] p-10px rd-8px bg-base border border-border-1 text-13px text-t-primary whitespace-pre-wrap leading-20px'>
+      <div className='flex-1 overflow-y-auto max-h-[260px] p-10px rd-8px bg-base border border-border-1 text-sm text-t-primary whitespace-pre-wrap leading-20px'>
         {slot.status === 'error' ? (
           <span className='text-danger-6'>{slot.error || 'Comparison failed'}</span>
         ) : slot.content ? (

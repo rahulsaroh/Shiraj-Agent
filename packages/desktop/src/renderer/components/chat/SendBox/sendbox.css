@@ -341,7 +341,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 
 .speech-input-feedback__bar {
   width: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-2) 72%, transparent);
   flex: 0 0 auto;
   transition:
@@ -351,7 +351,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 
 .speech-input-feedback__label {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -406,7 +406,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 .speech-loader-spinner {
   width: 16px;
   height: 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   border: 1.75px solid color-mix(in srgb, currentColor 22%, transparent);
   border-top-color: currentColor;
   display: block;
@@ -452,7 +452,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 .speech-input-button--listening:focus-visible {
   background: color-mix(in srgb, rgb(var(--danger-1)) 70%, transparent) !important;
   color: rgb(var(--danger-6)) !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-full) !important;
 }
 
 .speech-input-button--processing,
@@ -644,7 +644,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
      container shares the same floor, and we trim the gap below the textarea
      (default inline 8px → 4px) so the toolbar sits closer. */
   .sendbox-input--mobile {
-    font-size: 14px !important;
+    font-size: var(--text-base) !important;
     line-height: 22px !important;
     min-height: 22px !important;
   }
@@ -670,7 +670,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   .sendbox-input--mobile::placeholder,
   .sendbox-input--mobile::-webkit-input-placeholder,
   .sendbox-highlight-textarea.sendbox-input--mobile::placeholder {
-    font-size: 14px !important;
+    font-size: var(--text-base) !important;
     color: var(--text-disabled) !important;
   }
 
@@ -678,7 +678,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
      less vertical space on narrow screens. */
   .sendbox-panel {
     padding: 8px 10px !important;
-    border-radius: 16px !important;
+    border-radius: var(--radius-lg) !important;
   }
 
   .speech-input-feedback {
@@ -712,7 +712,7 @@ span:has(.send-button-custom) {
 .sendbox-input--desktop.arco-textarea {
   min-height: min(80px, 24dvh);
   max-height: max(80px, 40dvh);
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: 1.5;
   field-sizing: content;
   resize: vertical;

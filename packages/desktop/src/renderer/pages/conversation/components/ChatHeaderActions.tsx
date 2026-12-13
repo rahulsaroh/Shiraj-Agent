@@ -112,12 +112,18 @@ export const ChatHeaderActions: React.FC<ChatHeaderActionsProps> = ({
           onClick={() => setIsArtifactsOpen(true)}
           shape='circle'
           size='small'
+          aria-label='Artifact Gallery'
         />
       </Tooltip>
 
       <Dropdown droplist={exportMenu} trigger='click' position='bottom'>
         <Tooltip content='Export Conversation'>
-          <Button icon={<Download theme='outline' size='16' />} shape='circle' size='small' />
+          <Button
+            icon={<Download theme='outline' size='16' />}
+            shape='circle'
+            size='small'
+            aria-label='Export Conversation'
+          />
         </Tooltip>
       </Dropdown>
 
@@ -127,6 +133,7 @@ export const ChatHeaderActions: React.FC<ChatHeaderActionsProps> = ({
           onClick={() => setIsPresetOpen(true)}
           shape='circle'
           size='small'
+          aria-label={t('conversation.workspacePresetTitle', { defaultValue: 'Workspace Output Preset' })}
         />
       </Tooltip>
 
@@ -136,11 +143,18 @@ export const ChatHeaderActions: React.FC<ChatHeaderActionsProps> = ({
           onClick={() => setIsCompareOpen(true)}
           shape='circle'
           size='small'
+          aria-label={t('conversation.compareTitle', { defaultValue: 'Compare Models' })}
         />
       </Tooltip>
 
       <Tooltip content='Pop out into new window'>
-        <Button icon={<OffScreenTwo theme='outline' size='16' />} onClick={handlePopOut} shape='circle' size='small' />
+        <Button
+          icon={<OffScreenTwo theme='outline' size='16' />}
+          onClick={handlePopOut}
+          shape='circle'
+          size='small'
+          aria-label='Pop out into new window'
+        />
       </Tooltip>
 
       <div className='shrink-0'>
@@ -151,6 +165,7 @@ export const ChatHeaderActions: React.FC<ChatHeaderActionsProps> = ({
             shape='circle'
             size='small'
             type={isBrowserOpen ? 'primary' : 'secondary'}
+            aria-label={t('conversation.browser.title')}
           />
         </Tooltip>
       </div>
@@ -163,6 +178,7 @@ export const ChatHeaderActions: React.FC<ChatHeaderActionsProps> = ({
             shape='circle'
             size='small'
             type={isWorkspaceOpen ? 'primary' : 'secondary'}
+            aria-label={t('conversation.antigravityWorkspace.toggleCard', { defaultValue: 'Execution & Tasks' })}
           />
         </Tooltip>
       </div>

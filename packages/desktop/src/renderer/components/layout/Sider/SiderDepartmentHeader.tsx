@@ -120,7 +120,7 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
         }
       }}
       className={classNames(
-        'group flex items-center justify-between px-10px py-7px cursor-pointer transition-colors text-12px select-none min-h-34px',
+        'group flex items-center justify-between px-10px py-7px cursor-pointer transition-colors text-xs select-none min-h-34px',
         isExpanded && 'border-b border-[var(--color-border-2)]/75',
         isSelected
           ? 'bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-t-primary shadow-[inset_2px_0_0_var(--primary)]'
@@ -161,7 +161,7 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
         />
         <Tooltip {...siderTooltipProps} content={department.name} position='right'>
           <span
-            className='font-semibold truncate text-12px text-t-primary'
+            className='font-semibold truncate text-xs text-t-primary'
             aria-label={t('team.organization.openDepartmentChat', {
               defaultValue: 'Open chat with {{name}}',
               name: department.name,
@@ -177,7 +177,7 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
             position='top'
           >
             <span
-              className='text-9px px-4px py-1px rounded-full bg-warning/15 text-warning font-medium shrink-0'
+              className='text-xs px-4px py-1px rounded-full bg-warning/15 text-warning font-medium shrink-0'
               data-testid='duplicate-badge'
             >
               {t('team.organization.possibleDuplicateShort', { defaultValue: 'Dupe' })}

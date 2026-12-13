@@ -78,14 +78,14 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
         boxShadow: selected ? `0 0 0 2px ${accent.border}, ${borderGlow}` : borderGlow,
         backgroundColor: 'rgba(15, 23, 42, 0.85)',
       }}
-      className={`group/dept relative w-320px rounded-14px cursor-pointer text-slate-100 backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
+      className={`group/dept relative w-320px rounded-14px cursor-pointer text-t-primary backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
         isWorking ? 'working-pulse' : ''
       }`}
     >
       <Handle
         type='target'
         position={targetHandlePos}
-        className='!w-9px !h-9px !border-2 !border-slate-900 hover:!scale-125 transition-transform'
+        className='!w-9px !h-9px !border-2 !border-b-light hover:!scale-125 transition-transform'
         style={{ backgroundColor: accent.border }}
       />
 
@@ -124,15 +124,15 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
                   color: accent.text,
                   backgroundColor: `${accent.border}1a`,
                 }}
-                className='font-bold text-9px px-4px py-0 rounded font-mono'
+                className='font-bold text-xs px-4px py-0 rounded font-mono'
               >
                 {t('team.organization.department', { defaultValue: 'DEPT' })}
               </Tag>
-              <span className='font-bold text-13px text-slate-100 truncate' title={department.name}>
+              <span className='font-bold text-sm text-t-primary truncate' title={department.name}>
                 {department.name}
               </span>
             </div>
-            <span className='text-10px text-slate-400 font-medium truncate mt-1px' title={subtitle}>
+            <span className='text-xs text-t-secondary font-medium truncate mt-1px' title={subtitle}>
               {subtitle}
             </span>
           </div>
@@ -145,7 +145,8 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
               <Button
                 size='mini'
                 type='text'
-                icon={<Edit size={12} className='text-slate-400 hover:text-slate-200' />}
+                aria-label='Edit Department'
+                icon={<Edit size={12} className='text-t-secondary hover:text-t-primary' />}
                 onClick={(e) => {
                   e.stopPropagation();
                   onEditDepartment(department.id);
@@ -166,7 +167,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
                   e.stopPropagation();
                   onToggleCollapse(department.id);
                 }}
-                className='!p-2px !rounded !text-slate-400 hover:!text-slate-200'
+                className='!p-2px !rounded !text-t-secondary hover:!text-t-primary'
               />
             </Tooltip>
           )}
@@ -176,13 +177,13 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
       {/* Body: Head Agent + Quick Stats / Actions */}
       <div className='p-10px flex flex-col gap-6px'>
         {/* Department Head */}
-        <div className='flex items-center justify-between gap-6px px-8px py-4px rounded-8px bg-slate-800/40 border border-slate-700/50 text-10px'>
-          <div className='flex items-center gap-6px truncate text-slate-300 min-w-0'>
+        <div className='flex items-center justify-between gap-6px px-8px py-4px rounded-8px bg-2/40 border border-b-base/50 text-xs'>
+          <div className='flex items-center gap-6px truncate text-t-secondary min-w-0'>
             <Peoples size={12} style={{ color: accent.border }} className='shrink-0' />
             <span className='font-medium truncate'>{department.departmentCeoAgent.name}</span>
           </div>
           <div className='flex items-center gap-4px shrink-0'>
-            <span className='text-slate-400 text-9px font-mono'>
+            <span className='text-t-secondary text-xs font-mono'>
               {department.departmentCeoAgent.title ||
                 t('team.organization.departmentHead', { defaultValue: 'Department Head' })}
             </span>
@@ -193,7 +194,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
                 <Button
                   size='mini'
                   type='text'
-                  icon={<MessageOne size={11} className='text-sky-400 hover:text-sky-300' />}
+                  icon={<MessageOne size={11} className='text-info hover:text-info' />}
                   aria-label={t('team.organization.talkToDepartmentHead', {
                     defaultValue: 'Talk to Department Head',
                   })}
@@ -201,7 +202,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
                     e.stopPropagation();
                     onChatDepartmentHead(department.id);
                   }}
-                  className='!p-2px !h-18px !w-18px !rounded hover:!bg-slate-700/60'
+                  className='!p-2px !h-18px !w-18px !rounded hover:!bg-2/60'
                 />
               </Tooltip>
             )}
@@ -210,7 +211,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
 
         {department.workspacePath && (
           <Tooltip content={department.workspacePath}>
-            <div className='flex items-center gap-6px px-8px py-4px rounded-8px bg-slate-800/40 border border-slate-700/50 text-10px text-slate-400 min-w-0'>
+            <div className='flex items-center gap-6px px-8px py-4px rounded-8px bg-2/40 border border-b-base/50 text-xs text-t-secondary min-w-0'>
               <FolderOpen size={12} style={{ color: accent.border }} className='shrink-0' />
               <span className='truncate font-mono'>{department.workspacePath}</span>
             </div>
@@ -223,7 +224,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
             size='mini'
             type='secondary'
             icon={<Plus size={11} />}
-            className='!text-9px !h-24px !rounded-6px flex-1 !bg-slate-800/60 !text-slate-300 !border-slate-700 hover:!border-slate-500'
+            className='!text-xs !h-24px !rounded-6px flex-1 !bg-2/60 !text-t-secondary !border-b-base hover:!border-b-light'
             onClick={(e) => {
               e.stopPropagation();
               onAddSubTeam?.(department.id);
@@ -236,7 +237,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
             size='mini'
             type='secondary'
             icon={<FolderPlus size={11} />}
-            className='!text-9px !h-24px !rounded-6px flex-1 !bg-slate-800/60 !text-slate-300 !border-slate-700 hover:!border-slate-500'
+            className='!text-xs !h-24px !rounded-6px flex-1 !bg-2/60 !text-t-secondary !border-b-base hover:!border-b-light'
             onClick={(e) => {
               e.stopPropagation();
               onAddProject?.(department.id);
@@ -248,13 +249,13 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
       </div>
 
       {/* Footer bar */}
-      <div className='px-10px py-4px bg-slate-950/60 border-t border-slate-800/80 text-9px font-mono text-slate-400 flex items-center justify-between'>
+      <div className='px-10px py-4px bg-2/60 border-t border-b-base/80 text-xs font-mono text-t-secondary flex items-center justify-between'>
         <div className='flex items-center gap-5px truncate'>
           <span
             className='size-5px rounded-full shrink-0'
             style={{ backgroundColor: isWorking ? accent.border : theme.borderColor }}
           />
-          <span className='truncate text-slate-300'>
+          <span className='truncate text-t-secondary'>
             {isWorking ? 'Department Active' : isCollapsed ? 'Branch Collapsed' : 'Ready'}
           </span>
         </div>
@@ -263,7 +264,7 @@ export const DepartmentNode: React.FC<{ data: DepartmentNodeData; selected?: boo
       <Handle
         type='source'
         position={sourceHandlePos}
-        className='!w-9px !h-9px !border-2 !border-slate-900 hover:!scale-125 transition-transform'
+        className='!w-9px !h-9px !border-2 !border-b-light hover:!scale-125 transition-transform'
         style={{ backgroundColor: accent.border }}
       />
     </div>

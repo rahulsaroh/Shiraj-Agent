@@ -147,7 +147,7 @@ const TreeNode: React.FC<{
         title={node.key}
       >
         {isOpen ? <Down theme='outline' size='13' /> : <Right theme='outline' size='13' />}
-        <span className='overflow-hidden text-ellipsis whitespace-nowrap text-13px text-t-primary'>{node.label}</span>
+        <span className='overflow-hidden text-ellipsis whitespace-nowrap text-sm text-t-primary'>{node.label}</span>
       </div>
       {isOpen &&
         node.children.map((child) => (
@@ -227,17 +227,17 @@ export const ScmChangesView: React.FC<{
         </div>
       )}
       {status?.degraded === true && (
-        <div data-scm-degraded className='px-8px py-4px text-12px text-warning'>
+        <div data-scm-degraded className='px-8px py-4px text-xs text-warning'>
           {t('conversation.explorer.scm.degraded')}
         </div>
       )}
       {status?.truncated === true && (
-        <div data-scm-truncated className='px-8px py-4px text-12px text-t-tertiary'>
+        <div data-scm-truncated className='px-8px py-4px text-xs text-t-tertiary'>
           {t('conversation.explorer.scm.truncated')}
         </div>
       )}
       {status && groups.length === 0 && (
-        <div className='px-8px py-4px text-13px text-t-secondary'>{t('conversation.explorer.scm.noChanges')}</div>
+        <div className='px-8px py-4px text-sm text-t-secondary'>{t('conversation.explorer.scm.noChanges')}</div>
       )}
       {groups.map((group) => {
         const bulk = bulkAction(group.id);
@@ -260,7 +260,7 @@ export const ScmChangesView: React.FC<{
         return (
           <div key={group.id} data-scm-group={group.id} className='group/scmgroup'>
             {showTitle && (
-              <div className='flex items-center px-8px pt-6px pb-2px text-12px text-t-tertiary uppercase'>
+              <div className='flex items-center px-8px pt-6px pb-2px text-xs text-t-tertiary uppercase'>
                 <span className='flex-1 min-w-0'>{t(`conversation.explorer.scm.groups.${group.id}`)}</span>
                 {discardTargets.length > 0 && (
                   <Button
@@ -299,7 +299,7 @@ export const ScmChangesView: React.FC<{
               </div>
             )}
             {group.id === 'blocked' && (
-              <div data-scm-blocked-hint className='px-8px pb-2px text-12px text-t-tertiary'>
+              <div data-scm-blocked-hint className='px-8px pb-2px text-xs text-t-tertiary'>
                 {t('conversation.explorer.scm.actions.blockedHint')}
               </div>
             )}

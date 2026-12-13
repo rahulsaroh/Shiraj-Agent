@@ -18,6 +18,13 @@
   "downloadFailed": "Error en la descarga",
   "imageLoadFailed": "Error al cargar la imagen",
   "scrollToBottom": "Ir al final",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "Anclas de mensajes de la conversación",
     "tickAria": "Ir al mensaje {{index}}",
@@ -125,5 +132,10 @@
     "output": "Salida",
     "loading": "Cargando...",
     "loadError": "Error al cargar la salida completa"
+  },
+  "runStatus": {
+    "stopped": "Detenido",
+    "interrupted": "Interrumpido",
+    "failed": "Fallido"
   }
 }

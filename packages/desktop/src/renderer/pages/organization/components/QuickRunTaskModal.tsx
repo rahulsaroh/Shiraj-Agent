@@ -58,7 +58,7 @@ export const QuickRunTaskModal: React.FC<QuickRunTaskModalProps> = ({ team, visi
       alignCenter
     >
       <div className='flex flex-col gap-12px'>
-        <div className='text-12px text-t-secondary'>
+        <div className='text-xs text-t-secondary'>
           Direct command will be received by the Lead agent of this department and delegated to specialists as needed.
         </div>
         <Input.TextArea
@@ -73,7 +73,7 @@ export const QuickRunTaskModal: React.FC<QuickRunTaskModalProps> = ({ team, visi
             }
           }}
         />
-        <div className='text-11px text-t-tertiary flex justify-between'>
+        <div className='text-xs text-t-tertiary flex justify-between'>
           <span>Press Cmd/Ctrl + Enter to dispatch</span>
           <span>Department: {team.departmentRole || 'General'}</span>
         </div>

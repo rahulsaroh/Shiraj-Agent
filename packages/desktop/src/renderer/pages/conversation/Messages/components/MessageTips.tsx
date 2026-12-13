@@ -168,9 +168,9 @@ const MessageTips: React.FC<{ message: IMessageTips }> = ({ message }) => {
                 <Collapse bordered={false} className='bg-transparent' defaultActiveKey={['technical-details']}>
                   <Collapse.Item
                     name='technical-details'
-                    header={<span className='text-12px text-t-tertiary'>{t('common.technical_details')}</span>}
+                    header={<span className='text-xs text-t-tertiary'>{t('common.technical_details')}</span>}
                   >
-                    <div className='text-t-tertiary text-12px whitespace-break-spaces [word-break:break-word]'>
+                    <div className='text-t-tertiary text-xs whitespace-break-spaces [word-break:break-word]'>
                       {detailParts.join('\n')}
                     </div>
                   </Collapse.Item>
@@ -199,7 +199,7 @@ const MessageTips: React.FC<{ message: IMessageTips }> = ({ message }) => {
     return (
       <div className='w-full'>
         <div className='p-x-12px p-y-4px'>
-          <div className='text-center text-13px text-t-secondary whitespace-break-spaces [word-break:break-word]'>
+          <div className='text-center text-sm text-t-secondary whitespace-break-spaces [word-break:break-word]'>
             {localizedTipBody}
           </div>
         </div>

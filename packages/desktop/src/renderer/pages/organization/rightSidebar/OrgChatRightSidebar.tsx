@@ -72,7 +72,7 @@ export const OrgChatRightSidebar: React.FC<OrgChatRightSidebarProps> = ({
         label: t('conversation.resizeChatPane', { defaultValue: 'Resize chat pane' }),
       })}
       <div className='h-54px px-14px border-b border-[var(--color-border-2)] bg-[var(--color-bg-2)] flex items-center justify-between shrink-0 select-none'>
-        <span className='text-14px font-semibold text-t-primary truncate'>
+        <span className='text-base font-semibold text-t-primary truncate'>
           {t('conversation.workspace.title', { defaultValue: 'Workspace' })}
         </span>
         <Tooltip content={t('common.collapse', { defaultValue: 'Collapse' })}>
@@ -88,7 +88,7 @@ export const OrgChatRightSidebar: React.FC<OrgChatRightSidebarProps> = ({
 
       <div className='px-12px py-10px border-b border-[var(--color-border-2)] bg-[var(--color-bg-2)]/40 flex flex-col gap-6px shrink-0'>
         <div className='flex items-center justify-between gap-8px min-w-0'>
-          <span className='text-13px font-semibold text-t-primary truncate' title={agentName}>
+          <span className='text-sm font-semibold text-t-primary truncate' title={agentName}>
             {agentName}
           </span>
           {agentRole && (

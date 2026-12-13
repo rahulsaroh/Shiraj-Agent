@@ -80,7 +80,7 @@ export const RecurrencePicker: React.FC<RecurrencePickerProps> = ({ value, onCha
 
         {type !== 'none' && (
           <>
-            <div className='flex items-center gap-4px text-12px'>
+            <div className='flex items-center gap-4px text-xs'>
               <span>{t('team.organization.commandCenter.recurrence.every', { defaultValue: 'Every' })}</span>
               <InputNumber
                 size={size}

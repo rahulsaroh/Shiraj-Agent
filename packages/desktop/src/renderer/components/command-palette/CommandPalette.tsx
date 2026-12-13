@@ -294,6 +294,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ visible, onClose
       maskClosable
       style={{ top: '10vh' }}
       unmountOnExit
+      title={t('common.commandPalette.searchPlaceholder')}
     >
       <div className='command-palette'>
         <div className='flex items-center gap-8px mb-12px'>
@@ -308,7 +309,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ visible, onClose
           />
         </div>
 
-        <div ref={listRef} className='max-h-[400px] overflow-y-auto'>
+        <div
+          ref={listRef}
+          className='max-h-[400px] overflow-y-auto'
+          tabIndex={0}
+          aria-label={t('common.commandPalette.searchPlaceholder')}
+        >
           {flatCommands.length === 0 ? (
             <div className='text-center py-24px text-t-secondary'>{t('common.commandPalette.noResults')}</div>
           ) : (

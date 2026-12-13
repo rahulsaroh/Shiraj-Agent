@@ -60,7 +60,7 @@ export const WorkspacePresetModal: React.FC<WorkspacePresetModalProps> = ({ visi
       className='w-[92vw] max-w-[580px]'
     >
       <div className='flex flex-col gap-12px'>
-        <div className='flex items-center justify-between text-12px text-t-secondary'>
+        <div className='flex items-center justify-between text-xs text-t-secondary'>
           <span>
             {t('conversation.workspacePresetDesc', {
               defaultValue: 'Choose a default output style for this workspace.',
@@ -87,9 +87,9 @@ export const WorkspacePresetModal: React.FC<WorkspacePresetModalProps> = ({ visi
               }`}
             >
               <Radio value={preset.id}>
-                <span className='font-600 text-13px text-t-primary'>{preset.label}</span>
+                <span className='font-600 text-sm text-t-primary'>{preset.label}</span>
               </Radio>
-              <div className='text-12px text-t-secondary pl-24px mt-2px'>{preset.description}</div>
+              <div className='text-xs text-t-secondary pl-24px mt-2px'>{preset.description}</div>
             </div>
           ))}
         </Radio.Group>

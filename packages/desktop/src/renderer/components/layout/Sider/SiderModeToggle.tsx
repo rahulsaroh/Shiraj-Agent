@@ -77,14 +77,14 @@ export const SiderModeToggle: React.FC<SiderModeToggleProps> = ({ collapsed, sid
               size='mini'
               onClick={() => handleSelectScope(tab.id)}
               className={classNames(
-                '!flex-1 !h-full !px-6px !py-0 flex items-center justify-center gap-6px rounded-6px text-12px border-none transition-all',
+                '!flex-1 !h-full !px-6px !py-0 flex items-center justify-center gap-6px rounded-6px text-xs border-none transition-all',
                 isActive
                   ? '!bg-[var(--color-bg-2)] !text-primary shadow-xs !font-semibold'
                   : '!bg-transparent !text-t-secondary hover:!text-t-primary hover:!bg-fill-3'
               )}
             >
               <tab.icon theme='outline' size={14} fill='currentColor' className='shrink-0' />
-              <span className='truncate text-12px'>{tab.label}</span>
+              <span className='truncate text-xs'>{tab.label}</span>
             </Button>
           </Tooltip>
         );

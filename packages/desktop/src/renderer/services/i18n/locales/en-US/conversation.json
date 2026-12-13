@@ -727,8 +727,8 @@
     "addFolder": "Add folder to project",
     "showSizes": "Show file sizes",
     "showDates": "Show modification dates",
-    "followAgentOn": "Follow agent: ON",
-    "followAgentOff": "Follow agent: OFF",
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF",
     "refreshFiles": "Refresh files",
     "refreshChanges": "Refresh changes",
     "collapseAll": "Collapse all",
@@ -764,7 +764,8 @@
       "placeholder": "Search files by name",
       "searching": "Searching…",
       "empty": "No files match",
-      "limitReached": "Showing first {{count}} — refine to narrow"
+      "limitReached": "Showing first {{count}} — refine to narrow",
+      "clearAction": "Clear search"
     },
     "scm": {
       "notARepository": "Not a version-controlled folder",

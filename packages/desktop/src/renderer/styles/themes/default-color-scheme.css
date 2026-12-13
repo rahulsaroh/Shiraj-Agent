@@ -9,7 +9,7 @@
   --aou-3: #a6eac5;
   --aou-4: #6bdaa1;
   --aou-5: #30c47d;
-  --aou-6: #00b359;
+  --aou-6: #007a3d; /* V2: darker accent for ≥4.5:1 text on light surfaces */
   --aou-7: #008f47;
   --aou-8: #006b35;
   --aou-9: #004723;
@@ -38,22 +38,22 @@
   --text-disabled: #9bb3a4; /* 禁用文字 */
 
   /* Semantic Colors - Light Mode */
-  --primary: #00b359;
-  --primary-rgb: 0, 179, 89;
-  --success: #00b359;
+  --primary: #007a3d; /* V2: darkened from #00b359 (2.77:1) */
+  --primary-rgb: 0, 122, 61;
+  --success: #007a3d;
   --warning: #ff7d00;
   --danger: #f53f3f;
-  --info: #00b359;
+  --info: #007a3d;
 
   /* Border Colors - Light Mode */
   --border-base: #e2ede6; /* 基础边框 */
   --border-light: #f0f5f2; /* 浅色边框 */
 
   /* Brand Colors - Light Mode */
-  --brand: #00b359; /* 品牌色 */
-  --brand-rgb: 0, 179, 89;
+  --brand: #007a3d; /* 品牌色 - V2 深色强调 */
+  --brand-rgb: 0, 122, 61;
   --brand-light: #e8f9f0; /* 品牌浅色背景 */
-  --brand-hover: #00963e; /* 品牌色悬停 */
+  --brand-hover: #006b35; /* 品牌色悬停 */
 
   /* Message & UI Component Colors - Light Mode */
   --message-user-bg: #e6f9ed; /* 用户消息背景 */
@@ -81,6 +81,29 @@
   --fill-white-to-black: #ffffff; /* 白到黑填充色 */
   --border-special: var(--bg-3); /* 特殊边框色 */
   --color-guid-agent-bar: #e2f4ea; /* 首页 Agent 选择条背景 - 亮色 */
+  /* V2 design tokens - light */
+  --accent: #007a3d;
+  --accent-rgb: 0, 122, 61;
+  --accent-soft: #e8f9f0;
+  --accent-text: #ffffff; /* text on filled accent */
+  /* V7: was #52705f — only 4.29:1 on tinted fills (#e0e5e4). Map to
+     secondary #405749 (6.16:1 worst case) so tertiary timestamps/hints pass AA. */
+  --text-tertiary: #405749;
+  --surface-1: #f7faf8;
+  --surface-2: #f0f5f2;
+  --surface-3: #e2ede6;
+  --border-subtle: #e2ede6;
+  --border-strong: #5c7a68; /* V2: ≥3:1 UI boundary (was #adceba at 1.71:1) */
+  --success-text: #007a3d;
+  --warning-text: #b45309;
+  /* V7: dark ink for text placed ON filled --warning (white on #ff7d00 = 2.6:1,
+     on dark #ffb300 = 1.79:1 — both fail AA). */
+  --warning-ink: #201503;
+  --danger-text: #c81e1e;
+  --info-text: #007a3d;
+  --neutral-400: #81a491;
+  --neutral-500: #52705f;
+  --neutral-600: #405749;
 }
 
 /* Dark Mode */
@@ -163,6 +186,27 @@
   --fill-0: rgba(0, 230, 118, 0.08); /* 填充色 0 - 半透明翡翠绿光感 */
   --fill-white-to-black: #050807; /* 白到黑填充色 */
   --border-special: #00e676; /* 特殊高亮翡翠绿边框 */
+  /* V2 design tokens - dark */
+  --accent: #00e676;
+  --accent-rgb: 0, 230, 118;
+  --accent-soft: rgba(0, 230, 118, 0.12);
+  --accent-text: #05140b;
+  /* V7: was #6f9c84; raise to secondary #9eb3a6 so tertiary text clears AA on dark surfaces. */
+  --text-tertiary: #9eb3a6;
+  --surface-1: #070c0a;
+  --surface-2: #0b120e;
+  --surface-3: #14221a;
+  --border-subtle: #14221a;
+  --border-strong: #517a63; /* V2: ≥3:1 UI boundary (was #253e31 at 1.74:1) */
+  --success-text: #00e676;
+  --warning-text: #ffb300;
+  /* V7: dark ink for text ON filled --warning (white = 1.79:1 on #ffb300). */
+  --warning-ink: #201503;
+  --danger-text: #ff5252;
+  --info-text: #00e676;
+  --neutral-400: #6f9c84;
+  --neutral-500: #9eb3a6;
+  --neutral-600: #c9d8cf;
 }
 
 /* Warm Notebook Mode (off-white, warm paper, reduced blue light) */
@@ -189,4 +233,22 @@
   --fill-white-to-black: #faf5eb;
   --text-0: #2b231a;
   --brand-rgb: 179, 89, 23;
+  /* V2 design tokens - notebook (inherits light surfaces/text; accent warm) */
+  --accent: #964810;
+  --accent-rgb: 150, 72, 16;
+  --accent-soft: #f4e4d2;
+  --accent-text: #ffffff;
+  /* V7: was #7a6650 (3.93:1 on warm paper). Map to secondary #5c4e3e (6.43:1 on #eee5d5). */
+  --text-tertiary: #5c4e3e;
+  --border-subtle: #e8dcc8;
+  --border-strong: #9c8a70; /* V2: ≥3:1 UI boundary (was #bfab8c at 2.23:1) */
+  --success-text: #5a7429; /* V7: darkened from #5f7a2e (4.48:1) to clear 4.5:1 on warm paper */
+  --warning-text: #b45309;
+  /* V7: dark ink for text ON filled --warning (#c47200: 4.6:1 vs 3.65:1 white). */
+  --warning-ink: #201503;
+  --danger-text: #b91c1c;
+  --info-text: #964810;
+  --neutral-400: #a08b74;
+  --neutral-500: #7a6650;
+  --neutral-600: #5c4e3e;
 }

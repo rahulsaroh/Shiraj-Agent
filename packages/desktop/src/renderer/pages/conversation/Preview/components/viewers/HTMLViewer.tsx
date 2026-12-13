@@ -327,7 +327,7 @@ const HTMLPreview: React.FC<HTMLPreviewProps> = ({ content, file_path, hideToolb
             {/* 编辑按钮 */}
             <button
               onClick={handleToggleEdit}
-              className={`px-12px py-4px rd-4px text-12px transition-colors ${editMode ? 'bg-primary text-white' : 'bg-bg-3 text-t-primary hover:bg-bg-4'}`}
+              className={`px-12px py-4px rd-4px text-xs transition-colors ${editMode ? 'bg-primary text-white' : 'bg-bg-3 text-t-primary hover:bg-bg-4'}`}
             >
               {editMode ? `💾 ${t('common.save')}` : `✏️ ${t('common.edit')}`}
             </button>
@@ -335,7 +335,7 @@ const HTMLPreview: React.FC<HTMLPreviewProps> = ({ content, file_path, hideToolb
             {/* 元素选择器按钮 */}
             <button
               onClick={handleToggleInspector}
-              className={`px-12px py-4px rd-4px text-12px transition-colors ${inspectorMode ? 'bg-primary text-white' : 'bg-bg-3 text-t-primary hover:bg-bg-4'}`}
+              className={`px-12px py-4px rd-4px text-xs transition-colors ${inspectorMode ? 'bg-primary text-white' : 'bg-bg-3 text-t-primary hover:bg-bg-4'}`}
               title={t('preview.html.inspectorTooltip')}
             >
               🔍 {inspectorMode ? t('preview.html.inspecting') : t('preview.html.inspectorButton')}
@@ -343,7 +343,7 @@ const HTMLPreview: React.FC<HTMLPreviewProps> = ({ content, file_path, hideToolb
 
             {/* 选中的元素路径 */}
             {selectedElement && (
-              <div className='text-12px text-t-secondary ms-8px'>
+              <div className='text-xs text-t-secondary ms-8px'>
                 {t('preview.html.selectedLabel')} <code className='bg-bg-3 px-4px rd-2px'>{selectedElement.path}</code>
               </div>
             )}
@@ -369,7 +369,7 @@ const HTMLPreview: React.FC<HTMLPreviewProps> = ({ content, file_path, hideToolb
                 <polyline points='7 10 12 15 17 10' />
                 <line x1='12' y1='15' x2='12' y2='3' />
               </svg>
-              <span className='text-12px text-t-secondary'>{t('common.download')}</span>
+              <span className='text-xs text-t-secondary'>{t('common.download')}</span>
             </button>
           </div>
         </div>
@@ -422,13 +422,13 @@ const HTMLPreview: React.FC<HTMLPreviewProps> = ({ content, file_path, hideToolb
           onClick={(e) => e.stopPropagation()}
         >
           <div
-            className='px-12px py-6px text-13px text-t-primary hover:bg-bg-2 cursor-pointer transition-colors'
+            className='px-12px py-6px text-sm text-t-primary hover:bg-bg-2 cursor-pointer transition-colors'
             onClick={() => handleCopyHTML(contextMenu.element.html)}
           >
             📋 {t('preview.html.copyElementHtml')}
           </div>
           <div
-            className='px-12px py-6px text-13px text-t-primary hover:bg-bg-2 cursor-pointer transition-colors'
+            className='px-12px py-6px text-sm text-t-primary hover:bg-bg-2 cursor-pointer transition-colors'
             onClick={() => {
               logger.info('[HTMLPreview] Element info:', contextMenu.element);
               messageApi.info(t('preview.html.printedToConsole'));

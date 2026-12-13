@@ -85,8 +85,8 @@ const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
       title={title}
       hint={hint}
     >
-      {loading && <div className='px-10px py-12px text-13px text-t-secondary'>{loadingText}</div>}
-      {!loading && items.length === 0 && <div className='px-10px py-12px text-13px text-t-secondary'>{emptyText}</div>}
+      {loading && <div className='px-10px py-12px text-sm text-t-secondary'>{loadingText}</div>}
+      {!loading && items.length === 0 && <div className='px-10px py-12px text-sm text-t-secondary'>{emptyText}</div>}
       {!loading &&
         items.map((item, index) => (
           <button
@@ -113,18 +113,18 @@ const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
               <div className='min-w-0 flex items-baseline gap-10px'>
                 <div
                   className={classNames(
-                    'text-14px whitespace-nowrap',
+                    'text-base whitespace-nowrap',
                     index === activeIndex ? 'text-t-primary font-semibold' : 'text-t-primary font-medium'
                   )}
                 >
                   {renderLabel(item)}
                 </div>
-                {item.description && <div className='text-12px text-t-secondary truncate'>{item.description}</div>}
+                {item.description && <div className='text-xs text-t-secondary truncate'>{item.description}</div>}
               </div>
               {item.badge && (
                 <span
                   className={classNames(
-                    'text-10px rounded-999px px-6px py-1px shrink-0',
+                    'text-xs rounded-999px px-6px py-1px shrink-0',
                     index === activeIndex
                       ? 'text-t-primary bg-[var(--color-bg-1)]'
                       : 'text-t-secondary bg-[var(--color-bg-1)]'

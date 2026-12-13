@@ -69,7 +69,7 @@ export const SiderMemberRow: React.FC<SiderMemberRowProps> = ({
         }
       }}
       className={classNames(
-        'group flex items-center justify-between px-6px py-3px rounded text-12px select-none cursor-pointer hover:bg-fill-2 transition-colors',
+        'group flex items-center justify-between px-6px py-3px rounded text-xs select-none cursor-pointer hover:bg-fill-2 transition-colors',
         isSelected
           ? 'bg-[rgba(var(--primary-6),0.10)] text-t-primary border border-[rgba(var(--primary-6),0.20)]'
           : 'text-t-secondary'
@@ -117,17 +117,17 @@ export const SiderMemberRow: React.FC<SiderMemberRowProps> = ({
             <Robot size={14} theme='outline' />
           </span>
         </Tooltip>
-        <span className='truncate text-12px font-medium' title={displayName}>
+        <span className='truncate text-xs font-medium' title={displayName}>
           {displayName}
         </span>
       </div>
       <div className='flex items-center gap-4px shrink-0'>
         {status !== 'idle' && status !== 'dormant' && (
-          <span className='text-10px' style={{ color: statusColor }}>
+          <span className='text-xs' style={{ color: statusColor }}>
             {statusLabel}
           </span>
         )}
-        <span className='text-10px text-t-tertiary truncate max-w-100px'>{member.title || member.role}</span>
+        <span className='text-xs text-t-tertiary truncate max-w-100px'>{member.title || member.role}</span>
         {onEditMember && (
           <Tooltip content={t('team.organization.editTeammate', { defaultValue: 'Edit teammate & knowledge' })}>
             <Button

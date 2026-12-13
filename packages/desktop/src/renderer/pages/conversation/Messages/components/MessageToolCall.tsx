@@ -84,8 +84,8 @@ const MessageToolCall: React.FC<{ message: IMessageToolCall }> = ({ message }) =
           }
           onClick={hasDetail ? () => setExpanded(!expanded) : undefined}
         >
-          <span className='font-medium text-13px'>{normalized.name}</span>
-          {normalized.description && <span className='m-l-4px opacity-80 text-13px'>{normalized.description}</span>}
+          <span className='font-medium text-sm'>{normalized.name}</span>
+          {normalized.description && <span className='m-l-4px opacity-80 text-sm'>{normalized.description}</span>}
         </span>
         {hasDetail && (
           <span

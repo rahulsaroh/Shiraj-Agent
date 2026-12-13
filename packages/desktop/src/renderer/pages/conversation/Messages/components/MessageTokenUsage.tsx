@@ -42,8 +42,8 @@ const MessageTokenUsage: React.FC<MessageTokenUsageProps> = ({ tokenUsage, class
   }, [total, input, output, cache, locale, t]);
 
   const popoverContent = (
-    <div className='p-8px min-w-180px text-12px'>
-      <div className='font-semibold text-13px text-t-primary mb-6px pb-4px border-b border-b-border'>
+    <div className='p-8px min-w-180px text-xs'>
+      <div className='font-semibold text-sm text-t-primary mb-6px pb-4px border-b border-b-border'>
         {t('conversation.contextUsage.replyTokens', 'Reply tokens')}
       </div>
       <div className='flex flex-col gap-4px'>
@@ -100,7 +100,7 @@ const MessageTokenUsage: React.FC<MessageTokenUsageProps> = ({ tokenUsage, class
     <Popover content={popoverContent} position='top' trigger='hover'>
       <div
         data-testid='message-token-usage'
-        className={`inline-flex items-center text-11px text-t-secondary select-none px-6px py-2px rounded-4px bg-fill-1 hover:bg-fill-2 transition-colors cursor-pointer ${className}`}
+        className={`inline-flex items-center text-xs text-t-secondary select-none px-6px py-2px rounded-4px bg-fill-1 hover:bg-fill-2 transition-colors cursor-pointer ${className}`}
       >
         <span>
           {tokenUsage.estimated ? '≈ ' : ''}

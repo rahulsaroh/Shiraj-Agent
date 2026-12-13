@@ -72,8 +72,8 @@ export const OrgMasterFolderModal: React.FC<OrgMasterFolderModalProps> = ({ visi
   return (
     <Modal
       title={
-        <div className='flex items-center gap-8px text-15px font-bold'>
-          <FolderClose size={20} className='text-amber-500' />
+        <div className='flex items-center gap-8px text-base font-bold'>
+          <FolderClose size={20} className='text-warning' />
           <span>Organization Master Workspace Folder</span>
         </div>
       }
@@ -100,14 +100,14 @@ export const OrgMasterFolderModal: React.FC<OrgMasterFolderModalProps> = ({ visi
         />
 
         <div className='flex flex-col gap-6px'>
-          <label className='text-12px font-medium text-t-primary flex items-center justify-between'>
+          <label className='text-xs font-medium text-t-primary flex items-center justify-between'>
             <span>Master Workspace Directory</span>
             {currentMaster ? (
-              <span className='text-10px font-mono text-emerald-500 flex items-center gap-4px'>
+              <span className='text-xs font-mono text-primary flex items-center gap-4px'>
                 <CheckOne size={12} /> Currently Configured
               </span>
             ) : (
-              <span className='text-10px font-mono text-amber-500'>Required for File Access</span>
+              <span className='text-xs font-mono text-warning'>Required for File Access</span>
             )}
           </label>
 
@@ -116,14 +116,14 @@ export const OrgMasterFolderModal: React.FC<OrgMasterFolderModalProps> = ({ visi
               value={selectedPath}
               readOnly
               placeholder='Click Browse to select master organization folder...'
-              className='flex-1 !text-12px !font-mono'
+              className='flex-1 !text-xs !font-mono'
             />
             <Button
               type='primary'
               icon={<FolderOpen size={14} />}
               loading={loading}
               onClick={() => void handleBrowseFolder()}
-              className='!rounded-8px !text-12px !px-12px shrink-0'
+              className='!rounded-8px !text-xs !px-12px shrink-0'
             >
               Browse
             </Button>
@@ -132,7 +132,7 @@ export const OrgMasterFolderModal: React.FC<OrgMasterFolderModalProps> = ({ visi
 
         {recentWorkspaces.length > 0 && (
           <div className='flex flex-col gap-6px'>
-            <span className='text-11px font-mono text-t-tertiary uppercase tracking-wider'>Recent Directories</span>
+            <span className='text-xs font-mono text-t-tertiary uppercase tracking-wider'>Recent Directories</span>
             <div className='flex flex-col gap-4px max-h-120px overflow-y-auto pr-4px'>
               {recentWorkspaces.slice(0, 4).map((recent) => (
                 <Button
@@ -143,7 +143,7 @@ export const OrgMasterFolderModal: React.FC<OrgMasterFolderModalProps> = ({ visi
                     setSelectedPath(recent);
                     void handleBrowseFolder(recent);
                   }}
-                  className={`!justify-start !text-left !text-11px !font-mono !p-8px !h-auto rounded-6px border transition-colors truncate ${
+                  className={`!justify-start !text-left !text-xs !font-mono !p-8px !h-auto rounded-6px border transition-colors truncate ${
                     selectedPath === recent
                       ? '!bg-primary-light-1 !border-primary !text-primary font-medium'
                       : '!bg-fill-1 !border-[var(--color-border-2)] !text-t-secondary hover:!bg-fill-2'
@@ -156,11 +156,11 @@ export const OrgMasterFolderModal: React.FC<OrgMasterFolderModalProps> = ({ visi
           </div>
         )}
 
-        <div className='p-12px rounded-8px bg-fill-2 border border-[var(--color-border-2)] flex flex-col gap-6px text-11px text-t-secondary'>
+        <div className='p-12px rounded-8px bg-fill-2 border border-[var(--color-border-2)] flex flex-col gap-6px text-xs text-t-secondary'>
           <span className='font-semibold text-t-primary flex items-center gap-4px'>
             <Info size={13} className='text-primary' /> Automatic Subfolder Scaffolding:
           </span>
-          <div className='font-mono text-10px flex flex-col gap-2px text-t-tertiary pl-16px'>
+          <div className='font-mono text-xs flex flex-col gap-2px text-t-tertiary pl-16px'>
             <div>
               <FolderClose size={12} className='text-t-secondary shrink-0' /> [Master Folder] /
             </div>
@@ -173,7 +173,7 @@ export const OrgMasterFolderModal: React.FC<OrgMasterFolderModalProps> = ({ visi
               project repositories)
             </div>
           </div>
-          <span className='text-10px text-t-tertiary'>
+          <span className='text-xs text-t-tertiary'>
             Subsequent department, team, and project folders will be verified against this master root to guarantee
             security and organization boundaries.
           </span>

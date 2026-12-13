@@ -70,7 +70,7 @@ const MessageAcpTerminalOutput: React.FC<{ message: IMessageAcpTerminalOutput }>
       <div className='flex items-center gap-2 mb-2 min-w-0'>
         <code
           dir='ltr'
-          className='text-13px font-mono text-t-primary truncate flex-1'
+          className='text-sm font-mono text-t-primary truncate flex-1'
           data-testid='terminal-card-command'
         >
           $ {content.command}

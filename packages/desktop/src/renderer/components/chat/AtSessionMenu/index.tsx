@@ -62,7 +62,7 @@ const AtSessionMenu: React.FC<AtSessionMenuProps> = ({
       onReachEnd={onReachEnd}
     >
       {items.length === 0 ? (
-        <div className='px-12px py-10px text-12px text-t-secondary'>{loading ? loadingText : emptyText}</div>
+        <div className='px-12px py-10px text-xs text-t-secondary'>{loading ? loadingText : emptyText}</div>
       ) : (
         <>
           {items.map((item, index) => {
@@ -85,15 +85,15 @@ const AtSessionMenu: React.FC<AtSessionMenuProps> = ({
                   onSelectItem(item);
                 }}
               >
-                <div className='text-13px font-medium text-t-primary'>{item.name}</div>
-                <div className='text-12px text-t-secondary break-all'>{subtitle}</div>
+                <div className='text-sm font-medium text-t-primary'>{item.name}</div>
+                <div className='text-xs text-t-secondary break-all'>{subtitle}</div>
               </div>
             );
           })}
           {/* A page in flight behind rows already on screen. Not `role=option`:
               it is not selectable, and counting it as one would shift the
               keyboard indices. */}
-          {loading && <div className='px-12px py-8px text-12px text-t-secondary shrink-0'>{loadingText}</div>}
+          {loading && <div className='px-12px py-8px text-xs text-t-secondary shrink-0'>{loadingText}</div>}
         </>
       )}
     </MentionMenuShell>

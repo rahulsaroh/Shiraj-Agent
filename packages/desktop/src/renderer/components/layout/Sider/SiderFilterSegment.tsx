@@ -49,15 +49,14 @@ export const SiderFilterSegment: React.FC<SiderFilterSegmentProps> = ({
               size='mini'
               onClick={() => onChange(opt.key)}
               className={classNames(
-                '!h-24px !px-10px !py-0 inline-flex items-center justify-center gap-4px text-11px leading-none shrink-0',
+                '!h-24px !px-10px !py-0 inline-flex items-center justify-center gap-4px text-xs leading-none shrink-0',
                 isSelected ? `${styles.filterPillActive} !font-semibold` : `${styles.filterPill} !font-medium`
               )}
               aria-pressed={isSelected}
-              aria-label={opt.key === 'active' ? `${opt.label} ${opt.count}` : undefined}
             >
               <span className='capitalize leading-none'>{opt.label}</span>
               {(opt.key === 'active' || (opt.count > 0 && !isSelected)) && (
-                <span className='text-10px leading-none opacity-65 tabular-nums'>{opt.count}</span>
+                <span className='text-xs leading-none opacity-65 tabular-nums'>{opt.count}</span>
               )}
             </Button>
           </Tooltip>

@@ -128,7 +128,7 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
     const leadingMark = resolveConversationLeadingMark(conversation, assistantInfo, logos);
     if (leadingMark.kind === 'emoji') {
       return (
-        <span className={classNames('text-16px leading-none flex-shrink-0', composedClass)}>{leadingMark.value}</span>
+        <span className={classNames('text-lg leading-none flex-shrink-0', composedClass)}>{leadingMark.value}</span>
       );
     }
     if (leadingMark.kind === 'image') {
@@ -220,7 +220,7 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
           {
             'hover:bg-fill-3': !batchMode && !selected,
             // Selected: light accent-soft tint + 2px accent bar on the left edge (V3)
-            'bg-primary/10 ring-1 ring-inset ring-primary/30 shadow-[inset_2px_0_0_var(--primary)]': selected,
+            'bg-accent-soft ring-1 ring-inset ring-primary/30 shadow-[inset_2px_0_0_var(--primary)]': selected,
             'bg-[rgba(var(--primary-6),0.08)]': batchMode && checked,
           }
         )}
@@ -278,7 +278,7 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
             popupHoverStay={false}
             position='top'
           >
-            <div className='chat-history__item-name overflow-hidden text-ellipsis flex items-center gap-4px w-full text-14px font-[500] lh-24px whitespace-nowrap min-w-0 text-t-primary'>
+            <div className='chat-history__item-name overflow-hidden text-ellipsis flex items-center gap-4px w-full text-base font-[500] lh-24px whitespace-nowrap min-w-0 text-t-primary'>
               <span className='block overflow-hidden text-ellipsis whitespace-nowrap min-w-0'>{conversation.name}</span>
               {forkLineage && (
                 <Tooltip

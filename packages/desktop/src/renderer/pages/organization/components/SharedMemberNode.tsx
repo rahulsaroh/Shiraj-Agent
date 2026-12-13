@@ -35,7 +35,7 @@ export const SharedMemberNode: React.FC<{ data: SharedMemberNodeData; selected?:
       <Handle
         type='target'
         position={data.orientation === 'LR' ? Position.Left : Position.Top}
-        className='!bg-indigo-400 !w-8px !h-8px !border-2 !border-slate-900 hover:!scale-125 transition-transform'
+        className='!bg-info !w-8px !h-8px !border-2 !border-b-light hover:!scale-125 transition-transform'
       />
       {data.isCollapsed ? (
         <div className='w-220px rounded-8px border border-solid border-line bg-bg-2 p-8px text-t-primary'>

@@ -254,13 +254,13 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
     >
       <div className='flex flex-col gap-10px'>
         <div className='flex flex-col gap-4px'>
-          <span className='text-12px text-t-secondary'>
+          <span className='text-xs text-t-secondary'>
             {t('team.organization.projectName', { defaultValue: 'Project name' })}
           </span>
           <Input value={name} onChange={setName} autoFocus />
         </div>
         <div className='flex flex-col gap-4px'>
-          <span className='text-12px text-t-secondary'>
+          <span className='text-xs text-t-secondary'>
             {t('team.organization.department', { defaultValue: 'Department' })}
           </span>
           <Select value={departmentId} onChange={setDepartmentId}>
@@ -272,7 +272,7 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
           </Select>
         </div>
         <div className='flex flex-col gap-4px'>
-          <span className='text-12px text-t-secondary'>{t('team.organization.teammates')}</span>
+          <span className='text-xs text-t-secondary'>{t('team.organization.teammates')}</span>
           <Select
             mode='multiple'
             value={memberIds}
@@ -289,7 +289,7 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
           </Select>
         </div>
         <div className='flex flex-col gap-4px'>
-          <span className='text-12px text-t-secondary'>
+          <span className='text-xs text-t-secondary'>
             {t('team.create.selectOneLeader', { defaultValue: 'Lead Assistant' })}
           </span>
           <Select
@@ -306,7 +306,7 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
           </Select>
         </div>
         <div className='flex flex-col gap-4px'>
-          <span className='text-12px text-t-secondary'>{t('common.model', { defaultValue: 'Model' })}</span>
+          <span className='text-xs text-t-secondary'>{t('common.model', { defaultValue: 'Model' })}</span>
           <Select
             value={modelId}
             onChange={setModelId}
@@ -324,7 +324,7 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
         </div>
         <div className='flex flex-col gap-4px'>
           <div className='flex items-center justify-between'>
-            <span className='text-12px text-t-secondary'>
+            <span className='text-xs text-t-secondary'>
               {t('team.organization.folder', { defaultValue: 'Folder / codebase path' })} (
               {folderPaths.filter((folderPath) => folderPath.trim()).length})
             </span>
@@ -333,7 +333,7 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
                 size='mini'
                 type='text'
                 onClick={() => setFolderPaths([getDefaultProjectPath(masterRoot, name)])}
-                className='!text-10px !h-20px !px-4px text-primary'
+                className='!text-xs !h-20px !px-4px text-primary'
               >
                 Auto-scaffold in Master Root
               </Button>
@@ -383,26 +383,26 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
             </Button>
           </div>
           {pathScopeError ? (
-            <span className='text-10px text-red-500 font-mono'>{pathScopeError}</span>
+            <span className='text-xs text-danger font-mono'>{pathScopeError}</span>
           ) : masterRoot ? (
-            <span className='text-10px text-t-tertiary truncate'>
+            <span className='text-xs text-t-tertiary truncate'>
               Must reside inside master folder: <code className='text-primary'>{masterRoot}</code>
             </span>
           ) : null}
-          <span className='text-11px text-t-tertiary'>
+          <span className='text-xs text-t-tertiary'>
             {t('team.organization.folderHint', {
               defaultValue: 'Assign a folder so agents can work in this codebase.',
             })}
           </span>
         </div>
         <div className='flex flex-col gap-4px'>
-          <span className='text-12px text-t-secondary'>
+          <span className='text-xs text-t-secondary'>
             {t('team.organization.description', { defaultValue: 'Description' })}
           </span>
           <Input.TextArea value={description} onChange={setDescription} rows={2} />
         </div>
         <div className='flex flex-col gap-4px'>
-          <span className='text-12px text-t-secondary'>Status</span>
+          <span className='text-xs text-t-secondary'>Status</span>
           <Select value={status} onChange={(value) => setStatus(value as NonNullable<OrgProject['status']>)}>
             <Select.Option value='active'>
               {t('team.organization.statusActive', { defaultValue: 'Active' })}

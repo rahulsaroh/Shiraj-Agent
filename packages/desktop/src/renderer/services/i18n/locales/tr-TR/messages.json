@@ -18,6 +18,13 @@
   "downloadFailed": "İndirme başarısız",
   "imageLoadFailed": "Görüntü yüklenemedi",
   "scrollToBottom": "Aşağı kaydır",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "Sohbet mesajı bağlantı noktaları",
     "tickAria": "{{index}}. mesaja git",
@@ -125,5 +132,10 @@
     "output": "Çıktı",
     "loading": "Yükleniyor...",
     "loadError": "Tam çıktı yüklenemedi"
+  },
+  "runStatus": {
+    "stopped": "Durduruldu",
+    "interrupted": "Kesildi",
+    "failed": "Başarısız"
   }
 }

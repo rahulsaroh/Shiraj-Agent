@@ -760,7 +760,8 @@
       "placeholder": "Rechercher des fichiers par nom",
       "searching": "Recherche…",
       "empty": "Aucun fichier correspondant",
-      "limitReached": "Affichage des {{count}} premiers — affinez la recherche"
+      "limitReached": "Affichage des {{count}} premiers — affinez la recherche",
+      "clearAction": "Effacer la recherche"
     },
     "scm": {
       "notARepository": "Ce dossier n'est pas sous gestion de version",
@@ -849,8 +850,8 @@
     "copyFailed": "Échec de la copie du chemin",
     "showSizes": "Afficher la taille des fichiers",
     "showDates": "Afficher les dates",
-    "followAgentOn": "Suivi de l'activité de l'agent (dépliage auto)",
-    "followAgentOff": "Suivi de l'agent désactivé"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "En cours",

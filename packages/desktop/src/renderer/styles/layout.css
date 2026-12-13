@@ -86,9 +86,9 @@
   border: 1px solid var(--color-border-2);
   border-radius: 9999px;
   transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
+    background-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
 }
 
 .chat-filter-chip:hover {
@@ -98,8 +98,13 @@
 }
 
 .chat-filter-chip[aria-pressed='true'] {
-  background: var(--primary);
-  color: var(--bg-base);
+  /* V7: solid --primary with bg-base text fails AA in notebook
+     (#faf5eb on #b35917 = 4.43:1) and dark (bg-base #050807 on #00e676
+     passes but the filled chip is heavy). Use the accent-soft tint +
+     brand-hover text pattern (same as Sider .filterPillActive) — ≥4.5:1
+     in every theme. !important beats .arco-btn-text's primary-6 color. */
+  background: var(--accent-soft) !important;
+  color: var(--brand-hover) !important;
   border-color: var(--primary);
   font-weight: 600;
 }
@@ -113,17 +118,17 @@
 .chat-history__item,
 .settings-sider__item {
   transition:
-    padding 0.2s ease,
-    margin 0.2s ease,
-    background-color 0.2s ease;
+    padding var(--motion-slow) var(--motion-ease),
+    margin var(--motion-slow) var(--motion-ease),
+    background-color var(--motion-base) var(--motion-ease);
 }
 
 .chat-history__item-name,
 .chat-history__item-editor,
 .settings-sider__item-label {
   transition:
-    opacity 0.25s ease,
-    transform 0.25s ease;
+    opacity var(--motion-slow) var(--motion-ease),
+    transform var(--motion-slow) var(--motion-ease);
   transform-origin: left center;
 }
 
@@ -141,10 +146,10 @@
 .chat-history__placeholder,
 .chat-history__section {
   transition:
-    opacity 0.3s ease,
-    max-height 0.3s ease,
-    margin 0.3s ease,
-    padding 0.3s ease;
+    opacity var(--motion-slow) var(--motion-ease),
+    max-height var(--motion-slow) var(--motion-ease),
+    margin var(--motion-slow) var(--motion-ease),
+    padding var(--motion-slow) var(--motion-ease);
 }
 
 .chat-history__placeholder {
@@ -187,6 +192,44 @@
   .chat-history__placeholder,
   .chat-history__section {
     transition: none;
+  }
+}
+
+/* Message appear (V6): fade + 4px rise on mount, token duration/easing.
+   Gated by prefers-reduced-motion → opacity-only (no rise), and by .no-motion
+   on the scroller so restoring a saved session doesn't replay the rise for
+   every historical message on initial load. */
+@keyframes message-appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes message-appear-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.message-item {
+  animation: message-appear var(--motion-base) var(--motion-ease) backwards;
+}
+
+.no-motion .message-item {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-item {
+    animation-name: message-appear-fade;
   }
 }
 

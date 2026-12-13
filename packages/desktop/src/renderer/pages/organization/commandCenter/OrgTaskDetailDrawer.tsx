@@ -278,10 +278,10 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
         )}
 
         <div>
-          <Typography.Text type='secondary' className='text-12px'>
+          <Typography.Text type='secondary' className='text-xs'>
             {t('team.organization.commandCenter.fields.description', { defaultValue: 'Description' })}
           </Typography.Text>
-          <div className='mt-4px text-13px whitespace-pre-wrap'>
+          <div className='mt-4px text-sm whitespace-pre-wrap'>
             {task.description ||
               t('team.organization.commandCenter.noDescription', { defaultValue: 'No description provided.' })}
           </div>
@@ -289,7 +289,7 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
 
         <div className='grid grid-cols-2 gap-12px'>
           <div>
-            <Typography.Text type='secondary' className='text-12px'>
+            <Typography.Text type='secondary' className='text-xs'>
               {t('team.organization.commandCenter.fields.owner', { defaultValue: 'Owner' })}
             </Typography.Text>
             <Select
@@ -312,7 +312,7 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
           </div>
 
           <div>
-            <Typography.Text type='secondary' className='text-12px'>
+            <Typography.Text type='secondary' className='text-xs'>
               {t('team.organization.commandCenter.fields.priority', { defaultValue: 'Priority' })}
             </Typography.Text>
             <Select
@@ -332,7 +332,7 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
           </div>
 
           <div>
-            <Typography.Text type='secondary' className='text-12px'>
+            <Typography.Text type='secondary' className='text-xs'>
               {t('team.organization.commandCenter.fields.dueDate', { defaultValue: 'Due Date' })}
             </Typography.Text>
             <DatePicker
@@ -345,7 +345,7 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
           </div>
 
           <div>
-            <Typography.Text type='secondary' className='text-12px'>
+            <Typography.Text type='secondary' className='text-xs'>
               {t('team.organization.commandCenter.fields.project', { defaultValue: 'Project' })}
             </Typography.Text>
             <Select
@@ -371,7 +371,7 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
         </div>
 
         <div>
-          <Typography.Text type='secondary' className='text-12px'>
+          <Typography.Text type='secondary' className='text-xs'>
             {t('team.organization.commandCenter.fields.recurrence', { defaultValue: 'Recurrence' })}
           </Typography.Text>
           <div className='mt-4px'>
@@ -383,7 +383,7 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
         </div>
 
         <div>
-          <Typography.Text type='secondary' className='text-12px'>
+          <Typography.Text type='secondary' className='text-xs'>
             {t('team.organization.commandCenter.fields.dependencies', { defaultValue: 'Dependencies' })}
           </Typography.Text>
           <Select
@@ -420,13 +420,13 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
 
         <div>
           <div className='flex items-center justify-between mb-6px'>
-            <Typography.Text type='secondary' className='text-12px flex items-center gap-6px'>
+            <Typography.Text type='secondary' className='text-xs flex items-center gap-6px'>
               <LinkOne size={13} />
               {t('team.organization.commandCenter.fields.deliverables', { defaultValue: 'Deliverables' })}
             </Typography.Text>
           </div>
           {validatedDeliverables.length === 0 ? (
-            <div className='text-12px text-t-tertiary mb-8px'>
+            <div className='text-xs text-t-tertiary mb-8px'>
               {task.status === 'completed'
                 ? t('team.organization.commandCenter.noDeliverableCompleted', {
                     defaultValue: 'Completed without an attached deliverable.',
@@ -445,10 +445,10 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
                   <div className='flex items-center gap-8px min-w-0'>
                     {d.type === 'folder' ? <FolderOpen size={14} /> : <FileText size={14} />}
                     <div className='min-w-0'>
-                      <div className='text-12px font-medium truncate'>{d.label}</div>
-                      {d.path && <div className='text-11px text-t-tertiary truncate'>{d.path}</div>}
+                      <div className='text-xs font-medium truncate'>{d.label}</div>
+                      {d.path && <div className='text-xs text-t-tertiary truncate'>{d.path}</div>}
                       {d.validated && d.exists === false && (
-                        <div className='text-11px text-red-500'>
+                        <div className='text-xs text-danger'>
                           {d.validationError ||
                             t('team.organization.commandCenter.deliverableMissing', {
                               defaultValue: 'File not found',
@@ -492,7 +492,7 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
         </div>
 
         <div>
-          <Typography.Text type='secondary' className='text-12px flex items-center gap-6px mb-6px'>
+          <Typography.Text type='secondary' className='text-xs flex items-center gap-6px mb-6px'>
             <History size={13} />
             {t('team.organization.commandCenter.history', { defaultValue: 'Task History' })}
           </Typography.Text>
@@ -501,14 +501,14 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
             {events.map((ev) => (
               <div
                 key={ev.id}
-                className='flex items-center justify-between text-12px py-4px border-b border-[var(--color-border-1)]'
+                className='flex items-center justify-between text-xs py-4px border-b border-[var(--color-border-1)]'
               >
                 <div>
                   <span className='font-medium'>{ev.type.replace(/_/g, ' ')}</span>
                   {ev.toStatus && <span className='text-t-tertiary'> → {ev.toStatus}</span>}
                   {ev.actorName && <span className='text-t-tertiary'> · {ev.actorName}</span>}
                 </div>
-                <span className='text-11px text-t-tertiary'>{new Date(ev.timestamp).toLocaleString()}</span>
+                <span className='text-xs text-t-tertiary'>{new Date(ev.timestamp).toLocaleString()}</span>
               </div>
             ))}
           </div>

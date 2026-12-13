@@ -116,22 +116,32 @@ export function calculateCost(
  * Formats cost amount in USD via the system locale, so ₹/¥/€ render correctly
  * for the user's locale. If null or undefined, returns 'unknown'.
  */
-export function formatCost(amount: number | null | undefined): string {
+export function formatCost(amount: number | null | undefined, opts?: { locale?: string; currency?: string }): string {
   if (amount === null || amount === undefined) {
     return 'unknown';
   }
-  const locale = typeof navigator !== 'undefined' ? navigator.language : undefined;
+  // V2: user's locale/currency win; else system locale. Currency follows the
+  // locale's conventional currency when not explicit, so an Indian (en-IN)
+  // user sees ₹ instead of a hardcoded $.
+  const locale = opts?.locale ?? (typeof navigator !== 'undefined' ? navigator.language : undefined);
   const digits = amount !== 0 && Math.abs(amount) < 0.01 ? 4 : 2;
   try {
     return new Intl.NumberFormat(locale, {
       style: 'currency',
-      currency: 'USD',
+      currency: opts?.currency ?? currencyForLocale(locale),
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     }).format(amount);
   } catch {
     return `$${amount.toFixed(digits)}`;
   }
+}
+
+/** Conventional currency for a locale tag (INR for Indian locales, else USD). */
+export function currencyForLocale(locale?: string): string {
+  if (!locale) return 'USD';
+  const region = locale.split(/[-_]/).pop()?.toUpperCase();
+  return region === 'IN' ? 'INR' : 'USD';
 }
 
 /**

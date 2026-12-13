@@ -120,6 +120,18 @@
   box-shadow: 0 0 16px var(--descendant-glow, rgba(56, 189, 248, 0.45)) !important;
 }
 
+/* Node working pulse — applied to working nodes only, reduced-motion safe */
+.working-pulse {
+  animation: pulseWorkingGlow 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working-pulse {
+    animation: none !important;
+    box-shadow: 0 0 18px rgba(52, 211, 153, 0.7) !important;
+  }
+}
+
 /* Edge Traveling Light */
 .org-edge-traveling {
   stroke-dasharray: 8 6;
@@ -206,7 +218,7 @@ body[arco-theme='light'] .org-canvas-container .bg-slate-900\/95 {
   background-color: rgba(255, 255, 255, 0.94) !important;
   color: var(--color-text-1) !important;
   border-color: rgba(148, 163, 184, 0.5) !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08) !important;
+  box-shadow: var(--shadow-2) !important;
 }
 
 body[arco-theme='light'] .org-canvas-container .text-slate-100,

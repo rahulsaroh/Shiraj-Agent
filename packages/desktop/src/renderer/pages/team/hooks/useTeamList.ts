@@ -21,9 +21,13 @@ export function useTeamList() {
   }
   const user_id = user?.id ?? 'system_default_user';
 
-  const { data, mutate } = useSWR<TTeam[]>(`teams/${user_id}`, () => ipcBridge.team.list.invoke({ user_id }), {
-    revalidateOnFocus: false,
-  });
+  const { data, mutate, isLoading } = useSWR<TTeam[]>(
+    `teams/${user_id}`,
+    () => ipcBridge.team.list.invoke({ user_id }),
+    {
+      revalidateOnFocus: false,
+    }
+  );
   const organizationTeamIds = getOrganizationBackendTeamIds();
   const teams = normalizeTeamsHierarchy(data ?? []).filter((team) => {
     const organizationTeam = team.mode === 'organization' || organizationTeamIds.has(team.id);
@@ -104,5 +108,5 @@ export function useTeamList() {
     [teams, mutate]
   );
 
-  return { teams, mutate, removeTeam, removeTeamCascade };
+  return { teams, isLoading, mutate, removeTeam, removeTeamCascade };
 }

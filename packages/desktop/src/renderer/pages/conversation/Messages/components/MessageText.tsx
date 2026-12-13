@@ -329,7 +329,7 @@ const MessageText: React.FC<{
               backendLogo={fallbackBackendLogo}
             />
             <span
-              className='text-12px'
+              className='text-xs'
               style={teammateColor ? { color: teammateColor } : { color: 'var(--text-secondary)' }}
             >
               {displaySenderName}
@@ -338,7 +338,7 @@ const MessageText: React.FC<{
         )}
         {deliverySource && (
           <div
-            className={classNames('mb-4px flex items-center gap-4px text-12px text-t-secondary', {
+            className={classNames('mb-4px flex items-center gap-4px text-xs text-t-secondary', {
               'self-end': isUserMessage,
             })}
           >
@@ -434,7 +434,7 @@ const MessageText: React.FC<{
           )}
         </div>
         {isPendingDelivery && (
-          <div className='text-12px text-t-secondary mt-4px select-none' data-testid='message-status-badge'>
+          <div className='text-xs text-t-secondary mt-4px select-none' data-testid='message-status-badge'>
             {t('messages.delivery.pending', { defaultValue: 'Unread' })}
           </div>
         )}
@@ -453,7 +453,7 @@ const MessageText: React.FC<{
             {retryButton}
             {forkButton}
             {message.created_at && (
-              <span className='text-12px text-t-secondary opacity-0 group-hover:opacity-100 transition-opacity select-none'>
+              <span className='text-xs text-t-secondary opacity-0 group-hover:opacity-100 transition-opacity select-none'>
                 {formatMessageTime(message.created_at)}
               </span>
             )}

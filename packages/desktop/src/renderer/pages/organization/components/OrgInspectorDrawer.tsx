@@ -659,13 +659,13 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                     <User size={13} theme='outline' fill='currentColor' />
                   )}
                 </span>
-                <span className='font-bold text-13px text-t-primary truncate min-w-0' title={nodeTitle}>
+                <span className='font-bold text-sm text-t-primary truncate min-w-0' title={nodeTitle}>
                   {nodeTitle}
                 </span>
                 <Tag
                   size='small'
                   color='arcoblue'
-                  className='text-10px font-medium px-5px py-0.5px rounded-full shrink-0'
+                  className='text-xs font-medium px-5px py-0.5px rounded-full shrink-0'
                 >
                   {nodeRole}
                 </Tag>
@@ -677,12 +677,12 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                   color: theme.textColor,
                   backgroundColor: theme.backgroundColor,
                 }}
-                className='text-10px font-medium px-5px py-0.5px rounded-full shrink-0'
+                className='text-xs font-medium px-5px py-0.5px rounded-full shrink-0'
               >
                 {theme.badgeText}
               </Tag>
             </div>
-            <div className='flex items-center justify-between gap-6px min-w-0 text-10px font-mono text-t-secondary'>
+            <div className='flex items-center justify-between gap-6px min-w-0 text-xs font-mono text-t-secondary'>
               <div className='flex items-center gap-6px min-w-0 flex-1 overflow-hidden'>
                 <span aria-hidden='true'>
                   <MessageOne size={12} />
@@ -692,10 +692,10 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                 </span>
                 {nodeWorkspacePath ? (
                   <div
-                    className='flex items-center gap-3px text-t-primary px-5px py-0.5px rounded bg-amber-500/10 border border-amber-500/20 shrink-0 max-w-160px'
+                    className='flex items-center gap-3px text-t-primary px-5px py-0.5px rounded bg-warning/10 border border-warning/20 shrink-0 max-w-160px'
                     title={nodeWorkspacePath}
                   >
-                    <FolderClose size={10} theme='outline' className='text-amber-400 shrink-0' />
+                    <FolderClose size={10} theme='outline' className='text-warning shrink-0' />
                     <span className='truncate'>{nodeWorkspacePath}</span>
                   </div>
                 ) : null}
@@ -708,7 +708,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                     icon={<LinkOne size={11} />}
                     onClick={handleChangeFolder}
                     disabled={!selectedNodeId}
-                    className='!px-4px !text-10px'
+                    className='!px-4px !text-xs'
                     title='Change Folder'
                   />
                 )}
@@ -718,7 +718,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                     type='text'
                     icon={<Edit size={11} />}
                     onClick={() => onEditDepartment?.(editableDepartmentId)}
-                    className='!px-4px !text-10px'
+                    className='!px-4px !text-xs'
                     title='Quick Edit'
                   />
                 )}
@@ -739,7 +739,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
           <div className='flex flex-col gap-6px w-full min-w-0'>
             {targetAgentMember && (
               <div className='flex items-center justify-between px-2px'>
-                <span className='text-10px text-t-tertiary'>AI Model for Directives:</span>
+                <span className='text-xs text-t-tertiary'>AI Model for Directives:</span>
                 <OrgModelSelector
                   currentModel={targetAgentMember.model}
                   onSelectModel={(newModel) => {
@@ -777,7 +777,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                         : `Dispatch directive to ${leaderName}...`
                 }
                 disabled={isExecuting}
-                className='flex-1 min-w-0 !rounded-8px text-12px'
+                className='flex-1 min-w-0 !rounded-8px text-xs'
               />
               <Button
                 type='primary'
@@ -796,15 +796,15 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
           <div className='p-12px rounded-10px bg-fill-2 border border-[var(--color-border-2)] flex flex-col gap-8px'>
             <div className='flex items-center justify-between'>
               <div className='flex items-center gap-10px min-w-0'>
-                <span className='size-32px rounded-full bg-primary-light-2 text-primary flex items-center justify-center font-bold text-13px shrink-0'>
+                <span className='size-32px rounded-full bg-primary-light-2 text-primary flex items-center justify-center font-bold text-sm shrink-0'>
                   <Workbench size={16} theme='outline' />
                 </span>
                 <div className='flex flex-col min-w-0'>
-                  <span className='text-13px font-bold text-t-primary truncate'>{leaderName}</span>
-                  <span className='text-11px text-t-secondary truncate'>{leaderTitle}</span>
+                  <span className='text-sm font-bold text-t-primary truncate'>{leaderName}</span>
+                  <span className='text-xs text-t-secondary truncate'>{leaderTitle}</span>
                 </div>
               </div>
-              <div className='flex items-center gap-4px text-10px font-mono text-t-tertiary shrink-0'>
+              <div className='flex items-center gap-4px text-xs font-mono text-t-tertiary shrink-0'>
                 <Time size={12} theme='outline' />
                 <span>
                   {lastActiveAt
@@ -820,7 +820,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
             </div>
             {targetAgentMember && (
               <div className='flex items-center justify-between pt-6px border-t border-[var(--color-border-2)]/60'>
-                <span className='text-10px text-t-tertiary font-medium'>Assigned AI Model:</span>
+                <span className='text-xs text-t-tertiary font-medium'>Assigned AI Model:</span>
                 <OrgModelSelector
                   currentModel={targetAgentMember.model}
                   onSelectModel={(newModel) => {
@@ -834,7 +834,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
             )}
             {((selectedNodeType === 'project' && selectedNodeId) || targetAgentMember) && (
               <div className='flex items-center justify-between pt-6px border-t border-[var(--color-border-2)]/60'>
-                <span className='text-10px text-t-tertiary font-medium'>Knowledge:</span>
+                <span className='text-xs text-t-tertiary font-medium'>Knowledge:</span>
                 <div className='flex items-center gap-6px'>
                   <KnowledgeChip
                     memberKey={
@@ -901,14 +901,14 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                 handleStartDirectChat({ id: selectedNodeId, name: leaderName, title: leaderTitle });
               }
             }}
-            className='w-full !rounded-8px !text-12px !py-6px !font-medium'
+            className='w-full !rounded-8px !text-xs !py-6px !font-medium'
           >
             Open in Full Chat with {leaderName || nodeTitle}
           </Button>
 
           {linkedProjects.length > 0 && (
             <div className='flex flex-col gap-6px'>
-              <span className='text-10px font-semibold uppercase tracking-wider text-t-tertiary'>
+              <span className='text-xs font-semibold uppercase tracking-wider text-t-tertiary'>
                 Operating Projects ({linkedProjects.length})
               </span>
               <div className='flex items-center gap-6px flex-wrap'>
@@ -918,8 +918,8 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                     <Button
                       key={p.id}
                       size='mini'
-                      className='!h-auto !px-8px !py-3px !rounded-6px !bg-fill-1 !border !border-[var(--color-border-2)] !text-11px !font-mono !text-t-primary'
-                      icon={<FolderClose size={12} theme='outline' className='text-amber-400' />}
+                      className='!h-auto !px-8px !py-3px !rounded-6px !bg-fill-1 !border !border-[var(--color-border-2)] !text-xs !font-mono !text-t-primary'
+                      icon={<FolderClose size={12} theme='outline' className='text-warning' />}
                       onClick={() => {
                         if (project) onEditProject?.(project);
                       }}
@@ -942,7 +942,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
             <Tabs.TabPane
               key='conversations'
               title={
-                <span className='flex items-center gap-5px text-12px'>
+                <span className='flex items-center gap-5px text-xs'>
                   <MessageOne size={13} theme='outline' />
                   <span>Chat ({activeConversation?.messages?.length || 0})</span>
                 </span>
@@ -952,7 +952,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                 {/* Thread switcher bar */}
                 <div className='flex items-center justify-between gap-6px p-6px px-8px rounded-8px bg-fill-1 border border-[var(--color-border-2)]'>
                   <div className='flex items-center gap-6px flex-1 min-w-0'>
-                    <span className='text-10px uppercase tracking-wider text-t-tertiary shrink-0 font-semibold'>
+                    <span className='text-xs uppercase tracking-wider text-t-tertiary shrink-0 font-semibold'>
                       Thread:
                     </span>
                     {nodeConversations.length > 1 ? (
@@ -972,7 +972,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                         ))}
                       </Select>
                     ) : (
-                      <span className='text-11px font-medium text-t-primary truncate min-w-0'>
+                      <span className='text-xs font-medium text-t-primary truncate min-w-0'>
                         {activeConversation?.title || 'Active Thread'} ({activeConversation?.messages?.length || 0}{' '}
                         msgs)
                       </span>
@@ -985,7 +985,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                     onClick={handleStartNewChat}
                     disabled={isExecuting}
                     title={t('team.organization.newChat', { defaultValue: 'New chat' })}
-                    className='!text-11px !px-6px !h-22px shrink-0 text-primary'
+                    className='!text-xs !px-6px !h-22px shrink-0 text-primary'
                   >
                     {t('team.organization.newChat', { defaultValue: 'New chat' })}
                   </Button>
@@ -995,8 +995,8 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                 {!activeConversation?.messages || activeConversation.messages.length === 0 ? (
                   <div className='py-28px text-center flex flex-col items-center gap-6px text-t-tertiary'>
                     <MessageOne size={24} className='opacity-30' />
-                    <span className='text-12px font-medium text-t-secondary'>No messages in this thread</span>
-                    <span className='text-11px max-w-260px'>
+                    <span className='text-xs font-medium text-t-secondary'>No messages in this thread</span>
+                    <span className='text-xs max-w-260px'>
                       Send directives or questions in the chatbar below to converse with {leaderName}.
                     </span>
                   </div>
@@ -1014,7 +1014,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                           key={m.id}
                           className={`flex flex-col gap-3px min-w-0 ${isUser ? 'items-end' : 'items-start'}`}
                         >
-                          <div className='flex items-center gap-6px text-10px text-t-tertiary px-4px'>
+                          <div className='flex items-center gap-6px text-xs text-t-tertiary px-4px'>
                             {!isUser && <Robot size={11} className='text-primary shrink-0' />}
                             <span className='font-medium'>{isUser ? 'You' : m.sender}</span>
                             <span>•</span>
@@ -1024,21 +1024,21 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                           </div>
 
                           <div
-                            className={`max-w-[94%] rounded-12px text-12px px-12px py-8px break-words leading-relaxed ${
+                            className={`max-w-[94%] rounded-12px text-xs px-12px py-8px break-words leading-relaxed ${
                               isUser
                                 ? 'bg-message-user border border-primary/15 text-t-primary rounded-br-2px'
                                 : isError
-                                  ? 'bg-rose-500/10 border border-rose-500/30 text-rose-300 rounded-bl-2px font-mono text-11px'
+                                  ? 'bg-danger/10 border border-danger/30 text-danger rounded-bl-2px font-mono text-xs'
                                   : 'bg-fill-2 border border-[var(--color-border-2)] text-t-primary rounded-bl-2px'
                             }`}
                           >
                             {isError ? (
                               <div className='flex flex-col gap-4px'>
-                                <div className='flex items-center gap-5px text-rose-400 font-semibold'>
+                                <div className='flex items-center gap-5px text-danger font-semibold'>
                                   <Remind size={13} className='shrink-0' />
                                   <span>Model Provider Error</span>
                                 </div>
-                                <div className='whitespace-pre-wrap text-10px leading-normal'>
+                                <div className='whitespace-pre-wrap text-xs leading-normal'>
                                   {cleanErrorText(m.content)}
                                 </div>
                               </div>
@@ -1053,9 +1053,9 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                 )}
 
                 {isExecuting && (
-                  <div className='flex items-center gap-8px p-10px rounded-10px bg-fill-2 border border-primary/30 text-primary text-12px animate-pulse'>
+                  <div className='flex items-center gap-8px p-10px rounded-10px bg-fill-2 border border-primary/30 text-primary text-xs animate-pulse'>
                     <Spin size={12} />
-                    <span className='text-11px font-mono truncate'>
+                    <span className='text-xs font-mono truncate'>
                       {executionLogs[0] || `Executing directive with ${leaderName}...`}
                     </span>
                   </div>
@@ -1067,15 +1067,15 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
             <Tabs.TabPane
               key='terminal'
               title={
-                <span className='flex items-center gap-5px text-12px'>
+                <span className='flex items-center gap-5px text-xs'>
                   <Terminal size={13} theme='outline' />
                   <span>Live Logs ({executionLogs.length})</span>
                 </span>
               }
             >
-              <div className='p-10px rounded-8px bg-slate-950 font-mono text-11px text-emerald-300 min-h-160px max-h-260px overflow-y-auto flex flex-col gap-4px border border-slate-800 mt-8px'>
+              <div className='p-10px rounded-8px bg-2 font-mono text-xs text-primary min-h-160px max-h-260px overflow-y-auto flex flex-col gap-4px border border-b-base mt-8px'>
                 {executionLogs.length === 0 ? (
-                  <span className='text-slate-500 italic'>No live telemetry events logged.</span>
+                  <span className='text-t-tertiary italic'>No live telemetry events logged.</span>
                 ) : (
                   executionLogs.map((log, idx) => (
                     <div key={idx} className='leading-tight'>
@@ -1089,7 +1089,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
             <Tabs.TabPane
               key='members'
               title={
-                <span className='flex items-center gap-5px text-12px'>
+                <span className='flex items-center gap-5px text-xs'>
                   <Peoples size={13} theme='outline' />
                   <span>Roster ({specialists.length})</span>
                 </span>
@@ -1098,7 +1098,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
               <div className='flex flex-col gap-6px mt-8px'>
                 {selectedNodeType === 'team' && selectedNodeId && (
                   <div className='flex items-center justify-between mb-4px'>
-                    <span className='text-10px text-t-tertiary'>
+                    <span className='text-xs text-t-tertiary'>
                       {t('team.organization.teamMembers', { defaultValue: 'Team Members' })}
                     </span>
                     <Button
@@ -1122,13 +1122,13 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                 {specialists.map((spec) => (
                   <div
                     key={spec.id}
-                    className='p-8px rounded-8px bg-fill-1 border border-[var(--color-border-2)] flex items-center justify-between text-12px hover:bg-fill-2 transition-colors'
+                    className='p-8px rounded-8px bg-fill-1 border border-[var(--color-border-2)] flex items-center justify-between text-xs hover:bg-fill-2 transition-colors'
                   >
                     <div className='flex items-center gap-8px min-w-0'>
                       <Robot size={14} theme='outline' className='text-primary shrink-0' />
                       <div className='flex flex-col min-w-0'>
                         <span className='font-medium text-t-primary truncate'>{spec.name}</span>
-                        <span className='text-10px text-t-tertiary truncate max-w-160px font-mono'>{spec.title}</span>
+                        <span className='text-xs text-t-tertiary truncate max-w-160px font-mono'>{spec.title}</span>
                       </div>
                     </div>
                     <Button
@@ -1136,7 +1136,7 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
                       type='text'
                       icon={<MessageOne size={12} theme='outline' />}
                       onClick={() => handleStartDirectChat(spec)}
-                      className='!rounded-6px !text-11px'
+                      className='!rounded-6px !text-xs'
                     >
                       Chat
                     </Button>

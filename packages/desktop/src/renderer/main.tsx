@@ -337,7 +337,13 @@ const Config: React.FC<PropsWithChildren> = ({ children }) => {
 
   return React.createElement(
     ConfigProvider,
-    { theme: { primaryColor: '#4E5969' }, locale: arcoLocale, rtl: isRtlLanguage(language) },
+    // No `theme.primaryColor`: Arco compiles it to inline `--arcoblue-*` custom
+    // properties on <body>, which beat arco-override.css's per-theme scales
+    // (inline styles win over every stylesheet) and rendered primary-colored
+    // text as fixed gray #4E5969 in dark/notebook (2.01–2.83:1, fails AA).
+    // Without it, Arco falls back to its CSS variables, which
+    // arco-override.css remaps per theme.
+    { locale: arcoLocale, rtl: isRtlLanguage(language) },
     children
   );
 };

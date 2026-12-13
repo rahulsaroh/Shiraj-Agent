@@ -34,7 +34,7 @@ export const FileTreeFooter: React.FC<FileTreeFooterProps> = ({ selectedPath }) 
         : styles.pulseDotCommit;
 
   return (
-    <div className='flex items-center justify-between px-10px py-4px text-11px border-t border-[var(--bg-3)] bg-[var(--bg-1)] select-none font-mono'>
+    <div className='flex items-center justify-between px-10px py-4px text-xs border-t border-[var(--bg-3)] bg-[var(--bg-1)] select-none font-mono'>
       {/* Selected file path */}
       <div className='min-w-0 flex-1 truncate text-t-tertiary mr-8px' title={selectedPath ?? undefined}>
         {selectedPath ? `selected: ${selectedPath}` : ''}

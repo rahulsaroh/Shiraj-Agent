@@ -186,7 +186,7 @@ export const AddAssistantFromCatalogModal: React.FC<AddAssistantFromCatalogModal
                         <Tag
                           size='small'
                           color={isSelected ? 'white' : 'arcoblue'}
-                          className='shrink-0 text-9px font-mono'
+                          className='shrink-0 text-xs font-mono'
                         >
                           {assistant.backend}
                         </Tag>

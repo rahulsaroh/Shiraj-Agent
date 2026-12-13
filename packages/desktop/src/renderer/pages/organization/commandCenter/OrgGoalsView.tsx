@@ -143,9 +143,9 @@ export const OrgGoalsView: React.FC<{ onNavigateTasks: (goalId: string) => void 
               <div key={goal.id} className={styles.card}>
                 <div className='flex items-start justify-between gap-8px'>
                   <div className='min-w-0'>
-                    <div className='text-15px font-semibold truncate'>{goal.name}</div>
-                    {goal.outcome && <div className='text-12px text-t-secondary mt-2px'>{goal.outcome}</div>}
-                    <div className='text-11px text-t-tertiary mt-4px'>
+                    <div className='text-base font-semibold truncate'>{goal.name}</div>
+                    {goal.outcome && <div className='text-xs text-t-secondary mt-2px'>{goal.outcome}</div>}
+                    <div className='text-xs text-t-tertiary mt-4px'>
                       {dept ? dept.name : ''}
                       {owner ? ` · ${owner.name}` : ''}
                       {goal.targetDate ? ` · Target ${goal.targetDate}` : ''}
@@ -175,7 +175,7 @@ export const OrgGoalsView: React.FC<{ onNavigateTasks: (goalId: string) => void 
 
                 {prog.hasMilestones ? (
                   <div>
-                    <div className='flex justify-between text-12px mb-4px'>
+                    <div className='flex justify-between text-xs mb-4px'>
                       <span>
                         {t('team.organization.commandCenter.milestoneProgress', {
                           defaultValue: 'Milestones: {{done}} / {{total}}',
@@ -188,7 +188,7 @@ export const OrgGoalsView: React.FC<{ onNavigateTasks: (goalId: string) => void 
                     <Progress percent={prog.milestonePercent ?? 0} size='small' />
                   </div>
                 ) : (
-                  <div className='text-12px text-t-tertiary'>
+                  <div className='text-xs text-t-tertiary'>
                     {t('team.organization.commandCenter.noMilestonesTaskCount', {
                       defaultValue: 'No milestones yet · Linked tasks completed: {{done}} / {{total}}',
                       done: prog.completedTasks,
@@ -212,7 +212,7 @@ export const OrgGoalsView: React.FC<{ onNavigateTasks: (goalId: string) => void 
 
                 <div className='flex flex-col gap-4px'>
                   {milestones.map((ms) => (
-                    <div key={ms.id} className='flex items-center justify-between text-12px py-2px'>
+                    <div key={ms.id} className='flex items-center justify-between text-xs py-2px'>
                       <Checkbox
                         checked={ms.completed}
                         onChange={(checked) => void updateMilestone({ id: ms.id, completed: checked })}

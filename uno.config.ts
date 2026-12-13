@@ -9,7 +9,7 @@ const textColors = {
   // 自定义语义化文字色 / Custom semantic text colors
   't-primary': 'var(--text-primary)', // text-t-primary - 主要文字
   't-secondary': 'var(--text-secondary)', // text-t-secondary - 次要文字
-  't-tertiary': 'var(--bg-6)', // text-t-tertiary - 三级说明/提示文字
+  't-tertiary': 'var(--text-tertiary, var(--bg-6))', // V2 token
   't-disabled': 'var(--text-disabled)', // text-t-disabled - 禁用文字
 };
 
@@ -22,6 +22,12 @@ const semanticColors = {
   warning: 'var(--warning)', // bg-warning, text-warning
   danger: 'var(--danger)', // bg-danger, text-danger
   info: 'var(--info)', // bg-info, text-info
+  accent: 'var(--accent)',
+  'accent-soft': 'var(--accent-soft)',
+  'success-text': 'var(--success-text, var(--success))',
+  'warning-text': 'var(--warning-text, var(--warning))',
+  'danger-text': 'var(--danger-text, var(--danger))',
+  'info-text': 'var(--info-text, var(--info))',
 };
 
 // ==================== 背景色系统 / Background Color System ====================
@@ -205,6 +211,9 @@ export default defineConfig({
   // 基础配置
   shortcuts: {
     'flex-center': 'flex items-center justify-center',
+    // V2 neutral icon button (gear/play/etc): no fill, secondary→primary on hover
+    'icon-btn': 'flex-center text-t-secondary hover:text-t-primary rounded-md',
+    numeric: 'tabular-nums',
   },
   theme: {
     colors: {
@@ -217,13 +226,34 @@ export default defineConfig({
       ...aouColors,
       ...componentColors,
       ...specialColors,
+      surface1: 'var(--surface-1)',
+      surface2: 'var(--surface-2)',
+      surface3: 'var(--surface-3)',
+      'border-subtle': 'var(--border-subtle)',
+      'border-strong': 'var(--border-strong)',
     },
+    fontSize: {
+      xs: ['var(--text-xs)', { 'line-height': 'var(--text-xs--line-height)' }],
+      sm: ['var(--text-sm)', { 'line-height': 'var(--text-sm--line-height)' }],
+      base: ['var(--text-base)', { 'line-height': 'var(--text-base--line-height)' }],
+      lg: ['var(--text-lg)', { 'line-height': 'var(--text-lg--line-height)' }],
+      xl: ['var(--text-xl)', { 'line-height': 'var(--text-xl--line-height)' }],
+    },
+    borderRadius: {
+      sm: 'var(--radius-sm)',
+      DEFAULT: 'var(--radius-md)',
+      md: 'var(--radius-md)',
+      lg: 'var(--radius-lg)',
+      full: 'var(--radius-full)',
+    },
+    boxShadow: { '1': 'var(--shadow-1)', '2': 'var(--shadow-2)', sm: 'var(--shadow-1)', DEFAULT: 'var(--shadow-2)' },
     fontFamily: {
       // Reference the centralized --font-mono token (defined in arco-override.css)
       // so the `font-mono` utility follows the user's code-font selection too.
       // --font-mono itself falls back to the built-in monospace stack.
       // 引用集中的 --font-mono token（定义在 arco-override.css），使 font-mono
       // 工具类同样跟随用户选择的代码字体；--font-mono 自身回退到内置等宽字体栈。
+      sans: 'var(--font-sans)',
       mono: 'var(--font-mono)',
     },
   },

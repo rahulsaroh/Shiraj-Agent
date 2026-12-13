@@ -527,7 +527,7 @@ const RepoRow: React.FC<{
     style={indent ? { paddingInlineStart: 8 + indent } : undefined}
   >
     {leading}
-    <span className='flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-13px text-t-primary'>
+    <span className='flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm text-t-primary'>
       {repo.pe_name || repo.label}
     </span>
     {/* Branch info is pinned to the right of the row (`ms-auto`), the branch
@@ -536,7 +536,7 @@ const RepoRow: React.FC<{
         Rendered only when a head name is known — a detached/unknown head
         shows nothing rather than a lone icon. */}
     {repo.head?.name && (
-      <span className='ms-auto flex items-center gap-2px min-w-0 flex-shrink text-t-tertiary text-12px'>
+      <span className='ms-auto flex items-center gap-2px min-w-0 flex-shrink text-t-tertiary text-xs'>
         <BranchTwo theme='outline' size='12' className='flex-shrink-0' />
         <span className='overflow-hidden text-ellipsis whitespace-nowrap'>{repo.head.name}</span>
       </span>
@@ -697,7 +697,7 @@ const ActionReportSummary: React.FC<{
 }> = ({ report, onDismiss }) => {
   const { t } = useTranslation();
   return (
-    <div data-scm-report={report.tone} className='flex-1 min-w-0 flex items-center gap-4px text-12px'>
+    <div data-scm-report={report.tone} className='flex-1 min-w-0 flex items-center gap-4px text-xs'>
       <span className={`flex-1 min-w-0 truncate ${reportToneClass(report.tone)}`}>{report.message}</span>
       <Button type='text' size='mini' className='flex-shrink-0' aria-label={t('common.close')} onClick={onDismiss}>
         ×
@@ -721,7 +721,7 @@ const ActionReportExtras: React.FC<{
   const { t } = useTranslation();
   if (!report.detail && !report.retryable) return null;
   return (
-    <div className='flex-shrink-0 flex items-start gap-4px px-8px py-4px text-12px border-b border-[var(--bg-3)]'>
+    <div className='flex-shrink-0 flex items-start gap-4px px-8px py-4px text-xs border-b border-[var(--bg-3)]'>
       {report.detail && <div className='flex-1 min-w-0 text-t-tertiary break-all'>{report.detail}</div>}
       {report.retryable && (
         <Button type='text' size='mini' data-scm-retry disabled={busy} onClick={onRetry}>
@@ -733,5 +733,5 @@ const ActionReportExtras: React.FC<{
 };
 
 const PanelNotice: React.FC<{ text: string }> = ({ text }) => (
-  <div className='h-full flex items-center justify-center px-16px text-center text-t-secondary text-13px'>{text}</div>
+  <div className='h-full flex items-center justify-center px-16px text-center text-t-secondary text-sm'>{text}</div>
 );

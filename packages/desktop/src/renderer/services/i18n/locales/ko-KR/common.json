@@ -349,7 +349,11 @@
     "inboxEmptyDescription": "Nothing is waiting for your approval right now.",
     "inboxRefresh": "Refresh",
     "recentChats": "Recent chats",
-    "canvasLabel": "Organization canvas. Use arrow keys to move between nodes, Enter to open details, Escape to clear selection."
+    "canvasLabel": "Organization canvas. Use arrow keys to move between nodes, Enter to open details, Escape to clear selection.",
+    "canvasStatusWorking": "작업 중",
+    "canvasStatusIdle": "대기 중",
+    "canvasStatusBlocked": "차단됨",
+    "canvasStatusSummary": "{{working}} 작업 중 · {{idle}} 대기 · {{blocked}} 차단"
   },
   "all": "All",
   "approve": "Approve",

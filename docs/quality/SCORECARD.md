@@ -20,8 +20,8 @@ Phase wording is only "complete" where this audit verified the exit criteria.
 | Mobile Jest (`mobile/`)                                                                       | PASS               | 9 suites, 100/100 tests                                                                                                                      |
 | `bun run package` + `bun run perf:budgets`                                                    | PASS               | vendor 4,594.7 KiB ≤ 4,687.5; main entry 1,571.9 KiB ≤ 1,611.3; total renderer JS 13,029.5 KiB ≤ 13,281.3                                    |
 | `bun audit`                                                                                   | RATCHET ONLY       | 6 critical (= 2026-12-11 CI baseline, pass), 165 high, 203 moderate, 40 low                                                                  |
-| axe accessibility e2e (`test:e2e:a11y`)                                                       | NOT VERIFIED       | Electron dev-mode fixture failed to launch in this environment (6 launch failures, no axe data collected)                                    |
-| Visual regression e2e                                                                         | NOT VERIFIED       | Suites exist but skip: no committed baselines (`tests/e2e/cases/visual/`, `playwright.config.ts`)                                            |
+| axe accessibility e2e (`test:e2e:a11y`)                                                       | PASS               | 30/30 (3 themes × 10 surfaces), zero serious/critical violations; direct-injection axe runner (fixture Electron `createTarget` blocked)      |
+| Visual regression e2e                                                                         | PASS               | 24/24 (3 themes × 4 screens × 2 widths), `maxDiffPixelRatio: 0.002`; baselines committed in `visual-regression.e2e.ts-snapshots/`             |
 | Startup / idle-memory budgets (`bench:startup`)                                               | NOT MEASURED in R8 | Budgets exist (`scripts/perf/budgets.json`); last recorded cold start in the interim scorecard was 16.56 s vs the 10 s budget                |
 
 R8 also fixed, with tests: obsolete `orgTaskAutoRunner.dom.test.ts` suite
@@ -153,8 +153,7 @@ met (78 remain, documented exceptions); (2) axe e2e could not launch its
 Electron fixture in this environment — no violations data; (3) visual
 regression baselines are absent, so those suites skip; (4) new-module strings
 (`org.json`, 2 keys) ship as English copies in non-English locales.
-Owner: Renderer/UI. Next step: packaged-mode e2e fixture run, generate and
-commit visual baselines, convert legacy raw controls, translate new modules.
+Owner: Renderer/UI. Next step: convert legacy raw controls, translate new modules.
 
 ### Mobile — 7/10
 
@@ -177,8 +176,7 @@ largest files and tighten thresholds per round.
 Evidence: desktop 694 files / 6,332 passed / 0 failed / 7 pending (Node 22,
 CI-equivalent); mobile 100/100; new chaos, perf (render-5000), a11y/visual
 e2e scaffolding suites. Blockers: coverage thresholds are 0 (informational
-only — no enforced floor); a11y/visual e2e not green (fixture launch +
-missing baselines); 7 pending tests. Owner: QA. Next step: enforce a
+only — no enforced floor); 7 pending tests. Owner: QA. Next step: enforce a
 coverage floor from a measured baseline; run packaged e2e in CI.
 
 ### Documentation — 7/10
@@ -211,7 +209,7 @@ downloadable artifacts (R8 steps 4–5).
 | R1    | Complete (local)                     | [PHASE-R1-REPORT.md](PHASE-R1-REPORT.md); packaged matrix evidence is from the previous tagged release    |
 | R2    | Implemented, exit not fully verified | Sole-owner main engine landed; live-profile + app-level kill/restart checks open (see Multi-agent engine) |
 | R3    | Implemented, exit not fully verified | Templates/demo/model fallback + tests landed; packaged CEO fixture acceptance open                        |
-| R4    | Partial                              | i18n/theme/emoji metrics met; raw ≤30, axe run, visual baselines open                                     |
+| R4    | Partial                              | i18n/theme/emoji metrics met; raw ≤30; axe e2e 30/30 clean; visual baselines committed (24/24)             |
 | R5    | Implemented, exit not fully verified | 0 missing keys; live channel/budget/notification proofs open                                              |
 | R6    | Implemented, exit not fully verified | Security/chaos/budget jobs landed; startup+memory measurement and audit debt reduction open               |
 | R7    | Implemented, exit not fully verified | Mobile suites + device test scaffolding landed; physical-device and coverage-gate exit checks open        |

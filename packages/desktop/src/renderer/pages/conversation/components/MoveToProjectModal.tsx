@@ -197,7 +197,7 @@ export const MoveToProjectModal: React.FC<MoveToProjectModalProps> = ({
     >
       <div className='flex flex-col gap-14px py-4px'>
         {/* Header Description */}
-        <div className='text-13px text-t-secondary'>
+        <div className='text-sm text-t-secondary'>
           {conversationCount === 1 ? (
             <span>
               {t('conversation.history.moveToProjectDescSingle')}{' '}
@@ -209,7 +209,7 @@ export const MoveToProjectModal: React.FC<MoveToProjectModalProps> = ({
         </div>
 
         {/* Current Location */}
-        <div className='flex items-center gap-6px text-11px text-t-quaternary bg-fill-1 px-8px py-4px rounded-4px border border-border'>
+        <div className='flex items-center gap-6px text-xs text-t-quaternary bg-fill-1 px-8px py-4px rounded-4px border border-border'>
           <FolderClose theme='outline' size='12' className='shrink-0' />
           <span className='shrink-0'>{t('conversation.history.currentLocation')}:</span>
           <span className='truncate font-mono' title={currentWorkspaceInfo}>
@@ -219,7 +219,7 @@ export const MoveToProjectModal: React.FC<MoveToProjectModalProps> = ({
 
         {/* Mode Selector */}
         <div className='flex flex-col gap-6px'>
-          <label className='text-12px font-medium text-t-primary'>{t('conversation.history.targetProject')}</label>
+          <label className='text-xs font-medium text-t-primary'>{t('conversation.history.targetProject')}</label>
           <Radio.Group
             type='button'
             value={mode}
@@ -252,8 +252,8 @@ export const MoveToProjectModal: React.FC<MoveToProjectModalProps> = ({
               {existingProjects.map((proj) => (
                 <Select.Option key={proj.path} value={proj.path}>
                   <div className='flex flex-col py-1px'>
-                    <span className='text-13px font-medium text-t-primary leading-tight'>{proj.name}</span>
-                    <span className='text-11px text-t-quaternary truncate max-w-380px leading-tight' title={proj.path}>
+                    <span className='text-sm font-medium text-t-primary leading-tight'>{proj.name}</span>
+                    <span className='text-xs text-t-quaternary truncate max-w-380px leading-tight' title={proj.path}>
                       {proj.path}
                     </span>
                   </div>
@@ -261,7 +261,7 @@ export const MoveToProjectModal: React.FC<MoveToProjectModalProps> = ({
               ))}
             </Select>
             {existingProjects.length === 0 && (
-              <span className='text-11px text-t-quaternary'>{t('conversation.history.noExistingProjects')}</span>
+              <span className='text-xs text-t-quaternary'>{t('conversation.history.noExistingProjects')}</span>
             )}
           </div>
         ) : (
@@ -282,7 +282,7 @@ export const MoveToProjectModal: React.FC<MoveToProjectModalProps> = ({
               </Tooltip>
             </div>
             {customPath && (
-              <span className='text-11px text-t-quaternary truncate'>
+              <span className='text-xs text-t-quaternary truncate'>
                 {t('conversation.history.newProjectName')}: {getLastDirectoryName(customPath)}
               </span>
             )}
@@ -292,9 +292,9 @@ export const MoveToProjectModal: React.FC<MoveToProjectModalProps> = ({
         {/* Data & Files Transfer Settings */}
         <div className='border border-border rounded-8px p-12px bg-fill-2 flex flex-col gap-8px'>
           <Checkbox checked={transferFiles} onChange={setTransferFiles}>
-            <span className='text-12px font-medium text-t-primary'>{t('conversation.history.transferFilesLabel')}</span>
+            <span className='text-xs font-medium text-t-primary'>{t('conversation.history.transferFilesLabel')}</span>
           </Checkbox>
-          <p className='text-11px text-t-quaternary ml-22px -mt-4px leading-normal'>
+          <p className='text-xs text-t-quaternary ml-22px -mt-4px leading-normal'>
             {t('conversation.history.transferFilesDesc')}
           </p>
           {transferFiles && (
@@ -306,10 +306,10 @@ export const MoveToProjectModal: React.FC<MoveToProjectModalProps> = ({
                 className='flex flex-col gap-6px'
               >
                 <Radio value='move'>
-                  <span className='text-12px text-t-secondary'>{t('conversation.history.operationMove')}</span>
+                  <span className='text-xs text-t-secondary'>{t('conversation.history.operationMove')}</span>
                 </Radio>
                 <Radio value='copy'>
-                  <span className='text-12px text-t-secondary'>{t('conversation.history.operationCopy')}</span>
+                  <span className='text-xs text-t-secondary'>{t('conversation.history.operationCopy')}</span>
                 </Radio>
               </Radio.Group>
             </div>

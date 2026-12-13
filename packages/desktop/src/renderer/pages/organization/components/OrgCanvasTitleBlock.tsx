@@ -42,7 +42,7 @@ export const OrgCanvasTitleBlock: React.FC = () => {
   };
 
   return (
-    <div className='flex min-w-0 flex-[1_1_220px] flex-col gap-2px p-8px rounded-10px bg-slate-900/80 border border-slate-700/60 select-none'>
+    <div className='flex min-w-0 flex-[1_1_220px] flex-col gap-2px p-8px rounded-10px bg-2/80 border border-b-base/60 select-none'>
       <div className='flex min-w-0 items-center gap-8px'>
         {isEditing ? (
           <div className='flex min-w-0 flex-1 flex-wrap items-center gap-4px'>
@@ -52,7 +52,7 @@ export const OrgCanvasTitleBlock: React.FC = () => {
               onChange={setTitleValue}
               onPressEnter={handleSave}
               autoFocus
-              className='!w-auto min-w-0 flex-[1_1_100px] !bg-slate-800 !text-slate-100 !text-13px !font-bold !h-26px'
+              className='!w-auto min-w-0 flex-[1_1_100px] !bg-2 !text-t-primary !text-sm !font-bold !h-26px'
             />
             <Button
               type='text'
@@ -79,7 +79,7 @@ export const OrgCanvasTitleBlock: React.FC = () => {
             aria-label={`${t('common.edit')} ${currentOrgName}`}
             onClick={() => setIsEditing(true)}
           >
-            <span className='min-w-0 truncate font-bold text-14px text-slate-100' title={currentOrgName}>
+            <span className='min-w-0 truncate font-bold text-base text-t-primary' title={currentOrgName}>
               {currentOrgName}
             </span>
             <Edit size={12} className='ms-6px shrink-0 text-t-secondary' />
@@ -87,7 +87,7 @@ export const OrgCanvasTitleBlock: React.FC = () => {
         )}
       </div>
 
-      <span className='truncate text-10px text-slate-400 leading-tight font-medium' title={subtitle}>
+      <span className='truncate text-xs text-t-secondary leading-tight font-medium' title={subtitle}>
         {subtitle}
       </span>
     </div>

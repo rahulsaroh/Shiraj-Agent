@@ -136,7 +136,7 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
         <Button
           size='small'
           shape='round'
-          className={classNames('!text-11px !h-26px !px-10px flex items-center gap-6px', className)}
+          className={classNames('!text-xs !h-26px !px-10px flex items-center gap-6px', className)}
           style={{ cursor: 'default' }}
         >
           <Brain theme='outline' size='13' fill={iconColors.secondary} className='shrink-0' />
@@ -156,7 +156,7 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
       droplist={
         <div className='p-6px bg-[var(--color-bg-2)] border border-[var(--color-border-2)] rounded-8px shadow-lg min-w-220px max-w-320px'>
           {modelGroups.length === 0 ? (
-            <div className='px-8px py-10px text-11px text-t-tertiary'>
+            <div className='px-8px py-10px text-xs text-t-tertiary'>
               {t('team.organization.modelNoProviders', {
                 defaultValue: 'No models configured in Settings. Add a provider in Settings first.',
               })}
@@ -171,7 +171,7 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
         size='small'
         shape='round'
         className={classNames(
-          '!text-11px !h-26px !px-10px flex items-center gap-6px hover:!border-primary transition-colors',
+          '!text-xs !h-26px !px-10px flex items-center gap-6px hover:!border-primary transition-colors',
           className
         )}
       >

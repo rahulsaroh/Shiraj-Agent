@@ -129,8 +129,8 @@ const PDFPreview: React.FC<PDFPreviewProps> = ({ tabId, fileRef, file_path, cont
     toolbarExtrasContext.setExtras({
       left: (
         <div className='flex items-center gap-8px'>
-          <span className='text-13px text-t-secondary'>📄 {t('preview.pdf.title')}</span>
-          <span className='text-11px text-t-tertiary'>{t('preview.readOnlyLabel')}</span>
+          <span className='text-sm text-t-secondary'>📄 {t('preview.pdf.title')}</span>
+          <span className='text-xs text-t-tertiary'>{t('preview.readOnlyLabel')}</span>
         </div>
       ),
       right: null,
@@ -147,8 +147,8 @@ const PDFPreview: React.FC<PDFPreviewProps> = ({ tabId, fileRef, file_path, cont
       <div className='flex items-center justify-center h-full'>
         {messageContextHolder}
         <div className='text-center'>
-          <div className='text-16px text-t-error mb-8px'>❌ {error}</div>
-          <div className='text-12px text-t-secondary'>{t('preview.pdf.unableDisplay')}</div>
+          <div className='text-lg text-t-error mb-8px'>❌ {error}</div>
+          <div className='text-xs text-t-secondary'>{t('preview.pdf.unableDisplay')}</div>
         </div>
       </div>
     );
@@ -158,7 +158,7 @@ const PDFPreview: React.FC<PDFPreviewProps> = ({ tabId, fileRef, file_path, cont
     return (
       <div className='flex items-center justify-center h-full'>
         {messageContextHolder}
-        <div className='text-14px text-t-secondary'>{t('preview.loading')}</div>
+        <div className='text-base text-t-secondary'>{t('preview.loading')}</div>
       </div>
     );
   }
@@ -169,8 +169,8 @@ const PDFPreview: React.FC<PDFPreviewProps> = ({ tabId, fileRef, file_path, cont
       {!usePortalToolbar && !hideToolbar && (
         <div className='flex items-center justify-between h-40px px-12px bg-bg-2 flex-shrink-0'>
           <div className='flex items-center gap-8px'>
-            <span className='text-13px text-t-secondary'>📄 {t('preview.pdf.title')}</span>
-            <span className='text-11px text-t-tertiary'>{t('preview.readOnlyLabel')}</span>
+            <span className='text-sm text-t-secondary'>📄 {t('preview.pdf.title')}</span>
+            <span className='text-xs text-t-tertiary'>{t('preview.readOnlyLabel')}</span>
           </div>
           {file_path && (
             <Button size='mini' type='text' onClick={handleOpenInSystem} title={t('preview.openInSystemApp')}>

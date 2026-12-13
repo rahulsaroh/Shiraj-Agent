@@ -75,7 +75,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
   color: color-mix(in srgb, var(--color-text-3) 88%, transparent);
   cursor: pointer;
@@ -97,7 +97,7 @@
 }
 
 .searchIcon {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 /* The stack itself. Static (not absolute) so it establishes the viewport's scroll
@@ -119,7 +119,7 @@
   display: block;
   width: 6px;
   height: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-3) 72%, transparent);
   transition:
     width 120ms ease,
@@ -166,7 +166,7 @@
   display: block;
   width: 6px;
   height: 1px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-3) 62%, transparent);
 }
 
@@ -193,7 +193,7 @@
   max-width: 320px;
   padding: 8px 12px;
   border: 1px solid var(--color-border-2);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-bg-popup);
   /* Same elevation token the app's other overlays use, so the card matches them
      and picks up the dark-theme variant automatically. */

@@ -71,38 +71,38 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
   const activeDirective = currentActivity?.message || 'Executing autonomous specialist turn';
 
   const tooltipContent = (
-    <div className='flex flex-col gap-4px text-11px max-w-240px'>
+    <div className='flex flex-col gap-4px text-xs max-w-240px'>
       <div className='flex items-center gap-6px'>
-        <span className='font-bold text-slate-100 text-12px'>{member.name}</span>
-        <Tag size='small' className='text-9px px-4px py-0 rounded font-mono font-semibold'>
+        <span className='font-bold text-t-primary text-xs'>{member.name}</span>
+        <Tag size='small' className='text-xs px-4px py-0 rounded font-mono font-semibold'>
           {member.role || 'Specialist'}
         </Tag>
       </div>
-      <span className='text-slate-400 text-10px'>{member.title || 'Team Specialist'}</span>
+      <span className='text-t-secondary text-xs'>{member.title || 'Team Specialist'}</span>
 
       {/* Live Active Task / Directive when working */}
       {isWorking && (
-        <div className='p-6px rounded bg-emerald-950/50 border border-emerald-500/30 text-emerald-300 text-10px flex flex-col gap-2px my-2px'>
-          <div className='flex items-center gap-4px text-9px font-mono text-emerald-400 font-semibold uppercase'>
-            <span className='size-5px rounded-full bg-emerald-400 animate-ping' />
+        <div className='p-6px rounded bg-primary/50 border border-primary/30 text-primary text-xs flex flex-col gap-2px my-2px'>
+          <div className='flex items-center gap-4px text-xs font-mono text-primary font-semibold uppercase'>
+            <span className='size-5px rounded-full bg-primary animate-ping' />
             <span>Active Directive</span>
           </div>
-          <span className='text-emerald-100 line-clamp-2 leading-tight font-sans'>{activeDirective}</span>
+          <span className='text-primary line-clamp-2 leading-tight font-sans'>{activeDirective}</span>
         </div>
       )}
 
       {departmentsServed.length > 0 && (
-        <div className='text-indigo-300 font-mono text-10px flex items-center gap-4px flex-wrap'>
+        <div className='text-info font-mono text-xs flex items-center gap-4px flex-wrap'>
           <span>Served:</span>
           {departmentsServed.map((d) => (
-            <span key={d} className='px-4px py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-9px'>
+            <span key={d} className='px-4px py-0.5 rounded bg-info/20 text-info text-xs'>
               {d}
             </span>
           ))}
         </div>
       )}
       {isShared && (
-        <span className='inline-flex items-center gap-4px text-indigo-400 font-mono text-10px'>
+        <span className='inline-flex items-center gap-4px text-info font-mono text-xs'>
           <span aria-hidden='true'>
             <LinkOne size={10} />
           </span>
@@ -110,11 +110,11 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
         </span>
       )}
       {isBusyElsewhere && (
-        <span className='text-emerald-400 font-semibold text-10px'>
+        <span className='text-primary font-semibold text-xs'>
           Busy working in [{member.busyInDepartmentName}]
         </span>
       )}
-      <div className='flex items-center gap-4px text-10px text-slate-400 mt-2px'>
+      <div className='flex items-center gap-4px text-xs text-t-secondary mt-2px'>
         <span
           className='size-6px rounded-full'
           style={{
@@ -129,7 +129,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
                     : theme.borderColor,
           }}
         />
-        <span className='capitalize font-medium text-slate-300'>Status: {isWorking ? 'Working' : theme.label}</span>
+        <span className='capitalize font-medium text-t-secondary'>Status: {isWorking ? 'Working' : theme.label}</span>
       </div>
     </div>
   );
@@ -174,7 +174,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
             type='source'
             position={Position.Top}
             id={`shared-${memberIdentity}-top`}
-            className='!bg-indigo-400 !w-8px !h-8px !border-2 !border-[var(--color-bg-2)] hover:!scale-125 transition-transform'
+            className='!bg-info !w-8px !h-8px !border-2 !border-[var(--color-bg-2)] hover:!scale-125 transition-transform'
           />
 
           <div className='flex items-center gap-8px min-w-0'>
@@ -201,7 +201,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
 
             <div className='flex flex-col min-w-0 flex-1'>
               <div className='flex items-center gap-4px min-w-0'>
-                <span className='text-12px font-bold text-slate-100 truncate' title={member.name}>
+                <span className='text-xs font-bold text-t-primary truncate' title={member.name}>
                   {member.name}
                 </span>
                 {isWorking && (
@@ -212,7 +212,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
                   </span>
                 )}
               </div>
-              <span className='text-10px text-slate-400 truncate'>{member.title || member.role}</span>
+              <span className='text-xs text-t-secondary truncate'>{member.title || member.role}</span>
             </div>
 
             <Tag
@@ -222,7 +222,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
                 color: memberAccent,
                 backgroundColor: `${memberAccent}18`,
               }}
-              className='text-9px font-semibold px-4px py-0 rounded shrink-0 font-mono'
+              className='text-xs font-semibold px-4px py-0 rounded shrink-0 font-mono'
             >
               {isShared
                 ? t('team.organization.filterShared')
@@ -240,13 +240,13 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
                   color: memberAccent,
                   backgroundColor: `${memberAccent}12`,
                 }}
-                className='text-9px px-5px py-1px rounded-full border border-solid font-mono truncate max-w-90px'
+                className='text-xs px-5px py-1px rounded-full border border-solid font-mono truncate max-w-90px'
               >
                 {dept}
               </span>
             ))}
             {departmentsServed.length > 3 && (
-              <span className='text-9px text-slate-400 font-mono'>+{departmentsServed.length - 3}</span>
+              <span className='text-xs text-t-secondary font-mono'>+{departmentsServed.length - 3}</span>
             )}
           </div>
         </div>
@@ -320,7 +320,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
 
         {/* Member Name */}
         <span
-          className='max-w-72px truncate text-10px font-medium'
+          className='max-w-72px truncate text-xs font-medium'
           style={{ color: isHighlighted || isWorking ? 'var(--inverse)' : theme.textColor }}
         >
           {member.name.split(' ')[0]}
@@ -328,7 +328,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
 
         {/* Shared Link Icon */}
         {isShared && (
-          <span style={{ color: memberAccent }} className='flex items-center text-8px' title='Works in multiple areas'>
+          <span style={{ color: memberAccent }} className='flex items-center text-xs' title='Works in multiple areas'>
             <LinkOne size={9} theme='outline' />
           </span>
         )}

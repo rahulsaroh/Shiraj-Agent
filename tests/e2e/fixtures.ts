@@ -194,6 +194,15 @@ function shouldUsePackagedMode(): boolean {
   return !!process.env.CI;
 }
 
+/** Bundled aioncore for dev-mode launches (no resourcesPath outside packaging). */
+function resolveBundledBackendBin(projectRoot: string): string | undefined {
+  if (process.env.AIONUI_BACKEND_BIN) return undefined;
+  const runtimeKey = `${process.platform}-${process.arch}`;
+  const binaryName = process.platform === 'win32' ? 'aioncore.exe' : 'aioncore';
+  const candidate = path.join(projectRoot, 'resources', 'bundled-aioncore', runtimeKey, binaryName);
+  return fs.existsSync(candidate) ? candidate : undefined;
+}
+
 async function launchApp(isolatedUserDataDir?: string): Promise<ElectronApplication> {
   const projectRoot = path.resolve(__dirname, '../..');
   const usePackaged = shouldUsePackagedMode();
@@ -205,6 +214,9 @@ async function launchApp(isolatedUserDataDir?: string): Promise<ElectronApplicat
     AIONUI_DISABLE_AUTO_UPDATE: '1',
     AIONUI_DISABLE_DEVTOOLS: '1',
     AIONUI_E2E_TEST: '1',
+    // Dev mode has no process.resourcesPath, so the binary resolver cannot
+    // find the bundled backend without this (or aioncore on PATH).
+    AIONUI_BACKEND_BIN: process.env.AIONUI_BACKEND_BIN || resolveBundledBackendBin(projectRoot),
     AIONUI_E2E_USER_DATA_DIR: isolatedUserDataDir ?? (process.env.AIONUI_E2E_USER_DATA_DIR || e2eUserDataDir),
     /**
      * 以前这里设 '0' 把 CDP 整个关掉，因为那时开 CDP 等于开 Chromium 的应用级

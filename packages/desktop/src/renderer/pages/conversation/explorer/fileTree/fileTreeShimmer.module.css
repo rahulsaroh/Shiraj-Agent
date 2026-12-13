@@ -37,7 +37,7 @@
   );
   background-size: 200% 100%;
   animation: shimmerSweep 1.8s infinite linear;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .textShimmerRead {
@@ -56,7 +56,7 @@
   );
   background-size: 200% 100%;
   animation: shimmerSweep 1.5s infinite linear;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .textShimmerWrite {
@@ -75,7 +75,7 @@
   );
   background-size: 200% 100%;
   animation: shimmerSweep 1.8s infinite linear;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .textShimmerCommit {

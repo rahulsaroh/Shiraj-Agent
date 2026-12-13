@@ -114,6 +114,9 @@ jobs:
       - name: Check for developer-local paths
         run: bash scripts/quality/check-machine-paths.sh
 
+      - name: Check design state matrix
+        run: node scripts/check-state-matrix.js
+
   # Job 1c: Secret scanning (gitleaks)
   secret-scan:
     name: Secret Scan
@@ -635,6 +638,69 @@ jobs:
           fi
 
           test -x "$INSTALLED_BIN"
+
+  # V7: accessibility (axe) + visual regression gate.
+  # Baselines are generated on Windows; CI therefore runs on Windows too
+  # (Linux font rasterization would exceed the 0.2% diff budget).
+  # Snapshot changes in a PR require the `visual-baseline-update` label.
+  e2e-a11y-visual:
+    name: E2E A11y + Visual (V7)
+    if: github.event.action != 'closed' && github.event.pull_request.draft == false
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+          cache: true
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run postinstall
+        run: npm run postinstall || true
+
+      - name: Reject snapshot changes without the baseline-update label
+        shell: bash
+        run: |
+          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD -- 'tests/e2e/cases/visual/*.e2e.ts-snapshots/**' || true)
+          if [ -n "$CHANGED" ]; then
+            LABELS="${{ join(github.event.pull_request.labels.*.name, ',') }}"
+            if [[ ",$LABELS," != *",visual-baseline-update,"* ]]; then
+              echo "::error::Visual baselines changed without the 'visual-baseline-update' PR label."
+              echo "Changed snapshots:"
+              echo "$CHANGED"
+              exit 1
+            fi
+          fi
+
+      - name: Run axe + keyboard + visual e2e (V7)
+        env:
+          CI: true
+          E2E_DEV: '1'
+          AIONUI_EXTENSIONS_PATH: ${{ github.workspace }}/examples
+        run: |
+          bunx playwright test --config playwright.config.ts tests/e2e/cases/accessibility tests/e2e/cases/visual/visual-regression.e2e.ts
+
+      - name: Upload E2E report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: e2e-a11y-visual-report
+          path: |
+            tests/e2e/report/
+            tests/e2e/results/
+          retention-days: 14
+          if-no-files-found: ignore
 
   # Job 5: Test release scripts (fast, no build required)
   release-script-test:

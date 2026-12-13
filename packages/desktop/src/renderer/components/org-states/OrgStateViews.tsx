@@ -62,6 +62,26 @@ export const OrgLoadingState: React.FC<OrgLoadingStateProps> = ({ label }) => {
   );
 };
 
+/** V4 skeleton rows: shimmer bars for list loading (sidebar teams/history, panels). */
+export const SkeletonRows: React.FC<{ rows?: number }> = ({ rows = 4 }) => (
+  <div className='flex flex-col gap-8px px-12px py-8px' data-testid='skeleton-rows' aria-hidden='true'>
+    {Array.from({ length: rows }).map((_, i) => (
+      <div
+        key={i}
+        className='h-28px rd-6px'
+        style={{
+          width: `${88 - i * 9}%`,
+          background:
+            'linear-gradient(90deg, var(--color-fill-2) 0%, var(--color-fill-3) 50%, var(--color-fill-2) 100%)',
+          backgroundSize: '200% 100%',
+          animation: 'message-list-skeleton-shimmer 1.4s ease-in-out infinite',
+        }}
+      />
+    ))}
+    <style>{`@keyframes message-list-skeleton-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }`}</style>
+  </div>
+);
+
 export type OrgErrorStateProps = {
   message?: string;
   onRetry?: () => void;

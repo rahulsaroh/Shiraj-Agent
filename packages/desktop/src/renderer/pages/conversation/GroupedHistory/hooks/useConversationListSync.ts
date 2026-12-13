@@ -215,6 +215,8 @@ export const shouldReconcileMarkWaiting = (pendingConfirmations: number): boolea
 
 type ConversationListSyncSnapshot = {
   conversations: TChatConversation[];
+  /** False until the first getUserConversations response lands (V4 skeleton gate). */
+  loaded: boolean;
   generatingConversationIds: Set<string>;
   waitingConfirmationConversationIds: Set<string>;
   completionUnreadConversationIds: Set<string>;
@@ -252,6 +254,7 @@ const persistManualUnread = () => {
 const listeners = new Set<() => void>();
 
 let isStoreInitialized = false;
+let conversationsLoaded = false;
 let conversationsState: TChatConversation[] = [];
 let generatingConversationIdsState = new Set<string>();
 // Per-conversation set of pending confirmation ids (permission / acp_permission
@@ -275,6 +278,7 @@ let projectIdByIdState = new Map<string, string | null>();
 let activeConversationIdState: string | null = null;
 let snapshotState: ConversationListSyncSnapshot = {
   conversations: conversationsState,
+  loaded: conversationsLoaded,
   generatingConversationIds: generatingConversationIdsState,
   waitingConfirmationConversationIds: waitingConfirmationConversationIdsState,
   completionUnreadConversationIds: completionUnreadConversationIdsState,
@@ -284,6 +288,7 @@ let snapshotState: ConversationListSyncSnapshot = {
 const emitStoreChange = () => {
   snapshotState = {
     conversations: conversationsState,
+    loaded: conversationsLoaded,
     generatingConversationIds: generatingConversationIdsState,
     waitingConfirmationConversationIds: waitingConfirmationConversationIdsState,
     completionUnreadConversationIds: completionUnreadConversationIdsState,
@@ -359,6 +364,7 @@ const refreshConversations = () => {
           return extra?.is_health_check !== true && !extra?.team_id && !extra?.teamId;
         });
         conversationsState = filteredData;
+        conversationsLoaded = true;
         // Use ALL conversation IDs (including team/legacy health-check rows) so the
         // responseStream listener recognises them as known and doesn't
         // trigger an infinite refreshConversations loop.
@@ -691,6 +697,7 @@ export const useConversationListSync = () => {
 
   const {
     conversations,
+    loaded: conversationsLoadedFlag,
     generatingConversationIds,
     waitingConfirmationConversationIds,
     completionUnreadConversationIds,
@@ -747,6 +754,7 @@ export const useConversationListSync = () => {
 
   return {
     conversations,
+    conversationsLoaded: conversationsLoadedFlag,
     isConversationGenerating,
     isConversationWaitingConfirmation,
     hasCompletionUnread,

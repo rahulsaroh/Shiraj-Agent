@@ -768,7 +768,8 @@
       "placeholder": "Пошук файлів за назвою",
       "searching": "Пошук…",
       "empty": "Немає відповідних файлів",
-      "limitReached": "Показано перші {{count}} — уточніть запит"
+      "limitReached": "Показано перші {{count}} — уточніть запит",
+      "clearAction": "Очистити пошук"
     },
     "scm": {
       "notARepository": "Ця тека не під контролем версій",
@@ -865,8 +866,8 @@
     "copyFailed": "Не вдалося скопіювати шлях",
     "showSizes": "Показати розміри файлів",
     "showDates": "Показати дати файлів",
-    "followAgentOn": "Відстеження агента (авторозкриття)",
-    "followAgentOff": "Відстеження агента вимкнено"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "Виконується",

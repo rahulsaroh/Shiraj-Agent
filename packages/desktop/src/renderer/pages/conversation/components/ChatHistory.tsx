@@ -210,7 +210,7 @@ const ChatHistory: React.FC<{ onSessionClick?: () => void; collapsed?: boolean }
           <FlexFullContainer className='h-24px collapsed-hidden ms-10px min-w-0'>
             {isEditing ? (
               <Input
-                className='chat-history__item-editor text-14px lh-24px h-24px w-full'
+                className='chat-history__item-editor text-base lh-24px h-24px w-full'
                 value={editingName}
                 onChange={setEditingName}
                 onKeyDown={handleEditKeyDown}
@@ -220,7 +220,7 @@ const ChatHistory: React.FC<{ onSessionClick?: () => void; collapsed?: boolean }
               />
             ) : (
               <div className='flex items-center gap-4px w-full'>
-                <div className='chat-history__item-name text-nowrap overflow-hidden text-ellipsis inline-block flex-1 text-14px lh-24px whitespace-nowrap min-w-0'>
+                <div className='chat-history__item-name text-nowrap overflow-hidden text-ellipsis inline-block flex-1 text-base lh-24px whitespace-nowrap min-w-0'>
                   {conversation.name}
                 </div>
                 <CronJobIndicator status={cronStatus} size={14} />
@@ -301,7 +301,7 @@ const ChatHistory: React.FC<{ onSessionClick?: () => void; collapsed?: boolean }
             return (
               <React.Fragment key={item.id}>
                 {timeline && (
-                  <div className='chat-history__section px-12px py-8px text-13px text-t-secondary font-bold'>
+                  <div className='chat-history__section px-12px py-8px text-sm text-t-secondary font-bold'>
                     {timeline}
                   </div>
                 )}

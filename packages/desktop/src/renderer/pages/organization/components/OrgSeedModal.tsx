@@ -58,7 +58,7 @@ export const OrgSeedModal: React.FC<OrgSeedModalProps> = ({ visible, onClose }) 
       style={{ width: 620 }}
     >
       <div className='flex flex-col gap-10px'>
-        <div className='text-12px text-t-secondary'>
+        <div className='text-xs text-t-secondary'>
           {t('team.organization.templatesDetails', {
             defaultValue:
               'Templates add departments, teams, and recommended roles with skills. Applying a template again skips anything that already exists and never overwrites your edits.',
@@ -71,8 +71,8 @@ export const OrgSeedModal: React.FC<OrgSeedModalProps> = ({ visible, onClose }) 
               className='flex items-center justify-between gap-8px rounded-6px border border-border-2 bg-fill-2 p-8px'
             >
               <div className='min-w-0'>
-                <div className='text-12px font-semibold text-t-primary'>{template.name}</div>
-                <div className='truncate text-11px text-t-secondary'>{template.description}</div>
+                <div className='text-xs font-semibold text-t-primary'>{template.name}</div>
+                <div className='truncate text-xs text-t-secondary'>{template.description}</div>
               </div>
               <Button
                 size='mini'
@@ -96,11 +96,11 @@ export const OrgSeedModal: React.FC<OrgSeedModalProps> = ({ visible, onClose }) 
             </div>
           ))}
         </div>
-        <div className='text-12px text-t-secondary'>
+        <div className='text-xs text-t-secondary'>
           Configure or export the complete corporate hierarchy (Root CEO, Departments, Sub-Teams, Leaders, and
           Specialists).
         </div>
-        <Input.TextArea rows={14} value={jsonContent} onChange={setJsonContent} className='font-mono text-11px' />
+        <Input.TextArea rows={14} value={jsonContent} onChange={setJsonContent} className='font-mono text-xs' />
       </div>
     </Modal>
   );

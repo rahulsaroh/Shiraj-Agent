@@ -761,7 +761,8 @@
       "placeholder": "Dateien nach Name suchen",
       "searching": "Suche läuft…",
       "empty": "Keine passenden Dateien",
-      "limitReached": "Erste {{count}} werden angezeigt — eingrenzen"
+      "limitReached": "Erste {{count}} werden angezeigt — eingrenzen",
+      "clearAction": "Suche löschen"
     },
     "scm": {
       "notARepository": "Dieser Ordner steht nicht unter Versionskontrolle",
@@ -850,8 +851,8 @@
     "copyFailed": "Pfad konnte nicht kopiert werden",
     "showSizes": "Dateigrößen anzeigen",
     "showDates": "Änderungsdaten anzeigen",
-    "followAgentOn": "Agent-Aktivität folgen (Automatisches Einblenden)",
-    "followAgentOff": "Agent-Aktivität nicht folgen"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "Läuft",

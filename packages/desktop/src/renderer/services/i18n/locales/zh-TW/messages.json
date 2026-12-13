@@ -18,6 +18,13 @@
   "downloadFailed": "下載失敗",
   "imageLoadFailed": "圖片載入失敗",
   "scrollToBottom": "滾動到底部",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "對話訊息錨點",
     "tickAria": "跳轉到第 {{index}} 則訊息",
@@ -125,5 +132,10 @@
     "output": "輸出",
     "loading": "載入中...",
     "loadError": "載入完整輸出失敗"
+  },
+  "runStatus": {
+    "stopped": "已停止",
+    "interrupted": "已中斷",
+    "failed": "失敗"
   }
 }

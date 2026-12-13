@@ -20,6 +20,13 @@
   "downloadFailed": "Не удалось скачать",
   "imageLoadFailed": "Не удалось загрузить изображение",
   "scrollToBottom": "Прокрутить вниз",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "Якоря сообщений диалога",
     "tickAria": "Перейти к сообщению {{index}}",
@@ -129,5 +136,10 @@
     "output": "Вывод",
     "loading": "Загрузка...",
     "loadError": "Не удалось загрузить полный вывод"
+  },
+  "runStatus": {
+    "stopped": "Остановлено",
+    "interrupted": "Прервано",
+    "failed": "Ошибка"
   }
 }

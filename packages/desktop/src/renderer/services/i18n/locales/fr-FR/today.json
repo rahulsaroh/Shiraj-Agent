@@ -5,5 +5,6 @@
   "refresh": "Refresh Digest",
   "refreshed": "Daily digest updated",
   "shortTitle": "Digest",
-  "title": "Today — Morning Digest ({{dateString}})"
+  "title": "Today — Morning Digest ({{dateString}})",
+  "noOutputs": "Aucune sortie produite au cours des dernières 24 heures."
 }

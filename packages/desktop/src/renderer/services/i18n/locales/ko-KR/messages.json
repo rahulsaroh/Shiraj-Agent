@@ -18,6 +18,13 @@
   "downloadFailed": "다운로드 실패",
   "imageLoadFailed": "이미지 로드 실패",
   "scrollToBottom": "맨 아래로 스크롤",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "대화 메시지 앵커",
     "tickAria": "{{index}}번째 메시지로 이동",
@@ -125,5 +132,10 @@
     "output": "출력",
     "loading": "불러오는 중...",
     "loadError": "전체 출력을 불러오지 못했습니다"
+  },
+  "runStatus": {
+    "stopped": "중지됨",
+    "interrupted": "중단됨",
+    "failed": "실패"
   }
 }

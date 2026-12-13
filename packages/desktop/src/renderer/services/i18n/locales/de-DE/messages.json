@@ -18,6 +18,13 @@
   "downloadFailed": "Download fehlgeschlagen",
   "imageLoadFailed": "Bild konnte nicht geladen werden",
   "scrollToBottom": "Nach unten scrollen",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "Anker für Unterhaltungsnachrichten",
     "tickAria": "Zu Nachricht {{index}} springen",
@@ -125,5 +132,10 @@
     "output": "Ausgabe",
     "loading": "Wird geladen...",
     "loadError": "Vollständige Ausgabe konnte nicht geladen werden"
+  },
+  "runStatus": {
+    "stopped": "Gestoppt",
+    "interrupted": "Unterbrochen",
+    "failed": "Fehlgeschlagen"
   }
 }

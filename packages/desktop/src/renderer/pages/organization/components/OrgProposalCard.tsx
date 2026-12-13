@@ -165,7 +165,7 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
       size='small'
       className='my-8px border-primary/40 bg-bg-2 shadow-sm rounded-8px overflow-hidden max-w-640px w-full'
       title={
-        <div className='flex items-center gap-6px text-13px font-semibold text-primary'>
+        <div className='flex items-center gap-6px text-sm font-semibold text-primary'>
           <FolderClose size={16} />
           <span>
             Organizational Proposal ({proposal.departments.length} Depts, {totalProjects} Projects)
@@ -198,7 +198,7 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
       }
     >
       <div className='flex flex-col gap-10px'>
-        <Typography.Text type='secondary' className='text-12px'>
+        <Typography.Text type='secondary' className='text-xs'>
           Root CEO analyzed the workspace folders. Review the proposed structure and click Approve to instantiate:
         </Typography.Text>
 
@@ -212,10 +212,10 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
                     value={dept.name}
                     onChange={(val) => handleUpdateDeptName(dIdx, val)}
                     placeholder='Department Name'
-                    className='font-semibold text-12px flex-1'
+                    className='font-semibold text-xs flex-1'
                   />
                 ) : (
-                  <span className='font-semibold text-12px text-t-primary'>{dept.name}</span>
+                  <span className='font-semibold text-xs text-t-primary'>{dept.name}</span>
                 )}
               </div>
 
@@ -225,10 +225,10 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
                   value={dept.folder}
                   onChange={(val) => handleUpdateDeptFolder(dIdx, val)}
                   placeholder='Department Folder Path'
-                  className='font-mono text-11px'
+                  className='font-mono text-xs'
                 />
               ) : (
-                <div className='text-11px font-mono text-t-tertiary truncate'>{dept.folder}</div>
+                <div className='text-xs font-mono text-t-tertiary truncate'>{dept.folder}</div>
               )}
 
               {dept.projects && dept.projects.length > 0 && (
@@ -245,10 +245,10 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
                             value={proj.name}
                             onChange={(val) => handleUpdateProjectName(dIdx, pIdx, val)}
                             placeholder='Project Name'
-                            className='text-11px'
+                            className='text-xs'
                           />
                         ) : (
-                          <span className='font-medium text-11px text-t-primary'>{proj.name}</span>
+                          <span className='font-medium text-xs text-t-primary'>{proj.name}</span>
                         )}
                       </div>
                       {isEditing ? (
@@ -257,10 +257,10 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
                           value={proj.folder}
                           onChange={(val) => handleUpdateProjectFolder(dIdx, pIdx, val)}
                           placeholder='Project Folder Path'
-                          className='font-mono text-10px'
+                          className='font-mono text-xs'
                         />
                       ) : (
-                        <span className='text-10px font-mono text-t-tertiary truncate'>{proj.folder}</span>
+                        <span className='text-xs font-mono text-t-tertiary truncate'>{proj.folder}</span>
                       )}
                     </div>
                   ))}
@@ -270,14 +270,14 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
           ))}
 
           {proposal.suggestedMembers && proposal.suggestedMembers.length > 0 && (
-            <div className='p-8px rounded-6px bg-blue-500/10 border border-blue-500/20 flex flex-col gap-4px'>
-              <div className='flex items-center gap-4px text-11px font-semibold text-primary'>
+            <div className='p-8px rounded-6px bg-info/10 border border-info/20 flex flex-col gap-4px'>
+              <div className='flex items-center gap-4px text-xs font-semibold text-primary'>
                 <Peoples size={14} />
                 <span>Suggested Autonomous Specialists ({proposal.suggestedMembers.length}):</span>
               </div>
               <div className='flex flex-wrap gap-4px'>
                 {proposal.suggestedMembers.map((m, idx) => (
-                  <span key={idx} className='px-6px py-2px rounded bg-primary-light-1 text-primary text-10px'>
+                  <span key={idx} className='px-6px py-2px rounded bg-primary-light-1 text-primary text-xs'>
                     {m.name} ({m.role})
                   </span>
                 ))}
@@ -287,7 +287,7 @@ export const OrgProposalCard: React.FC<OrgProposalCardProps> = ({ cardData, onAp
         </div>
 
         {proposal.rejected && proposal.rejected.length > 0 && (
-          <div className='flex flex-col gap-4px p-8px rounded-6px bg-red-500/10 border border-red-500/30 text-red-500 text-11px'>
+          <div className='flex flex-col gap-4px p-8px rounded-6px bg-danger/10 border border-danger/30 text-danger text-xs'>
             <span className='font-semibold'>Rejected ({proposal.rejected.length} outside scope):</span>
             {proposal.rejected.map((rej, idx) => (
               <div key={idx} className='truncate font-mono'>

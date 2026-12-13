@@ -116,7 +116,7 @@ export const ArtifactGalleryModal: React.FC<ArtifactGalleryModalProps> = ({ visi
         {(['all', 'code', 'markdown', 'file'] as const).map((filter) => (
           <Tag
             key={filter}
-            className='cursor-pointer uppercase text-12px'
+            className='cursor-pointer uppercase text-xs'
             color={typeFilter === filter ? 'arcoblue' : undefined}
             onClick={() => setTypeFilter(filter)}
           >
@@ -148,7 +148,7 @@ export const ArtifactGalleryModal: React.FC<ArtifactGalleryModalProps> = ({ visi
                       : 'border-transparent hover:bg-[var(--fill-2)]'
                   }`}
                 >
-                  <div className='flex items-center gap-6px font-medium text-13px text-[var(--color-text-1)] truncate'>
+                  <div className='flex items-center gap-6px font-medium text-sm text-[var(--color-text-1)] truncate'>
                     {art.type === 'code' ? (
                       <Code theme='outline' size='14' className='text-arcoblue shrink-0' />
                     ) : (
@@ -156,7 +156,7 @@ export const ArtifactGalleryModal: React.FC<ArtifactGalleryModalProps> = ({ visi
                     )}
                     <span className='truncate'>{art.name || 'Untitled Artifact'}</span>
                   </div>
-                  <div className='flex items-center gap-6px mt-4px text-11px text-t-secondary'>
+                  <div className='flex items-center gap-6px mt-4px text-xs text-t-secondary'>
                     <Tag size='small'>{art.type || 'text'}</Tag>
                     <span>
                       {new Date(art.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -172,7 +172,7 @@ export const ArtifactGalleryModal: React.FC<ArtifactGalleryModalProps> = ({ visi
               <>
                 <div className='flex items-center justify-between pb-8px border-b border-[var(--color-border-2)] mb-8px'>
                   <div className='truncate max-w-[70%]'>
-                    <Typography.Text bold className='text-14px'>
+                    <Typography.Text bold className='text-base'>
                       {currentArtifact.name || 'Artifact Details'}
                     </Typography.Text>
                   </div>
@@ -186,7 +186,7 @@ export const ArtifactGalleryModal: React.FC<ArtifactGalleryModalProps> = ({ visi
                   </div>
                 </div>
                 <div className='flex-1 overflow-auto bg-[var(--color-fill-1)] p-12px rounded-6px border border-[var(--color-border-1)]'>
-                  <pre className='m-0 font-mono text-12px whitespace-pre-wrap break-all text-[var(--color-text-1)]'>
+                  <pre className='m-0 font-mono text-xs whitespace-pre-wrap break-all text-[var(--color-text-1)]'>
                     {currentArtifact.content}
                   </pre>
                 </div>

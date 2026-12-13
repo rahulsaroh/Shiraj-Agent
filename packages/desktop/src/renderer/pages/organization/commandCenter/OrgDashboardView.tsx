@@ -5,7 +5,8 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, DatePicker, Empty, Radio, Select, Spin, Tag } from '@arco-design/web-react';
+import { Alert, Button, DatePicker, Empty, Radio, Select, Tag } from '@arco-design/web-react';
+import { SkeletonRows } from '@/renderer/components/org-states';
 import { Attention, Calendar, CheckOne, Time, MessageOne, Refresh } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { PRIORITY_WEIGHT, isDueTodayLocal, isDueUpcomingLocal, isTaskOverdue } from '@/common/org/orgTaskRules';
@@ -237,8 +238,8 @@ export const OrgDashboardView: React.FC<OrgDashboardViewProps> = ({ onNavigateTa
 
       {/* Summary Metric Cards */}
       {loadingReport && !report ? (
-        <div className='flex justify-center py-20px'>
-          <Spin loading />
+        <div className='py-20px' data-testid='org-dashboard-skeleton'>
+          <SkeletonRows rows={4} />
         </div>
       ) : report ? (
         <>
@@ -326,8 +327,8 @@ export const OrgDashboardView: React.FC<OrgDashboardViewProps> = ({ onNavigateTa
 
       {/* Four Principal Dashboard Areas */}
       {loadingTasks && tasks.length === 0 ? (
-        <div className='flex justify-center py-24px'>
-          <Spin loading />
+        <div className='py-24px' data-testid='org-dashboard-tasks-skeleton'>
+          <SkeletonRows rows={4} />
         </div>
       ) : (
         <div className={styles.grid2}>
@@ -354,8 +355,8 @@ export const OrgDashboardView: React.FC<OrgDashboardViewProps> = ({ onNavigateTa
               todaysPriorities.map((task) => (
                 <div key={task.id} className={styles.listRow} onClick={() => onNavigateTasks('today', task.id)}>
                   <div className='min-w-0 flex-1 cursor-pointer'>
-                    <div className='text-13px font-medium truncate'>{task.title}</div>
-                    <div className='text-11px text-t-tertiary'>
+                    <div className='text-sm font-medium truncate'>{task.title}</div>
+                    <div className='text-xs text-t-tertiary'>
                       {task.ownerName ||
                         t('team.organization.commandCenter.unassigned', { defaultValue: 'Unassigned' })}
                       {task.dueDate ? ` · Due ${task.dueDate}` : ''}
@@ -402,8 +403,8 @@ export const OrgDashboardView: React.FC<OrgDashboardViewProps> = ({ onNavigateTa
                     className='min-w-0 flex-1 cursor-pointer'
                     onClick={() => onNavigateTasks(task.status === 'blocked' ? 'blocked' : 'needs_review', task.id)}
                   >
-                    <div className='text-13px font-medium truncate'>{task.title}</div>
-                    <div className='text-11px text-t-tertiary truncate'>
+                    <div className='text-sm font-medium truncate'>{task.title}</div>
+                    <div className='text-xs text-t-tertiary truncate'>
                       {task.status === 'blocked'
                         ? task.blockerReason ||
                           t('team.organization.commandCenter.status.blocked', { defaultValue: 'Blocked' })
@@ -451,8 +452,8 @@ export const OrgDashboardView: React.FC<OrgDashboardViewProps> = ({ onNavigateTa
                 return (
                   <div key={task.id} className={styles.listRow}>
                     <div className='min-w-0 flex-1 cursor-pointer' onClick={() => onNavigateTasks('all', task.id)}>
-                      <div className='text-13px font-medium truncate'>{task.title}</div>
-                      <div className='text-11px text-t-tertiary truncate'>
+                      <div className='text-sm font-medium truncate'>{task.title}</div>
+                      <div className='text-xs text-t-tertiary truncate'>
                         {task.ownerName ||
                           t('team.organization.commandCenter.unassigned', { defaultValue: 'Unassigned' })}
                         {exec.activity ? ` · ${exec.activity}` : ''}
@@ -480,18 +481,18 @@ export const OrgDashboardView: React.FC<OrgDashboardViewProps> = ({ onNavigateTa
                 })}
               </div>
             </div>
-            <div className='text-12px font-medium text-t-secondary'>
+            <div className='text-xs font-medium text-t-secondary'>
               {t('team.organization.commandCenter.recentCompletions', { defaultValue: 'Recent Completions' })}
             </div>
             {recentCompletions.length === 0 ? (
-              <div className='text-12px text-t-tertiary'>
+              <div className='text-xs text-t-tertiary'>
                 {t('team.organization.commandCenter.noRecentCompletions', { defaultValue: 'No completed tasks yet.' })}
               </div>
             ) : (
               recentCompletions.map((task) => (
                 <div key={task.id} className={styles.listRow} onClick={() => onNavigateTasks('all', task.id)}>
-                  <span className='text-12px truncate cursor-pointer'>{task.title}</span>
-                  <span className='text-11px text-t-tertiary shrink-0'>
+                  <span className='text-xs truncate cursor-pointer'>{task.title}</span>
+                  <span className='text-xs text-t-tertiary shrink-0'>
                     {task.completedAt
                       ? new Date(task.completedAt).toLocaleString()
                       : t('team.organization.commandCenter.timeUnknown', { defaultValue: 'Time unknown' })}
@@ -499,17 +500,17 @@ export const OrgDashboardView: React.FC<OrgDashboardViewProps> = ({ onNavigateTa
                 </div>
               ))
             )}
-            <div className='text-12px font-medium text-t-secondary mt-6px'>
+            <div className='text-xs font-medium text-t-secondary mt-6px'>
               {t('team.organization.commandCenter.upcomingDeadlines', { defaultValue: 'Upcoming Deadlines' })}
             </div>
             {upcomingDeadlines.length === 0 ? (
-              <div className='text-12px text-t-tertiary'>
+              <div className='text-xs text-t-tertiary'>
                 {t('team.organization.commandCenter.noUpcoming', { defaultValue: 'No upcoming deadlines.' })}
               </div>
             ) : (
               upcomingDeadlines.map((task) => (
                 <div key={task.id} className={styles.listRow} onClick={() => onNavigateTasks('upcoming', task.id)}>
-                  <span className='text-12px truncate cursor-pointer'>{task.title}</span>
+                  <span className='text-xs truncate cursor-pointer'>{task.title}</span>
                   <Tag size='small'>{task.dueDate}</Tag>
                 </div>
               ))
@@ -528,7 +529,7 @@ export const OrgDashboardView: React.FC<OrgDashboardViewProps> = ({ onNavigateTa
                   defaultValue: 'Completion Trend',
                 })}
               </div>
-              <span className='text-12px text-t-tertiary'>
+              <span className='text-xs text-t-tertiary'>
                 {report.completedInPeriod} completed · {report.createdInPeriod} created
               </span>
             </div>
@@ -611,7 +612,7 @@ export const OrgDashboardView: React.FC<OrgDashboardViewProps> = ({ onNavigateTa
           ) : (
             drilldownTasks.map((task) => (
               <div key={task.id} className={styles.listRow} onClick={() => onNavigateTasks('all', task.id)}>
-                <span className='text-13px font-medium cursor-pointer'>{task.title}</span>
+                <span className='text-sm font-medium cursor-pointer'>{task.title}</span>
                 <Tag size='small'>{task.status}</Tag>
               </div>
             ))

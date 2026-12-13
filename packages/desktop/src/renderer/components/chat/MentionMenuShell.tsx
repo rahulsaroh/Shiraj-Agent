@@ -110,8 +110,8 @@ const MentionMenuShell: React.FC<MentionMenuShellProps> = ({
             background: 'color-mix(in srgb, var(--color-bg-1) 84%, transparent)',
           }}
         >
-          <div className='text-13px font-semibold text-t-primary'>{title}</div>
-          {hint && <div className='text-13px text-t-secondary truncate'>{hint}</div>}
+          <div className='text-sm font-semibold text-t-primary'>{title}</div>
+          {hint && <div className='text-sm text-t-secondary truncate'>{hint}</div>}
         </div>
       )}
       <div

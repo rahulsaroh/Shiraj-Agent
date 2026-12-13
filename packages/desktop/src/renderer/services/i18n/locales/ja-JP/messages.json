@@ -18,6 +18,13 @@
   "downloadFailed": "ダウンロードに失敗しました",
   "imageLoadFailed": "画像の読み込みに失敗しました",
   "scrollToBottom": "下にスクロール",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "会話メッセージのアンカー",
     "tickAria": "メッセージ {{index}} へ移動",
@@ -125,5 +132,10 @@
     "output": "出力",
     "loading": "読み込み中...",
     "loadError": "出力の読み込みに失敗しました"
+  },
+  "runStatus": {
+    "stopped": "停止しました",
+    "interrupted": "中断されました",
+    "failed": "失敗しました"
   }
 }

@@ -21,7 +21,7 @@ export const SiderSubSectionLabel: React.FC<SiderSubSectionLabelProps> = ({ labe
 
   if (!onToggle) {
     return (
-      <div className='px-8px py-2px text-10px font-semibold uppercase tracking-wider text-t-tertiary'>
+      <div className='px-8px py-2px text-xs font-semibold uppercase tracking-wider text-t-tertiary'>
         {translatedLabel} ({count})
       </div>
     );
@@ -44,7 +44,7 @@ export const SiderSubSectionLabel: React.FC<SiderSubSectionLabelProps> = ({ labe
           ? t('team.organization.expand', { defaultValue: 'Expand' })
           : t('team.organization.collapse', { defaultValue: 'Collapse' })
       }: ${translatedLabel}`}
-      className='flex items-center gap-4px px-8px py-2px text-10px font-semibold uppercase tracking-wider text-t-tertiary hover:text-t-primary cursor-pointer select-none transition-colors'
+      className='flex items-center gap-4px px-8px py-2px text-xs font-semibold uppercase tracking-wider text-t-tertiary hover:text-t-primary cursor-pointer select-none transition-colors'
     >
       {collapsed ? <Right size={10} theme='outline' /> : <Down size={10} theme='outline' />}
       <span>

@@ -4,5 +4,5 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export { OrgEmptyState, OrgLoadingState, OrgErrorState } from './OrgStateViews';
+export { OrgEmptyState, OrgLoadingState, OrgErrorState, SkeletonRows } from './OrgStateViews';
 export type { OrgStateAction, OrgEmptyStateProps, OrgLoadingStateProps, OrgErrorStateProps } from './OrgStateViews';

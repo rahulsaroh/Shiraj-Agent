@@ -18,6 +18,13 @@
   "downloadFailed": "下载失败",
   "imageLoadFailed": "图片加载失败",
   "scrollToBottom": "滚动到底部",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "对话消息锚点",
     "tickAria": "跳转到第 {{index}} 条消息",
@@ -125,5 +132,10 @@
     "output": "输出",
     "loading": "加载中...",
     "loadError": "加载完整输出失败"
+  },
+  "runStatus": {
+    "stopped": "已停止",
+    "interrupted": "已中断",
+    "failed": "失败"
   }
 }

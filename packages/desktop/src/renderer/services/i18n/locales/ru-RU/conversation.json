@@ -768,7 +768,8 @@
       "placeholder": "Поиск файлов по имени",
       "searching": "Поиск…",
       "empty": "Нет совпадающих файлов",
-      "limitReached": "Показаны первые {{count}} — уточните запрос"
+      "limitReached": "Показаны первые {{count}} — уточните запрос",
+      "clearAction": "Очистить поиск"
     },
     "scm": {
       "notARepository": "Эта папка не под контролем версий",
@@ -865,8 +866,8 @@
     "copyFailed": "Не удалось скопировать путь",
     "showSizes": "Показать размеры файлов",
     "showDates": "Показать даты файлов",
-    "followAgentOn": "Отслеживание агента (автораскрытие)",
-    "followAgentOff": "Отслеживание агента отключено"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "Выполняется",

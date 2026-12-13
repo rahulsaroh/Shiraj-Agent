@@ -19,6 +19,13 @@
   "downloadFailed": "Не вдалося завантажити",
   "imageLoadFailed": "Не вдалося завантажити зображення",
   "scrollToBottom": "Прокрутити донизу",
+  "messageMeta": {
+    "you": "You",
+    "assistant": "Assistant",
+    "system": "System",
+    "withTime": "{{author}}, {{time}}",
+    "timeLabel": "Sent at {{time}}"
+  },
   "anchorRail": {
     "label": "Якорі повідомлень розмови",
     "tickAria": "Перейти до повідомлення {{index}}",
@@ -131,5 +138,10 @@
     "output": "Вивід",
     "loading": "Завантаження...",
     "loadError": "Не вдалося завантажити повний вивід"
+  },
+  "runStatus": {
+    "stopped": "Зупинено",
+    "interrupted": "Перервано",
+    "failed": "Помилка"
   }
 }

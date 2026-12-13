@@ -7,7 +7,7 @@
 .header {
   margin-bottom: 2px;
   color: var(--color-text-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -15,7 +15,7 @@
 .question {
   margin-bottom: 8px;
   color: var(--color-text-1);
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 600;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -32,7 +32,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--color-border-2);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 /* One full-width selectable row. The Arco Radio/Checkbox IS the row (label
@@ -86,14 +86,14 @@
 
 .optionLabel {
   color: var(--color-text-1);
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .optionDesc {
   color: var(--color-text-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }

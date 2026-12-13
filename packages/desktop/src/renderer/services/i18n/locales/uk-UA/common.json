@@ -352,7 +352,11 @@
     "inboxEmptyDescription": "Nothing is waiting for your approval right now.",
     "inboxRefresh": "Refresh",
     "recentChats": "Recent chats",
-    "canvasLabel": "Organization canvas. Use arrow keys to move between nodes, Enter to open details, Escape to clear selection."
+    "canvasLabel": "Organization canvas. Use arrow keys to move between nodes, Enter to open details, Escape to clear selection.",
+    "canvasStatusWorking": "Працює",
+    "canvasStatusIdle": "Простоює",
+    "canvasStatusBlocked": "Заблоковано",
+    "canvasStatusSummary": "{{working}} працює · {{idle}} простоює · {{blocked}} заблоковано"
   },
   "all": "All",
   "approve": "Approve",

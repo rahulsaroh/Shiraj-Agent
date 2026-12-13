@@ -172,10 +172,18 @@ export const HandyDictationOverlay: React.FC = () => {
               status='danger'
               icon={<PauseOne size={13} />}
               onClick={toggleRecording}
+              aria-label={t('conversation.chat.handy.stopTooltip', { defaultValue: 'Stop & transcribe' })}
             />
           </Tooltip>
           <Tooltip content={t('conversation.chat.handy.cancelTooltip', { defaultValue: 'Cancel (Esc)' })}>
-            <Button size='mini' shape='circle' type='text' icon={<Close size={13} />} onClick={cancelRecording} />
+            <Button
+              size='mini'
+              shape='circle'
+              type='text'
+              icon={<Close size={13} />}
+              onClick={cancelRecording}
+              aria-label={t('conversation.chat.handy.cancelTooltip', { defaultValue: 'Cancel (Esc)' })}
+            />
           </Tooltip>
         </>
       ) : isTranscribing ? (
@@ -207,7 +215,13 @@ export const HandyDictationOverlay: React.FC = () => {
             <Tooltip
               content={t('conversation.chat.handy.settingsTooltip', { defaultValue: 'Handy Dictation Settings' })}
             >
-              <Button size='mini' shape='circle' type='text' icon={<SettingTwo size={13} />} />
+              <Button
+                size='mini'
+                shape='circle'
+                type='text'
+                icon={<SettingTwo size={13} />}
+                aria-label={t('conversation.chat.handy.settingsTooltip', { defaultValue: 'Handy Dictation Settings' })}
+              />
             </Tooltip>
           </Popover>
         </>

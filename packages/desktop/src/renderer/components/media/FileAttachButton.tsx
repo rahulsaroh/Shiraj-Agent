@@ -138,6 +138,7 @@ const FileAttachButton: React.FC<FileAttachButtonProps> = ({
         type='secondary'
         shape='circle'
         icon={plusIcon}
+        aria-label={t('common.fileAttach.addFiles', { defaultValue: 'Add files' })}
         onClick={openFileSelector}
         data-testid='aionrs-attach-folder-btn'
       />
@@ -315,6 +316,7 @@ const FileAttachButton: React.FC<FileAttachButtonProps> = ({
           type='secondary'
           shape='circle'
           icon={plusIcon}
+          aria-label={t('common.fileAttach.addFiles', { defaultValue: 'Add files' })}
           loading={uploading}
           disabled={uploading}
           data-testid='aionrs-attach-folder-btn'

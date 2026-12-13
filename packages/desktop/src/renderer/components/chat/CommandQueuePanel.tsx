@@ -237,12 +237,12 @@ const QueueItemCard: React.FC<QueueItemCardProps> = ({
           </span>
         </div>
         <div className='min-w-0 flex-1 flex items-center gap-6px'>
-          <Typography.Ellipsis rows={1} showTooltip className='min-w-0 flex-1 text-11px leading-16px text-t-secondary'>
+          <Typography.Ellipsis rows={1} showTooltip className='min-w-0 flex-1 text-xs leading-16px text-t-secondary'>
             {preview}
           </Typography.Ellipsis>
           {fileCountLabel ? (
             <span
-              className='inline-flex items-center rd-999px px-5px py-1px text-9px leading-none shrink-0'
+              className='inline-flex items-center rd-999px px-5px py-1px text-xs leading-none shrink-0'
               style={{
                 color: 'var(--color-text-3)',
                 background: 'color-mix(in srgb, var(--color-fill-2) 72%, transparent)',
@@ -410,7 +410,7 @@ const CommandQueuePanel: React.FC<CommandQueuePanelProps> = ({
       : t('conversation.commandQueue.mode.manual', { defaultValue: 'Manual send' });
 
   const helpContent = (
-    <div className='flex flex-col gap-6px max-w-260px text-12px leading-18px'>
+    <div className='flex flex-col gap-6px max-w-260px text-xs leading-18px'>
       <span>
         {t('conversation.commandQueue.helpIntro', {
           defaultValue: 'Messages you send while the AI is replying wait here.',
@@ -490,13 +490,13 @@ const CommandQueuePanel: React.FC<CommandQueuePanelProps> = ({
                 </span>
               </Tooltip>
             ) : (
-              <span className='inline-flex items-center gap-5px text-12px font-600 text-t-secondary whitespace-nowrap leading-none'>
+              <span className='inline-flex items-center gap-5px text-xs font-600 text-t-secondary whitespace-nowrap leading-none'>
                 <DraftBoxActionIcon size={15} />
                 {title}
               </span>
             )}
             <span
-              className='inline-flex items-center justify-center rd-999px px-6px h-16px text-10px leading-none font-600'
+              className='inline-flex items-center justify-center rd-999px px-6px h-16px text-xs leading-none font-600'
               style={{ background: 'var(--color-fill-3)', color: 'var(--color-text-2)' }}
             >
               {items.length}
@@ -519,7 +519,7 @@ const CommandQueuePanel: React.FC<CommandQueuePanelProps> = ({
                   fontWeight: 600,
                 }}
               >
-                <span className='inline-flex items-center gap-4px text-11px'>
+                <span className='inline-flex items-center gap-4px text-xs'>
                   {modeLabel}
                   <SortTwo theme='outline' size='12' strokeWidth={3} style={{ opacity: 0.7 }} />
                 </span>

@@ -60,7 +60,7 @@ const MessageCronTrigger: React.FC<{ artifact: ICronTriggerArtifact }> = ({ arti
           className='block leading-none shrink-0'
           style={{ lineHeight: 0 }}
         />
-        <span className='flex-1 text-14px truncate text-t-primary'>
+        <span className='flex-1 text-base truncate text-t-primary'>
           {t('cron.trigger.runScheduledTask', { name: cron_job_name })}
         </span>
         <Right

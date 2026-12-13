@@ -727,8 +727,8 @@
     "addFolder": "添加文件夹到项目",
     "showSizes": "显示文件大小",
     "showDates": "显示修改日期",
-    "followAgentOn": "跟随 Agent: 开启",
-    "followAgentOff": "跟随 Agent: 关闭",
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF",
     "refreshFiles": "刷新文件",
     "refreshChanges": "刷新变更",
     "collapseAll": "全部折叠",
@@ -764,7 +764,8 @@
       "placeholder": "按文件名搜索",
       "searching": "搜索中…",
       "empty": "没有匹配的文件",
-      "limitReached": "仅显示前 {{count}} 项 — 请缩小范围"
+      "limitReached": "仅显示前 {{count}} 项 — 请缩小范围",
+      "clearAction": "清除搜索"
     },
     "scm": {
       "notARepository": "该文件夹未纳入版本控制",

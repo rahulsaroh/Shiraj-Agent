@@ -760,7 +760,8 @@
       "placeholder": "جستجوی فایل‌ها بر اساس نام",
       "searching": "در حال جستجو…",
       "empty": "هیچ فایلی مطابقت ندارد",
-      "limitReached": "نمایش {{count}} مورد اول — جستجو را محدود کنید"
+      "limitReached": "نمایش {{count}} مورد اول — جستجو را محدود کنید",
+      "clearAction": "پاک کردن جستجو"
     },
     "scm": {
       "notARepository": "این پوشه تحت کنترل نسخه نیست",
@@ -849,8 +850,8 @@
     "copyFailed": "کپی مسیر ناموفق بود",
     "showSizes": "نمایش اندازه فایل‌ها",
     "showDates": "نمایش تاریخ فایل‌ها",
-    "followAgentOn": "ردیابی فعالیت ایجنت (باز کردن خودکار)",
-    "followAgentOff": "ردیابی ایجنت غیرفعال شد"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "در حال اجرا",

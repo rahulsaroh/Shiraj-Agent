@@ -200,7 +200,7 @@ export const OrganizationPage: React.FC = () => {
                               }}
                             />
                           )}
-                          <span className='text-12px font-medium truncate text-t-primary' title={paneChat?.title}>
+                          <span className='text-xs font-medium truncate text-t-primary' title={paneChat?.title}>
                             {paneChat?.title || convId}
                           </span>
                         </div>

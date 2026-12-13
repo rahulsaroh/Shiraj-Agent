@@ -762,7 +762,8 @@
       "placeholder": "Dosya adına göre ara",
       "searching": "Aranıyor…",
       "empty": "Eşleşen dosya yok",
-      "limitReached": "İlk {{count}} gösteriliyor — daraltın"
+      "limitReached": "İlk {{count}} gösteriliyor — daraltın",
+      "clearAction": "Aramayı temizle"
     },
     "scm": {
       "notARepository": "Bu klasör sürüm denetiminde değil",
@@ -851,8 +852,8 @@
     "copyFailed": "Yol kopyalanamadı",
     "showSizes": "Dosya boyutlarını göster",
     "showDates": "Dosya tarihlerini göster",
-    "followAgentOn": "Ajan etkinliğini izle (otomatik açma)",
-    "followAgentOff": "Ajan izleme kapalı"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "Çalışıyor",

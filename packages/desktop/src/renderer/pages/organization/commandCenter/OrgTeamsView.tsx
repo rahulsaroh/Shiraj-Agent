@@ -89,11 +89,11 @@ export const OrgTeamsView: React.FC<OrgTeamsViewProps> = ({ onOpenTeamChat }) =>
                 <span>{dept.name}</span>
                 <Tag size='small'>{flattenedTeams.length} team(s)</Tag>
               </div>
-              <span className='text-12px text-t-tertiary'>Head: {dept.departmentCeoAgent?.name}</span>
+              <span className='text-xs text-t-tertiary'>Head: {dept.departmentCeoAgent?.name}</span>
             </div>
 
             {flattenedTeams.length === 0 ? (
-              <div className='text-12px text-t-tertiary'>
+              <div className='text-xs text-t-tertiary'>
                 {t('team.organization.commandCenter.noTeamsInDept', { defaultValue: 'No teams in this department.' })}
               </div>
             ) : (
@@ -119,9 +119,9 @@ export const OrgTeamsView: React.FC<OrgTeamsViewProps> = ({ onOpenTeamChat }) =>
                             L{depth}
                           </Tag>
                           <div className='min-w-0'>
-                            <div className='text-13px font-semibold truncate'>{team.name}</div>
+                            <div className='text-sm font-semibold truncate'>{team.name}</div>
                             {ticker && (
-                              <div className='text-11px text-t-tertiary truncate'>
+                              <div className='text-xs text-t-tertiary truncate'>
                                 {ticker.message} · {new Date(ticker.timestamp).toLocaleTimeString()}
                               </div>
                             )}
@@ -154,10 +154,10 @@ export const OrgTeamsView: React.FC<OrgTeamsViewProps> = ({ onOpenTeamChat }) =>
                           const activeTasks = tasksByOwner.get(member.id) || [];
                           const liveStatus = telemetry.nodeStatuses[member.id] || member.status;
                           return (
-                            <div key={member.id} className='flex items-center justify-between text-12px py-2px'>
+                            <div key={member.id} className='flex items-center justify-between text-xs py-2px'>
                               <div className='flex items-center gap-6px min-w-0'>
                                 <span className='font-medium truncate'>{member.name}</span>
-                                <span className='text-11px text-t-tertiary'>({member.role})</span>
+                                <span className='text-xs text-t-tertiary'>({member.role})</span>
                               </div>
                               <div className='flex items-center gap-6px shrink-0'>
                                 <Tag size='small'>{activeTasks.length} active</Tag>
@@ -187,7 +187,7 @@ export const OrgTeamsView: React.FC<OrgTeamsViewProps> = ({ onOpenTeamChat }) =>
         okButtonProps={{ disabled: !subTeamName.trim() }}
       >
         <div className='flex flex-col gap-8px'>
-          <span className='text-12px text-t-secondary'>
+          <span className='text-xs text-t-secondary'>
             {subTeamModal
               ? t('team.organization.subTeamParentLabel', {
                   defaultValue: `Parent: ${subTeamModal.parentTeam.name}`,

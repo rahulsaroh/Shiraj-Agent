@@ -8,7 +8,8 @@ import classNames from 'classnames';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Empty, Message, Spin, Switch, Tooltip } from '@arco-design/web-react';
+import { Button, Empty, Message, Switch, Tooltip } from '@arco-design/web-react';
+import { SkeletonRows } from '@/renderer/components/org-states';
 import { useLayoutContext } from '@renderer/hooks/context/LayoutContext';
 import { useAllCronJobs } from '@renderer/pages/cron/useCronJobs';
 import { formatSchedule, formatNextRun } from '@renderer/pages/cron/cronUtils';
@@ -186,12 +187,15 @@ const ScheduledTasksPage: React.FC = () => {
           </div>
 
           {loading ? (
-            <div className='flex min-h-220px items-center justify-center rounded-16px border border-dashed border-border-2 bg-fill-1'>
-              <Spin />
+            <div className='min-h-220px rounded-16px border border-dashed border-border-2 bg-fill-1 p-16px'>
+              <SkeletonRows rows={4} />
             </div>
           ) : jobs.length === 0 ? (
-            <div className='flex min-h-220px items-center justify-center rounded-16px border border-dashed border-border-2 bg-fill-1'>
+            <div className='flex min-h-220px flex-col items-center justify-center gap-12px rounded-16px border border-dashed border-border-2 bg-fill-1'>
               <Empty description={t('cron.noTasks')} />
+              <Button type='primary' onClick={() => setCreateDialogVisible(true)}>
+                {t('cron.page.createTask')}
+              </Button>
             </div>
           ) : filteredJobs.length === 0 ? (
             <div className='flex min-h-220px items-center justify-center rounded-16px border border-dashed border-border-2 bg-fill-1'>

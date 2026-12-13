@@ -241,7 +241,7 @@ export const ScmResourceRow: React.FC<ScmResourceRowProps> = ({
     >
       <span
         aria-label={t(`conversation.explorer.scm.state.${suffix}`)}
-        className={`flex-shrink-0 w-14px text-center text-12px font-medium ${BADGE_CLASS[suffix]}`}
+        className={`flex-shrink-0 w-14px text-center text-xs font-medium ${BADGE_CLASS[suffix]}`}
       >
         {t(`conversation.explorer.scm.badge.${suffix}`)}
       </span>
@@ -252,14 +252,14 @@ export const ScmResourceRow: React.FC<ScmResourceRowProps> = ({
           resolves to #fff). conflicted/failed keep danger; everything else is primary. */}
       <span
         dir='ltr'
-        className={`overflow-hidden text-ellipsis whitespace-nowrap text-13px ${
+        className={`overflow-hidden text-ellipsis whitespace-nowrap text-sm ${
           kind === 'conflicted' || failed ? 'text-danger' : 'text-t-primary'
         } ${resource.state === 'deleted' ? 'line-through' : ''}`}
       >
         {label}
       </span>
       {dir && !hideDir && (
-        <span className='overflow-hidden text-ellipsis whitespace-nowrap text-t-tertiary text-12px flex-1 min-w-0'>
+        <span className='overflow-hidden text-ellipsis whitespace-nowrap text-t-tertiary text-xs flex-1 min-w-0'>
           {dir}
         </span>
       )}

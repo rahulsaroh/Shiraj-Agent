@@ -394,9 +394,9 @@ const ToolItemDetail: React.FC<{ item: NormalizedToolCall; workspacePath?: strin
           )}
           onClick={hasDetail ? toggleExpanded : undefined}
         >
-          <span className='font-medium text-13px'>{displayItem.name}</span>
+          <span className='font-medium text-sm'>{displayItem.name}</span>
           {displayItem.description && displayItem.description !== displayItem.name && (
-            <span className='m-l-4px opacity-80 text-13px'>{displayItem.description}</span>
+            <span className='m-l-4px opacity-80 text-sm'>{displayItem.description}</span>
           )}
         </span>
         {renderExpandChevron()}

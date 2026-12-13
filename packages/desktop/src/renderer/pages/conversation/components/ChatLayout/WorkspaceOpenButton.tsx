@@ -193,8 +193,8 @@ const WorkspaceOpenButton: React.FC<WorkspaceOpenButtonProps> = ({ workspacePath
             onClick={() => handleOpenWith(option.key)}
           >
             <span className='flex items-center justify-center w-20px h-20px'>{option.icon}</span>
-            <span className='text-14px'>{option.label}</span>
-            {currentTool === option.key && <span className='ms-auto text-12px text-[var(--color-text-3)]'>✓</span>}
+            <span className='text-base'>{option.label}</span>
+            {currentTool === option.key && <span className='ms-auto text-xs text-[var(--color-text-3)]'>✓</span>}
           </div>
         </React.Fragment>
       ))}
@@ -207,6 +207,7 @@ const WorkspaceOpenButton: React.FC<WorkspaceOpenButtonProps> = ({ workspacePath
         <Button
           type='text'
           size='small'
+          aria-label={tooltipContent}
           className='workspace-open-button__btn flex items-center gap-4px ps-8px pe-4px'
           onClick={() => handleOpenWith(currentTool)}
         >
@@ -224,6 +225,7 @@ const WorkspaceOpenButton: React.FC<WorkspaceOpenButtonProps> = ({ workspacePath
         <Button
           type='text'
           size='small'
+          aria-label={tooltipContent}
           className='workspace-open-button__dropdown-btn ps-2px pe-4px'
           style={{ marginInlineStart: '-4px' }}
         >

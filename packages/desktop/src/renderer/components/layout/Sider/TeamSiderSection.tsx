@@ -5,7 +5,7 @@
  */
 
 import { Delete, Down, Edit, EditOne, FolderClose, NetworkTree, Peoples, Plus, Pushpin, Right } from '@icon-park/react';
-import { Dropdown, Input, Menu, Message, Modal, Spin, Tooltip } from '@arco-design/web-react';
+import { Button, Dropdown, Input, Menu, Message, Modal, Spin, Tooltip } from '@arco-design/web-react';
 import classNames from 'classnames';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,7 @@ import { getOrganizationBackendTeamIds, useOrgStore } from '@renderer/pages/orga
 const MoveToOrgModal = React.lazy(() => import('@/renderer/pages/organization/move/MoveToOrgModal'));
 import { ipcBridge } from '@/common';
 import type { TTeam } from '@/common/types/team/teamTypes';
+import { SkeletonRows } from '@renderer/components/org-states';
 import SiderItem from './SiderItem';
 import type { SiderMenuItem } from './SiderItem';
 import { useSiderTeamRunning } from './useSiderTeamRunning';
@@ -153,7 +154,7 @@ const TeamSiderRow: React.FC<TeamSiderRowProps> = React.memo(
         </Tooltip>
         {teamBadge > 0 && (
           <span
-            className='absolute end-11px top-1/2 -translate-y-1/2 w-18px h-18px rounded-full text-10px font-bold flex items-center justify-center pointer-events-none z-10 group-hover:hidden bg-danger-6 text-white'
+            className='absolute end-11px top-1/2 -translate-y-1/2 w-18px h-18px rounded-full text-xs font-bold flex items-center justify-center pointer-events-none z-10 group-hover:hidden bg-danger-6 text-white'
             style={{ lineHeight: 1 }}
           >
             {teamBadge > 99 ? '99+' : teamBadge}
@@ -179,7 +180,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { teams, mutate: refreshTeams, removeTeam, removeTeamCascade } = useTeamList();
+  const { teams, isLoading: teamsLoading, mutate: refreshTeams, removeTeam, removeTeamCascade } = useTeamList();
   const teamBadgeCounts = useSiderTeamBadges(teams);
   const isTeamRunning = useSiderTeamRunning(teams);
   const { mutate: globalMutate } = useSWRConfig();
@@ -496,7 +497,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                       className={classNames(
                         'relative w-full h-40px flex items-center justify-center cursor-pointer transition-colors rd-8px',
                         isActive
-                          ? 'bg-primary/10 shadow-[inset_3px_0_0_0_var(--primary)]'
+                          ? 'bg-accent-soft shadow-[inset_3px_0_0_0_var(--primary)]'
                           : 'hover:bg-fill-2 active:bg-fill-3'
                       )}
                       onClick={() => handleTeamClick(team.id)}
@@ -522,7 +523,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                       )}
                       {(teamBadgeCounts.get(team.id) ?? 0) > 0 && (
                         <span
-                          className='absolute top-4px end-4px w-18px h-18px rounded-full text-10px font-bold flex items-center justify-center leading-none bg-danger-6 text-white'
+                          className='absolute top-4px end-4px w-18px h-18px rounded-full text-xs font-bold flex items-center justify-center leading-none bg-danger-6 text-white'
                           style={{ lineHeight: 1 }}
                         >
                           {(teamBadgeCounts.get(team.id) ?? 0) > 99 ? '99+' : teamBadgeCounts.get(team.id)}
@@ -542,7 +543,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
             data-testid='team-section-toggle'
             onClick={() => setExpanded((v) => !v)}
           >
-            <span className='text-14px text-t-tertiary sider-section-title group-hover/label:text-t-primary transition-colors font-[500] leading-none'>
+            <span className='text-base text-t-tertiary sider-section-title group-hover/label:text-t-primary transition-colors font-[500] leading-none'>
               {t('team.sider.title')}
             </span>
             <span className='ms-2px flex items-center justify-center opacity-0 group-hover/label:opacity-100 transition-opacity text-t-tertiary shrink-0'>
@@ -573,7 +574,20 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
               </div>
             </Tooltip>
           </div>
-          {expanded && teamTree.length > 0 && renderTreeNodes(teamTree)}
+          {expanded &&
+            (teamsLoading ? (
+              <SkeletonRows rows={3} />
+            ) : teamTree.length > 0 ? (
+              renderTreeNodes(teamTree)
+            ) : (
+              <div className='px-12px py-16px flex flex-col items-start gap-8px' data-testid='team-section-empty'>
+                <span className='text-sm font-medium text-t-primary'>{t('team.sider.emptyTitle')}</span>
+                <span className='text-xs text-t-tertiary'>{t('team.sider.emptyDescription')}</span>
+                <Button size='mini' type='primary' onClick={() => setCreateTeamVisible(true)}>
+                  {t('team.sider.createTeam')}
+                </Button>
+              </div>
+            ))}
         </div>
       )}
       <TeamCreateModal

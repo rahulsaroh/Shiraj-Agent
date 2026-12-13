@@ -26,5 +26,14 @@ i18n
   });
 
 applyDocumentDirection(DEFAULT_LANGUAGE);
+i18n.on('languageChanged', (lng: string) => applyDocumentDirection(lng));
+
+// Test seam (V7 locale/RTL e2e): expose the live instance so Playwright can
+// inject additional locale bundles and switch language in the running app.
+// Gated on the preload-provided E2E flag — never set in production.
+const W = window as unknown as { __aionuiE2ETest?: boolean; __i18n?: typeof i18n };
+if (W.__aionuiE2ETest) {
+  W.__i18n = i18n;
+}
 
 export default i18n;

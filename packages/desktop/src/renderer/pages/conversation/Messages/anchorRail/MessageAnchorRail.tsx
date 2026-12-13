@@ -325,11 +325,11 @@ const MessageAnchorRail: React.FC = () => {
           data-testid='message-anchor-preview'
           onClick={() => jumpToAnchor(activeAnchor)}
         >
-          <div className={classNames(styles.cardQuestion, 'text-13px font-medium text-t-primary leading-18px')}>
+          <div className={classNames(styles.cardQuestion, 'text-sm font-medium text-t-primary leading-18px')}>
             {activeAnchor.question}
           </div>
           {activeAnchor.answer && (
-            <div className={classNames(styles.cardAnswer, 'text-12px text-t-secondary leading-18px')}>
+            <div className={classNames(styles.cardAnswer, 'text-xs text-t-secondary leading-18px')}>
               {activeAnchor.answer}
             </div>
           )}

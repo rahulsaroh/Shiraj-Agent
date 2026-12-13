@@ -40,6 +40,7 @@ import SharedMemberNode from './components/SharedMemberNode';
 import SharedMemberHeaderNode from './components/SharedMemberHeaderNode';
 import OrgCanvasTitleBlock from './components/OrgCanvasTitleBlock';
 import OrgCanvasLegend from './components/OrgCanvasLegend';
+import OrgCanvasStatusSummary from './components/OrgCanvasStatusSummary';
 import { layoutOrgChart } from './utils/layoutOrgChart';
 import { createDepartmentShell, flattenTeams } from './utils/orgCoherence';
 import { requestDepartmentFolder } from './utils/orgPathUtils';
@@ -203,6 +204,21 @@ const CanvasInner: React.FC = () => {
     () => computeOrgStatusPropagation(hierarchy, projects, nodeStatuses),
     [hierarchy, projects, nodeStatuses]
   );
+
+  // Status summary counts for the top bar
+  const statusCounts = useMemo(() => {
+    const allNodeIds = new Set(nodes.map((node) => node.id).filter((id) => id !== hierarchy.rootCeo.id));
+    let working = 0;
+    let blocked = 0;
+    let idle = 0;
+    allNodeIds.forEach((id) => {
+      const status = nodeStatuses[id] || 'idle';
+      if (propagation.workingNodeIds.has(id) || status === 'working') working += 1;
+      else if (status === 'error') blocked += 1;
+      else idle += 1;
+    });
+    return { working, idle, blocked };
+  }, [nodes, hierarchy.rootCeo.id, nodeStatuses, propagation]);
 
   // Persist the Organization Directory whenever ownership/structure changes.
   // Transient status updates do not change the signature, so they do not trigger writes.
@@ -431,7 +447,7 @@ const CanvasInner: React.FC = () => {
           },
         },
         position: { x: 0, y: 0 },
-        className: focusedNodeId === dept.id ? 'ring-2 ring-sky-400 ring-offset-2 ring-offset-slate-950' : undefined,
+        className: focusedNodeId === dept.id ? 'ring-2 ring-info ring-offset-2 ring-offset-slate-950' : undefined,
       });
 
       rawEdges.push({
@@ -467,7 +483,7 @@ const CanvasInner: React.FC = () => {
             position: { x: 0, y: 0 },
             className:
               focusedNodeId === `project-${proj.id}`
-                ? 'ring-2 ring-purple-400 ring-offset-2 ring-offset-slate-950'
+                ? 'ring-2 ring-info ring-offset-2 ring-offset-slate-950'
                 : undefined,
           });
 
@@ -859,6 +875,7 @@ const CanvasInner: React.FC = () => {
       <div className='flex max-h-[30%] shrink-0 flex-wrap items-start justify-between gap-8px overflow-y-auto p-8px'>
         <OrgCanvasTitleBlock />
         <OrgCanvasLegend />
+        <OrgCanvasStatusSummary counts={statusCounts} />
       </div>
 
       {hierarchy.departments.length === 0 && (
@@ -866,8 +883,8 @@ const CanvasInner: React.FC = () => {
           title={t('common.orgStates.canvasEmptyTitle')}
           description={t('common.orgStates.canvasEmptyDescription')}
           primaryAction={{
-            label: t('common.orgStates.canvasCreate'),
-            onClick: () => setCreateDeptModalVisible(true),
+            label: t('team.organization.talkToRootCeo', { defaultValue: 'Talk to Root CEO' }),
+            onClick: () => handleDispatchToCeo(hierarchy.rootCeo),
           }}
           secondaryAction={{
             label: t('common.orgStates.canvasSeed'),
@@ -897,7 +914,7 @@ const CanvasInner: React.FC = () => {
         <Background color='rgba(99, 102, 241, 0.15)' gap={24} size={1} />
         <Controls
           orientation='horizontal'
-          className='!max-w-[calc(70%-30px)] flex-wrap !bg-slate-900/90 !border-slate-700 !rounded-10px shadow-lg text-slate-200'
+          className='!max-w-[calc(70%-30px)] flex-wrap !bg-2/90 !border-b-base !rounded-10px shadow-lg text-t-primary'
         />
         <MiniMap
           style={{ width: 120, height: 72 }}
@@ -910,7 +927,7 @@ const CanvasInner: React.FC = () => {
             if (n.type === 'sharedMember') return 'var(--org-shared)';
             return 'var(--org-default)';
           }}
-          className='!w-[min(30%,120px)] !h-auto [&>svg]:block [&>svg]:w-full [&>svg]:h-auto !bg-slate-900/90 !border-slate-700 !rounded-10px shadow-lg'
+          className='!w-[min(30%,120px)] !h-auto [&>svg]:block [&>svg]:w-full [&>svg]:h-auto !bg-2/90 !border-b-base !rounded-10px shadow-lg'
         />
       </ReactFlow>
 
@@ -982,7 +999,7 @@ const CanvasInner: React.FC = () => {
       >
         <div className='flex flex-col gap-10px'>
           <div className='flex flex-col gap-4px'>
-            <span className='text-12px text-t-secondary'>
+            <span className='text-xs text-t-secondary'>
               {t('team.organization.departmentName', { defaultValue: 'Department name' })}
             </span>
             <Input
@@ -993,7 +1010,7 @@ const CanvasInner: React.FC = () => {
             />
           </div>
           <div className='flex flex-col gap-4px'>
-            <span className='text-12px text-t-secondary'>
+            <span className='text-xs text-t-secondary'>
               {t('team.organization.folder', { defaultValue: 'Folder / codebase path' })}
             </span>
             <WorkspaceFolderSelect
@@ -1013,9 +1030,9 @@ const CanvasInner: React.FC = () => {
               })}
             />
             {newDeptFolderError ? (
-              <span className='text-11px text-red-500'>{newDeptFolderError}</span>
+              <span className='text-xs text-danger'>{newDeptFolderError}</span>
             ) : (
-              <span className='text-11px text-t-tertiary'>
+              <span className='text-xs text-t-tertiary'>
                 {t('team.organization.folderHint', {
                   defaultValue: 'Assign a folder so agents can work in this codebase.',
                 })}

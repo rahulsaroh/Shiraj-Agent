@@ -234,7 +234,7 @@ const PreviewTabs: React.FC<PreviewTabsProps> = ({
                 {/* min-w-0 是省略号生效的前提：flex 子项默认按内容撑开，不允许收缩
                     min-w-0 is what makes truncation possible: a flex child defaults
                     to its content width and refuses to shrink below it. */}
-                <span className='text-12px flex items-center gap-4px min-w-0'>
+                <span className='text-xs flex items-center gap-4px min-w-0'>
                   {/* 站点图标（浏览器 tab）/ Site icon (browser tabs) */}
                   {tab.favicon && (
                     <img
@@ -290,7 +290,7 @@ const PreviewTabs: React.FC<PreviewTabsProps> = ({
               </div>
             ))
           ) : (
-            <div className='text-12px text-t-tertiary px-10px'>{t('preview.noTabs')}</div>
+            <div className='text-xs text-t-tertiary px-10px'>{t('preview.noTabs')}</div>
           )}
 
           {/* 新建浏览器 tab / New browser tab */}

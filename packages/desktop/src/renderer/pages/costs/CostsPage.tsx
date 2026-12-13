@@ -34,6 +34,7 @@ import {
   type RunRecord,
   type PriceTable,
 } from '@/common/costs';
+import { SkeletonRows } from '@/renderer/components/org-states';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 
 const { Title, Text, Paragraph } = Typography;
@@ -42,7 +43,15 @@ const TabPane = Tabs.TabPane;
 export const CostsPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { runs, budgets, todaySpend, modelSpend, getSpendForRun, getSpendForTeam } = useCostLedger();
+  const {
+    runs,
+    budgets,
+    todaySpend,
+    modelSpend,
+    getSpendForRun,
+    getSpendForTeam,
+    loaded: ledgerLoaded,
+  } = useCostLedger();
   const { hierarchy } = useOrgStore();
 
   const [activeTab, setActiveTab] = useState('runs');
@@ -366,6 +375,12 @@ export const CostsPage: React.FC = () => {
           </Button>
         </Space>
       </div>
+
+      {!ledgerLoaded ? (
+        <Card className='rounded-12px shadow-sm' data-testid='costs-skeleton'>
+          <SkeletonRows rows={4} />
+        </Card>
+      ) : null}
 
       {/* Summary Stats Card */}
       <div className='grid grid-cols-1 md:grid-cols-3 gap-12px'>

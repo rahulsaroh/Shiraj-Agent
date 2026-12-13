@@ -574,7 +574,7 @@ const MessageToolGroup: React.FC<IMessageToolGroupProps> = ({ message }) => {
               <div className='mt-8px'>
                 {description && (
                   <div
-                    className={`text-12px text-t-secondary mb-2 ${status === 'Error' ? 'whitespace-pre-wrap break-words' : 'truncate'}`}
+                    className={`text-xs text-t-secondary mb-2 ${status === 'Error' ? 'whitespace-pre-wrap break-words' : 'truncate'}`}
                   >
                     {description}
                   </div>

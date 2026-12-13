@@ -575,6 +575,7 @@ const GuidActionRow: React.FC<GuidActionRowProps> = ({
                 icon={<Plus theme='outline' size='14' strokeWidth={2} fill={iconColors.primary} />}
                 loading={uploading}
                 disabled={uploading}
+                aria-label={t('common.fileAttach.addFiles', { defaultValue: 'Add files' })}
                 data-testid='file-upload-btn'
                 onClick={() => setIsSheetOpen(true)}
               />
@@ -597,6 +598,7 @@ const GuidActionRow: React.FC<GuidActionRowProps> = ({
                   icon={<Plus theme='outline' size='14' strokeWidth={2} fill={iconColors.primary} />}
                   loading={uploading}
                   disabled={uploading}
+                  aria-label={t('common.fileAttach.addFiles', { defaultValue: 'Add files' })}
                   data-testid='file-upload-btn'
                 />
                 {files.length > 0 && (
@@ -662,6 +664,7 @@ const GuidActionRow: React.FC<GuidActionRowProps> = ({
           }}
           icon={<ArrowUp theme='filled' size='14' fill='var(--text-white)' strokeWidth={5} />}
           onClick={onSend}
+          aria-label={t('common.send', { defaultValue: 'Send' })}
           data-testid='guid-send-btn'
         />
       </div>

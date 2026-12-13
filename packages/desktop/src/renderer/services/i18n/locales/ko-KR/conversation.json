@@ -760,7 +760,8 @@
       "placeholder": "파일 이름으로 검색",
       "searching": "검색 중…",
       "empty": "일치하는 파일이 없습니다",
-      "limitReached": "처음 {{count}}개 표시 — 범위를 좁혀 주세요"
+      "limitReached": "처음 {{count}}개 표시 — 범위를 좁혀 주세요",
+      "clearAction": "검색 지우기"
     },
     "scm": {
       "notARepository": "이 폴더는 버전 관리 대상이 아닙니다",
@@ -849,8 +850,8 @@
     "copyFailed": "경로 복사에 실패했습니다",
     "showSizes": "파일 크기 표시",
     "showDates": "수정일 표시",
-    "followAgentOn": "에이전트 활동 추적 중 (자동 펼치기)",
-    "followAgentOff": "에이전트 활동 추적 꺼짐"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "실행 중",

@@ -116,7 +116,7 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
         onSelect();
       }}
       className={classNames(
-        'p-3px rounded-4px cursor-pointer transition-colors flex flex-col gap-1px text-11px border select-none',
+        'p-3px rounded-4px cursor-pointer transition-colors flex flex-col gap-1px text-xs border select-none',
         isSelected
           ? 'bg-[rgba(var(--primary-6),0.10)] border-[rgba(var(--primary-6),0.25)] text-t-primary'
           : rowIsWorking
@@ -130,7 +130,7 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
             <Robot
               size={13}
               theme='outline'
-              className={classNames('shrink-0', rowIsWorking ? 'animate-pulse' : 'text-amber-500')}
+              className={classNames('shrink-0', rowIsWorking ? 'animate-pulse' : 'text-warning')}
               style={rowIsWorking ? { color: workingColor, filter: `drop-shadow(0 0 6px ${workingColor})` } : undefined}
             />
           ) : (
@@ -165,7 +165,7 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
           </span>
         </div>
         <span
-          className={classNames('text-9px shrink-0', rowIsWorking ? 'font-medium' : 'text-t-tertiary')}
+          className={classNames('text-xs shrink-0', rowIsWorking ? 'font-medium' : 'text-t-tertiary')}
           style={rowIsWorking ? { color: workingColor } : undefined}
           title={relativeTime}
         >
@@ -236,11 +236,11 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
       </div>
       {/* Step 1c: last message preview (plain text, 1 line, no engine status) */}
       {preview && (
-        <span className='text-10px text-t-secondary truncate leading-snug' title={preview}>
+        <span className='text-xs text-t-secondary truncate leading-snug' title={preview}>
           {preview}
         </span>
       )}
-      {badge && <span className='text-9px text-t-tertiary shrink-0'>{badge}</span>}
+      {badge && <span className='text-xs text-t-tertiary shrink-0'>{badge}</span>}
     </div>
   );
 };

@@ -145,7 +145,7 @@ const MenuItem: React.FC<{
   onSelect: () => void;
 }> = ({ label, shortcut, disabled, onSelect }) => (
   <div
-    className={`flex items-center justify-between gap-24px px-12px py-8px text-12px transition-colors ${
+    className={`flex items-center justify-between gap-24px px-12px py-8px text-xs transition-colors ${
       disabled ? 'opacity-50 cursor-not-allowed text-t-tertiary' : 'cursor-pointer text-t-primary hover:bg-bg-3'
     }`}
     onClick={() => {
@@ -154,7 +154,7 @@ const MenuItem: React.FC<{
     }}
   >
     <span>{label}</span>
-    {shortcut && <span className='text-11px text-t-tertiary flex-shrink-0'>{shortcut}</span>}
+    {shortcut && <span className='text-xs text-t-tertiary flex-shrink-0'>{shortcut}</span>}
   </div>
 );
 

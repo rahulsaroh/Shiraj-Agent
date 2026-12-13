@@ -68,24 +68,24 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
         boxShadow: selected ? `0 0 0 2px ${greenBorder}, ${greenGlow}` : greenGlow,
         backgroundColor: 'rgba(15, 23, 42, 0.85)',
       }}
-      className={`group/team relative w-280px rounded-12px cursor-pointer text-slate-100 backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
+      className={`group/team relative w-280px rounded-12px cursor-pointer text-t-primary backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
         isWorking ? 'working-pulse' : ''
       }`}
     >
       <Handle
         type='target'
         position={targetHandlePos}
-        className='!w-8px !h-8px !border-2 !border-slate-900 hover:!scale-125 transition-transform'
+        className='!w-8px !h-8px !border-2 !border-b-light hover:!scale-125 transition-transform'
         style={{ backgroundColor: greenBorder }}
       />
 
       {/* Header: Team name + Green neon badge */}
-      <div className='px-10px py-8px border-b border-emerald-500/20 bg-gradient-to-r from-emerald-950/30 via-slate-900/30 to-emerald-950/20 flex items-center justify-between'>
+      <div className='px-10px py-8px border-b border-primary/20 bg-gradient-to-r from-primary/30 via-bg-2/30 to-primary/20 flex items-center justify-between'>
         <div className='flex items-center gap-6px min-w-0'>
-          <span className='size-20px rounded-6px bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 border border-emerald-500/30'>
+          <span className='size-20px rounded-6px bg-accent-soft text-[var(--brand-hover)] flex items-center justify-center shrink-0 border border-primary/30'>
             <Workbench size={12} theme='outline' fill='currentColor' />
           </span>
-          <span className='font-bold text-12px text-slate-100 truncate' title={team.name}>
+          <span className='font-bold text-xs text-t-primary truncate' title={team.name}>
             {team.name}
           </span>
         </div>
@@ -113,7 +113,7 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
             color: 'rgb(var(--success-6))',
             backgroundColor: 'rgba(16, 185, 129, 0.15)',
           }}
-          className='text-9px font-semibold px-4px py-0 rounded font-mono shrink-0'
+          className='text-xs font-semibold px-4px py-0 rounded font-mono shrink-0'
         >
           {t('team.organization.team', { defaultValue: 'TEAM' })}
         </Tag>
@@ -122,20 +122,20 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
       {/* Body: Team Lead + Members Avatar Row */}
       <div className={data.externalMembers ? 'hidden' : 'p-8px flex flex-col gap-6px'}>
         {/* Team Lead Indicator */}
-        <div className='flex items-center justify-between px-6px py-3px rounded bg-slate-800/40 border border-slate-700/50 text-10px'>
+        <div className='flex items-center justify-between px-6px py-3px rounded bg-2/40 border border-b-base/50 text-xs'>
           <div
-            className='flex items-center gap-4px truncate min-w-0 hover:text-emerald-300 transition-colors'
+            className='flex items-center gap-4px truncate min-w-0 hover:text-primary transition-colors'
             onClick={(e) => {
               e.stopPropagation();
               onSelectMember?.(team.teamLeadAgent.id);
             }}
           >
-            <span className='text-emerald-400 font-mono text-9px'>LEAD:</span>
-            <span className='font-medium text-slate-200 truncate'>{formatAgentName(team.teamLeadAgent.name)}</span>
+            <span className='text-primary font-mono text-xs'>LEAD:</span>
+            <span className='font-medium text-t-primary truncate'>{formatAgentName(team.teamLeadAgent.name)}</span>
           </div>
           {team.hrCoordinatorAgent && (
             <span
-              className='text-slate-400 text-8px font-mono shrink-0 hover:text-blue-300 transition-colors cursor-pointer'
+              className='text-t-secondary text-xs font-mono shrink-0 hover:text-info transition-colors cursor-pointer'
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectMember?.(team.hrCoordinatorAgent!.id);
@@ -151,7 +151,7 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
         {!isCollapsed && (
           <div className='flex flex-col gap-4px pt-2px'>
             {allMembers.length === 0 ? (
-              <span className='text-9px text-slate-500 italic px-2px'>No specialists assigned</span>
+              <span className='text-xs text-t-tertiary italic px-2px'>No specialists assigned</span>
             ) : (
               allMembers.map((spec) => (
                 <div
@@ -161,18 +161,18 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
                     setSelectedCanonicalAgentId(spec.canonicalAgentId);
                     onSelectMember?.(spec.id);
                   }}
-                  className='flex items-center justify-between px-6px py-3px rounded bg-slate-800/40 border border-slate-700/40 text-10px hover:border-emerald-500/50 hover:bg-slate-800/80 transition-colors cursor-pointer group/spec'
+                  className='flex items-center justify-between px-6px py-3px rounded bg-2/40 border border-b-base/40 text-xs hover:border-primary/50 hover:bg-2/80 transition-colors cursor-pointer group/spec'
                   title={`${spec.name} (${spec.title || spec.role})`}
                 >
                   <div className='flex items-center gap-5px truncate min-w-0 mr-4px'>
                     <span className='size-6px rounded-full bg-org-team shrink-0 shadow-[0_0_6px_var(--org-team)]' />
-                    <span className='font-medium text-slate-200 truncate group-hover/spec:text-emerald-300'>
+                    <span className='font-medium text-t-primary truncate group-hover/spec:text-primary'>
                       {formatAgentName(spec.name)}
                     </span>
                   </div>
                   <Tag
                     size='small'
-                    className='text-8px font-mono shrink-0 px-4px py-0 rounded bg-slate-900/80 text-emerald-300 border border-emerald-500/30'
+                    className='text-xs font-mono shrink-0 px-4px py-0 rounded bg-2/80 text-primary border border-primary/30'
                   >
                     {spec.title || spec.role}
                   </Tag>
@@ -186,7 +186,7 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
       <Handle
         type='source'
         position={sourceHandlePos}
-        className='!w-8px !h-8px !border-2 !border-slate-900 hover:!scale-125 transition-transform'
+        className='!w-8px !h-8px !border-2 !border-b-light hover:!scale-125 transition-transform'
         style={{ backgroundColor: greenBorder }}
       />
       {/* Additional target handle at bottom for tether connections from shared members */}

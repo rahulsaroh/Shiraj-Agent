@@ -161,7 +161,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
       <div className='flex items-center justify-between pb-8px border-b border-[var(--color-border-2)]'>
         <div className='flex items-center gap-6px'>
           <Plan theme='outline' size={16} className='text-primary' />
-          <span className='font-semibold text-13px text-t-primary'>
+          <span className='font-semibold text-sm text-t-primary'>
             {t('conversation.antigravityWorkspace.title', { defaultValue: 'Execution & Tasks' })}
           </span>
         </div>
@@ -170,7 +170,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
 
       {/* Quick Action Chips */}
       <div className='flex flex-col gap-4px'>
-        <div className='text-11px text-t-secondary font-medium'>
+        <div className='text-xs text-t-secondary font-medium'>
           {t('conversation.antigravityWorkspace.quickActions', { defaultValue: 'Quick Actions' })}
         </div>
         <div className='flex flex-wrap gap-4px'>
@@ -178,7 +178,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
             <Tag
               key={cmd}
               size='small'
-              className='cursor-pointer hover:bg-[var(--color-fill-3)] transition-colors select-none font-mono text-11px'
+              className='cursor-pointer hover:bg-[var(--color-fill-3)] transition-colors select-none font-mono text-xs'
               onClick={() => handleQuickCommandClick(cmd)}
             >
               {cmd}
@@ -190,10 +190,10 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
       {/* Task Window / Checklist */}
       <Card size='small' bordered className='rounded-6px bg-[var(--color-bg-2)]'>
         <div className='flex items-center justify-between mb-6px'>
-          <span className='font-medium text-12px text-t-primary'>
+          <span className='font-medium text-xs text-t-primary'>
             {t('conversation.antigravityWorkspace.tasksTitle', { defaultValue: 'Tasks' })}
           </span>
-          <span className='text-11px text-t-secondary'>
+          <span className='text-xs text-t-secondary'>
             {t('conversation.antigravityWorkspace.tasksProgress', {
               completed: data.progress.completed,
               total: data.progress.total,
@@ -212,7 +212,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
             />
             <div className='flex flex-col gap-6px max-h-200px overflow-y-auto overscroll-contain pr-4px'>
               {data.tasks.map((task) => (
-                <div key={task.id} className='flex items-start gap-8px text-12px select-text'>
+                <div key={task.id} className='flex items-start gap-8px text-xs select-text'>
                   {task.status === 'completed' ? (
                     <CheckOne size={15} theme='filled' className='text-success shrink-0 mt-2px' />
                   ) : task.status === 'in_progress' ? (
@@ -236,7 +236,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
             </div>
           </>
         ) : (
-          <div className='text-11px text-t-secondary text-center py-8px'>
+          <div className='text-xs text-t-secondary text-center py-8px'>
             {t('conversation.antigravityWorkspace.noTasksDesc', {
               defaultValue: 'Tasks planned by the agent will appear here. Use /plan to structure your task.',
             })}
@@ -249,7 +249,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
         <div className='flex items-center justify-between mb-6px'>
           <div className='flex items-center gap-4px'>
             <Terminal theme='outline' size={14} className='text-t-secondary' />
-            <span className='font-medium text-12px text-t-primary'>
+            <span className='font-medium text-xs text-t-primary'>
               {t('conversation.antigravityWorkspace.commandsTitle', { defaultValue: 'Running Commands' })} (
               {data.commands.length})
             </span>
@@ -280,7 +280,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
                         )
                       ) : null}
                       <Tooltip content={cmd.command}>
-                        <code dir='ltr' className='text-11px font-mono text-t-primary truncate flex-1 block'>
+                        <code dir='ltr' className='text-xs font-mono text-t-primary truncate flex-1 block'>
                           $ {cmd.command}
                         </code>
                       </Tooltip>
@@ -304,7 +304,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
                   {isExpanded && cmd.output && (
                     <pre
                       dir='ltr'
-                      className='mt-6px p-6px bg-[var(--color-bg-3)] rounded text-10px font-mono overflow-x-auto overflow-y-auto max-h-140px whitespace-pre-wrap m-0 text-t-primary'
+                      className='mt-6px p-6px bg-[var(--color-bg-3)] rounded text-xs font-mono overflow-x-auto overflow-y-auto max-h-140px whitespace-pre-wrap m-0 text-t-primary'
                     >
                       {cmd.output}
                     </pre>
@@ -314,7 +314,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
             })}
           </div>
         ) : (
-          <div className='text-11px text-t-secondary text-center py-8px'>
+          <div className='text-xs text-t-secondary text-center py-8px'>
             {t('conversation.antigravityWorkspace.noCommands', { defaultValue: 'No commands executed' })}
           </div>
         )}
@@ -325,14 +325,14 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
         <div className='flex items-center justify-between mb-6px'>
           <div className='flex items-center gap-4px'>
             <FileText theme='outline' size={14} className='text-t-secondary' />
-            <span className='font-medium text-12px text-t-primary'>
+            <span className='font-medium text-xs text-t-primary'>
               {t('conversation.antigravityWorkspace.filesTitle', { defaultValue: 'File Changes' })} (
               {data.fileChanges.length})
             </span>
           </div>
 
           {data.hasFileChanges && (
-            <div className='flex items-center gap-4px font-mono text-11px'>
+            <div className='flex items-center gap-4px font-mono text-xs'>
               <span className='text-success font-medium'>+{totalInsertions}</span>
               <span className='text-danger font-medium'>-{totalDeletions}</span>
             </div>
@@ -348,14 +348,14 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
                 onClick={() => handleViewDiff(file)}
               >
                 <div className='min-w-0 flex-1'>
-                  <div className='text-12px font-medium text-t-primary truncate'>{file.fileName}</div>
-                  <div className='text-10px text-t-secondary truncate'>{file.fullPath}</div>
+                  <div className='text-xs font-medium text-t-primary truncate'>{file.fileName}</div>
+                  <div className='text-xs text-t-secondary truncate'>{file.fullPath}</div>
                 </div>
 
-                <div className='flex items-center gap-6px shrink-0 font-mono text-11px'>
+                <div className='flex items-center gap-6px shrink-0 font-mono text-xs'>
                   <span className='text-success'>+{file.insertions}</span>
                   <span className='text-danger'>-{file.deletions}</span>
-                  <Button size='mini' type='text' className='!px-4px !h-20px text-10px'>
+                  <Button size='mini' type='text' className='!px-4px !h-20px text-xs'>
                     {t('conversation.antigravityWorkspace.viewDiff', { defaultValue: 'Diff' })}
                   </Button>
                 </div>
@@ -363,7 +363,7 @@ export const AntigravityWorkspaceCard: React.FC<AntigravityWorkspaceCardProps> =
             ))}
           </div>
         ) : (
-          <div className='text-11px text-t-secondary text-center py-8px'>
+          <div className='text-xs text-t-secondary text-center py-8px'>
             {t('conversation.antigravityWorkspace.noFiles', { defaultValue: 'No file changes recorded' })}
           </div>
         )}

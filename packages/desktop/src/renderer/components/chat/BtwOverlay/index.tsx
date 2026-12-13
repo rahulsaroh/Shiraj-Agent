@@ -130,17 +130,17 @@ const BtwOverlay: React.FC<BtwOverlayProps> = ({
         <div className={`rd-16px p-16px ${styles.overlay}`} style={overlayStyle}>
           <div className='flex flex-col gap-12px'>
             <div className='flex flex-col gap-4px'>
-              <div className='text-12px text-t-secondary uppercase tracking-[0.08em]'>
+              <div className='text-xs text-t-secondary uppercase tracking-[0.08em]'>
                 {t('conversation.sideQuestion.title')}
               </div>
               {parentTaskRunning && (
-                <div className='text-12px text-t-secondary'>{t('conversation.sideQuestion.parentTaskRunning')}</div>
+                <div className='text-xs text-t-secondary'>{t('conversation.sideQuestion.parentTaskRunning')}</div>
               )}
             </div>
 
             <div className='flex justify-end'>
               <div
-                className={`${styles.questionBubble} max-w-[85%] rd-14px px-14px py-10px text-14px whitespace-pre-wrap break-words`}
+                className={`${styles.questionBubble} max-w-[85%] rd-14px px-14px py-10px text-base whitespace-pre-wrap break-words`}
               >
                 {question}
               </div>
@@ -148,7 +148,7 @@ const BtwOverlay: React.FC<BtwOverlayProps> = ({
 
             <div className='flex justify-start'>
               <div
-                className={`${styles.answerBubble} ${styles.answer} min-h-48px max-w-[85%] rd-14px px-14px py-10px text-14px text-t-primary`}
+                className={`${styles.answerBubble} ${styles.answer} min-h-48px max-w-[85%] rd-14px px-14px py-10px text-base text-t-primary`}
                 style={{ maxHeight: `${answerMaxHeight}px` }}
               >
                 {isLoading ? (
@@ -157,12 +157,12 @@ const BtwOverlay: React.FC<BtwOverlayProps> = ({
                     <span>{t('conversation.sideQuestion.loading')}</span>
                   </div>
                 ) : (
-                  <MarkdownView className='text-14px'>{answer}</MarkdownView>
+                  <MarkdownView className='text-base'>{answer}</MarkdownView>
                 )}
               </div>
             </div>
 
-            <div className='text-12px text-t-secondary'>{t('conversation.sideQuestion.dismissHint')}</div>
+            <div className='text-xs text-t-secondary'>{t('conversation.sideQuestion.dismissHint')}</div>
           </div>
         </div>
       </div>

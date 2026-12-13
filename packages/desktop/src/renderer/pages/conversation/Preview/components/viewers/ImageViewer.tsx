@@ -74,14 +74,14 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({ fileRef, file_path, content
 
   const renderStatus = () => {
     if (loading) {
-      return <div className='text-14px text-t-secondary'>{t('common.loading', { defaultValue: 'Loading...' })}</div>;
+      return <div className='text-base text-t-secondary'>{t('common.loading', { defaultValue: 'Loading...' })}</div>;
     }
 
     if (error) {
       return (
-        <div className='text-center text-14px text-t-secondary'>
+        <div className='text-center text-base text-t-secondary'>
           <div>{error}</div>
-          {file_path && <div className='text-12px'>{file_path}</div>}
+          {file_path && <div className='text-xs'>{file_path}</div>}
         </div>
       );
     }

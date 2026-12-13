@@ -35,6 +35,10 @@ export type QualityMetrics = {
   rawInteractiveHtmlCount: number;
   hardcodedHexColorCount: number;
   emojiIconCount: number;
+  // V2: ad-hoc text sizes + raw palette classes inside the migrated areas
+  // (org / Sider / chat / conversation). Baseline 0 — must not regress.
+  v2ScopeAdhocSizeCount: number;
+  v2ScopeRawPaletteCount: number;
   filesContainingAionUi: number;
   filesContainingShiraj: number;
   i18nMissingKeysTotal: number;
@@ -52,6 +56,8 @@ export type RatchetThresholds = {
   maxRawInteractiveHtmlCount: number;
   maxHardcodedHexColorCount: number;
   maxEmojiIconCount: number;
+  maxV2ScopeAdhocSizeCount: number;
+  maxV2ScopeRawPaletteCount: number;
   maxI18nMissingKeysTotal: number;
   maxRendererBundleSizeBytes: number | null;
 };
@@ -244,6 +250,16 @@ export function collectMetrics(): QualityMetrics {
   let rawInteractiveHtmlCount = 0;
   let hardcodedHexColorCount = 0;
   let emojiIconCount = 0;
+  let v2ScopeAdhocSizeCount = 0;
+  let v2ScopeRawPaletteCount = 0;
+  const V2_SCOPE_PREFIXES = [
+    'packages/desktop/src/renderer/pages/organization/',
+    'packages/desktop/src/renderer/components/layout/Sider/',
+    'packages/desktop/src/renderer/components/chat/',
+    'packages/desktop/src/renderer/pages/conversation/',
+  ];
+  const RAW_PALETTE =
+    /\b(?:bg|text|border|from|via|to|ring)-(?:slate|gray|grey|zinc|stone|neutral|emerald|green|teal|lime|red|rose|amber|yellow|orange|blue|sky|cyan|indigo|violet|purple)-\d{2,3}\b/g;
 
   // Common UI emoji range (pictographs, symbols, dingbats, flags)
   const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu;
@@ -280,6 +296,10 @@ export function collectMetrics(): QualityMetrics {
     if (ext === '.tsx' || ext === '.css') {
       hardcodedHexColorCount += countHardcodedHex(content);
     }
+    if (ext === '.tsx' && V2_SCOPE_PREFIXES.some((p) => rel.startsWith(p))) {
+      v2ScopeAdhocSizeCount += countMatches(content, /\btext-\d+px\b/g);
+      v2ScopeRawPaletteCount += countMatches(content, RAW_PALETTE);
+    }
   }
 
   const i18n = computeI18nMissing();
@@ -296,6 +316,8 @@ export function collectMetrics(): QualityMetrics {
     rawInteractiveHtmlCount,
     hardcodedHexColorCount,
     emojiIconCount,
+    v2ScopeAdhocSizeCount,
+    v2ScopeRawPaletteCount,
     filesContainingAionUi,
     filesContainingShiraj,
     i18nMissingKeysTotal: i18n.total,
@@ -326,6 +348,8 @@ function printMarkdown(m: QualityMetrics): void {
   );
   console.log(`| Hardcoded hex colors in renderer (\`.tsx\`/\`.css\`) | ${m.hardcodedHexColorCount} |`);
   console.log(`| Non-ASCII emoji in renderer \`.tsx\` | ${m.emojiIconCount} |`);
+  console.log(`| V2 scope ad-hoc \`text-*px\` (org/Sider/chat/conversation) | ${m.v2ScopeAdhocSizeCount} |`);
+  console.log(`| V2 scope raw palette classes (org/Sider/chat/conversation) | ${m.v2ScopeRawPaletteCount} |`);
   console.log(`| TS/TSX files mentioning \`AionUi\` | ${m.filesContainingAionUi} |`);
   console.log(`| TS/TSX files mentioning \`Shiraj\` | ${m.filesContainingShiraj} |`);
   console.log(`| Missing i18n keys (across non-ref locales) | ${m.i18nMissingKeysTotal} |`);
@@ -357,6 +381,8 @@ function runRatchetCheck(m: QualityMetrics): number {
   checkMax('rawInteractiveHtmlCount', m.rawInteractiveHtmlCount, thresholds.maxRawInteractiveHtmlCount);
   checkMax('hardcodedHexColorCount', m.hardcodedHexColorCount, thresholds.maxHardcodedHexColorCount);
   checkMax('emojiIconCount', m.emojiIconCount, thresholds.maxEmojiIconCount);
+  checkMax('v2ScopeAdhocSizeCount', m.v2ScopeAdhocSizeCount, thresholds.maxV2ScopeAdhocSizeCount);
+  checkMax('v2ScopeRawPaletteCount', m.v2ScopeRawPaletteCount, thresholds.maxV2ScopeRawPaletteCount);
   checkMax('i18nMissingKeysTotal', m.i18nMissingKeysTotal, thresholds.maxI18nMissingKeysTotal);
 
   if (
@@ -391,6 +417,8 @@ function main(): void {
       maxRawInteractiveHtmlCount: metrics.rawInteractiveHtmlCount,
       maxHardcodedHexColorCount: metrics.hardcodedHexColorCount,
       maxEmojiIconCount: metrics.emojiIconCount,
+      maxV2ScopeAdhocSizeCount: metrics.v2ScopeAdhocSizeCount,
+      maxV2ScopeRawPaletteCount: metrics.v2ScopeRawPaletteCount,
       maxI18nMissingKeysTotal: metrics.i18nMissingKeysTotal,
       maxRendererBundleSizeBytes: metrics.rendererBundleSizeBytes,
     };

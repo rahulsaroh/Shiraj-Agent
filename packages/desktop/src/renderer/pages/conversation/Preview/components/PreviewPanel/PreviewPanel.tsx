@@ -841,14 +841,14 @@ const PreviewPanel: React.FC = () => {
 
     return (
       <div className='flex flex-1 flex-col items-center justify-center gap-10px px-24px text-center'>
-        <div className='text-15px font-medium text-t-primary'>
+        <div className='text-base font-medium text-t-primary'>
           {t('preview.missingFile.title', { defaultValue: 'File not found' })}
         </div>
-        <div className='max-w-560px break-all text-12px leading-18px text-t-secondary'>
+        <div className='max-w-560px break-all text-xs leading-18px text-t-secondary'>
           {filePath || t('preview.errors.missingFilePath')}
         </div>
         {externalHref && (
-          <Link href={externalHref} target='_blank' rel='noreferrer' className='text-13px'>
+          <Link href={externalHref} target='_blank' rel='noreferrer' className='text-sm'>
             {t('preview.missingFile.openInNewTab', { defaultValue: 'Try opening in a new tab' })}
           </Link>
         )}
@@ -868,8 +868,8 @@ const PreviewPanel: React.FC = () => {
 
     return (
       <div className='flex flex-1 flex-col items-center justify-center gap-10px px-24px text-center'>
-        <div className='text-15px font-medium text-t-primary'>{t('preview.oversized.title')}</div>
-        <div className='max-w-560px text-12px leading-18px text-t-secondary'>
+        <div className='text-base font-medium text-t-primary'>{t('preview.oversized.title')}</div>
+        <div className='max-w-560px text-xs leading-18px text-t-secondary'>
           {t('preview.oversized.detail', {
             // Rendered at whatever precision it takes to actually look bigger than
             // the limit — at 2 decimals a file one byte over 1 MB also prints
@@ -894,8 +894,8 @@ const PreviewPanel: React.FC = () => {
   // officecli — which would not have helped for any of them.
   const renderUnsupported = () => (
     <div className='flex flex-1 flex-col items-center justify-center gap-10px px-24px text-center'>
-      <div className='text-15px font-medium text-t-primary'>{t('preview.unsupported.title')}</div>
-      <div className='max-w-560px text-12px leading-18px text-t-secondary'>
+      <div className='text-base font-medium text-t-primary'>{t('preview.unsupported.title')}</div>
+      <div className='max-w-560px text-xs leading-18px text-t-secondary'>
         {t('preview.unsupported.detail', { format: (metadata?.language || '').toUpperCase() })}
       </div>
     </div>
@@ -936,7 +936,7 @@ const PreviewPanel: React.FC = () => {
             {/* 左侧：编辑器 / Left: Editor */}
             <div className='flex flex-col relative' style={{ width: `${splitRatio}%` }}>
               <div className='h-40px flex items-center px-12px bg-bg-2'>
-                <span className='text-12px text-t-secondary'>{t('preview.editor')}</span>
+                <span className='text-xs text-t-secondary'>{t('preview.editor')}</span>
               </div>
               <div className='flex-1 overflow-hidden'>
                 <MarkdownEditor
@@ -954,7 +954,7 @@ const PreviewPanel: React.FC = () => {
             {/* 右侧：预览 / Right: Preview */}
             <div className='flex flex-col' style={{ width: `${100 - splitRatio}%`, minWidth: 0 }}>
               <div className='h-40px flex items-center px-12px bg-bg-2'>
-                <span className='text-12px text-t-secondary'>{t('preview.preview')}</span>
+                <span className='text-xs text-t-secondary'>{t('preview.preview')}</span>
               </div>
               <div className='flex flex-col flex-1 overflow-hidden'>
                 <MarkdownPreview
@@ -1012,7 +1012,7 @@ const PreviewPanel: React.FC = () => {
             {/* 左侧：编辑器 / Left: Editor */}
             <div className='flex flex-col relative' style={{ width: `${splitRatio}%` }}>
               <div className='h-40px flex items-center px-12px bg-bg-2'>
-                <span className='text-12px text-t-secondary'>{t('preview.editor')}</span>
+                <span className='text-xs text-t-secondary'>{t('preview.editor')}</span>
               </div>
               <div className='flex-1 overflow-hidden'>
                 <HTMLEditor
@@ -1031,7 +1031,7 @@ const PreviewPanel: React.FC = () => {
             {/* 右侧：预览 / Right: Preview */}
             <div className='flex flex-col' style={{ width: `${100 - splitRatio}%`, minWidth: 0 }}>
               <div className='h-40px flex items-center justify-between px-12px bg-bg-2'>
-                <span className='text-12px text-t-secondary'>{t('preview.preview')}</span>
+                <span className='text-xs text-t-secondary'>{t('preview.preview')}</span>
               </div>
               <div className='flex flex-col flex-1 overflow-hidden'>
                 {/* prettier-ignore */}

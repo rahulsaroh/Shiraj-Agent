@@ -50,13 +50,13 @@ export const OrgDepartmentModal: React.FC<Props> = ({ visible, department, onClo
     >
       <div className='flex flex-col gap-10px'>
         <div className='flex flex-col gap-4px'>
-          <span className='text-12px text-t-secondary'>
+          <span className='text-xs text-t-secondary'>
             {t('team.organization.departmentName', { defaultValue: 'Department name' })}
           </span>
           <Input value={name} onChange={setName} autoFocus />
         </div>
         <div className='flex flex-col gap-4px'>
-          <span className='text-12px text-t-secondary'>
+          <span className='text-xs text-t-secondary'>
             {t('team.organization.description', { defaultValue: 'Description' })}
           </span>
           <Input.TextArea value={description} onChange={setDescription} rows={3} />

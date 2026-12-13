@@ -107,7 +107,7 @@ export function OrgChatAttachments({
         );
       })}
       {isPasting && (
-        <span role='status' className='text-12px text-t-secondary'>
+        <span role='status' className='text-xs text-t-secondary'>
           {t('common.fileAttach.uploading')}
         </span>
       )}
@@ -160,7 +160,7 @@ export const OrgMessageContent: React.FC<{
           <Button
             type='text'
             size='mini'
-            className='!text-12px !font-medium !text-t-secondary hover:!text-t-primary !px-6px !py-2px !h-24px rounded-6px hover:!bg-fill-2'
+            className='!text-xs !font-medium !text-t-secondary hover:!text-t-primary !px-6px !py-2px !h-24px rounded-6px hover:!bg-fill-2'
             icon={expanded ? <Down size={12} aria-hidden /> : <Right size={12} aria-hidden />}
             aria-expanded={expanded}
             aria-controls={detailsId}
@@ -185,7 +185,7 @@ export const OrgMessageContent: React.FC<{
           {hasActivity && (
             <div id={detailsId} hidden={!expanded}>
               {expanded && (
-                <div className='mt-6px mb-10px p-10px rounded-8px bg-[var(--bg-1)] border border-[var(--color-border-2)]/70 text-12px flex flex-col gap-6px'>
+                <div className='mt-6px mb-10px p-10px rounded-8px bg-[var(--bg-1)] border border-[var(--color-border-2)]/70 text-xs flex flex-col gap-6px'>
                   {toolMessages && toolMessages.length > 0 && (
                     <MessageToolGroupSummary
                       messages={toolMessages}
@@ -194,7 +194,7 @@ export const OrgMessageContent: React.FC<{
                     />
                   )}
                   {activityDetails && (
-                    <div className='whitespace-pre-wrap break-words text-t-secondary font-mono text-11px leading-relaxed'>
+                    <div className='whitespace-pre-wrap break-words text-t-secondary font-mono text-xs leading-relaxed'>
                       {activityDetails}
                     </div>
                   )}
@@ -202,7 +202,7 @@ export const OrgMessageContent: React.FC<{
               )}
             </div>
           )}
-          {previewStep && <div className='text-12px text-t-secondary break-words'>{previewStep}</div>}
+          {previewStep && <div className='text-xs text-t-secondary break-words'>{previewStep}</div>}
           {reply && (
             <div className={styles.reply}>
               <ReactMarkdown

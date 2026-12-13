@@ -131,12 +131,15 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ roots, peNames, onReve
         // not shift sideways.
         <div className='flex-1 min-h-0 overflow-auto ps-4px pe-4px'>
           {showSearching && (
-            <div className='px-8px py-6px text-t-secondary text-13px'>
-              {t('conversation.explorer.search.searching')}
-            </div>
+            <div className='px-8px py-6px text-t-secondary text-sm'>{t('conversation.explorer.search.searching')}</div>
           )}
           {showEmpty && (
-            <div className='px-8px py-6px text-t-secondary text-13px'>{t('conversation.explorer.search.empty')}</div>
+            <div className='flex flex-col items-start gap-8px px-8px py-12px'>
+              <span className='text-t-secondary text-sm'>{t('conversation.explorer.search.empty')}</span>
+              <Button size='mini' onClick={() => onQueryChange('')}>
+                {t('conversation.explorer.search.clearAction')}
+              </Button>
+            </div>
           )}
           {rows.map((hit) => (
             <div
@@ -160,7 +163,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ roots, peNames, onReve
               </span>
               <span
                 dir='ltr'
-                className='overflow-hidden text-ellipsis whitespace-nowrap text-t-tertiary text-12px flex-1 min-w-0'
+                className='overflow-hidden text-ellipsis whitespace-nowrap text-t-tertiary text-xs flex-1 min-w-0'
               >
                 {peLabeledPath(hit.pe_id, hit.relative_path, peNames)}
               </span>
@@ -181,7 +184,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ roots, peNames, onReve
             </div>
           ))}
           {owned && view.limitReached && (
-            <div className='px-8px py-6px text-t-tertiary text-12px'>
+            <div className='px-8px py-6px text-t-tertiary text-xs'>
               {t('conversation.explorer.search.limitReached', { count: view.total })}
             </div>
           )}

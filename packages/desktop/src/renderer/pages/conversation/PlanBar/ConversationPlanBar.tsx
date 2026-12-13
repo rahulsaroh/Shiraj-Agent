@@ -67,7 +67,7 @@ const ConversationPlanBar: React.FC<{ conversation_id: string }> = ({ conversati
       >
         {expanded ? <Down size={14} /> : <Right size={14} />}
         <Badge status='default' text={t('conversation.planBar.title')} />
-        <span className='text-12px'>{t('conversation.planBar.progress', { completed, total: entries.length })}</span>
+        <span className='text-xs'>{t('conversation.planBar.progress', { completed, total: entries.length })}</span>
       </div>
       {expanded && (
         <div
@@ -79,7 +79,7 @@ const ConversationPlanBar: React.FC<{ conversation_id: string }> = ({ conversati
           style={{ maxHeight: 'min(22vh, 180px)' }}
         >
           {entries.map((entry, index) => (
-            <div key={`${index}-${entry.content}`} className='flex items-center gap-8px text-t-secondary text-13px'>
+            <div key={`${index}-${entry.content}`} className='flex items-center gap-8px text-t-secondary text-sm'>
               {entry.status === 'completed' ? (
                 <CheckOne size={16} theme='filled' className='flex text-success shrink-0' />
               ) : (

@@ -363,11 +363,11 @@ export const MoveToOrgModal: React.FC<MoveToOrgModalProps> = ({ visible, target,
               {isTeam ? <Peoples size={15} theme='outline' /> : <FolderClose size={15} theme='outline' />}
             </span>
             <div className='flex flex-col min-w-0'>
-              <span className='text-13px font-medium text-t-primary truncate'>
+              <span className='text-sm font-medium text-t-primary truncate'>
                 {isTeam ? target.team.name : target.projectName}
               </span>
               {sourceWorkspace && (
-                <span className='text-11px font-mono text-t-tertiary truncate' title={sourceWorkspace}>
+                <span className='text-xs font-mono text-t-tertiary truncate' title={sourceWorkspace}>
                   {sourceWorkspace}
                 </span>
               )}
@@ -395,7 +395,7 @@ export const MoveToOrgModal: React.FC<MoveToOrgModalProps> = ({ visible, target,
 
         {/* Target Department */}
         <div className='flex flex-col gap-6px'>
-          <span className='text-12px font-medium text-t-primary'>
+          <span className='text-xs font-medium text-t-primary'>
             {t('team.organization.moveToOrg.targetDepartment')}
           </span>
           {hierarchy.departments.length > 0 && (
@@ -420,7 +420,7 @@ export const MoveToOrgModal: React.FC<MoveToOrgModalProps> = ({ visible, target,
                   <div className='flex items-center justify-between gap-8px'>
                     <span>{dept.name}</span>
                     {dept.workspacePath && (
-                      <span className='text-11px font-mono text-t-tertiary truncate max-w-220px'>
+                      <span className='text-xs font-mono text-t-tertiary truncate max-w-220px'>
                         {dept.workspacePath}
                       </span>
                     )}
@@ -441,7 +441,7 @@ export const MoveToOrgModal: React.FC<MoveToOrgModalProps> = ({ visible, target,
 
         {/* Item Name & Description */}
         <div className='flex flex-col gap-6px'>
-          <span className='text-12px font-medium text-t-primary'>{t('team.organization.moveToOrg.nameLabel')}</span>
+          <span className='text-xs font-medium text-t-primary'>{t('team.organization.moveToOrg.nameLabel')}</span>
           <Input
             value={itemName}
             onChange={setItemName}
@@ -451,7 +451,7 @@ export const MoveToOrgModal: React.FC<MoveToOrgModalProps> = ({ visible, target,
         </div>
 
         <div className='flex flex-col gap-6px'>
-          <span className='text-12px font-medium text-t-primary'>
+          <span className='text-xs font-medium text-t-primary'>
             {t('team.organization.description', { defaultValue: 'Description' })}
           </span>
           <Input.TextArea
@@ -469,7 +469,7 @@ export const MoveToOrgModal: React.FC<MoveToOrgModalProps> = ({ visible, target,
             showIcon
             content={
               <div className='flex items-center justify-between gap-8px'>
-                <span className='text-12px'>{t('team.organization.moveToOrg.noMasterRootWarning')}</span>
+                <span className='text-xs'>{t('team.organization.moveToOrg.noMasterRootWarning')}</span>
                 <Button
                   size='mini'
                   type='primary'
@@ -484,7 +484,7 @@ export const MoveToOrgModal: React.FC<MoveToOrgModalProps> = ({ visible, target,
           />
         ) : (
           <div className='flex flex-col gap-6px'>
-            <span className='text-12px font-medium text-t-primary'>
+            <span className='text-xs font-medium text-t-primary'>
               {t('team.organization.moveToOrg.orgFolderLabel')}
             </span>
             <div className='flex items-center gap-8px'>
@@ -495,16 +495,16 @@ export const MoveToOrgModal: React.FC<MoveToOrgModalProps> = ({ visible, target,
                   setTargetWorkspace(val);
                 }}
                 placeholder={effectiveParentRoot || ''}
-                className='flex-1 !text-12px !font-mono'
+                className='flex-1 !text-xs !font-mono'
                 data-testid='move-to-org-workspace-input'
               />
               <Button icon={<FolderOpen size={14} />} onClick={() => void handleBrowseTargetFolder()}>
                 {t('common.browse', { defaultValue: 'Browse' })}
               </Button>
             </div>
-            {pathError && <span className='text-12px text-danger-6'>{pathError}</span>}
+            {pathError && <span className='text-xs text-danger-6'>{pathError}</span>}
             {isSourceInsideParent ? (
-              <span className='text-11px text-t-secondary'>{t('team.organization.moveToOrg.alreadyInOrgRoot')}</span>
+              <span className='text-xs text-t-secondary'>{t('team.organization.moveToOrg.alreadyInOrgRoot')}</span>
             ) : (
               sourceWorkspace &&
               targetWorkspace.trim() && (

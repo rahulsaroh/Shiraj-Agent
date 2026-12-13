@@ -1,5 +1,6 @@
 import { ipcBridge } from '@/common';
-import { Button, Message, Spin } from '@arco-design/web-react';
+import { Button, Message } from '@arco-design/web-react';
+import { SkeletonRows } from '@/renderer/components/org-states';
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -154,8 +155,8 @@ const ChatConversationIndex: React.FC = () => {
 
   if (wrongReturn) return <Navigate to='/guid' replace />;
   if (waitingForOwner && ownerError) return <Button onClick={() => void retryOwner()}>{t('common.retry')}</Button>;
-  if (record && !data) return <Spin loading />;
-  if (isLoading && !data) return <Spin loading></Spin>;
+  if (record && !data) return <SkeletonRows rows={5} />;
+  if (isLoading && !data) return <SkeletonRows rows={5} />;
   return <ChatConversation conversation={data ?? undefined}></ChatConversation>;
 };
 

@@ -63,29 +63,29 @@ export const ProjectNode: React.FC<{ data: ProjectNodeData; selected?: boolean }
         boxShadow: selected ? `0 0 0 2px ${purpleBorder}, ${purpleGlow}` : purpleGlow,
         backgroundColor: 'rgba(15, 23, 42, 0.85)',
       }}
-      className={`group/project relative w-280px rounded-12px cursor-pointer text-slate-100 backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
+      className={`group/project relative w-280px rounded-12px cursor-pointer text-t-primary backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
         isWorking ? 'working-pulse' : ''
       }`}
     >
       <Handle
         type='target'
         position={targetHandlePos}
-        className='!w-8px !h-8px !border-2 !border-slate-900 hover:!scale-125 transition-transform'
+        className='!w-8px !h-8px !border-2 !border-b-light hover:!scale-125 transition-transform'
         style={{ backgroundColor: purpleBorder }}
       />
 
       {/* Header: Project Name + Scope */}
-      <div className='px-10px py-8px border-b border-purple-500/20 bg-gradient-to-r from-purple-950/30 via-slate-900/30 to-purple-950/20 flex items-center justify-between'>
+      <div className='px-10px py-8px border-b border-info/20 bg-gradient-to-r from-info/30 via-bg-2/30 to-info/20 flex items-center justify-between'>
         <div className='flex items-center gap-6px min-w-0'>
-          <span className='size-22px rounded-6px bg-purple-500/20 text-purple-300 flex items-center justify-center shrink-0 text-12px border border-purple-500/30'>
+          <span className='size-22px rounded-6px bg-info/20 text-info flex items-center justify-center shrink-0 text-xs border border-info/30'>
             <FolderClose size={12} theme='outline' fill='currentColor' />
           </span>
           <div className='flex flex-col min-w-0'>
             <div className='flex items-center gap-4px min-w-0'>
-              <span className='font-bold text-12px text-slate-100 truncate' title={project.name}>
+              <span className='font-bold text-xs text-t-primary truncate' title={project.name}>
                 {project.name}
               </span>
-              <span className='text-10px text-purple-300 font-mono shrink-0 truncate max-w-100px'>({scopeText})</span>
+              <span className='text-xs text-info font-mono shrink-0 truncate max-w-100px'>({scopeText})</span>
             </div>
           </div>
         </div>
@@ -111,7 +111,7 @@ export const ProjectNode: React.FC<{ data: ProjectNodeData; selected?: boolean }
             color: 'rgba(var(--org-project), 0.8)',
             backgroundColor: 'rgba(var(--org-project), 0.15)',
           }}
-          className='text-9px font-semibold px-4px py-0 rounded font-mono shrink-0'
+          className='text-xs font-semibold px-4px py-0 rounded font-mono shrink-0'
         >
           {t('team.organization.project', { defaultValue: 'PROJECT' })}
         </Tag>
@@ -129,23 +129,23 @@ export const ProjectNode: React.FC<{ data: ProjectNodeData; selected?: boolean }
               onSetFolder?.();
             }
           }}
-          className='flex items-center justify-between px-6px py-3px rounded bg-slate-800/40 border border-slate-700/50 text-9px text-slate-300 font-mono hover:border-purple-500/40 transition-colors'
+          className='flex items-center justify-between px-6px py-3px rounded bg-2/40 border border-b-base/50 text-xs text-t-secondary font-mono hover:border-info/40 transition-colors'
           title={workspaceTitle}
         >
           <div className='flex items-center gap-4px truncate min-w-0'>
-            <LinkOne size={10} className='text-purple-400 shrink-0' />
+            <LinkOne size={10} className='text-info shrink-0' />
             <span className='truncate'>{workspaceLabel}</span>
             {workspacePaths.length > 1 && (
-              <span className='shrink-0 text-purple-300'>+{workspacePaths.length - 1}</span>
+              <span className='shrink-0 text-info'>+{workspacePaths.length - 1}</span>
             )}
           </div>
-          <span className='text-purple-300 opacity-60 hover:opacity-100 shrink-0 text-8px'>
+          <span className='text-info opacity-60 hover:opacity-100 shrink-0 text-xs'>
             {workspacePaths.length > 0 ? 'open' : 'bind'}
           </span>
         </div>
 
         {/* Footer info: team count */}
-        <div className='flex items-center justify-between text-9px text-slate-400 px-2px font-mono'>
+        <div className='flex items-center justify-between text-xs text-t-secondary px-2px font-mono'>
           <span>{t('team.organization.assignedTeammates', { count: project.memberIds?.length ?? 0 })}</span>
           {onEditProject && (
             <span
@@ -153,7 +153,7 @@ export const ProjectNode: React.FC<{ data: ProjectNodeData; selected?: boolean }
                 e.stopPropagation();
                 onEditProject();
               }}
-              className='text-purple-400 hover:text-purple-300 flex items-center gap-2px cursor-pointer'
+              className='text-info hover:text-info flex items-center gap-2px cursor-pointer'
             >
               <Edit size={10} /> Edit
             </span>
@@ -164,7 +164,7 @@ export const ProjectNode: React.FC<{ data: ProjectNodeData; selected?: boolean }
       <Handle
         type='source'
         position={sourceHandlePos}
-        className='!w-8px !h-8px !border-2 !border-slate-900 hover:!scale-125 transition-transform'
+        className='!w-8px !h-8px !border-2 !border-b-light hover:!scale-125 transition-transform'
         style={{ backgroundColor: purpleBorder }}
       />
       {/* Additional target handle at bottom for tether connections from shared members */}

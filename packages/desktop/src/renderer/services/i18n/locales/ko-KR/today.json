@@ -5,5 +5,6 @@
   "refresh": "Refresh Digest",
   "refreshed": "Daily digest updated",
   "shortTitle": "Digest",
-  "title": "Today — Morning Digest ({{dateString}})"
+  "title": "Today — Morning Digest ({{dateString}})",
+  "noOutputs": "지난 24시간 동안 생성된 출력이 없습니다."
 }

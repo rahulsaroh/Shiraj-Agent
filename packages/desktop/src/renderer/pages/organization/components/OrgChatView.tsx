@@ -117,7 +117,7 @@ export const OrgChatErrorPanel: React.FC<OrgChatErrorPanelProps> = ({ error, onD
   return (
     <div
       role='alert'
-      className='mx-24px mt-16px flex items-center justify-between gap-8px rounded-8px border border-red-500/30 bg-red-500/10 px-12px py-8px text-12px text-red-300 shrink-0'
+      className='mx-24px mt-16px flex items-center justify-between gap-8px rounded-8px border border-danger/30 bg-danger/10 px-12px py-8px text-xs text-danger shrink-0'
     >
       <span className='truncate'>
         {t('team.organization.openChatFailed', {
@@ -128,7 +128,7 @@ export const OrgChatErrorPanel: React.FC<OrgChatErrorPanelProps> = ({ error, onD
       <Button
         type='text'
         size='mini'
-        className='!text-red-300 hover:!text-red-200 shrink-0'
+        className='!text-danger hover:!text-danger shrink-0'
         aria-label={t('team.organization.dismiss', { defaultValue: 'Dismiss' })}
         onClick={onDismiss}
       >
@@ -2065,10 +2065,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       {chatTitleSlot &&
         createPortal(
           <>
-            <span className='truncate text-13px font-semibold' title={chatTitle}>
+            <span className='truncate text-sm font-semibold' title={chatTitle}>
               {chatTitle}
             </span>
-            <span className='truncate text-11px font-normal text-t-secondary' title={agentRole}>
+            <span className='truncate text-xs font-normal text-t-secondary' title={agentRole}>
               {agentRole}
             </span>
           </>,
@@ -2082,7 +2082,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           })}
         >
           <div className='flex items-center gap-12px min-w-0'>
-            <span className='size-34px rounded-10px bg-amber-500/15 text-amber-300 flex items-center justify-center text-18px shadow-sm shrink-0'>
+            <span className='size-34px rounded-10px bg-warning/15 text-warning flex items-center justify-center text-lg shadow-sm shrink-0'>
               {activeProject ? (
                 <FolderClose size={18} theme='outline' />
               ) : isCeoChat ? (
@@ -2093,18 +2093,18 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
             </span>
             <div className='flex flex-col min-w-0 gap-2px'>
               {!chatTitleSlot && activeProject && (
-                <h2 className='m-0 truncate text-14px font-bold text-t-primary' title={activeProject.name}>
+                <h2 className='m-0 truncate text-base font-bold text-t-primary' title={activeProject.name}>
                   {activeProject.name}
                 </h2>
               )}
               <div className='flex items-center gap-8px min-w-0'>
                 {!chatTitleSlot && activeProject?.name !== currentTargetAgent.name && (
-                  <span className='font-bold text-14px text-t-primary truncate' title={currentTargetAgent.name}>
+                  <span className='font-bold text-base text-t-primary truncate' title={currentTargetAgent.name}>
                     {currentTargetAgent.name}
                   </span>
                 )}
                 {!chatTitleSlot && (
-                  <span className='text-12px text-t-secondary px-6px py-0.5px rounded-full bg-fill-2 border border-[var(--color-border-2)] truncate'>
+                  <span className='text-xs text-t-secondary px-6px py-0.5px rounded-full bg-fill-2 border border-[var(--color-border-2)] truncate'>
                     {agentRole}
                   </span>
                 )}
@@ -2135,21 +2135,21 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                   </>
                 )}
                 <span
-                  className='flex items-center gap-4px text-12px font-mono shrink-0'
+                  className='flex items-center gap-4px text-xs font-mono shrink-0'
                   aria-label={`${t('team.organization.status', { defaultValue: 'Status' })}: ${runStatusLabel}`}
                 >
                   <span
                     className={classNames('size-6px rounded-full', {
-                      'bg-emerald-500': runStatus === 'idle',
-                      'bg-emerald-400 animate-pulse': runStatus === 'running',
-                      'bg-red-400': runStatus === 'error',
+                      'bg-primary': runStatus === 'idle',
+                      'bg-primary animate-pulse': runStatus === 'running',
+                      'bg-danger': runStatus === 'error',
                     })}
                   />
                   <span
                     className={classNames({
                       'text-t-tertiary': runStatus === 'idle',
-                      'text-emerald-400': runStatus === 'running',
-                      'text-red-400': runStatus === 'error',
+                      'text-primary': runStatus === 'running',
+                      'text-danger': runStatus === 'error',
                     })}
                   >
                     {runStatusLabel}
@@ -2171,13 +2171,13 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     ? t('team.organization.openFolder', { defaultValue: 'Open working folder' })
                     : t('team.organization.bindFolderClick', { defaultValue: 'Click to bind Organization Folder' })
                 }
-                className='flex items-center gap-4px text-12px font-mono text-t-tertiary hover:text-primary transition-colors cursor-pointer truncate max-w-420px group'
+                className='flex items-center gap-4px text-xs font-mono text-t-tertiary hover:text-primary transition-colors cursor-pointer truncate max-w-420px group'
                 title={activeWorkspacePath || t('team.organization.bindFolderClick', { defaultValue: 'Bind folder' })}
               >
                 <FolderClose
                   size={12}
                   theme='outline'
-                  className={classNames('shrink-0', activeWorkspacePath ? 'text-amber-400' : 'text-t-tertiary')}
+                  className={classNames('shrink-0', activeWorkspacePath ? 'text-warning' : 'text-t-tertiary')}
                 />
                 <span className='truncate'>
                   {activeWorkspacePath ||
@@ -2199,7 +2199,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         handleClearWorkspaceFolder(e);
                       }
                     }}
-                    className='opacity-0 group-hover:opacity-100 hover:text-red-400 transition-opacity ml-2px flex items-center'
+                    className='opacity-0 group-hover:opacity-100 hover:text-danger transition-opacity ml-2px flex items-center'
                     title={t('team.organization.unbindFolder', { defaultValue: 'Unbind folder' })}
                   >
                     <Close size={10} theme='outline' />
@@ -2216,7 +2216,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 type='secondary'
                 icon={<Plus size={13} theme='outline' />}
                 onClick={handleNewConversation}
-                className='!rounded-8px !text-12px'
+                className='!rounded-8px !text-xs'
               >
                 {t('team.organization.newProjectChat', { defaultValue: 'New Project Chat' })}
               </Button>
@@ -2295,7 +2295,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                   type='secondary'
                   icon={<Plus size={13} theme='outline' />}
                   onClick={handleNewConversation}
-                  className='!rounded-8px !text-12px'
+                  className='!rounded-8px !text-xs'
                   title={
                     activeTeam
                       ? t('team.organization.newTeamChat', { defaultValue: 'New Team Chat' })
@@ -2349,7 +2349,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                   : t('team.organization.openSideBySideCanvas', { defaultValue: 'Open 2D Canvas side by side' })
               }
               onClick={() => setOrgViewMode(orgViewMode === 'split' ? 'chat' : 'split')}
-              className='!rounded-8px !text-12px'
+              className='!rounded-8px !text-xs'
             />
           </div>
         </div>
@@ -2368,9 +2368,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         >
           {messages.length === 0 ? (
             <div className='my-auto flex flex-col items-center justify-center max-w-560px mx-auto text-center gap-16px select-none py-32px'>
-              <span className='size-64px rounded-20px bg-gradient-to-tr from-amber-500/20 via-primary/15 to-emerald-500/20 flex items-center justify-center text-32px shadow-md border border-amber-500/30'>
+              <span className='size-64px rounded-20px bg-gradient-to-tr from-warning/20 via-primary/15 to-primary/20 flex items-center justify-center text-xl shadow-md border border-warning/30'>
                 {activeProject ? (
-                  <FolderClose size={32} theme='outline' className='text-amber-400' />
+                  <FolderClose size={32} theme='outline' className='text-warning' />
                 ) : activeTeam ? (
                   <Peoples size={32} theme='outline' className='text-primary' />
                 ) : activeTargetAgent ? (
@@ -2380,7 +2380,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 )}
               </span>
               <div className='flex flex-col gap-6px'>
-                <h2 className='text-18px font-bold text-t-primary m-0'>
+                <h2 className='text-lg font-bold text-t-primary m-0'>
                   {activeProject
                     ? t('team.organization.projectWorkspace', {
                         defaultValue: 'Project Workspace: {{name}}',
@@ -2401,7 +2401,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               </div>
 
               <div className='flex flex-col gap-8px w-full mt-8px'>
-                <span className='text-11px font-mono text-t-tertiary uppercase tracking-wider'>
+                <span className='text-xs font-mono text-t-tertiary uppercase tracking-wider'>
                   {t('team.organization.suggestedTopics', { defaultValue: 'Suggested Topics' })}
                 </span>
                 <div className='flex flex-col gap-6px'>
@@ -2471,7 +2471,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       key={suggestion}
                       type='text'
                       onClick={() => handleQuickPrompt(suggestion)}
-                      className='w-full px-14px py-8px rounded-10px bg-fill-2 hover:bg-fill-3 border border-[var(--color-border-2)] text-left text-12px text-t-primary hover:border-primary/40 transition-all cursor-pointer flex items-center justify-between group'
+                      className='w-full px-14px py-8px rounded-10px bg-fill-2 hover:bg-fill-3 border border-[var(--color-border-2)] text-left text-xs text-t-primary hover:border-primary/40 transition-all cursor-pointer flex items-center justify-between group'
                     >
                       <span>{suggestion}</span>
                     </Button>
@@ -2532,16 +2532,16 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     {/* Avatar */}
                     <div
                       className={classNames(
-                        'size-32px rounded-full flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm',
+                        'size-32px rounded-full flex items-center justify-center text-base shrink-0 mt-2px shadow-sm',
                         isUser
                           ? 'bg-message-user text-primary border border-primary/20'
-                          : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                          : 'bg-warning/20 text-warning border border-warning/30'
                       )}
                     >
                       {isUser ? (
                         <User size={16} theme='outline' />
                       ) : activeProject ? (
-                        <FolderClose size={16} theme='outline' className='text-amber-400' />
+                        <FolderClose size={16} theme='outline' className='text-warning' />
                       ) : activeTeam ? (
                         <Peoples size={16} theme='outline' className='text-primary' />
                       ) : activeTargetAgent ? (
@@ -2558,7 +2558,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         isUser ? 'items-end' : 'items-start'
                       )}
                     >
-                      <div className='flex items-center gap-6px text-11px text-t-tertiary select-none px-2px'>
+                      <div className='flex items-center gap-6px text-xs text-t-tertiary select-none px-2px'>
                         <span className='font-semibold text-t-secondary'>{msg.sender}</span>
                         <span>•</span>
                         <span>
@@ -2572,17 +2572,17 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                           aria-label='Copy message'
                           className='!px-2px !h-16px text-t-tertiary hover:text-primary ml-auto'
                         />
-                        {copiedId === msg.id && <span className='text-9px text-emerald-400 ml-2px'>Copied</span>}
+                        {copiedId === msg.id && <span className='text-xs text-primary ml-2px'>Copied</span>}
                       </div>
 
                       <div
                         className={classNames(
-                          'p-14px rounded-14px text-13px leading-relaxed border shadow-sm select-text whitespace-pre-wrap break-words',
+                          'p-14px rounded-14px text-sm leading-relaxed border shadow-sm select-text whitespace-pre-wrap break-words',
                           msg.role !== 'system' && teamChatStyles.messageBubble,
                           isUser
                             ? 'bg-message-user border-primary/15 text-t-primary rounded-tr-2px'
                             : msg.role === 'system'
-                              ? 'bg-orange-500/10 border-orange-500/30 text-t-primary rounded-tl-2px'
+                              ? 'bg-warning/10 border-warning/30 text-t-primary rounded-tl-2px'
                               : 'bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px'
                         )}
                       >
@@ -2607,10 +2607,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                                 key={`${ref.type}-${ref.id}`}
                                 type='text'
                                 onClick={() => handleSelectCreatedEntity(ref)}
-                                className='inline-flex items-center gap-6px px-8px py-3px rounded-6px bg-primary-light-1 hover:bg-primary-light-2 border border-primary-light-3 text-left text-12px text-t-primary font-medium transition-colors cursor-pointer'
+                                className='inline-flex items-center gap-6px px-8px py-3px rounded-6px bg-primary-light-1 hover:bg-primary-light-2 border border-primary-light-3 text-left text-xs text-t-primary font-medium transition-colors cursor-pointer'
                                 aria-label={ref.name}
                               >
-                                <span className='text-10px font-mono uppercase opacity-75'>[{ref.type}]</span>
+                                <span className='text-xs font-mono uppercase opacity-75'>[{ref.type}]</span>
                                 <span className='truncate max-w-220px'>{ref.name}</span>
                               </Button>
                             ))}
@@ -2623,7 +2623,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                               type='secondary'
                               icon={<PlayOne size={12} theme='outline' />}
                               onClick={() => void resumeExecution()}
-                              className='!text-11px'
+                              className='!text-xs'
                             >
                               {t('team.organization.resume', { defaultValue: 'Resume' })}
                             </Button>
@@ -2632,7 +2632,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                               type='secondary'
                               icon={<Refresh size={12} theme='outline' />}
                               onClick={() => void retryExecution()}
-                              className='!text-11px'
+                              className='!text-xs'
                             >
                               {t('team.organization.retry', { defaultValue: 'Retry' })}
                             </Button>
@@ -2647,11 +2647,11 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               {/* Active structure proposal card */}
               {activeProposal && (
                 <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-amber-500/20                   text-amber-300 border border-amber-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
+                  <div className='size-32px rounded-full bg-warning/20                   text-warning border border-warning/30 flex items-center justify-center text-base shrink-0 mt-2px shadow-sm'>
                     <Crown size={14} theme='outline' className='text-primary' />
                   </div>
                   <div className='flex flex-col gap-4px min-w-0 max-w-[90%]'>
-                    <div className='text-11px text-t-tertiary px-2px'>Root CEO • Proposed Organization Structure</div>
+                    <div className='text-xs text-t-tertiary px-2px'>Root CEO • Proposed Organization Structure</div>
                     <OrgProposalCard
                       cardData={activeProposal}
                       onApprove={(createdRefs, lineupId) => {
@@ -2698,11 +2698,11 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               {/* Active lineup confirmation card */}
               {activeAskLineup && (
                 <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-blue-500/20                   text-blue-300 border border-blue-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
+                  <div className='size-32px rounded-full bg-info/20                   text-info border border-info/30 flex items-center justify-center text-base shrink-0 mt-2px shadow-sm'>
                     <Peoples size={14} theme='outline' className='text-primary' />
                   </div>
-                  <div className='flex flex-col gap-6px p-12px rounded-lg bg-[var(--color-bg-2)] border border-[var(--color-border-2)] text-13px max-w-[90%] shadow-sm'>
-                    <div className='text-11px font-mono text-t-tertiary px-2px'>
+                  <div className='flex flex-col gap-6px p-12px rounded-lg bg-[var(--color-bg-2)] border border-[var(--color-border-2)] text-sm max-w-[90%] shadow-sm'>
+                    <div className='text-xs font-mono text-t-tertiary px-2px'>
                       Root CEO • Team Lineup Confirmation
                     </div>
                     <div className='font-medium text-t-primary'>{activeAskLineup.question}</div>
@@ -2717,11 +2717,11 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         ).map((m, idx) => (
                           <div
                             key={idx}
-                            className='px-8px py-4px rounded bg-[var(--color-fill-2)] text-12px border border-[var(--color-border-2)] flex items-center gap-4px'
+                            className='px-8px py-4px rounded bg-[var(--color-fill-2)] text-xs border border-[var(--color-border-2)] flex items-center gap-4px'
                           >
                             <span className='font-medium'>{m.name || 'Agent'}</span>
                             {(m.role || m.assistant) && (
-                              <span className='text-t-tertiary text-11px'>({m.role || m.assistant})</span>
+                              <span className='text-t-tertiary text-xs'>({m.role || m.assistant})</span>
                             )}
                           </div>
                         ))}
@@ -2757,25 +2757,25 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               {/* Active permission request card */}
               {activePermission && (
                 <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-orange-500/20 text-orange-400                   border border-orange-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
-                    <Attention size={14} theme='outline' className='text-orange-400' />
+                  <div className='size-32px rounded-full bg-warning/20 text-warning                   border border-warning/30 flex items-center justify-center text-base shrink-0 mt-2px shadow-sm'>
+                    <Attention size={14} theme='outline' className='text-warning' />
                   </div>
                   <div className='flex flex-col gap-4px min-w-0 max-w-[90%]'>
-                    <div className='text-11px font-mono text-t-tertiary px-2px flex items-center gap-6px'>
+                    <div className='text-xs font-mono text-t-tertiary px-2px flex items-center gap-6px'>
                       <span>
                         {activePermission.agentName ? `${activePermission.agentName} • ` : 'Agent • '}
                         {activePermission.toolName ? `${activePermission.toolName} • ` : ''}
                         Permission Request
                       </span>
                       {permissionQueue.length > 1 && (
-                        <span className='px-6px py-1px rounded-full bg-orange-500/20 text-orange-400 text-10px font-medium'>
+                        <span className='px-6px py-1px rounded-full bg-warning/20 text-warning text-xs font-medium'>
                           1 of {permissionQueue.length}
                         </span>
                       )}
                     </div>
-                    <div className='p-14px rounded-8px border border-orange-500/30 bg-bg-2 shadow-sm flex flex-col gap-10px'>
-                      <div className='text-13px font-semibold text-t-primary'>{activePermission.description}</div>
-                      <div className='text-12px text-t-secondary'>
+                    <div className='p-14px rounded-8px border border-warning/30 bg-bg-2 shadow-sm flex flex-col gap-10px'>
+                      <div className='text-sm font-semibold text-t-primary'>{activePermission.description}</div>
+                      <div className='text-xs text-t-secondary'>
                         This agent action requires confirmation before proceeding.
                       </div>
                       <div className='flex items-center gap-8px flex-wrap pt-4px'>
@@ -2826,9 +2826,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               {/* Live execution indicator */}
               {isExecuting && (
                 <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center text-14px shrink-0 mt-2px shadow-sm'>
+                  <div className='size-32px rounded-full bg-warning/20 text-warning border border-warning/30 flex items-center justify-center text-base shrink-0 mt-2px shadow-sm'>
                     {activeProject ? (
-                      <FolderClose size={16} theme='outline' className='text-amber-400' />
+                      <FolderClose size={16} theme='outline' className='text-warning' />
                     ) : activeTeam ? (
                       <Peoples size={16} theme='outline' className='text-primary' />
                     ) : activeTargetAgent ? (
@@ -2838,12 +2838,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     )}
                   </div>
                   <div className='flex flex-col gap-4px min-w-0 flex-1 max-w-[85%]'>
-                    <span className='text-11px font-semibold text-t-secondary px-2px'>{currentTargetAgent.name}</span>
-                    <div className='p-14px rounded-14px bg-[var(--color-bg-2)] border border-primary/25 text-t-primary rounded-tl-2px flex flex-col gap-10px shadow-sm text-13px leading-relaxed relative group'>
+                    <span className='text-xs font-semibold text-t-secondary px-2px'>{currentTargetAgent.name}</span>
+                    <div className='p-14px rounded-14px bg-[var(--color-bg-2)] border border-primary/25 text-t-primary rounded-tl-2px flex flex-col gap-10px shadow-sm text-sm leading-relaxed relative group'>
                       <div className='flex items-center justify-between gap-8px pb-8px border-b border-[var(--color-border-2)]/60'>
                         <span
                           role='status'
-                          className='inline-flex items-center gap-6px text-12px font-medium text-t-secondary'
+                          className='inline-flex items-center gap-6px text-xs font-medium text-t-secondary'
                         >
                           <span className='size-7px rounded-full bg-primary animate-pulse shrink-0' />
                           {isCeoChat
@@ -2866,7 +2866,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                             type='secondary'
                             icon={<Close size={12} theme='outline' />}
                             onClick={stopExecution}
-                            className='!text-11px !h-22px !px-8px text-t-secondary hover:text-t-primary'
+                            className='!text-xs !h-22px !px-8px text-t-secondary hover:text-t-primary'
                           >
                             {t('team.organization.stop', { defaultValue: 'Stop' })}
                           </Button>
@@ -2883,7 +2883,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                             streaming
                           />
                         ) : (
-                          <span className='text-12px text-t-secondary'>
+                          <span className='text-xs text-t-secondary'>
                             {t('team.organization.processingDirective', { defaultValue: 'Processing directive...' })}
                           </span>
                         )}
@@ -2923,7 +2923,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           <div className='max-w-860px mx-auto flex flex-col gap-8px'>
             {/* Show a "Connect a model" prompt if no model is configured */}
             {!currentAgentModel && (
-              <div className='flex items-center gap-10px px-14px py-8px rounded-10px bg-orange-500/10 border border-orange-500/30 text-13px text-t-primary'>
+              <div className='flex items-center gap-10px px-14px py-8px rounded-10px bg-warning-light-1 border border-warning/30 text-sm text-t-primary'>
                 <span className='flex-1'>
                   {t('team.organization.noModelConfigured', {
                     defaultValue: 'No AI model connected. Connect a model in Settings to start chatting.',
@@ -2933,7 +2933,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                   size='small'
                   type='secondary'
                   onClick={() => void navigate('/settings/model')}
-                  className='!text-12px shrink-0'
+                  className='!text-xs shrink-0'
                 >
                   {t('team.organization.goToSettings', { defaultValue: 'Open Settings' })}
                 </Button>
@@ -2970,7 +2970,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       trigger='click'
                       position='tl'
                       title={
-                        <div className='font-semibold text-13px text-t-primary'>
+                        <div className='font-semibold text-sm text-t-primary'>
                           {t('team.organization.autoApprovePermissionsTitle', {
                             defaultValue: 'Auto-approve agent tool permissions',
                           })}
@@ -2978,7 +2978,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       }
                       content={
                         <div className='flex flex-col gap-12px max-w-320px p-4px'>
-                          <div className='text-12px text-t-secondary leading-snug'>
+                          <div className='text-xs text-t-secondary leading-snug'>
                             {t('team.organization.autoApprovePermissionsHelp', {
                               defaultValue:
                                 'When on, agent tool requests (including shell commands) are allowed without asking. Folder and shell guards still apply.',
@@ -2992,10 +2992,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                           >
                             <Radio value='off'>
                               <div className='flex flex-col'>
-                                <span className='text-12px font-medium text-t-primary'>
+                                <span className='text-xs font-medium text-t-primary'>
                                   {t('team.organization.autoApproveModeOff', { defaultValue: 'Off' })}
                                 </span>
-                                <span className='text-11px text-t-tertiary'>
+                                <span className='text-xs text-t-tertiary'>
                                   {t('team.organization.autoApproveModeOffDesc', {
                                     defaultValue: 'Ask for confirmation on all agent tool requests',
                                   })}
@@ -3004,12 +3004,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                             </Radio>
                             <Radio value='read_only'>
                               <div className='flex flex-col'>
-                                <span className='text-12px font-medium text-t-primary'>
+                                <span className='text-xs font-medium text-t-primary'>
                                   {t('team.organization.autoApproveModeReadOnly', {
                                     defaultValue: 'Read-only tools only',
                                   })}
                                 </span>
-                                <span className='text-11px text-t-tertiary'>
+                                <span className='text-xs text-t-tertiary'>
                                   {t('team.organization.autoApproveModeReadOnlyDesc', {
                                     defaultValue: 'Auto-approve scan_folder, list_org, get_status, list_project_tasks',
                                   })}
@@ -3018,10 +3018,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                             </Radio>
                             <Radio value='all'>
                               <div className='flex flex-col'>
-                                <span className='text-12px font-medium text-t-primary'>
+                                <span className='text-xs font-medium text-t-primary'>
                                   {t('team.organization.autoApproveModeAll', { defaultValue: 'All tools' })}
                                 </span>
-                                <span className='text-11px text-t-tertiary'>
+                                <span className='text-xs text-t-tertiary'>
                                   {t('team.organization.autoApproveModeAllDesc', {
                                     defaultValue: 'Auto-approve all tool and shell requests',
                                   })}

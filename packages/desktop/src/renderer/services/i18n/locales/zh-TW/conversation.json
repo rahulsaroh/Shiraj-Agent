@@ -760,7 +760,8 @@
       "placeholder": "依檔名搜尋",
       "searching": "搜尋中…",
       "empty": "沒有符合的檔案",
-      "limitReached": "僅顯示前 {{count}} 項 — 請縮小範圍"
+      "limitReached": "僅顯示前 {{count}} 項 — 請縮小範圍",
+      "clearAction": "清除搜尋"
     },
     "scm": {
       "notARepository": "該資料夾未納入版本控制",
@@ -849,8 +850,8 @@
     "copyFailed": "複製路徑失敗",
     "showSizes": "顯示檔案大小",
     "showDates": "顯示修改時間",
-    "followAgentOn": "追蹤 Agent 活動（自動展開）",
-    "followAgentOff": "已停止追蹤 Agent 活動"
+    "followAgentOn": "AUTO: ON",
+    "followAgentOff": "AUTO: OFF"
   },
   "terminal": {
     "running": "執行中",

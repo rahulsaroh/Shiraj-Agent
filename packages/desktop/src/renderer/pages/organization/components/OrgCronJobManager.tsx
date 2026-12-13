@@ -264,9 +264,9 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
           const subLabel =
             (record.projectId && projectNameMap[record.projectId]) || (record.teamId && teamNameMap[record.teamId]);
           return (
-            <div className='flex flex-col text-12px'>
+            <div className='flex flex-col text-xs'>
               <span className='text-t-primary truncate'>{deptLabel}</span>
-              {subLabel && <span className='text-11px text-t-secondary truncate'>{subLabel}</span>}
+              {subLabel && <span className='text-xs text-t-secondary truncate'>{subLabel}</span>}
             </div>
           );
         },
@@ -280,7 +280,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
       {
         title: t('team.organization.colDirective', { defaultValue: 'Directive' }),
         dataIndex: 'taskDirective',
-        render: (text: string) => <span className='text-12px text-t-secondary line-clamp-2'>{text}</span>,
+        render: (text: string) => <span className='text-xs text-t-secondary line-clamp-2'>{text}</span>,
       },
       {
         title: t('team.organization.colStatus', { defaultValue: 'Active' }),
@@ -294,14 +294,14 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
         title: t('team.organization.colLastRun', { defaultValue: 'Last Run' }),
         dataIndex: 'lastRunAt',
         width: 135,
-        render: (ts?: number) => <span className='text-11px text-t-secondary'>{formatTimestamp(ts)}</span>,
+        render: (ts?: number) => <span className='text-xs text-t-secondary'>{formatTimestamp(ts)}</span>,
       },
       {
         title: t('team.organization.colNextRun', { defaultValue: 'Next Run' }),
         dataIndex: 'nextRunAt',
         width: 135,
         render: (ts?: number, record?: OrgCronJob) => (
-          <span className='text-11px text-t-secondary'>
+          <span className='text-xs text-t-secondary'>
             {record?.enabled ? formatTimestamp(ts) : t('team.organization.cronPaused', { defaultValue: 'Paused' })}
           </span>
         ),
@@ -357,7 +357,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
     >
       <div className='space-y-20px'>
         <div className='flex items-center justify-between'>
-          <h3 className='text-14px font-medium text-t-primary m-0'>
+          <h3 className='text-base font-medium text-t-primary m-0'>
             {editing
               ? t('team.organization.editCronJob', { defaultValue: 'Edit Scheduled Task' })
               : t('team.organization.addCronJob', { defaultValue: 'Schedule Organization Task' })}
@@ -372,7 +372,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
         <Space size={12} direction='vertical' className='w-full'>
           <div className='grid grid-cols-2 gap-12px w-full'>
             <div>
-              <label className='block text-12px text-t-secondary mb-6px'>
+              <label className='block text-xs text-t-secondary mb-6px'>
                 {t('team.organization.cronName', { defaultValue: 'Automation Name' })}
               </label>
               <Input
@@ -385,7 +385,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
               />
             </div>
             <div>
-              <label className='block text-12px text-t-secondary mb-6px'>
+              <label className='block text-xs text-t-secondary mb-6px'>
                 {t('team.organization.cronDepartment', { defaultValue: 'Department' })}
               </label>
               <Select
@@ -412,7 +412,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
           {(deptProjects.length > 0 || deptTeams.length > 0) && (
             <div className='grid grid-cols-2 gap-12px w-full'>
               <div>
-                <label className='block text-12px text-t-secondary mb-6px'>
+                <label className='block text-xs text-t-secondary mb-6px'>
                   {t('team.organization.cronProjectOptional', { defaultValue: 'Project (optional)' })}
                 </label>
                 <Select
@@ -430,7 +430,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
                 </Select>
               </div>
               <div>
-                <label className='block text-12px text-t-secondary mb-6px'>
+                <label className='block text-xs text-t-secondary mb-6px'>
                   {t('team.organization.cronTeamOptional', { defaultValue: 'Team (optional)' })}
                 </label>
                 <Select
@@ -452,7 +452,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
 
           <div className='grid grid-cols-2 gap-12px w-full items-end'>
             <div>
-              <label className='block text-12px text-t-secondary mb-6px'>
+              <label className='block text-xs text-t-secondary mb-6px'>
                 {t('team.organization.cronFrequency', { defaultValue: 'Repeat Frequency' })}
               </label>
               <Select value={formPreset} onChange={(val) => setFormPreset(val as OrgCronPreset)} className='w-full'>
@@ -467,7 +467,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
 
             {formPreset === 'custom' ? (
               <div>
-                <label className='block text-12px text-t-secondary mb-6px'>
+                <label className='block text-xs text-t-secondary mb-6px'>
                   {t('team.organization.cronExpression', { defaultValue: 'Cron Expression' })}
                 </label>
                 <Input value={formCron} onChange={setFormCron} placeholder='0 9 * * MON' className='w-full' />
@@ -475,7 +475,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
             ) : (
               <div className='flex items-center gap-10px'>
                 <div className='flex-1'>
-                  <label className='block text-12px text-t-secondary mb-6px'>
+                  <label className='block text-xs text-t-secondary mb-6px'>
                     {t('team.organization.cronTime', { defaultValue: 'Run Time' })}
                   </label>
                   <TimePicker
@@ -487,7 +487,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
                 </div>
                 {formPreset === 'monthly' && (
                   <div>
-                    <label className='block text-12px text-t-secondary mb-6px'>
+                    <label className='block text-xs text-t-secondary mb-6px'>
                       {t('team.organization.cronMonthDay', { defaultValue: 'Day' })}
                     </label>
                     <InputNumber
@@ -505,7 +505,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
 
           {formPreset === 'weekly' && (
             <div className='flex items-center gap-6px flex-wrap'>
-              <span className='text-12px text-t-secondary mr-4px'>
+              <span className='text-xs text-t-secondary mr-4px'>
                 {t('team.organization.cronWeekdays', { defaultValue: 'Days:' })}
               </span>
               {ORG_CRON_WEEKDAYS.map((wd) => {
@@ -525,7 +525,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
           )}
 
           <div>
-            <label className='block text-12px text-t-secondary mb-6px'>
+            <label className='block text-xs text-t-secondary mb-6px'>
               {t('team.organization.cronDirective', { defaultValue: 'Task Directive' })}
             </label>
             <Input.TextArea
@@ -542,7 +542,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
           <div className='flex items-center justify-between gap-12px'>
             <div className='flex items-center gap-8px'>
               <Switch size='small' checked={formFreshSession} onChange={setFormFreshSession} />
-              <span className='text-12px text-t-secondary'>
+              <span className='text-xs text-t-secondary'>
                 {t('team.organization.cronFreshSessionLabel', {
                   defaultValue: 'Start fresh session on every run (zero cached context/tokens)',
                 })}
@@ -559,7 +559,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
         </Space>
 
         <div className='mt-16px'>
-          <h4 className='text-14px font-medium text-t-primary mb-10px'>
+          <h4 className='text-base font-medium text-t-primary mb-10px'>
             {t('team.organization.existingJobs', { defaultValue: 'Scheduled Automations' })}
           </h4>
           {cronJobs.length === 0 ? (

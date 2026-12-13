@@ -130,7 +130,7 @@ export const SiderPrimaryNav: React.FC<SiderPrimaryNavProps> = ({
                 className={classNames(
                   'w-full h-34px flex items-center justify-center cursor-pointer transition-colors rd-8px text-t-primary relative',
                   tab.isActive
-                    ? 'bg-primary/10 text-primary font-semibold shadow-[inset_3px_0_0_0_var(--primary)]'
+                    ? 'bg-accent-soft text-[var(--brand-hover)] font-semibold shadow-[inset_3px_0_0_0_var(--primary)]'
                     : 'hover:bg-fill-2 active:bg-fill-3'
                 )}
                 onClick={tab.onClick}
@@ -146,12 +146,12 @@ export const SiderPrimaryNav: React.FC<SiderPrimaryNavProps> = ({
                   (tab.id === 'approvals' ? (
                     <span
                       data-testid='sider-tab-badge-approvals'
-                      className='min-w-14px h-14px px-3px text-9px flex items-center justify-center rounded-full bg-red-500 text-white font-bold absolute top-1 right-1'
+                      className='min-w-14px h-14px px-3px text-xs flex items-center justify-center rounded-full bg-danger text-white font-bold absolute top-1 right-1'
                     >
                       {tab.badge}
                     </span>
                   ) : (
-                    <span className='size-5px rounded-full bg-cyan-400 absolute top-1 right-2' />
+                    <span className='size-5px rounded-full bg-info absolute top-1 right-2' />
                   ))}
               </div>
             </Tooltip>
@@ -172,7 +172,7 @@ export const SiderPrimaryNav: React.FC<SiderPrimaryNavProps> = ({
               size='mini'
               data-testid={`sider-tab-${tab.id}`}
               className={classNames(
-                '!flex-1 !h-full !py-4px !px-4px flex items-center justify-center gap-4px rounded-6px text-12px font-medium transition-all cursor-pointer border-none',
+                '!flex-1 !h-full !py-4px !px-4px flex items-center justify-center gap-4px rounded-6px text-xs font-medium transition-all cursor-pointer border-none',
                 tab.isActive
                   ? '!bg-[var(--color-bg-2)] !text-primary shadow-sm !font-semibold'
                   : '!bg-transparent !text-t-secondary hover:!text-t-primary hover:!bg-fill-2'
@@ -180,17 +180,17 @@ export const SiderPrimaryNav: React.FC<SiderPrimaryNavProps> = ({
               onClick={tab.onClick}
             >
               <IconComp theme='outline' size={14} fill='currentColor' className='shrink-0' />
-              <span className='truncate text-11px'>{tab.label}</span>
+              <span className='truncate text-xs'>{tab.label}</span>
               {tab.badge &&
                 (tab.id === 'approvals' ? (
                   <span
                     data-testid='sider-tab-badge-approvals'
-                    className='min-w-16px h-16px px-4px text-10px flex items-center justify-center rounded-full bg-red-500 text-white font-bold shrink-0'
+                    className='min-w-16px h-16px px-4px text-xs flex items-center justify-center rounded-full bg-danger text-white font-bold shrink-0'
                   >
                     {tab.badge}
                   </span>
                 ) : (
-                  <span className='size-5px rounded-full bg-cyan-400 shrink-0' />
+                  <span className='size-5px rounded-full bg-info shrink-0' />
                 ))}
             </Button>
           </Tooltip>

@@ -34,7 +34,7 @@ const SiderAssistantEntry: React.FC<SiderAssistantEntryProps> = ({
         <div
           className={classNames(
             'w-full h-34px flex items-center justify-center cursor-pointer transition-colors rd-8px text-t-primary',
-            isActive ? 'bg-primary/10 shadow-[inset_3px_0_0_0_var(--primary)]' : 'hover:bg-fill-2 active:bg-fill-3'
+            isActive ? 'bg-accent-soft shadow-[inset_3px_0_0_0_var(--primary)]' : 'hover:bg-fill-2 active:bg-fill-3'
           )}
           onClick={onClick}
         >
@@ -56,7 +56,7 @@ const SiderAssistantEntry: React.FC<SiderAssistantEntryProps> = ({
         className={classNames(
           'box-border group h-34px w-full flex items-center justify-start gap-8px ps-10px pe-8px rd-0.5rem cursor-pointer shrink-0 transition-all text-t-primary',
           isMobile && 'sider-action-btn-mobile',
-          isActive ? 'bg-primary/10 shadow-[inset_3px_0_0_0_var(--primary)]' : 'hover:bg-fill-2 active:bg-fill-3'
+          isActive ? 'bg-accent-soft shadow-[inset_3px_0_0_0_var(--primary)]' : 'hover:bg-fill-2 active:bg-fill-3'
         )}
         onClick={onClick}
       >
@@ -69,7 +69,7 @@ const SiderAssistantEntry: React.FC<SiderAssistantEntryProps> = ({
             style={{ lineHeight: 0 }}
           />
         </span>
-        <span className='collapsed-hidden text-t-primary text-14px font-[500] leading-24px'>
+        <span className='collapsed-hidden text-t-primary text-base font-[500] leading-24px'>
           {t('settings.assistants')}
         </span>
       </div>

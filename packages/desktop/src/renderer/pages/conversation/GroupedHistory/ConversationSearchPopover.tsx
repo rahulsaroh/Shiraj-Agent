@@ -115,7 +115,7 @@ const ConversationAgentMark: React.FC<{ conversation: IMessageSearchItem['conver
   const leadingMark = resolveConversationLeadingMark(conversation, assistantInfo, logos);
   if (leadingMark.kind === 'emoji') {
     return (
-      <span className='text-18px leading-none flex-shrink-0' title={leadingMark.label}>
+      <span className='text-lg leading-none flex-shrink-0' title={leadingMark.label}>
         {leadingMark.value}
       </span>
     );
@@ -712,7 +712,7 @@ const ConversationSearchPopover: React.FC<ConversationSearchPopoverProps> = ({
     const quickJumpSection =
       quickJumpResults.length > 0 ? (
         <div className='mb-12px'>
-          <div className='text-11px font-semibold uppercase tracking-wider text-t-tertiary px-6px mb-6px'>
+          <div className='text-xs font-semibold uppercase tracking-wider text-t-tertiary px-6px mb-6px'>
             {t('conversation.historySearch.quickJump', { defaultValue: 'Quick Jump' })}
           </div>
           <div className='grid grid-cols-2 gap-6px'>
@@ -734,8 +734,8 @@ const ConversationSearchPopover: React.FC<ConversationSearchPopoverProps> = ({
               >
                 {renderQuickJumpIcon(target.kind, target.path)}
                 <div className='min-w-0 flex-1'>
-                  <div className='text-13px font-medium text-t-primary truncate'>{target.label}</div>
-                  <div className='text-11px text-t-tertiary truncate'>{target.subtitle}</div>
+                  <div className='text-sm font-medium text-t-primary truncate'>{target.label}</div>
+                  <div className='text-xs text-t-tertiary truncate'>{target.subtitle}</div>
                 </div>
               </button>
             ))}
@@ -749,7 +749,7 @@ const ConversationSearchPopover: React.FC<ConversationSearchPopoverProps> = ({
           {quickJumpSection}
           <div className='conversation-search-modal__state'>
             <div className='conversation-search-modal__state-content'>
-              <span className='text-13px'>{t('conversation.historySearch.idle')}</span>
+              <span className='text-sm'>{t('conversation.historySearch.idle')}</span>
               {recentKeywords.length > 0 ? (
                 <div className='conversation-search-modal__recent-wrap'>
                   {recentKeywords.map((item) => (
@@ -822,16 +822,16 @@ const ConversationSearchPopover: React.FC<ConversationSearchPopoverProps> = ({
                   <div className='min-w-0 flex-1'>
                     <div className='conversation-search-modal__result-title-row'>
                       <ConversationAgentMark conversation={item.conversation} />
-                      <div className='conversation-search-modal__result-title text-15px font-600 text-t-primary truncate'>
+                      <div className='conversation-search-modal__result-title text-base font-600 text-t-primary truncate'>
                         {item.conversation.name || t('conversation.historySearch.untitled')}
                       </div>
                     </div>
                   </div>
-                  <span className='shrink-0 text-11px text-t-secondary'>
+                  <span className='shrink-0 text-xs text-t-secondary'>
                     {formatTime(item.message_created_at, i18n?.language ?? 'en-US')}
                   </span>
                 </div>
-                <div className='conversation-search-modal__snippet text-13px leading-22px text-t-primary/92 break-words'>
+                <div className='conversation-search-modal__snippet text-sm leading-22px text-t-primary/92 break-words'>
                   {renderHighlightedText(snippet, debouncedKeyword)}
                 </div>
               </button>
@@ -839,7 +839,7 @@ const ConversationSearchPopover: React.FC<ConversationSearchPopoverProps> = ({
           })}
 
           {loadingMore && (
-            <div className='py-8px flex items-center justify-center gap-8px text-12px text-t-secondary'>
+            <div className='py-8px flex items-center justify-center gap-8px text-xs text-t-secondary'>
               <Spin size={14} />
               <span>{t('conversation.historySearch.loadingMore')}</span>
             </div>
@@ -912,7 +912,7 @@ const ConversationSearchPopover: React.FC<ConversationSearchPopoverProps> = ({
             />
           )}
           {fullWidth && label ? (
-            <span className='collapsed-hidden text-t-primary text-14px font-[500] leading-24px'>{label}</span>
+            <span className='collapsed-hidden text-t-primary text-base font-[500] leading-24px'>{label}</span>
           ) : null}
         </button>
       )}
@@ -953,7 +953,7 @@ const ConversationSearchPopover: React.FC<ConversationSearchPopoverProps> = ({
           <div className='conversation-search-modal__header'>
             <div className='conversation-search-modal__header-main'>
               <div className='conversation-search-modal__title'>{t('conversation.historySearch.title')}</div>
-              <Typography.Paragraph className='conversation-search-modal__description !mb-0 text-13px text-t-secondary'>
+              <Typography.Paragraph className='conversation-search-modal__description !mb-0 text-sm text-t-secondary'>
                 {t('conversation.historySearch.description')}
               </Typography.Paragraph>
             </div>
@@ -978,7 +978,7 @@ const ConversationSearchPopover: React.FC<ConversationSearchPopoverProps> = ({
             />
           </div>
 
-          <div className='flex items-center gap-12px mb-12px flex-wrap text-12px'>
+          <div className='flex items-center gap-12px mb-12px flex-wrap text-xs'>
             <div className='flex items-center gap-6px'>
               <span className='text-t-secondary'>Platform:</span>
               {(['all', 'aionrs', 'acp', 'codex'] as const).map((p) => (

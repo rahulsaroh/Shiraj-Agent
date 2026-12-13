@@ -196,7 +196,7 @@ const SelectionReplyButton: React.FC<{ messages: TMessage[] }> = ({ messages }) 
         }}
       >
         <Quote theme='outline' size='14' fill='currentColor' />
-        <span className='text-12px font-medium'>{t('common.reply', { defaultValue: 'Reply' })}</span>
+        <span className='text-xs font-medium'>{t('common.reply', { defaultValue: 'Reply' })}</span>
       </div>
       {url && preview && (
         <div
@@ -208,7 +208,7 @@ const SelectionReplyButton: React.FC<{ messages: TMessage[] }> = ({ messages }) 
           }}
         >
           <Browser theme='outline' size='14' fill='currentColor' />
-          <span className='text-12px font-medium'>{t('common.openInBuiltinBrowser')}</span>
+          <span className='text-xs font-medium'>{t('common.openInBuiltinBrowser')}</span>
         </div>
       )}
       {url && (
@@ -221,7 +221,7 @@ const SelectionReplyButton: React.FC<{ messages: TMessage[] }> = ({ messages }) 
           }}
         >
           <Earth theme='outline' size='14' fill='currentColor' />
-          <span className='text-12px font-medium'>{t('common.openInSystemBrowser')}</span>
+          <span className='text-xs font-medium'>{t('common.openInSystemBrowser')}</span>
         </div>
       )}
     </div>

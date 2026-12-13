@@ -35,7 +35,9 @@
     "teamsTab": "Teams",
     "addSubTeam": "Add Sub-Team",
     "deleteCascadeConfirm": "Delete Department and All Sub-Teams?",
-    "deleteCascadeContent": "This department contains {{count}} sub-team(s). Deleting it will cascade and delete all nested sub-teams."
+    "deleteCascadeContent": "This department contains {{count}} sub-team(s). Deleting it will cascade and delete all nested sub-teams.",
+    "emptyTitle": "Aucune équipe pour le moment",
+    "emptyDescription": "Créez votre première équipe pour commencer."
   },
   "activeMembers": {
     "title": "Membres actifs",
@@ -975,7 +977,8 @@
     "tasks": "Tasks",
     "teamMembers": "Team Members",
     "topLevelTeam": "Department root (Level 1)",
-    "unassignedMembers": "Other members"
+    "unassignedMembers": "Other members",
+    "seedImportExport": "Import / Export Org Seed JSON"
   },
   "knowledgeRepos": {
     "title": "Connaissances",
@@ -1101,5 +1104,7 @@
   },
   "healthy": "All systems operational",
   "scrollLeft": "Scroll left",
-  "scrollRight": "Scroll right"
+  "scrollRight": "Scroll right",
+  "noMembersTitle": "Aucun membre pour le moment",
+  "noMembersDescription": "Ajoutez votre premier membre pour commencer à collaborer."
 }

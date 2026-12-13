@@ -12,7 +12,7 @@ import { getChatSurfaceWidthClass } from '@/renderer/pages/conversation/utils/ch
 import { iconColors } from '@/renderer/styles/colors';
 import { CHAT_MESSAGE_JUMP_EVENT, type ChatMessageJumpDetail } from '@/renderer/utils/chat/chatMinimapEvents';
 import { collectAiCopyRows, type TurnCopyItem } from '@/renderer/utils/chat/turnCopy';
-import { Image } from '@arco-design/web-react';
+import { Image, Tag } from '@arco-design/web-react';
 import { Down } from '@icon-park/react';
 import MessageAcpPermission from '@renderer/pages/conversation/Messages/acp/MessageAcpPermission';
 import MessageQuestion from './MessageQuestion';
@@ -120,8 +120,58 @@ const highlightStyle: React.CSSProperties = {
 
 const getUnhandledMessageType = (_message: never): string => 'unknown';
 
+// V7: screen-reader name for a message row — author (from position) + time.
+// The bare wrapper div has no semantics, so SR users heard raw content with
+// no sender or timestamp. Author: right = user (You), left = assistant,
+// center/pop = system notices.
+const formatMessageTime = (createdAt: number | undefined, locale: string): string | undefined => {
+  if (typeof createdAt !== 'number' || createdAt <= 0) return undefined;
+  try {
+    return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(createdAt));
+  } catch {
+    return undefined;
+  }
+};
+
 // Image preview context
 export const ImagePreviewContext = createContext<{ inPreviewGroup: boolean }>({ inPreviewGroup: false });
+
+// V4 streaming indicator: animated dots while the agent works; static dots
+// under prefers-reduced-motion (gate lives in messages.css).
+const StreamingIndicator: React.FC = () => {
+  const { t } = useTranslation();
+  return (
+    <div
+      className='flex items-center gap-8px px-8px m-t-10px message-item'
+      data-testid='streaming-indicator'
+      role='status'
+      aria-label={t('messages.activity.working')}
+    >
+      <span className='streaming-dots' aria-hidden='true'>
+        <i />
+        <i />
+        <i />
+      </span>
+      <span className='text-xs' style={{ color: 'var(--color-text-3)' }}>
+        {t('messages.activity.working')}
+      </span>
+    </div>
+  );
+};
+
+// V4 run status chip: terminal outcome of the last local run (stopped / interrupted / failed),
+// sourced from the runtime view's lastRunStatus (set on stop-ack / send-failed / restart-failed).
+const RunStatusChip: React.FC<{ status: 'stopped' | 'interrupted' | 'failed' }> = ({ status }) => {
+  const { t } = useTranslation();
+  const color = status === 'failed' ? 'red' : status === 'interrupted' ? 'orangered' : 'green';
+  return (
+    <div className='flex items-center px-8px m-t-10px' data-testid='run-status-chip'>
+      <Tag size='small' color={color} bordered>
+        {t(`messages.runStatus.${status}`)}
+      </Tag>
+    </div>
+  );
+};
 
 const MessageListSkeleton: React.FC<{ rowWidthClass: string }> = ({ rowWidthClass }) => {
   const rows = [
@@ -204,9 +254,25 @@ const MessageItem: React.FC<{
       highlighted?: boolean;
       rowWidthClass: string;
     };
+    const { t, i18n } = useTranslation();
+    // SR name: "You, 14:32" / "Assistant, 14:33" — author from position, time
+    // from created_at. Rendered into aria-label on the row so SR announces
+    // sender + time before content; visual layout unchanged.
+    const authorKey =
+      message.position === 'right'
+        ? 'messages.messageMeta.you'
+        : message.position === 'left'
+          ? 'messages.messageMeta.assistant'
+          : 'messages.messageMeta.system';
+    const author = t(authorKey);
+    // `i18n` may be undefined in partial test mocks; fall back to en-US.
+    const timeText = formatMessageTime(message.created_at, i18n?.language ?? 'en-US');
+    const rowLabel = timeText ? t('messages.messageMeta.withTime', { author, time: timeText }) : author;
     return (
       <div
         id={`message-${message.id}`}
+        role={message.position === 'right' ? 'log' : undefined}
+        aria-label={rowLabel}
         data-testid={`message-${message.type}-${message.position}`}
         data-message-type={message.type}
         data-message-position={message.position}
@@ -313,7 +379,7 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
   // While the agent is still streaming, the in-progress turn's last text keeps
   // moving down, so we defer its copy/timestamp row until the turn finishes to
   // avoid the row flashing in and the layout reflowing mid-stream.
-  const { isProcessing } = useConversationRuntimeView(conversationContext?.conversation_id ?? '');
+  const { isProcessing, lastRunStatus } = useConversationRuntimeView(conversationContext?.conversation_id ?? '');
   const { t } = useTranslation();
   const location = useLocation();
   const locationState = (location.state || {}) as ConversationLocationState;
@@ -323,6 +389,13 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
   const loadingTargetKeyRef = useRef<string>('');
   const scrollerElementRef = useRef<HTMLDivElement | null>(null);
   const contentElementRef = useRef<HTMLDivElement | null>(null);
+  // V6: suppress the message-appear animation for the initial render (e.g. a
+  // restored session) so history doesn't rise one by one on load; messages
+  // arriving afterwards still animate.
+  const initialMotionDoneRef = useRef(false);
+  useEffect(() => {
+    initialMotionDoneRef.current = true;
+  }, []);
 
   // Pre-process message list to group tool outputs into unified Antigravity/Claude activity blocks
   const processedList = useMemo(() => {
@@ -715,7 +788,9 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
             data-testid='message-list-scroller'
             // Break out of the parent's 20px horizontal padding so the scrollbar hugs the
             // window edge, while re-applying that padding inside to keep message content inset.
-            className='flex-1 h-full overflow-y-auto pb-10px box-border -mx-20px px-20px'
+            className={classNames('flex-1 h-full overflow-y-auto pb-10px box-border -mx-20px px-20px', {
+              'no-motion': !initialMotionDoneRef.current,
+            })}
             style={{ overflowAnchor: 'none' }}
             onPointerDown={handlePointerDown}
             onScroll={handleMessageListScroll}
@@ -734,6 +809,8 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
               {processedList.map((item, index) => (
                 <React.Fragment key={getProcessedItemAnchorId(item) || index}>{renderItem(index, item)}</React.Fragment>
               ))}
+              {isProcessing && <StreamingIndicator />}
+              {!isProcessing && lastRunStatus && <RunStatusChip status={lastRunStatus} />}
               <div className='h-20px' />
             </div>
           </div>

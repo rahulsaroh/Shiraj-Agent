@@ -649,7 +649,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
         title={
           <div className='flex items-center gap-6px'>
             <Setting size={16} theme='outline' />
-            <span className='font-bold text-13px text-t-primary'>
+            <span className='font-bold text-sm text-t-primary'>
               {isCeo ? 'Edit Executive HQ (Root CEO)' : ''}
               {isDept ? t('team.organization.editDepartment', { defaultValue: 'Edit Department' }) : ''}
               {isTeam ? 'Edit Team' : ''}
@@ -686,19 +686,19 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           {isCeo && (
             <>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>HQ Display Name</span>
+                <span className='text-xs text-t-secondary'>HQ Display Name</span>
                 <Input value={name} onChange={setName} placeholder='Root Executive HQ' />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Global CEO Agent Name</span>
+                <span className='text-xs text-t-secondary'>Global CEO Agent Name</span>
                 <Input value={headName} onChange={setHeadName} placeholder='Global Organization CEO' />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Title / Role</span>
+                <span className='text-xs text-t-secondary'>Title / Role</span>
                 <Input value={headPrompt} onChange={setHeadPrompt} placeholder='Chief Executive Officer' />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Assigned AI Model (Root Default)</span>
+                <span className='text-xs text-t-secondary'>Assigned AI Model (Root Default)</span>
                 <Select value={modelId} onChange={setModelId} placeholder='Select model for Root CEO...' showSearch>
                   {configuredModelOptions.map((opt) => (
                     <Select.Option key={opt.value} value={opt.value}>
@@ -708,7 +708,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Master Organization Folder</span>
+                <span className='text-xs text-t-secondary'>Master Organization Folder</span>
                 <WorkspaceFolderSelect
                   value={folderPath}
                   onChange={setFolderPath}
@@ -722,27 +722,27 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           {isDept && (
             <>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>
+                <span className='text-xs text-t-secondary'>
                   {t('team.organization.departmentName', { defaultValue: 'Department name' })}
                 </span>
                 <Input value={name} onChange={setName} autoFocus />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>
+                <span className='text-xs text-t-secondary'>
                   {t('team.organization.description', { defaultValue: 'Description' })}
                 </span>
                 <Input.TextArea value={description} onChange={setDescription} rows={2} />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Head / CEO Agent Name</span>
+                <span className='text-xs text-t-secondary'>Head / CEO Agent Name</span>
                 <Input value={headName} onChange={setHeadName} />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>System Prompt / Role</span>
+                <span className='text-xs text-t-secondary'>System Prompt / Role</span>
                 <Input.TextArea value={headPrompt} onChange={setHeadPrompt} rows={2} />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Assigned AI Bot Model</span>
+                <span className='text-xs text-t-secondary'>Assigned AI Bot Model</span>
                 <Select
                   value={modelId || undefined}
                   onChange={(val) => setModelId(val ?? '')}
@@ -758,7 +758,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Parent Department</span>
+                <span className='text-xs text-t-secondary'>Parent Department</span>
                 <Select value={parentDeptId} onChange={setParentDeptId} allowClear placeholder='Top-level (Root CEO)'>
                   {departmentOptions.map((opt) => (
                     <Select.Option key={opt.value} value={opt.value}>
@@ -769,13 +769,13 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <div className='flex items-center justify-between'>
-                  <span className='text-12px text-t-secondary'>Department Workspace Folder Path</span>
+                  <span className='text-xs text-t-secondary'>Department Workspace Folder Path</span>
                   {masterRoot && name.trim() && (
                     <Button
                       size='mini'
                       type='text'
                       onClick={() => setFolderPath(getDefaultDeptPath(masterRoot, name))}
-                      className='!text-10px !h-20px !px-4px text-primary'
+                      className='!text-xs !h-20px !px-4px text-primary'
                     >
                       Auto-scaffold in Master Root
                     </Button>
@@ -791,18 +791,18 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                   />
                 </div>
                 {pathScopeError ? (
-                  <span className='text-10px text-red-500 font-mono'>{pathScopeError}</span>
+                  <span className='text-xs text-danger font-mono'>{pathScopeError}</span>
                 ) : masterRoot ? (
-                  <span className='text-10px text-t-tertiary truncate'>
+                  <span className='text-xs text-t-tertiary truncate'>
                     Must reside inside master folder: <code className='text-primary'>{masterRoot}</code>
                   </span>
                 ) : (
-                  <span className='text-10px text-amber-500'>Organization master folder is not set yet.</span>
+                  <span className='text-xs text-warning'>Organization master folder is not set yet.</span>
                 )}
               </div>
               {data && hierarchy.departments.length > 1 && (
                 <div className='flex flex-col gap-6px pt-8px border-t border-border-2'>
-                  <span className='text-12px text-t-secondary'>
+                  <span className='text-xs text-t-secondary'>
                     {t('team.organization.mergeDepartment', { defaultValue: 'Merge into another department' })}
                   </span>
                   <div className='flex items-center gap-8px'>
@@ -874,11 +874,11 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           {isTeam && (
             <>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Team Name</span>
+                <span className='text-xs text-t-secondary'>Team Name</span>
                 <Input value={name} onChange={setName} autoFocus />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>
+                <span className='text-xs text-t-secondary'>
                   {t('team.organization.department', { defaultValue: 'Department' })}
                 </span>
                 <Select
@@ -896,7 +896,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>
+                <span className='text-xs text-t-secondary'>
                   {t('team.organization.parentTeam', { defaultValue: 'Parent Team (optional)' })}
                 </span>
                 <Select
@@ -916,21 +916,21 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>
+                <span className='text-xs text-t-secondary'>
                   {t('team.organization.description', { defaultValue: 'Description' })}
                 </span>
                 <Input.TextArea value={description} onChange={setDescription} rows={2} />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Team Lead / Head Name</span>
+                <span className='text-xs text-t-secondary'>Team Lead / Head Name</span>
                 <Input value={headName} onChange={setHeadName} />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Team Lead System Prompt</span>
+                <span className='text-xs text-t-secondary'>Team Lead System Prompt</span>
                 <Input.TextArea value={headPrompt} onChange={setHeadPrompt} rows={2} />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Assigned AI Bot Model (from App Settings)</span>
+                <span className='text-xs text-t-secondary'>Assigned AI Bot Model (from App Settings)</span>
                 <Select value={modelId} onChange={setModelId} showSearch placeholder='Select AI model'>
                   {configuredModelOptions.map((opt) => (
                     <Select.Option key={opt.value} value={opt.value}>
@@ -940,12 +940,12 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>HR Coordinator Name</span>
+                <span className='text-xs text-t-secondary'>HR Coordinator Name</span>
                 <Input value={hrName} onChange={setHrName} />
               </div>
               <div className='flex flex-col gap-4px'>
                 <div className='flex items-center justify-between'>
-                  <span className='text-12px text-t-secondary'>
+                  <span className='text-xs text-t-secondary'>
                     {t('team.organization.folder', { defaultValue: 'Workspace folders' })} (
                     {folderPaths.filter((path) => path.trim()).length})
                   </span>
@@ -957,7 +957,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                         const dept = hierarchy.departments.find((d) => d.id === context.departmentId);
                         setFolderPaths([getDefaultTeamPath(masterRoot, dept?.name || 'department', name)]);
                       }}
-                      className='!text-10px !h-20px !px-4px text-primary'
+                      className='!text-xs !h-20px !px-4px text-primary'
                     >
                       Auto-scaffold in Master Root
                     </Button>
@@ -965,9 +965,9 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </div>
                 {renderFolderList(folderPaths, setFolderPaths)}
                 {pathScopeError ? (
-                  <span className='text-10px text-red-500 font-mono'>{pathScopeError}</span>
+                  <span className='text-xs text-danger font-mono'>{pathScopeError}</span>
                 ) : masterRoot ? (
-                  <span className='text-10px text-t-tertiary truncate'>
+                  <span className='text-xs text-t-tertiary truncate'>
                     Must reside inside master folder: <code className='text-primary'>{masterRoot}</code>
                   </span>
                 ) : null}
@@ -998,7 +998,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           {isMember && (
             <>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Linked Assistant</span>
+                <span className='text-xs text-t-secondary'>Linked Assistant</span>
                 <Select
                   value={memberAssistantId || undefined}
                   onChange={(value) => setMemberAssistantId(value || '')}
@@ -1011,24 +1011,24 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                     </Select.Option>
                   ))}
                 </Select>
-                <span className='text-12px text-t-tertiary'>
+                <span className='text-xs text-t-tertiary'>
                   Delegated work runs this exact assistant with its own instructions, model, and skills.
                 </span>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Member Name</span>
+                <span className='text-xs text-t-secondary'>Member Name</span>
                 <Input value={memberName} onChange={setMemberName} autoFocus />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Role</span>
+                <span className='text-xs text-t-secondary'>Role</span>
                 <Input value={memberRole} onChange={setMemberRole} />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>System Prompt</span>
+                <span className='text-xs text-t-secondary'>System Prompt</span>
                 <Input.TextArea value={memberPrompt} onChange={setMemberPrompt} rows={2} />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Assigned AI Bot Model (from App Settings)</span>
+                <span className='text-xs text-t-secondary'>Assigned AI Bot Model (from App Settings)</span>
                 <Select value={modelId} onChange={setModelId} showSearch placeholder='Select AI model'>
                   {configuredModelOptions.map((opt) => (
                     <Select.Option key={opt.value} value={opt.value}>
@@ -1038,16 +1038,16 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>MCP Tools / Backend</span>
+                <span className='text-xs text-t-secondary'>MCP Tools / Backend</span>
                 <Input value={memberMcp} onChange={setMemberMcp} placeholder='e.g. acp, filesystem, ...' />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Shared Departments</span>
-                <Tag className='text-10px text-t-tertiary'>{context.departmentId || 'Current department'}</Tag>
+                <span className='text-xs text-t-secondary'>Shared Departments</span>
+                <Tag className='text-xs text-t-tertiary'>{context.departmentId || 'Current department'}</Tag>
               </div>
               {data && 'id' in data && (
                 <div className='flex flex-col gap-4px'>
-                  <span className='text-12px text-t-secondary'>Knowledge</span>
+                  <span className='text-xs text-t-secondary'>Knowledge</span>
                   <div className='flex items-center gap-8px'>
                     <KnowledgeChip
                       memberKey={`org:${(data as OrgAgentMember).id}`}
@@ -1064,13 +1064,13 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           {isProject && (
             <>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>
+                <span className='text-xs text-t-secondary'>
                   {t('team.organization.projectName', { defaultValue: 'Project name' })}
                 </span>
                 <Input value={name} onChange={setName} autoFocus />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>
+                <span className='text-xs text-t-secondary'>
                   {t('team.organization.department', { defaultValue: 'Department' })}
                 </span>
                 <Select value={projectDeptId} onChange={setProjectDeptId}>
@@ -1082,7 +1082,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>{t('team.organization.teammates')}</span>
+                <span className='text-xs text-t-secondary'>{t('team.organization.teammates')}</span>
                 <Select
                   mode='multiple'
                   value={projectMemberIds}
@@ -1099,7 +1099,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>{t('common.model', { defaultValue: 'Model' })}</span>
+                <span className='text-xs text-t-secondary'>{t('common.model', { defaultValue: 'Model' })}</span>
                 <Select
                   value={modelId}
                   onChange={setModelId}
@@ -1116,7 +1116,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <div className='flex items-center justify-between'>
-                  <span className='text-12px text-t-secondary'>
+                  <span className='text-xs text-t-secondary'>
                     {t('team.organization.folder', { defaultValue: 'Workspace folders' })} (
                     {folderPaths.filter((path) => path.trim()).length})
                   </span>
@@ -1125,7 +1125,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                       size='mini'
                       type='text'
                       onClick={() => setFolderPaths([getDefaultProjectPath(masterRoot, name)])}
-                      className='!text-10px !h-20px !px-4px text-primary'
+                      className='!text-xs !h-20px !px-4px text-primary'
                     >
                       Auto-scaffold in Master Root
                     </Button>
@@ -1133,29 +1133,29 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </div>
                 {renderFolderList(folderPaths, setFolderPaths)}
                 {pathScopeError ? (
-                  <span className='text-10px text-red-500 font-mono'>{pathScopeError}</span>
+                  <span className='text-xs text-danger font-mono'>{pathScopeError}</span>
                 ) : masterRoot ? (
-                  <span className='text-10px text-t-tertiary truncate'>
+                  <span className='text-xs text-t-tertiary truncate'>
                     Must reside inside master folder: <code className='text-primary'>{masterRoot}</code>
                   </span>
                 ) : null}
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Build Command</span>
+                <span className='text-xs text-t-secondary'>Build Command</span>
                 <Input value={buildCmd} onChange={setBuildCmd} placeholder='e.g. bun run build' />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Run Command</span>
+                <span className='text-xs text-t-secondary'>Run Command</span>
                 <Input value={runCmd} onChange={setRunCmd} placeholder='e.g. bun run dev' />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>
+                <span className='text-xs text-t-secondary'>
                   {t('team.organization.description', { defaultValue: 'Description' })}
                 </span>
                 <Input.TextArea value={description} onChange={setDescription} rows={2} />
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>Status</span>
+                <span className='text-xs text-t-secondary'>Status</span>
                 <Select value={projectStatus} onChange={setProjectStatus}>
                   <Select.Option value='active'>
                     {t('team.organization.statusActive', { defaultValue: 'Active' })}
@@ -1169,7 +1169,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-12px text-t-secondary'>
+                <span className='text-xs text-t-secondary'>
                   {t('team.knowledgeRepos.chipLabel', { defaultValue: 'Knowledge' })}
                 </span>
                 <div className='flex items-center gap-8px'>

@@ -82,7 +82,7 @@ const SiderFooter: React.FC<SiderFooterProps> = ({
             )}
           >
             <span className='size-22px flex items-center justify-center shrink-0 text-t-secondary'>{settingsIcon}</span>
-            <span className='collapsed-hidden text-t-primary text-14px font-[500] leading-24px truncate'>
+            <span className='collapsed-hidden text-t-primary text-base font-[500] leading-24px truncate'>
               {isSettings ? t('common.back') : t('common.settings')}
             </span>
           </Button>
@@ -106,7 +106,7 @@ const SiderFooter: React.FC<SiderFooterProps> = ({
                   style={{ lineHeight: 0 }}
                 />
               </span>
-              <span className='collapsed-hidden text-t-primary text-14px font-[500] leading-24px truncate'>
+              <span className='collapsed-hidden text-t-primary text-base font-[500] leading-24px truncate'>
                 {t('settings.googleLogout')}
               </span>
             </div>
@@ -116,7 +116,15 @@ const SiderFooter: React.FC<SiderFooterProps> = ({
         {showThemeToggle && (
           <Tooltip {...siderTooltipProps} content={themeTooltip} position='right'>
             <div
+              role='button'
+              tabIndex={0}
               onClick={onThemeToggle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onThemeToggle();
+                }
+              }}
               data-testid='theme-toggle'
               className={classNames(
                 'h-32px w-40px shrink-0 flex items-center justify-center cursor-pointer rd-0.5rem transition-colors text-t-secondary hover:bg-fill-2 hover:text-t-primary active:bg-fill-3',

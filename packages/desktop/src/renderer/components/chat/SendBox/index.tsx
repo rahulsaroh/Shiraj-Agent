@@ -877,7 +877,7 @@ const SendBox: React.FC<{
           WebkitBackdropFilter: 'blur(14px) saturate(1.1)',
         }}
       >
-        <div className='text-13px font-semibold text-t-primary'>{t('messages.export.fileNameLabel')}</div>
+        <div className='text-sm font-semibold text-t-primary'>{t('messages.export.fileNameLabel')}</div>
         <Input
           autoFocus
           value={conversationExport.filename}
@@ -888,7 +888,7 @@ const SendBox: React.FC<{
             conversationExport.handleKeyDown(event);
           }}
         />
-        <div className='text-12px text-t-secondary break-all'>
+        <div className='text-xs text-t-secondary break-all'>
           {t('messages.export.pathLabel')}: {conversationExport.pathPreview}
         </div>
         <div className='flex items-center justify-end gap-8px'>
@@ -2059,7 +2059,7 @@ const SendBox: React.FC<{
               <div className='flex-shrink-0 mt-2px' style={{ lineHeight: 0 }}>
                 <Quote theme='filled' size='16' fill='rgb(var(--primary-6))' />
               </div>
-              <div className='flex-1 min-w-0 text-13px text-t-primary line-clamp-3 lh-20px whitespace-pre-wrap break-all'>
+              <div className='flex-1 min-w-0 text-sm text-t-primary line-clamp-3 lh-20px whitespace-pre-wrap break-all'>
                 {replyQuote.content}
               </div>
               <div
@@ -2080,7 +2080,7 @@ const SendBox: React.FC<{
                   closable
                   closeIcon={<CloseSmall theme='outline' size='12' />}
                   onClose={() => removeDomSnippet(snippet.id)}
-                  className='text-12px bg-fill-2 b-1 b-solid b-border-2 rd-4px'
+                  className='text-xs bg-fill-2 b-1 b-solid b-border-2 rd-4px'
                 >
                   {snippet.tag}
                 </Tag>
@@ -2108,7 +2108,7 @@ const SendBox: React.FC<{
                     );
                     onSelectedWorkspaceItemsChange(nextItems);
                   }}
-                  className='text-12px bg-fill-2 b-1 b-solid b-border-2 rd-4px'
+                  className='text-xs bg-fill-2 b-1 b-solid b-border-2 rd-4px'
                 >
                   {getSelectedItemDisplayLabel(item)}
                 </Tag>
@@ -2150,7 +2150,7 @@ const SendBox: React.FC<{
             <div
               ref={highlightScrollRef}
               aria-hidden='true'
-              className={`sendbox-highlight-layer text-14px ${isMobile ? 'sendbox-input--mobile' : ''} ${isSingleLine ? 'sendbox-highlight-layer--single' : ''}`}
+              className={`sendbox-highlight-layer text-base ${isMobile ? 'sendbox-input--mobile' : ''} ${isSingleLine ? 'sendbox-highlight-layer--single' : ''}`}
               data-testid='sendbox-highlight-layer'
               style={!shouldUseHighlightOverlay ? { visibility: 'hidden' } : undefined}
             >
@@ -2168,7 +2168,7 @@ const SendBox: React.FC<{
                     ? `${placeholder}  ${bottomHint ?? sendboxHint}`
                     : ((bottomHint as string | undefined) ?? sendboxHint)
               }
-              className={`${shouldUseHighlightOverlay ? 'sendbox-highlight-textarea ' : ''}ps-0 pe-0 !b-none focus:shadow-none m-0 !bg-transparent !focus:bg-transparent !hover:bg-transparent lh-[20px] text-14px ${isMobile ? 'sendbox-input--mobile' : ''} ${!isMobile && !isSingleLine ? 'sendbox-input--desktop' : '!resize-none'}`}
+              className={`${shouldUseHighlightOverlay ? 'sendbox-highlight-textarea ' : ''}ps-0 pe-0 !b-none focus:shadow-none m-0 !bg-transparent !focus:bg-transparent !hover:bg-transparent lh-[20px] text-base ${isMobile ? 'sendbox-input--mobile' : ''} ${!isMobile && !isSingleLine ? 'sendbox-input--desktop' : '!resize-none'}`}
               data-testid='sendbox-input'
               style={{
                 width: '100%',

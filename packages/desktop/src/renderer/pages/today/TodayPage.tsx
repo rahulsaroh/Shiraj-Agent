@@ -96,7 +96,7 @@ export const TodayPage: React.FC = () => {
         className='rounded-12px shadow-sm'
       >
         {currentDigest.outputs.length === 0 ? (
-          <Empty description='No outputs produced in the last 24 hours.' />
+          <Empty description={t('today.noOutputs')} />
         ) : (
           <div className='flex flex-col gap-8px'>
             {currentDigest.outputs.map((out) => (

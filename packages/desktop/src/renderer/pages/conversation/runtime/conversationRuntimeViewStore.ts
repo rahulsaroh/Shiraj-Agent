@@ -17,6 +17,8 @@ export type ConversationRuntimeView = {
   localSubmitting: boolean;
   hydrated: boolean;
   localStopping: boolean;
+  /** Terminal outcome of the last local run (V4 run status chip); null while running/unknown. */
+  lastRunStatus: 'stopped' | 'interrupted' | 'failed' | null;
   /** Mirrors the backend runtime's `supports_midturn_delivery` bit. Lets UI
    * (e.g. the command queue) bypass client-side queuing for backends that can
    * accept a message while a turn is already running. */
@@ -104,6 +106,7 @@ export const createDefaultConversationRuntimeView = (conversation_id: string): C
   localSubmitting: false,
   hydrated: false,
   localStopping: false,
+  lastRunStatus: null,
   supportsMidturnDelivery: false,
 });
 
@@ -286,6 +289,7 @@ export const localSendStartedConversationRuntimeView = (
     isProcessing: true,
     canSendMessage: false,
     localSubmitting: true,
+    lastRunStatus: null,
     hydrated: true,
   };
   return withLogs(view, [createLog('info', 'local_send_started', view)]);
@@ -366,6 +370,8 @@ export const localSendFailedConversationRuntimeView = (
     isProcessing: false,
     canSendMessage: true,
     localSubmitting: false,
+    localStopping: false,
+    lastRunStatus: 'failed',
     hydrated: true,
   };
   return withLogs(view, [createLog('info', 'local_send_failed', view, { reason: failure.reason })]);
@@ -393,7 +399,8 @@ export const localStopAcknowledgedConversationRuntimeView = (
   metadata: ConversationRuntimeMetadata = createRuntimeMetadata()
 ): ConversationRuntimeSnapshot => {
   const base = previous ?? createDefaultConversationRuntimeView(conversation_id);
-  const view = viewFromRuntimeSummary(base, runtime, metadata, { preservePendingLocalSend: false });
+  const derived = viewFromRuntimeSummary(base, runtime, metadata, { preservePendingLocalSend: false });
+  const view: ConversationRuntimeView = { ...derived, lastRunStatus: 'interrupted' };
   return withLogs(view, [createLog('info', 'local_stop_acknowledged', view, { turn_id })]);
 };
 
@@ -431,7 +438,7 @@ export const localRestartFailedConversationRuntimeView = (
   reason: string
 ): ConversationRuntimeSnapshot => {
   const base = previous ?? createDefaultConversationRuntimeView(conversation_id);
-  const view = runtime
+  const derived = runtime
     ? viewFromRuntimeSummary(base, runtime, createRuntimeMetadata(), { preservePendingLocalSend: false })
     : {
         ...base,
@@ -442,6 +449,7 @@ export const localRestartFailedConversationRuntimeView = (
         localStopping: false,
         hydrated: true,
       };
+  const view: ConversationRuntimeView = { ...derived, lastRunStatus: 'failed' };
   return withLogs(view, [createLog('warn', 'local_restart_failed', view, { reason })]);
 };
 

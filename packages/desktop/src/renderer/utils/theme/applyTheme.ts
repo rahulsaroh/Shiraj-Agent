@@ -65,9 +65,29 @@ function applyAppearanceAttributes(root: Document, appearance: Theme['appearance
   );
 }
 
+const CROSSFADE_MS = 260; // == var(--motion-slow)
+
 /** Apply a resolved theme to a document. Used by every app-chrome surface. */
 export function applyTheme(theme: Theme, root: Document = document): void {
-  applyAppearanceAttributes(root, theme.appearance, theme.id);
+  const html = root.documentElement;
+  // V6: crossfade color tokens on switch (no flash of the wrong theme).
+  // Add the crossfade class and flip the attributes in the same frame so the
+  // transition runs from the old paint. Skipped under prefers-reduced-motion
+  // (CSS kills the transition → instant switch) and on the very first apply,
+  // when there is no previous theme to fade from.
+  const view = root.defaultView;
+  const reduced =
+    typeof view?.matchMedia === 'function' ? view.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
+  const hadTheme = html.hasAttribute('data-theme') || root.getElementById(TOKENS_STYLE_ID) !== null;
+  if (!reduced && hadTheme) {
+    html.classList.add('theme-crossfade');
+    html.setAttribute('data-theme', theme.appearance);
+    html.setAttribute('data-theme-id', theme.id);
+    if (root.body) root.body.setAttribute('arco-theme', theme.appearance);
+    root.defaultView?.setTimeout(() => html.classList.remove('theme-crossfade'), CROSSFADE_MS);
+  } else {
+    applyAppearanceAttributes(root, theme.appearance, theme.id);
+  }
   upsertStyle(TOKENS_STYLE_ID, tokensToCss(theme.tokens), root);
   upsertStyle(DECORATION_STYLE_ID, theme.css ? processCustomCss(theme.css) : null, root);
 }

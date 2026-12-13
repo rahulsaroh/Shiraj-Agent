@@ -49,7 +49,7 @@
 /* Workspace open button dropdown styles */
 .workspace-open-dropdown {
   background-color: var(--color-bg-2);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
   color: var(--color-text-1);
 }
@@ -68,7 +68,7 @@
     min-height: 32px !important;
     height: 32px !important;
     padding: 0 10px !important;
-    border-radius: 999px !important;
+    border-radius: var(--radius-full) !important;
   }
 
   .agent-mode-compact-pill .arco-btn-content {

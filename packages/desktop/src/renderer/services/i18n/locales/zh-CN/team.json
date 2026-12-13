@@ -35,7 +35,9 @@
     "moveToOrgShort": "移至组织",
     "addSubTeam": "Add Sub-Team",
     "deleteCascadeConfirm": "Delete Department and All Sub-Teams?",
-    "deleteCascadeContent": "This department contains {{count}} sub-team(s). Deleting it will cascade and delete all nested sub-teams."
+    "deleteCascadeContent": "This department contains {{count}} sub-team(s). Deleting it will cascade and delete all nested sub-teams.",
+    "emptyTitle": "暂无团队",
+    "emptyDescription": "创建第一个团队开始使用。"
   },
   "navigation": {
     "workplace": "工作区",
@@ -650,7 +652,8 @@
     "tasks": "Tasks",
     "teamMembers": "Team Members",
     "topLevelTeam": "Department root (Level 1)",
-    "unassignedMembers": "Other members"
+    "unassignedMembers": "Other members",
+    "seedImportExport": "Import / Export Org Seed JSON"
   },
   "activeMembers": {
     "title": "工作中成员",
@@ -1101,5 +1104,7 @@
   },
   "healthy": "All systems operational",
   "scrollLeft": "Scroll left",
-  "scrollRight": "Scroll right"
+  "scrollRight": "Scroll right",
+  "noMembersTitle": "暂无成员",
+  "noMembersDescription": "添加第一个成员开始协作。"
 }

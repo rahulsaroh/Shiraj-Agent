@@ -494,7 +494,7 @@ export const OrgTasksView: React.FC<OrgTasksViewProps> = ({
               <div key={task.id} className={styles.listRow} onClick={() => setSelectedTaskId(task.id)}>
                 <div className='flex flex-col gap-4px min-w-0 flex-1 cursor-pointer'>
                   <div className='flex items-center gap-8px flex-wrap'>
-                    <span className='font-medium text-13px truncate'>{task.title}</span>
+                    <span className='font-medium text-sm truncate'>{task.title}</span>
                     <Tag size='small' color={STATUS_COLORS[task.status]}>
                       {t(`team.organization.commandCenter.status.${task.status}`, { defaultValue: task.status })}
                     </Tag>
@@ -512,7 +512,7 @@ export const OrgTasksView: React.FC<OrgTasksViewProps> = ({
                       </Tag>
                     )}
                   </div>
-                  <div className='text-12px text-t-tertiary flex items-center gap-10px flex-wrap'>
+                  <div className='text-xs text-t-tertiary flex items-center gap-10px flex-wrap'>
                     <span>{ownerLabel}</span>
                     {projectLabel && <span>· {projectLabel}</span>}
                     {task.dueDate && <span>· Due {task.dueDate}</span>}

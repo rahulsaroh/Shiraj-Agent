@@ -89,7 +89,20 @@ export const DelegationEdge: React.FC<EdgeProps> = ({
 
   return (
     <>
-      <BaseEdge id={id} path={edgePath} style={edgeStyle} markerEnd={markerEnd} />
+      <defs>
+        <marker
+          id={`arrowhead-${id}`}
+          markerWidth='8'
+          markerHeight='8'
+          refX='6'
+          refY='3'
+          orient='auto'
+          markerUnits='strokeWidth'
+        >
+          <polygon points='0 0, 8 3, 0 6' fill={strokeColor} />
+        </marker>
+      </defs>
+      <BaseEdge id={id} path={edgePath} style={edgeStyle} markerEnd={`url(#arrowhead-${id})`} />
       {isInFlight && handoff && (
         <EdgeLabelRenderer>
           <div
@@ -100,7 +113,7 @@ export const DelegationEdge: React.FC<EdgeProps> = ({
             }}
             className='nodrag nopan z-20'
           >
-            <div className='flex items-center gap-6px px-8px py-3px rounded-full bg-amber-500/90 text-white shadow-lg text-11px font-mono backdrop-blur-sm border border-solid border-amber-300 animate-bounce'>
+            <div className='flex items-center gap-6px px-8px py-3px rounded-full bg-warning/90 text-[var(--warning-ink)] shadow-lg text-xs font-mono backdrop-blur-sm border border-solid border-warning animate-bounce'>
               <LoadingOne theme='outline' size={12} className='animate-spin' />
               <span className='font-semibold'>Delegating:</span>
               <span className='max-w-160px truncate' title={handoff.taskDirective}>

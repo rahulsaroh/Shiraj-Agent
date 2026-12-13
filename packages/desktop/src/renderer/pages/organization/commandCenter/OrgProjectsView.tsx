@@ -60,8 +60,8 @@ export const OrgProjectsView: React.FC<OrgProjectsViewProps> = ({ onOpenProjectC
           <div key={project.id} className={styles.card}>
             <div className='flex items-start justify-between gap-8px'>
               <div className='min-w-0'>
-                <div className='text-15px font-semibold truncate'>{project.name}</div>
-                <div className='text-12px text-t-tertiary'>
+                <div className='text-base font-semibold truncate'>{project.name}</div>
+                <div className='text-xs text-t-tertiary'>
                   {dept?.name || ''} · <Tag size='small'>{project.status}</Tag>
                 </div>
               </div>
@@ -75,15 +75,15 @@ export const OrgProjectsView: React.FC<OrgProjectsViewProps> = ({ onOpenProjectC
               </Button>
             </div>
 
-            {project.goal && <div className='text-12px text-t-secondary'>{project.goal}</div>}
+            {project.goal && <div className='text-xs text-t-secondary'>{project.goal}</div>}
             {project.workspacePath && (
-              <div className='text-11px text-t-tertiary flex items-center gap-4px truncate'>
+              <div className='text-xs text-t-tertiary flex items-center gap-4px truncate'>
                 <FolderOpen size={12} />
                 <span className='truncate'>{project.workspacePath}</span>
               </div>
             )}
 
-            <div className='flex items-center justify-between text-12px pt-6px border-t border-[var(--color-border-1)]'>
+            <div className='flex items-center justify-between text-xs pt-6px border-t border-[var(--color-border-1)]'>
               <span>
                 {completedCount} / {projTasks.length}{' '}
                 {t('team.organization.commandCenter.tasksCompleted', { defaultValue: 'tasks completed' })} ·{' '}

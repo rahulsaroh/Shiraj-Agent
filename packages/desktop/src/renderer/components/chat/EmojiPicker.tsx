@@ -533,7 +533,7 @@ const EmojiPicker: React.FC<EmojiPickerProps> = ({
         {categoryKeys.map((key) => (
           <button
             key={key}
-            className={`flex-shrink-0 w-28px h-28px flex items-center justify-center rounded-md text-16px cursor-pointer border-none bg-transparent hover:bg-fill-2 transition-colors ${activeCategory === key ? 'bg-fill-2' : ''}`}
+            className={`flex-shrink-0 w-28px h-28px flex items-center justify-center rounded-md text-lg cursor-pointer border-none bg-transparent hover:bg-fill-2 transition-colors ${activeCategory === key ? 'bg-fill-2' : ''}`}
             onClick={() => setActiveCategory(key)}
             title={EMOJI_CATEGORIES[key].label}
           >
@@ -549,7 +549,7 @@ const EmojiPicker: React.FC<EmojiPickerProps> = ({
             {currentEmojis.map((emoji: string, index: number) => (
               <button
                 key={`${emoji}-${index}`}
-                className='w-32px h-32px flex items-center justify-center text-20px cursor-pointer border-none bg-transparent rounded-md hover:bg-fill-2 transition-colors'
+                className='w-32px h-32px flex items-center justify-center text-xl cursor-pointer border-none bg-transparent rounded-md hover:bg-fill-2 transition-colors'
                 onClick={() => handleSelectEmoji(emoji)}
               >
                 {emoji}
@@ -557,7 +557,7 @@ const EmojiPicker: React.FC<EmojiPickerProps> = ({
             ))}
           </div>
         ) : (
-          <div className='text-center text-t-secondary py-16px text-14px'>
+          <div className='text-center text-t-secondary py-16px text-base'>
             {t('settings.noRecentEmojis', { defaultValue: 'No recent emojis' })}
           </div>
         )}
@@ -637,7 +637,7 @@ const EmojiPicker: React.FC<EmojiPickerProps> = ({
       unmountOnExit
     >
       {children || (
-        <div className='w-40px h-40px flex items-center justify-center text-24px bg-fill-2 rounded-lg cursor-pointer hover:bg-fill-3 transition-colors'>
+        <div className='w-40px h-40px flex items-center justify-center text-xl bg-fill-2 rounded-lg cursor-pointer hover:bg-fill-3 transition-colors'>
           {value || '😀'}
         </div>
       )}

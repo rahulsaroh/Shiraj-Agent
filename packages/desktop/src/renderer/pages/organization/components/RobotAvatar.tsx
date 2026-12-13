@@ -29,7 +29,7 @@ export const RobotAvatar: React.FC<RobotAvatarProps> = ({
     return (
       <div
         style={{ width: size, height: size }}
-        className={`relative shrink-0 rounded-full overflow-hidden bg-slate-800 ${className}`}
+        className={`relative shrink-0 rounded-full overflow-hidden bg-2 ${className}`}
       >
         <img src={icon} alt={name} className='size-full object-cover' onError={() => setImgFailed(true)} />
       </div>

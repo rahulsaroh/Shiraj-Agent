@@ -145,19 +145,19 @@ const PreviewConfirmModals: React.FC<PreviewConfirmModalsProps> = ({
         footer={
           <div className='flex justify-end gap-8px'>
             <button
-              className='px-16px py-6px cursor-pointer border-none hover:bg-bg-3 transition-colors text-14px text-t-primary'
+              className='px-16px py-6px cursor-pointer border-none hover:bg-bg-3 transition-colors text-base text-t-primary'
               onClick={onCancelCloseTab}
             >
               {t('common.cancel')}
             </button>
             <button
-              className='px-16px py-6px cursor-pointer border-none hover:bg-bg-3 transition-colors text-14px text-t-primary'
+              className='px-16px py-6px cursor-pointer border-none hover:bg-bg-3 transition-colors text-base text-t-primary'
               onClick={onCloseWithoutSave}
             >
               {t('preview.closeWithoutSave')}
             </button>
             <button
-              className='px-16px py-6px cursor-pointer border-none bg-primary text-white hover:opacity-80 transition-opacity text-14px'
+              className='px-16px py-6px cursor-pointer border-none bg-primary text-white hover:opacity-80 transition-opacity text-base'
               onClick={onSaveAndCloseTab}
             >
               {t('preview.saveAndClose')}
@@ -165,7 +165,7 @@ const PreviewConfirmModals: React.FC<PreviewConfirmModalsProps> = ({
           </div>
         }
       >
-        <div className='text-14px text-t-secondary'>
+        <div className='text-base text-t-secondary'>
           {isBatch ? t('preview.closeTabsMessage', { count: dirtyCount }) : t('preview.closeTabMessage')}
         </div>
       </Modal>
@@ -184,13 +184,13 @@ const PreviewConfirmModals: React.FC<PreviewConfirmModalsProps> = ({
         footer={
           <div className='flex justify-end gap-8px'>
             <button
-              className='px-16px py-6px cursor-pointer border-none hover:bg-bg-3 transition-colors text-14px text-t-primary'
+              className='px-16px py-6px cursor-pointer border-none hover:bg-bg-3 transition-colors text-base text-t-primary'
               onClick={onCancelRefresh}
             >
               {t('common.cancel')}
             </button>
             <button
-              className='px-16px py-6px cursor-pointer border-none bg-primary text-white hover:opacity-80 transition-opacity text-14px'
+              className='px-16px py-6px cursor-pointer border-none bg-primary text-white hover:opacity-80 transition-opacity text-base'
               onClick={onRefreshWithoutSave}
             >
               {t('preview.refresh.discardAndRefresh')}
@@ -198,7 +198,7 @@ const PreviewConfirmModals: React.FC<PreviewConfirmModalsProps> = ({
           </div>
         }
       >
-        <div className='text-14px text-t-secondary'>{t('preview.refresh.confirmMessage')}</div>
+        <div className='text-base text-t-secondary'>{t('preview.refresh.confirmMessage')}</div>
       </Modal>
     </>
   );

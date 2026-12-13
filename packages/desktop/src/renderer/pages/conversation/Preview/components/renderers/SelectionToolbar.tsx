@@ -89,7 +89,7 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ selectedText, selec
   };
 
   const itemClassName =
-    'text-13px text-t-primary font-medium whitespace-nowrap leading-16px cursor-pointer hover:opacity-80 transition-opacity';
+    'text-sm text-t-primary font-medium whitespace-nowrap leading-16px cursor-pointer hover:opacity-80 transition-opacity';
 
   return (
     <div ref={refs.setFloating} style={{ ...floatingStyles, zIndex: 99999 }}>

@@ -81,8 +81,8 @@ body[arco-theme='light'] {
   --arcoblue-3: 166, 234, 197;
   --arcoblue-4: 107, 218, 161;
   --arcoblue-5: 48, 196, 125;
-  --arcoblue-6: 0, 179, 89;
-  --arcoblue-7: 0, 150, 62;
+  --arcoblue-6: 0, 122, 61; /* V2 darkened light accent */
+  --arcoblue-7: 0, 107, 53;
   --arcoblue-8: 0, 107, 53;
   --arcoblue-9: 0, 71, 35;
   --arcoblue-10: 0, 46, 23;
@@ -98,10 +98,18 @@ body[arco-theme='light'] {
   --primary-9: var(--arcoblue-9);
   --primary-10: var(--arcoblue-10);
 
-  --color-primary-light-1: rgba(0, 179, 89, 0.1);
-  --color-primary-light-2: rgba(0, 179, 89, 0.18);
-  --color-primary-light-3: rgba(0, 179, 89, 0.28);
-  --color-primary-light-4: rgba(0, 179, 89, 0.38);
+  --color-primary-light-1: rgba(0, 122, 61, 0.1);
+  --color-primary-light-2: rgba(0, 122, 61, 0.18);
+  --color-primary-light-3: rgba(0, 122, 61, 0.28);
+  --color-primary-light-4: rgba(0, 122, 61, 0.38);
+
+  /* V7: warning tints for banners/chips. `bg-warning/10` drops its alpha in
+     this Uno config (var() colors can't take opacity modifiers), rendering a
+     solid warning fill — use these real rgba tints instead. */
+  --color-warning-light-1: rgba(255, 125, 0, 0.12);
+  --color-warning-light-2: rgba(255, 125, 0, 0.2);
+  --color-warning-light-3: rgba(255, 125, 0, 0.3);
+  --color-warning-light-4: rgba(255, 125, 0, 0.4);
 }
 
 /* Arco Design overrides for Warm Notebook theme (off-white, reduced blue light) */
@@ -132,7 +140,9 @@ html[data-theme-id='notebook'] body[arco-theme='light'] {
 
   --color-text-1: #2b231a;
   --color-text-2: #5c4e3e;
-  --color-text-3: #8c7a64;
+  /* V7: #8c7a64 = 3.93:1 on #faf5eb (fails AA); map to text-2 #5c4e3e in this block too
+     — the :root remap below loses to this more-specific selector. */
+  --color-text-3: var(--color-text-2);
   --color-text-4: #a59784;
 
   --arcoblue-1: 249, 239, 226;
@@ -140,7 +150,10 @@ html[data-theme-id='notebook'] body[arco-theme='light'] {
   --arcoblue-3: 232, 203, 176;
   --arcoblue-4: 216, 172, 132;
   --arcoblue-5: 198, 134, 77;
-  --arcoblue-6: 179, 89, 23;
+  /* V7: was 179,89,23 (#b35917 = 3.83–4.43:1 as text on paper fills — Arco
+     .arco-btn-text / active tab / links render rgb(var(--primary-6))).
+     Darken to brand-hover #964810 (5.2–5.7:1), mirroring light's V2 fix. */
+  --arcoblue-6: 150, 72, 16;
   --arcoblue-7: 150, 72, 16;
   --arcoblue-8: 120, 56, 11;
   --arcoblue-9: 89, 40, 7;
@@ -161,6 +174,12 @@ html[data-theme-id='notebook'] body[arco-theme='light'] {
   --color-primary-light-2: rgba(179, 89, 23, 0.2);
   --color-primary-light-3: rgba(179, 89, 23, 0.3);
   --color-primary-light-4: rgba(179, 89, 23, 0.4);
+
+  /* V7: warning tints (see light block note). */
+  --color-warning-light-1: rgba(196, 114, 0, 0.14);
+  --color-warning-light-2: rgba(196, 114, 0, 0.22);
+  --color-warning-light-3: rgba(196, 114, 0, 0.32);
+  --color-warning-light-4: rgba(196, 114, 0, 0.42);
 }
 
 html[data-theme='dark'],
@@ -197,6 +216,20 @@ body[arco-theme='dark'] {
   --color-primary-light-2: rgba(0, 230, 118, 0.2);
   --color-primary-light-3: rgba(0, 230, 118, 0.3);
   --color-primary-light-4: rgba(0, 230, 118, 0.4);
+
+  /* V7: warning tints (see light block note). */
+  --color-warning-light-1: rgba(255, 179, 0, 0.16);
+  --color-warning-light-2: rgba(255, 179, 0, 0.24);
+  --color-warning-light-3: rgba(255, 179, 0, 0.34);
+  --color-warning-light-4: rgba(255, 179, 0, 0.44);
+
+  /* V7: Arco dark text-2 = rgba(255,255,255,.5/0.7) composites to #4e5969
+     (2.01:1). Re-assert semantic tokens on the dark body selector so they
+     beat Arco's own dark body rules by source order/specificity. */
+  --color-text-2: var(--text-secondary);
+  --color-text-3: var(--text-secondary);
+  --color-text-4: var(--text-secondary);
+  --text-secondary-rgb: 158, 179, 166;
 }
 
 body[arco-theme='dark'] .arco-btn-primary:not(.arco-btn-disabled) {
@@ -330,8 +363,11 @@ html body .arco-popconfirm-arrow.arco-trigger-arrow {
 
 .arco-btn {
   &.arco-btn-outline {
-    border-color: #86909c;
-    color: #86909c;
+    /* V7: was #86909c (3.08:1 on bg-1) — outline labels must meet AA;
+       secondary text token clears 4.5:1 in every theme. Border keeps the
+       token-based --bg-4 boundary (≥3:1 UI edge). */
+    border-color: var(--bg-4);
+    color: var(--text-secondary);
   }
 }
 
@@ -354,9 +390,35 @@ html body .arco-popconfirm-arrow.arco-trigger-arrow {
 }
 
 /* Placeholder text must reach 4.5:1 — map Arco's placeholder token to the
-   semantic secondary text token in every theme. */
+   semantic secondary text token in every theme. Tertiary text (Arco's
+   #86909c = 3.08:1 on bg-1) likewise maps to secondary so hints, empty
+   states and timestamps meet AA in all themes. */
 :root {
   --color-text-placeholder: var(--text-secondary);
+  --color-text-3: var(--text-secondary);
+  /* Arco grays 5/6 (#a9aeb8/#86909c) render at 2.0–3.1:1 on our surfaces —
+     empty descriptions, secondary hints. Map them to the semantic secondary
+     text token (≥4.5:1 in every theme) so Arco internals pass AA. */
+  --gray-5: var(--text-secondary-rgb, 64, 87, 73);
+  --gray-6: var(--text-secondary-rgb, 64, 87, 73);
+  --text-secondary-rgb: 64, 87, 73;
+}
+
+/* Arco defines --color-text-3/4 on `body` (via --color-neutral-6/4 =
+   rgb(var(--gray-6/4))), which beats our :root remap (0,1,0 > 0,0,1).
+   Re-assert on body so hints/empty states inherit the AA-mapped token. */
+body {
+  --color-text-3: var(--text-secondary);
+  --color-text-4: var(--text-secondary);
+  /* Arco dark defines --color-text-2 as rgba(255,255,255,.7) on `body`
+     (0,1,1) which beats :root; in dark that composites to ~#4e5969
+     (2.01:1 on #2a2a2c). Re-assert the semantic token on body too. */
+  --color-text-2: var(--text-secondary);
+}
+
+/* Arco empty-state hint uses rgb(var(--gray-5)); keep it AA in every theme. */
+.arco-empty .arco-empty-description {
+  color: var(--text-secondary);
 }
 .arco-input::placeholder,
 .arco-input::-webkit-input-placeholder,
@@ -590,7 +652,7 @@ body[arco-theme='dark'] .arco-modal-confirm-icon {
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  transition: background-color 0.2s;
+  transition: background-color var(--motion-base) var(--motion-ease);
   cursor: pointer;
   border: none;
   background: transparent;
@@ -644,7 +706,7 @@ body[arco-theme='dark'] .arco-message-error {
 /* Workspace tree: full-row hover & selection backgrounds (VSCode-style).
    Paint the whole node row, not the narrower title block. */
 .workspace-tree .arco-tree-node {
-  transition: background-color 0.12s ease;
+  transition: background-color var(--motion-fast) var(--motion-ease);
 }
 
 /* 对齐基准线（与 ExplorerContainer.tsx / SearchPanel.tsx 保持一致）：
@@ -889,12 +951,70 @@ body[arco-theme='dark'] .arco-message-error {
   outline-offset: 1px;
 }
 
-/* Motion tokens (V6): one scale, one easing curve, nothing > 300ms. */
+/* Motion tokens (V6): one scale, one easing curve, nothing > 300ms.
+   Apply via `var(--motion-*)` on transition/animation shorthands.
+   Theme switch crossfades colors so switching never flashes the wrong theme;
+   the reduced-motion gate below disables it (instant switch). */
 :root {
   --motion-fast: 120ms;
   --motion-base: 180ms;
   --motion-slow: 260ms;
   --motion-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html.theme-crossfade,
+html.theme-crossfade *,
+html.theme-crossfade *::before,
+html.theme-crossfade *::after {
+  transition:
+    background-color var(--motion-slow) var(--motion-ease),
+    border-color var(--motion-slow) var(--motion-ease),
+    color var(--motion-slow) var(--motion-ease),
+    fill var(--motion-slow) var(--motion-ease),
+    stroke var(--motion-slow) var(--motion-ease) !important;
+}
+
+/* Arco popup open (menu/popover/tooltip/dropdown) and toast appear — token durations. */
+.arco-trigger-popup,
+.arco-message {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--motion-ease);
+}
+
+/* ===== V2 design-system tokens (theme-independent) ===== */
+:root {
+  --font-sans:
+    Inter, Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 14px;
+  --text-base--line-height: 22px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 24px;
+  --text-xl--line-height: 32px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-2: 0 4px 16px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+[data-theme='dark'] {
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -905,5 +1025,13 @@ body[arco-theme='dark'] .arco-message-error {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Reduced motion: instant theme switch, no crossfade. */
+  html.theme-crossfade,
+  html.theme-crossfade *,
+  html.theme-crossfade *::before,
+  html.theme-crossfade *::after {
+    transition: none !important;
   }
 }

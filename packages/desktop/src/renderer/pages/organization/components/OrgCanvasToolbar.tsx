@@ -88,7 +88,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
           <div className='flex min-w-0 items-center gap-6px text-t-primary'>
             <NetworkTree size={15} className='shrink-0 text-primary' />
             <div
-              className='min-w-0 truncate text-13px font-semibold'
+              className='min-w-0 truncate text-sm font-semibold'
               title={t('team.organization.canvasCommandCenter')}
             >
               {t('team.organization.canvasCommandCenter', { defaultValue: '2D Org Command Center' })}
@@ -119,7 +119,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             type='secondary'
             icon={<MessageOne size={13} theme='outline' />}
             onClick={() => setOrgViewMode('chat')}
-            className='text-12px font-medium'
+            className='text-xs font-medium'
           >
             Chat View
           </Button>
@@ -129,7 +129,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             type={orgViewMode === 'split' ? 'primary' : 'secondary'}
             icon={<AllApplication size={13} theme='outline' />}
             onClick={() => setOrgViewMode('split')}
-            className='text-12px font-medium'
+            className='text-xs font-medium'
           >
             Split View
           </Button>
@@ -139,7 +139,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             type={orgViewMode === 'canvas' ? 'primary' : 'secondary'}
             icon={<NetworkTree size={13} />}
             onClick={() => setOrgViewMode('canvas')}
-            className='text-12px'
+            className='text-xs'
           >
             2D Org View
           </Button>
@@ -149,7 +149,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             type={orgViewMode === 'command_center' ? 'primary' : 'secondary'}
             icon={<DashboardOne size={13} />}
             onClick={() => setOrgViewMode('command_center')}
-            className='text-12px'
+            className='text-xs'
           >
             {t('team.organization.commandCenter.title', { defaultValue: 'Command Center' })}
           </Button>
@@ -159,7 +159,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
               content={direction === 'TB' ? 'Switch to Horizontal (LR)' : 'Switch to Vertical (TB)'}
               position='top'
             >
-              <Button size='small' type='secondary' onClick={onToggleDirection} className='text-12px'>
+              <Button size='small' type='secondary' onClick={onToggleDirection} className='text-xs'>
                 {direction === 'TB' ? 'Vertical (TB)' : 'Horizontal (LR)'}
               </Button>
             </Tooltip>
@@ -171,7 +171,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             </Tooltip>
 
             <Tooltip content={isAllExpanded ? 'Collapse All Branches' : 'Expand All Branches'} position='top'>
-              <Button size='small' type='secondary' onClick={onToggleExpandAll} className='text-12px'>
+              <Button size='small' type='secondary' onClick={onToggleExpandAll} className='text-xs'>
                 {isAllExpanded ? 'Collapse All' : 'Expand All'}
               </Button>
             </Tooltip>
@@ -187,7 +187,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
                   size='mini'
                   type={isSelected ? 'primary' : 'text'}
                   onClick={() => setActiveFilter(filterKey)}
-                  className={`!px-8px !py-3px !rounded-6px text-11px font-medium capitalize ${
+                  className={`!px-8px !py-3px !rounded-6px text-xs font-medium capitalize ${
                     isSelected ? 'shadow-xs font-semibold' : '!text-t-secondary hover:!text-t-primary hover:!bg-fill-3'
                   }`}
                 >
@@ -220,14 +220,20 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
                 type='secondary'
                 icon={<AllApplication size={13} />}
                 onClick={onOpenSeedModal}
-                className='text-12px'
+                className='text-xs'
               >
                 {t('team.organization.templatesAction', { defaultValue: 'Templates' })}
               </Button>
             </Tooltip>
 
             <Tooltip content='Import / Export Org Seed JSON' position='top'>
-              <Button size='small' type='text' icon={<Upload size={13} />} onClick={onOpenSeedModal} />
+              <Button
+                size='small'
+                type='text'
+                icon={<Upload size={13} />}
+                aria-label={t('team.organization.seedImportExport', { defaultValue: 'Import / Export Org Seed JSON' })}
+                onClick={onOpenSeedModal}
+              />
             </Tooltip>
           </div>
 
@@ -244,7 +250,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
                 type='secondary'
                 icon={<Play size={13} />}
                 onClick={openDemoMode}
-                className='text-12px'
+                className='text-xs'
               >
                 {t('team.organization.demoAction', { defaultValue: 'Demo Mode' })}
               </Button>
@@ -256,7 +262,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
                 type='secondary'
                 icon={<Refresh size={13} />}
                 onClick={() => setResetOpen(true)}
-                className='text-12px'
+                className='text-xs'
               >
                 {t('team.organization.resetAction', { defaultValue: 'Reset' })}
               </Button>
@@ -294,7 +300,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
           </>
         }
       >
-        <div className='flex flex-col gap-10px text-13px text-t-primary'>
+        <div className='flex flex-col gap-10px text-sm text-t-primary'>
           <div>
             {t('team.organization.resetDetails', {
               defaultValue:
@@ -305,7 +311,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             {t('team.organization.resetExportFirst', { defaultValue: 'Export a backup first — recommended.' })}
           </div>
           {resetSummary ? (
-            <div className='flex flex-col gap-4px rounded-8px border border-border-2 bg-fill-2 p-10px text-12px'>
+            <div className='flex flex-col gap-4px rounded-8px border border-border-2 bg-fill-2 p-10px text-xs'>
               <div className='font-semibold'>
                 {t('team.organization.resetWillDelete', {
                   defaultValue: 'This will delete the following current organization data:',
@@ -356,7 +362,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
         }
       >
         <div className='flex flex-col gap-10px'>
-          <div className='rounded-8px border border-primary/40 bg-primary-light-1 p-10px text-13px text-t-primary'>
+          <div className='rounded-8px border border-primary/40 bg-primary-light-1 p-10px text-sm text-t-primary'>
             {t('team.organization.demoDetails', {
               defaultValue:
                 'Demo Mode runs on a throwaway in-memory copy of your organization. It changes no real data and calls no model.',
@@ -372,17 +378,17 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
           {demoResult ? (
             <div className='flex flex-col gap-6px'>
               {demoResult.steps.map((step, index) => (
-                <div key={index} className='rounded-6px border border-border-2 bg-fill-2 p-8px text-12px'>
+                <div key={index} className='rounded-6px border border-border-2 bg-fill-2 p-8px text-xs'>
                   <div className='font-semibold text-t-primary'>
                     {step.fromName} → {step.toName}
                   </div>
                   <div className='text-t-secondary'>{step.message}</div>
                   {step.workspacePath ? (
-                    <div className='truncate font-mono text-11px text-t-tertiary'>{step.workspacePath}</div>
+                    <div className='truncate font-mono text-xs text-t-tertiary'>{step.workspacePath}</div>
                   ) : null}
                 </div>
               ))}
-              <div className='text-12px text-t-secondary'>{demoResult.synthesis}</div>
+              <div className='text-xs text-t-secondary'>{demoResult.synthesis}</div>
             </div>
           ) : null}
         </div>

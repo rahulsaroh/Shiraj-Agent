@@ -104,7 +104,7 @@ export const OrgWorkspaceTree: React.FC<OrgWorkspaceTreeProps> = ({ workspacePat
     return (
       <div className='flex flex-col items-center justify-center h-full px-16px py-24px text-center gap-12px'>
         <FolderClose size={28} theme='outline' className='text-t-tertiary' />
-        <span className='text-12px text-t-secondary'>
+        <span className='text-xs text-t-secondary'>
           {t('team.organization.bindFolderClick', { defaultValue: 'Click to bind Organization Folder' })}
         </span>
         <Button size='small' type='primary' onClick={onOpenWorkspaceFolder}>
@@ -144,7 +144,7 @@ export const OrgWorkspaceTree: React.FC<OrgWorkspaceTreeProps> = ({ workspacePat
               }
             }}
             style={{ paddingLeft: `${10 + depth * 14}px` }}
-            className='flex items-center gap-6px pr-10px py-5px text-12px text-t-primary hover:bg-fill-2 rounded-6px cursor-pointer select-none transition-colors'
+            className='flex items-center gap-6px pr-10px py-5px text-xs text-t-primary hover:bg-fill-2 rounded-6px cursor-pointer select-none transition-colors'
             title={entry.fullPath}
           >
             {entry.isDir ? (
@@ -155,9 +155,9 @@ export const OrgWorkspaceTree: React.FC<OrgWorkspaceTreeProps> = ({ workspacePat
                   <Right size={12} theme='outline' className='text-t-tertiary shrink-0' />
                 )}
                 {isExpanded ? (
-                  <FolderOpen size={14} theme='outline' className='text-amber-400 shrink-0' />
+                  <FolderOpen size={14} theme='outline' className='text-warning shrink-0' />
                 ) : (
-                  <FolderClose size={14} theme='outline' className='text-amber-400 shrink-0' />
+                  <FolderClose size={14} theme='outline' className='text-warning shrink-0' />
                 )}
               </>
             ) : (
@@ -178,7 +178,7 @@ export const OrgWorkspaceTree: React.FC<OrgWorkspaceTreeProps> = ({ workspacePat
     <div className='flex flex-col h-full min-h-0'>
       <div className='flex items-center justify-between gap-6px px-12px py-8px border-b border-[var(--color-border-2)] shrink-0'>
         <Tooltip content={workspacePath}>
-          <span className='text-11px font-mono text-t-tertiary truncate flex-1'>{workspacePath}</span>
+          <span className='text-xs font-mono text-t-tertiary truncate flex-1'>{workspacePath}</span>
         </Tooltip>
         <div className='flex items-center gap-2px shrink-0'>
           <Tooltip content={t('common.refresh', { defaultValue: 'Refresh' })}>
@@ -209,7 +209,7 @@ export const OrgWorkspaceTree: React.FC<OrgWorkspaceTreeProps> = ({ workspacePat
           </div>
         ) : loadError ? (
           <div className='flex flex-col items-center justify-center py-24px px-12px text-center gap-8px'>
-            <span className='text-12px text-t-tertiary'>
+            <span className='text-xs text-t-tertiary'>
               {t('team.organization.openFolderFailed', { defaultValue: 'Could not open the working folder' })}
             </span>
             <Button size='mini' type='secondary' onClick={() => void loadRoot()}>
@@ -217,7 +217,7 @@ export const OrgWorkspaceTree: React.FC<OrgWorkspaceTreeProps> = ({ workspacePat
             </Button>
           </div>
         ) : rootEntries.length === 0 ? (
-          <div className='flex items-center justify-center py-24px px-12px text-12px text-t-tertiary'>
+          <div className='flex items-center justify-center py-24px px-12px text-xs text-t-tertiary'>
             {t('conversation.workspace.empty', { defaultValue: 'No files in workspace' })}
           </div>
         ) : (

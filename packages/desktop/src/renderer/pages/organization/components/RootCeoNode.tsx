@@ -61,12 +61,12 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
         boxShadow: selected ? `0 0 0 2px var(--org-root-ceo), ${cyanGlow}` : cyanGlow,
         backgroundColor: 'rgba(15, 23, 42, 0.85)',
       }}
-      className={`group/ceo relative w-360px rounded-16px cursor-pointer text-slate-100 backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
+      className={`group/ceo relative w-360px rounded-16px cursor-pointer text-t-primary backdrop-blur-md border border-solid flex flex-col overflow-hidden transition-all duration-300 ${
         isWorking ? 'working-pulse' : ''
       }`}
     >
       {/* Top Banner with Robot Avatar, CEO Title, User Name, Tagline */}
-      <div className='p-14px pb-10px flex items-center justify-between border-b border-cyan-500/20 bg-gradient-to-r from-cyan-950/40 via-slate-900/40 to-cyan-950/20'>
+      <div className='p-14px pb-10px flex items-center justify-between border-b border-info/20 bg-gradient-to-r from-info/40 via-bg-2/40 to-info/20'>
         <div className='flex items-center gap-12px min-w-0'>
           {/* Cyan Glow Robot Avatar */}
           <div
@@ -94,15 +94,15 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
                   color: 'rgba(var(--org-root-ceo), 0.8)',
                   backgroundColor: 'rgba(var(--org-root-ceo), 0.15)',
                 }}
-                className='font-bold text-10px px-5px py-0 rounded font-mono'
+                className='font-bold text-xs px-5px py-0 rounded font-mono'
               >
                 {t('team.organization.ceoTitle', { defaultValue: 'CEO' })}
               </Tag>
-              <span className='font-bold text-14px leading-tight tracking-wide text-slate-100 truncate'>
+              <span className='font-bold text-base leading-tight tracking-wide text-t-primary truncate'>
                 {rootCeo.ceoAgent.name || rootCeo.name}
               </span>
             </div>
-            <span className='text-11px text-cyan-300/80 font-medium truncate mt-2px'>
+            <span className='text-xs text-info/80 font-medium truncate mt-2px'>
               {t('team.organization.ceoTagline', { defaultValue: 'Orchestrates Vision & Growth' })}
             </span>
           </div>
@@ -129,7 +129,8 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
               <Button
                 size='mini'
                 type='text'
-                icon={<Edit size={13} className='text-slate-400 hover:text-cyan-300' />}
+                aria-label='Edit Executive HQ'
+                icon={<Edit size={13} className='text-t-secondary hover:text-info' />}
                 onClick={(e) => {
                   e.stopPropagation();
                   onEditCeo();
@@ -144,7 +145,7 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
               color: theme.textColor,
               backgroundColor: theme.backgroundColor,
             }}
-            className='text-9px font-semibold px-5px py-0 rounded-full'
+            className='text-xs font-semibold px-5px py-0 rounded-full'
           >
             {theme.badgeText}
           </Tag>
@@ -154,10 +155,10 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
       {/* Main Body */}
       <div className='p-12px flex flex-col gap-8px'>
         {/* Model & Executive Directive row */}
-        <div className='flex items-center justify-between gap-8px px-8px py-4px rounded-8px bg-slate-800/50 border border-slate-700/60 text-11px'>
-          <div className='flex items-center gap-6px text-slate-300 truncate'>
-            <Lightning size={12} className='text-cyan-400 shrink-0' />
-            <span className='truncate text-10px font-mono'>{rootCeo.ceoAgent.title || 'Executive Command'}</span>
+        <div className='flex items-center justify-between gap-8px px-8px py-4px rounded-8px bg-2/50 border border-b-base/60 text-xs'>
+          <div className='flex items-center gap-6px text-t-secondary truncate'>
+            <Lightning size={12} className='text-info shrink-0' />
+            <span className='truncate text-xs font-mono'>{rootCeo.ceoAgent.title || 'Executive Command'}</span>
           </div>
           <div className='shrink-0' onClick={(e) => e.stopPropagation()}>
             <OrgModelSelector
@@ -176,19 +177,19 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
             e.stopPropagation();
             onSetFolder?.(rootCeo.id);
           }}
-          className='px-8px py-4px rounded-8px bg-slate-800/40 border border-slate-700/50 flex items-center justify-between text-10px hover:border-cyan-500/50 cursor-pointer transition-colors group'
+          className='px-8px py-4px rounded-8px bg-2/40 border border-b-base/50 flex items-center justify-between text-xs hover:border-info/50 cursor-pointer transition-colors group'
           title='Click to configure master organization workspace folder'
         >
           <div className='flex items-center gap-6px min-w-0'>
             <FolderClose
               size={12}
-              className={rootCeo.workspacePath ? 'text-cyan-400 shrink-0' : 'text-slate-500 shrink-0'}
+              className={rootCeo.workspacePath ? 'text-info shrink-0' : 'text-t-tertiary shrink-0'}
             />
-            <span className='font-mono text-10px truncate text-slate-400 group-hover:text-slate-200'>
+            <span className='font-mono text-xs truncate text-t-secondary group-hover:text-t-primary'>
               {rootCeo.workspacePath ? `Master: ${rootCeo.workspacePath}` : 'Set Master Folder (Required)'}
             </span>
           </div>
-          <span className='text-9px text-cyan-400 font-mono shrink-0 ml-4px opacity-0 group-hover:opacity-100 transition-opacity'>
+          <span className='text-xs text-info font-mono shrink-0 ml-4px opacity-0 group-hover:opacity-100 transition-opacity'>
             Edit ›
           </span>
         </div>
@@ -198,7 +199,7 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
           type='primary'
           size='small'
           icon={<Send size={12} theme='outline' />}
-          className='!h-28px !rounded-8px !font-medium !text-11px !w-full !bg-cyan-600 hover:!bg-cyan-500 !border-none'
+          className='!h-28px !rounded-8px !font-medium !text-xs !w-full !bg-info hover:!bg-info !border-none'
           onClick={(e) => {
             e.stopPropagation();
             onDispatchToCeo?.(rootCeo);
@@ -209,17 +210,17 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
       </div>
 
       {/* Ticker / Status Bar */}
-      <div className='px-12px py-5px bg-slate-950/60 border-t border-slate-800/80 text-9px font-mono text-slate-400 flex items-center justify-between'>
+      <div className='px-12px py-5px bg-2/60 border-t border-b-base/80 text-xs font-mono text-t-secondary flex items-center justify-between'>
         <div className='flex items-center gap-6px truncate'>
           <span
             className='size-6px rounded-full shrink-0'
             style={{ backgroundColor: isWorking ? 'var(--org-root-ceo)' : theme.borderColor }}
           />
-          <span className='truncate text-slate-300'>
+          <span className='truncate text-t-secondary'>
             {isWorking ? 'Coordinating Organization' : 'Ready for directives'}
           </span>
         </div>
-        <span className='text-slate-500 shrink-0'>
+        <span className='text-t-tertiary shrink-0'>
           {rootCeo.lastActiveAt
             ? new Date(rootCeo.lastActiveAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             : 'idle'}
@@ -230,7 +231,7 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
       <Handle
         type='source'
         position={sourceHandlePos}
-        className='!bg-cyan-400 !w-10px !h-10px !border-2 !border-slate-900 hover:!scale-125 transition-transform'
+        className='!bg-info !w-10px !h-10px !border-2 !border-b-light hover:!scale-125 transition-transform'
       />
     </div>
   );

@@ -55,7 +55,7 @@ export const SiderBreadcrumb: React.FC<SiderBreadcrumbProps> = ({
             type='text'
             size='mini'
             className={classNames(
-              '!px-7px !h-22px rounded-6px shrink-0 leading-none border text-11px transition-colors',
+              '!px-7px !h-22px rounded-6px shrink-0 leading-none border text-xs transition-colors',
               parts.length === 0
                 ? '!bg-[var(--bg-1)] !text-t-primary !border-[var(--color-border-2)] !font-medium'
                 : '!bg-transparent !text-t-secondary hover:!text-t-primary !border-transparent hover:!bg-fill-2'
@@ -72,7 +72,7 @@ export const SiderBreadcrumb: React.FC<SiderBreadcrumbProps> = ({
             <span
               key={part.id ?? idx}
               className={classNames(
-                'inline-flex items-center gap-3px h-22px px-7px rounded-6px border text-11px shrink-0 transition-colors max-w-130px',
+                'inline-flex items-center gap-3px h-22px px-7px rounded-6px border text-xs shrink-0 transition-colors max-w-130px',
                 isLast
                   ? 'bg-[var(--bg-1)] border-[var(--color-border-3)] text-t-primary font-medium'
                   : 'bg-[var(--bg-1)]/70 border-[var(--color-border-2)] text-t-secondary'
@@ -88,7 +88,7 @@ export const SiderBreadcrumb: React.FC<SiderBreadcrumbProps> = ({
                 }}
                 title={part.label}
               >
-                <span className='text-11px truncate max-w-96px text-inherit'>{part.label}</span>
+                <span className='text-xs truncate max-w-96px text-inherit'>{part.label}</span>
               </Button>
               {isLast && (
                 <Button
@@ -127,7 +127,7 @@ export const SiderBreadcrumb: React.FC<SiderBreadcrumbProps> = ({
           >
             <Peoples size={12} theme='outline' />
             {membersCount !== undefined && (
-              <span className='text-10px tabular-nums'>
+              <span className='text-xs tabular-nums'>
                 {formatNumber(membersCount, undefined, { notation: 'compact' })}
               </span>
             )}

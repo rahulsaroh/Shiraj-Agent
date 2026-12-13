@@ -78,7 +78,7 @@ export const SiderTeamRow: React.FC<SiderTeamRowProps> = ({
         if (!loading) onSelect();
       }}
       className={classNames(
-        'group flex items-center justify-between px-8px h-30px rounded-6px cursor-pointer transition-all text-12px select-none',
+        'group flex items-center justify-between px-8px h-30px rounded-6px cursor-pointer transition-all text-xs select-none',
         isSelected
           ? `${styles.rowHighlightActive} font-medium`
           : 'border border-transparent hover:bg-fill-2 text-t-secondary hover:text-t-primary'
@@ -121,7 +121,7 @@ export const SiderTeamRow: React.FC<SiderTeamRowProps> = ({
           theme='outline'
           className={classNames('shrink-0', isSelected ? 'text-primary' : 'text-t-tertiary group-hover:text-primary')}
         />
-        <span className='truncate text-12px' title={team.name}>
+        <span className='truncate text-xs' title={team.name}>
           {team.name}
         </span>
       </div>

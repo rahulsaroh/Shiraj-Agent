@@ -414,7 +414,7 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = ({
             {/* File names are code-like; bidi-neutral leading dots (.claude) must not flip under RTL. */}
             <span
               dir='ltr'
-              className={`overflow-hidden text-ellipsis whitespace-nowrap text-12px ${isShimmering ? shimmerTextClass : gitTextColor || 'text-t-primary'}`}
+              className={`overflow-hidden text-ellipsis whitespace-nowrap text-xs ${isShimmering ? shimmerTextClass : gitTextColor || 'text-t-primary'}`}
               title={name}
             >
               {name}
@@ -423,7 +423,7 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = ({
           </span>
 
           {/* Right section: Git diff / status badge + Size or Age metadata */}
-          <span className='flex items-center gap-4px flex-shrink-0 text-10px font-mono select-none pe-2px'>
+          <span className='flex items-center gap-4px flex-shrink-0 text-xs font-mono select-none pe-2px'>
             {/* Folder changes aggregate */}
             {dirCounts && (
               <span className='flex items-center gap-3px'>
@@ -440,7 +440,7 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = ({
 
             {/* File metadata (size or relative age) */}
             {metaText && (
-              <span className='text-t-tertiary ml-2px min-w-32px text-right font-mono text-10px opacity-75'>
+              <span className='text-t-tertiary ml-2px min-w-32px text-right font-mono text-xs opacity-75'>
                 {metaText}
               </span>
             )}

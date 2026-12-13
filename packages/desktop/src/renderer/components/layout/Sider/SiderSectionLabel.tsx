@@ -31,7 +31,7 @@ export const SiderSectionLabel: React.FC<SiderSectionLabelProps> = ({ label, cou
         }}
         aria-expanded={!collapsed}
       >
-        <span className='text-11px font-semibold uppercase tracking-wider'>
+        <span className='text-xs font-semibold uppercase tracking-wider'>
           {label} ({count})
         </span>
         {collapsed ? <Right size={11} theme='outline' /> : <Down size={11} theme='outline' />}

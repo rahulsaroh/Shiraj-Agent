@@ -18,7 +18,9 @@ describe('Cost Calculation & Unknown Handling', () => {
     const cost = calculateCost('claude-3-5-sonnet', 100_000, 10_000);
     // (100000 * 3 + 10000 * 15) / 1000000 = (300000 + 150000) / 1000000 = 0.45
     expect(cost).toBe(0.45);
-    expect(formatCost(cost)).toBe('$0.45');
+    // V2: locale-aware — default follows system locale (may be ₹ here), explicit opts win
+    expect(formatCost(cost, { locale: 'en-US' })).toBe('$0.45');
+    expect(formatCost(cost, { locale: 'en-IN' })).toBe('₹0.45');
   });
 
   it('calculates cost using a custom mocked price table', () => {
@@ -29,7 +31,7 @@ describe('Cost Calculation & Unknown Handling', () => {
     const cost = calculateCost('custom-llm', 200_000, 50_000, mockTable);
     // (200000 * 5 + 50000 * 20) / 1000000 = (1000000 + 1000000) / 1000000 = 2.0
     expect(cost).toBe(2.0);
-    expect(formatCost(cost)).toBe('$2.00');
+    expect(formatCost(cost, { locale: 'en-US' })).toBe('$2.00');
   });
 
   it('records unknown when external CLI agent does not report usage, never inventing numbers', () => {
@@ -46,7 +48,7 @@ describe('Cost Calculation & Unknown Handling', () => {
     expect(formatTokens(undefined)).toBe('unknown');
 
     // Make sure real zero is distinct from unknown
-    expect(formatCost(0)).toBe('$0.00');
+    expect(formatCost(0, { locale: 'en-US' })).toBe('$0.00');
     expect(formatTokens(0)).toBe('0');
   });
 });

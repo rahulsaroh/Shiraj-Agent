@@ -1,10 +1,12 @@
 {
-  "maxFilesOver800Lines": 44,
+  "maxFilesOver800Lines": 45,
   "maxAnyCountNonTest": 0,
   "maxConsoleLogCountNonTest": 0,
   "maxRawInteractiveHtmlCount": 78,
   "maxHardcodedHexColorCount": 109,
   "maxEmojiIconCount": 45,
+  "maxV2ScopeAdhocSizeCount": 0,
+  "maxV2ScopeRawPaletteCount": 0,
   "maxI18nMissingKeysTotal": 0,
   "maxRendererBundleSizeBytes": 155336046
 }

@@ -57,7 +57,7 @@ export const SiderProjectRow: React.FC<SiderProjectRowProps> = ({
         onOpenChat();
       }}
       className={classNames(
-        'group flex items-center justify-between px-8px py-5px rounded-6px cursor-pointer transition-all text-12px text-t-primary select-none',
+        'group flex items-center justify-between px-8px py-5px rounded-6px cursor-pointer transition-all text-xs text-t-primary select-none',
         isSelected
           ? `${styles.rowHighlightActive}`
           : 'border border-transparent hover:bg-fill-2 text-t-secondary hover:text-t-primary'
@@ -99,10 +99,10 @@ export const SiderProjectRow: React.FC<SiderProjectRowProps> = ({
             />
           </span>
         )}
-        <FolderClose size={13} theme='outline' className='text-amber-500 shrink-0' />
+        <FolderClose size={13} theme='outline' className='text-warning shrink-0' />
         <div className='flex min-w-0 flex-col'>
           <span
-            className='truncate font-medium text-12px'
+            className='truncate font-medium text-xs'
             title={project.name}
             aria-label={t('team.organization.openProjectChat', {
               defaultValue: 'Open chat with {{name}}',
@@ -111,7 +111,7 @@ export const SiderProjectRow: React.FC<SiderProjectRowProps> = ({
           >
             {project.name}
           </span>
-          <span className='text-9px text-t-tertiary'>
+          <span className='text-xs text-t-tertiary'>
             {t('team.organization.teams')}: {project.teamIds?.length ?? 0}
           </span>
         </div>

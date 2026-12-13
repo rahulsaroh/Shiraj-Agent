@@ -79,7 +79,7 @@ const SingleChatEmptyState: React.FC<Props> = ({ conversation_id, assistant_name
       }
       if (presetInfo.isEmoji) {
         return (
-          <span className='w-48px h-48px rounded-8px flex items-center justify-center text-32px leading-none bg-fill-2'>
+          <span className='w-48px h-48px rounded-8px flex items-center justify-center text-xl leading-none bg-fill-2'>
             {presetInfo.logo}
           </span>
         );
@@ -103,13 +103,13 @@ const SingleChatEmptyState: React.FC<Props> = ({ conversation_id, assistant_name
     }
     if (agentAvatar.kind === 'emoji') {
       return (
-        <span className='w-48px h-48px rounded-8px flex items-center justify-center text-32px leading-none bg-fill-2'>
+        <span className='w-48px h-48px rounded-8px flex items-center justify-center text-xl leading-none bg-fill-2'>
           {agentAvatar.value}
         </span>
       );
     }
     return (
-      <div className='w-48px h-48px rounded-full bg-fill-3 flex items-center justify-center text-20px font-medium text-t-secondary'>
+      <div className='w-48px h-48px rounded-full bg-fill-3 flex items-center justify-center text-xl font-medium text-t-secondary'>
         <Robot theme='outline' size={24} />
       </div>
     );
@@ -122,8 +122,8 @@ const SingleChatEmptyState: React.FC<Props> = ({ conversation_id, assistant_name
     >
       {renderAvatar()}
       <div className='flex flex-col gap-6px'>
-        <span className='text-16px font-semibold text-t-primary'>{assistantName}</span>
-        <span data-testid='single-chat-empty-state-greeting' className='text-13px text-t-secondary'>
+        <span className='text-lg font-semibold text-t-primary'>{assistantName}</span>
+        <span data-testid='single-chat-empty-state-greeting' className='text-sm text-t-secondary'>
           {t('conversation.emptyState.greeting')}
         </span>
       </div>

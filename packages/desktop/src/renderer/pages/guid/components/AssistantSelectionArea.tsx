@@ -236,11 +236,7 @@ const AssistantSelectionArea: React.FC<AssistantSelectionAreaProps> = ({
         type='text'
         className={`!inline-flex !min-w-0 !h-auto !items-center !gap-6px !rounded-999px !border-none !px-12px !py-8px !text-13px transition-all ${
           fullWidth ? '!w-full !justify-start' : ''
-        } ${
-          isSelected
-            ? 'font-600 text-t-primary shadow-sm'
-            : `text-t-secondary opacity-75 hover:opacity-100 ${styles.assistantSelectorInactive}`
-        }`}
+        } ${isSelected ? 'font-600 text-t-primary shadow-sm' : `text-t-secondary ${styles.assistantSelectorInactive}`}`}
         style={isSelected ? { background: 'var(--bg-base, #fff)' } : { background: 'transparent' }}
         onClick={() => {
           onSelectAssistant(assistant.id);
@@ -321,7 +317,7 @@ const AssistantSelectionArea: React.FC<AssistantSelectionAreaProps> = ({
               <Button
                 data-testid='assistant-more-btn'
                 type='text'
-                className={`!ms-6px !inline-flex !h-34px !shrink-0 !items-center !gap-4px !rounded-999px !border-none !px-12px !py-8px !text-13px !text-t-secondary opacity-75 transition-opacity hover:opacity-100 ${styles.assistantSelectorInactive}`}
+                className={`!ms-6px !inline-flex !h-34px !shrink-0 !items-center !gap-4px !rounded-999px !border-none !px-12px !py-8px !text-13px !text-t-secondary ${styles.assistantSelectorInactive}`}
                 onClick={() => setMoreVisible((visible) => !visible)}
               >
                 <span>{t('common.more', { defaultValue: 'More' })}</span>

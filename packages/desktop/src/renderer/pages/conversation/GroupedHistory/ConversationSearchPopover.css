@@ -74,7 +74,7 @@ body[arco-theme='dark'] .conversation-search-modal {
   position: relative;
   background: var(--conversation-search-panel-bg) !important;
   border: 1px solid var(--conversation-search-panel-border) !important;
-  border-radius: 24px !important;
+  border-radius: var(--radius-lg) !important;
   box-shadow: var(--conversation-search-panel-shadow) !important;
   outline: 1px solid var(--conversation-search-panel-outline);
   outline-offset: -1px;
@@ -113,7 +113,7 @@ body[arco-theme='dark'] .conversation-search-modal {
 }
 
 .conversation-search-modal__title {
-  font-size: 17px;
+  font-size: var(--text-lg);
   font-weight: 600;
   line-height: 26px;
   color: var(--text-primary);
@@ -142,7 +142,7 @@ body[arco-theme='dark'] .conversation-search-modal {
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   color: var(--text-secondary);
   background: transparent;
   cursor: pointer;
@@ -170,7 +170,7 @@ body[arco-theme='dark'] .conversation-search-modal {
   background: var(--conversation-search-input-bg) !important;
   border: 1px solid var(--conversation-search-input-border) !important;
   box-shadow: none !important;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding-block: 0;
   padding-inline-start: 12px;
   padding-inline-end: 10px;
@@ -194,7 +194,7 @@ body[arco-theme='dark'] .conversation-search-modal {
   border: none;
   background: transparent;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: var(--text-base);
   outline: none;
 }
 
@@ -206,7 +206,7 @@ body[arco-theme='dark'] .conversation-search-modal {
   width: 26px;
   height: 26px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -249,7 +249,7 @@ body[arco-theme='dark'] .conversation-search-modal {
 .conversation-search-modal__state {
   min-height: 168px;
   border: 1px dashed var(--conversation-search-divider);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -280,11 +280,11 @@ body[arco-theme='dark'] .conversation-search-modal {
 .conversation-search-modal__recent-chip {
   max-width: 220px;
   border: 1px solid color-mix(in srgb, var(--conversation-search-input-border) 86%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--conversation-search-input-bg) 88%, var(--conversation-search-surface-bg));
   color: var(--text-secondary);
   padding: 6px 14px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 20px;
   font-weight: 500;
   letter-spacing: 0.1px;

@@ -26,7 +26,7 @@ const CrossSessionDisabledBanner: React.FC = () => {
 
   return (
     <div
-      className='mb-6px flex items-center justify-between gap-8px rounded-8px px-10px py-6px text-12px'
+      className='mb-6px flex items-center justify-between gap-8px rounded-8px px-10px py-6px text-xs'
       style={{ background: 'var(--color-fill-2)', color: 'var(--text-secondary)' }}
       role='status'
     >

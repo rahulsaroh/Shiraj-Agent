@@ -136,7 +136,7 @@ const ThoughtDisplay: React.FC<ThoughtDisplayProps> = ({
   if (!thought?.subject && (running || statusText)) {
     return (
       <div
-        className='relative z-1 mb--20px pb-30px px-10px py-10px rd-t-20px text-14px lh-20px text-t-primary flex items-center gap-8px'
+        className='relative z-1 mb--20px pb-30px px-10px py-10px rd-t-20px text-base lh-20px text-t-primary flex items-center gap-8px'
         style={containerStyle}
       >
         {running && <Spin size={14} />}
@@ -162,7 +162,7 @@ const ThoughtDisplay: React.FC<ThoughtDisplayProps> = ({
 
   return (
     <div
-      className='relative z-1 mb--20px pb-30px px-10px py-10px rd-t-20px text-14px lh-20px text-t-primary'
+      className='relative z-1 mb--20px pb-30px px-10px py-10px rd-t-20px text-base lh-20px text-t-primary'
       style={containerStyle}
     >
       <div className='flex items-center gap-8px'>
@@ -172,7 +172,7 @@ const ThoughtDisplay: React.FC<ThoughtDisplayProps> = ({
         </Tag>
         {showDescription && <span className='flex-1 truncate'>{thought?.description}</span>}
         {showElapsed && (
-          <span className='text-t-tertiary text-12px whitespace-nowrap'>({formatElapsedTime(elapsedTime)})</span>
+          <span className='text-t-tertiary text-xs whitespace-nowrap'>({formatElapsedTime(elapsedTime)})</span>
         )}
       </div>
     </div>

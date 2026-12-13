@@ -10,6 +10,7 @@ const base = { builtin: true, created_at: 0, updated_at: 0 };
 beforeEach(() => {
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.removeAttribute('data-theme-id');
+  document.documentElement.classList.remove('theme-crossfade');
   document.body.removeAttribute('arco-theme');
   document.getElementById('theme-tokens')?.remove();
   document.getElementById('theme-decoration')?.remove();

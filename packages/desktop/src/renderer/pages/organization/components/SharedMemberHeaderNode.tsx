@@ -14,8 +14,8 @@ export const SharedMemberHeaderNode: React.FC = () => {
   return (
     <div className='relative'>
       <Handle type='target' position={Position.Top} className='!opacity-0 !pointer-events-none' />
-      <div className='flex items-center gap-8px px-18px py-8px rounded-full bg-slate-900/80 border border-indigo-500/30 text-indigo-200 text-12px font-medium shadow-lg backdrop-blur-md select-none pointer-events-none'>
-        <Peoples size={15} theme='outline' className='text-indigo-400' />
+      <div className='flex items-center gap-8px px-18px py-8px rounded-full bg-2/80 border border-info/30 text-info text-xs font-medium shadow-lg backdrop-blur-md select-none pointer-events-none'>
+        <Peoples size={15} theme='outline' className='text-info' />
         <span className='tracking-wide'>
           {t('team.organization.sharedPoolTitle', {
             defaultValue: 'Team Members Working Across Multiple Departments / Projects',

@@ -62,7 +62,7 @@ const ConversationTitleMinimap: React.FC<ConversationTitleMinimapProps> = ({
 
     const countNode = (
       <span
-        className={classNames('conversation-minimap-count shrink-0 text-12px font-semibold leading-none', styles.count)}
+        className={classNames('conversation-minimap-count shrink-0 text-xs font-semibold leading-none', styles.count)}
         style={{
           color: normalizedKeyword
             ? filteredItems.length > 0
@@ -79,7 +79,7 @@ const ConversationTitleMinimap: React.FC<ConversationTitleMinimapProps> = ({
 
     const titleNode = (
       <div className={styles.headerShell} style={{ height: `${HEADER_HEIGHT}px` }}>
-        <div className='conversation-minimap-header h-34px flex items-center gap-8px w-full min-w-0 text-12px text-t-secondary box-border'>
+        <div className='conversation-minimap-header h-34px flex items-center gap-8px w-full min-w-0 text-xs text-t-secondary box-border'>
           <Input
             ref={searchInputRef}
             size='small'
@@ -106,7 +106,7 @@ const ConversationTitleMinimap: React.FC<ConversationTitleMinimapProps> = ({
             onBlur={handleSearchInputBlur}
             onCompositionStartCapture={handleSearchInputCompositionStart}
             onCompositionEndCapture={handleSearchInputCompositionEnd}
-            prefix={<IconSearch className='text-14px text-t-secondary' />}
+            prefix={<IconSearch className='text-base text-t-secondary' />}
             placeholder={isSearchMode ? '' : t('conversation.minimap.searchHint')}
           />
           {countNode}
@@ -180,7 +180,7 @@ const ConversationTitleMinimap: React.FC<ConversationTitleMinimapProps> = ({
                 >
                   <div
                     className={classNames(
-                      'text-11px mb-2px',
+                      'text-xs mb-2px',
                       isIndexMatch(item.index, normalizedKeyword)
                         ? 'text-[rgb(var(--primary-6))] font-semibold'
                         : 'text-t-secondary'
@@ -189,14 +189,14 @@ const ConversationTitleMinimap: React.FC<ConversationTitleMinimapProps> = ({
                     #{item.index}
                   </div>
                   <div
-                    className='text-13px text-t-primary font-medium leading-18px'
+                    className='text-sm text-t-primary font-medium leading-18px'
                     style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}
                   >
                     Q: {renderHighlightedText(item.questionRaw || item.question, normalizedKeyword)}
                   </div>
                   {item.answer && (
                     <div
-                      className='text-12px text-t-secondary leading-18px mt-2px'
+                      className='text-xs text-t-secondary leading-18px mt-2px'
                       style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}
                     >
                       A: {renderHighlightedText(item.answerRaw || item.answer, normalizedKeyword)}
@@ -254,7 +254,7 @@ const ConversationTitleMinimap: React.FC<ConversationTitleMinimapProps> = ({
         >
           <IconSearch
             className={classNames(
-              'text-15px transition-all duration-150',
+              'text-base transition-all duration-150',
               visible
                 ? 'scale-103 opacity-100 text-[rgb(var(--primary-6))]'
                 : 'opacity-76 hover:scale-103 hover:opacity-100 focus:scale-103 focus:opacity-100'

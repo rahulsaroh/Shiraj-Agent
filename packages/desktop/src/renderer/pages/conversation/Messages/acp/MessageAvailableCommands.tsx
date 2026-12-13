@@ -28,7 +28,7 @@ const MessageAvailableCommands: React.FC<MessageAvailableCommandsProps> = ({ mes
     <div className='w-full'>
       <div className='flex items-center gap-8px mb-8px'>
         <HammerAndAnvil theme='outline' size='16' fill={iconColors.primary} />
-        <span className='text-t-secondary text-13px font-medium'>
+        <span className='text-t-secondary text-sm font-medium'>
           {t('messages.availableCommands', { count: commands.length })}
         </span>
       </div>
@@ -40,7 +40,7 @@ const MessageAvailableCommands: React.FC<MessageAvailableCommandsProps> = ({ mes
               name={command.name}
               header={<span className='text-t-primary font-medium'>{command.name}</span>}
             >
-              <div className='p-12px text-13px text-t-secondary'>
+              <div className='p-12px text-sm text-t-secondary'>
                 {command.description}
                 {command.hint && <span className='text-t-tertiary ms-4px'>({command.hint})</span>}
               </div>
