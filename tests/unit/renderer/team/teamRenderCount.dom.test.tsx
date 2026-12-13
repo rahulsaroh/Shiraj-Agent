@@ -133,6 +133,8 @@ describe('Render-Count Optimizations & Tab Overflow Batching', () => {
   });
 
   describe('Real Component React.memo & Quiet Switch Targets', () => {
+    // Three cold dynamic imports of heavy components can exceed the 10s
+    // local budget under full-suite parallel load (passes isolated in ~9s).
     it('verifies SiderItem, TeamTabs, and ConversationRow are exported as React.memo components', async () => {
       const { default: SiderItem } = await import('@/renderer/components/layout/Sider/SiderItem');
       const { default: TeamTabs } = await import('@/renderer/pages/team/components/TeamTabs');
@@ -141,7 +143,7 @@ describe('Render-Count Optimizations & Tab Overflow Batching', () => {
       expect((SiderItem as unknown as { $$typeof: symbol }).$$typeof).toBe(Symbol.for('react.memo'));
       expect((TeamTabs as unknown as { $$typeof: symbol }).$$typeof).toBe(Symbol.for('react.memo'));
       expect((ConversationRow as unknown as { $$typeof: symbol }).$$typeof).toBe(Symbol.for('react.memo'));
-    });
+    }, 30000);
 
     it('keeps inactive conversation rows quiet on chat switch via areConversationRowPropsEqual', async () => {
       const { areConversationRowPropsEqual } =
