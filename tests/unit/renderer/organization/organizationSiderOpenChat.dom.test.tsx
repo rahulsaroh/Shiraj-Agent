@@ -207,7 +207,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
 
     renderSider();
 
-    expect(screen.getByRole('button', { name: 'Active 0' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Active0' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Open chat with Engineering')).toBeNull();
   });
 
@@ -223,7 +223,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
 
     renderSider();
 
-    expect(screen.getByRole('button', { name: 'Active 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Active1' })).toBeInTheDocument();
     expect(screen.getByLabelText('Open chat with Project One')).toBeInTheDocument();
     expect(screen.queryByText('Untouched Project')).toBeNull();
   });
