@@ -135,9 +135,7 @@ export const ProjectNode: React.FC<{ data: ProjectNodeData; selected?: boolean }
           <div className='flex items-center gap-4px truncate min-w-0'>
             <LinkOne size={10} className='text-info shrink-0' />
             <span className='truncate'>{workspaceLabel}</span>
-            {workspacePaths.length > 1 && (
-              <span className='shrink-0 text-info'>+{workspacePaths.length - 1}</span>
-            )}
+            {workspacePaths.length > 1 && <span className='shrink-0 text-info'>+{workspacePaths.length - 1}</span>}
           </div>
           <span className='text-info opacity-60 hover:opacity-100 shrink-0 text-xs'>
             {workspacePaths.length > 0 ? 'open' : 'bind'}

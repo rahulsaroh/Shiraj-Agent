@@ -46,8 +46,8 @@ const ComponentsShowcase: React.FC = () => {
       <div>
         <h1 className='text-xl font-bold mb-2'>Design tokens (V2)</h1>
         <p className='text-t-secondary text-sm'>
-          Dev-only token sheet. Every swatch below resolves through the active theme tokens — switch Light / Dark /
-          Warm Notebook in Settings → Appearance to see each theme. Contrast is enforced by
+          Dev-only token sheet. Every swatch below resolves through the active theme tokens — switch Light / Dark / Warm
+          Notebook in Settings → Appearance to see each theme. Contrast is enforced by
           tests/unit/design/tokenContrast.test.ts.
         </p>
       </div>
@@ -69,10 +69,16 @@ const ComponentsShowcase: React.FC = () => {
           ))}
         </div>
         <div className='flex gap-2 items-center'>
-          <span className='px-2 py-1 rounded-md text-base' style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}>
+          <span
+            className='px-2 py-1 rounded-md text-base'
+            style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}
+          >
             Accent filled
           </span>
-          <span className='px-2 py-1 rounded-md text-base' style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+          <span
+            className='px-2 py-1 rounded-md text-base'
+            style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
             Accent soft
           </span>
           <span className='text-xs tabular-nums'>0123456789 · $1,234.56</span>

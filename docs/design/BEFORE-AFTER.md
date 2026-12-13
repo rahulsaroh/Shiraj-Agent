@@ -7,8 +7,8 @@ All 180 cells changed (expected: V1–V7 restyle). Scores per
 
 ## Workplace home — Dark, 1280 / sidebar 200
 
-| Before (V0) | After (V8) |
-| --- | --- |
+| Before (V0)                                                                                  | After (V8)                                                                       |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | ![before](screenshots/_v8-baseline-backup/dark/1280-sidebar200/workplace/workplace-home.png) | ![after](screenshots/baseline/dark/1280-sidebar200/workplace/workplace-home.png) |
 
 Changes: filter chips calm (filled `All`, outlined inactive — was low-contrast
@@ -18,8 +18,8 @@ readable (V0 measured 2.06:1 Dark / 1.63:1 Light / 1.90:1 Warm → token-gated
 
 ## Workplace home — Light (V0's worst theme-parity cell)
 
-| Before (V0) | After (V8) |
-| --- | --- |
+| Before (V0)                                                                                   | After (V8)                                                                        |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | ![before](screenshots/_v8-baseline-backup/light/1280-sidebar200/workplace/workplace-home.png) | ![after](screenshots/baseline/light/1280-sidebar200/workplace/workplace-home.png) |
 
 Changes: inactive chips now have visible boundaries in Light (V0: "much harder
@@ -28,8 +28,8 @@ all themes per `CONTRAST-REPORT.md`.
 
 ## Organization canvas — empty state, Dark
 
-| Before (V0) | After (V8) |
-| --- | --- |
+| Before (V0)                                                                                          | After (V8)                                                                               |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | ![before](screenshots/_v8-baseline-backup/dark/1280-sidebar200/organization/organization-canvas.png) | ![after](screenshots/baseline/dark/1280-sidebar200/organization/organization-canvas.png) |
 
 Changes: primary action is now "Talk to Root CEO" (was "Use a template");
@@ -41,8 +41,8 @@ sider density row. Remaining: minimap renders white blobs at 200px sidebar
 
 ## Costs — Dark & Light
 
-| Dark (V8) | Light (V8) |
-| --- | --- |
+| Dark (V8)                                                                 | Light (V8)                                                                  |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | ![dark](screenshots/baseline/dark/1280-sidebar200/organization/costs.png) | ![light](screenshots/baseline/light/1280-sidebar200/organization/costs.png) |
 
 Changes: amounts format via `Intl.NumberFormat` USD (`US$0.00` — was a
@@ -51,8 +51,8 @@ numerals; empty state copy intact.
 
 ## Error surface — Dark
 
-| Before (V0) | After (V8) |
-| --- | --- |
+| Before (V0)                                                                   | After (V8)                                                        |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | ![before](screenshots/_v8-baseline-backup/dark/1280-sidebar200/app/error.png) | ![after](screenshots/baseline/dark/1280-sidebar200/app/error.png) |
 
 Unchanged in kind: stacked toasts only, no in-page recovery surface. Logged as

@@ -44,7 +44,7 @@ placeholder row.
   `arco-override.css`; DelegationEdge in-flight chip text uses
   `text-[var(--warning-ink)]`.
 - Dark/notebook primary-colored text root cause (this audit): `ConfigProvider
-  theme={{ primaryColor: '#4E5969' }}` in `main.tsx` compiled Arco
+theme={{ primaryColor: '#4E5969' }}` in `main.tsx` compiled Arco
   `--arcoblue-*` to inline styles on `<body>` that beat every stylesheet,
   rendering text as fixed gray #4E5969 (2.01–2.83:1 on dark). Removed the
   `theme` prop; arco-override.css now remaps arcoblue per theme

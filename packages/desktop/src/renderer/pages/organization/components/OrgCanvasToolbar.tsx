@@ -87,10 +87,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
         <div className='flex shrink-0 items-center justify-between gap-8px px-8px py-4px border-b border-[var(--color-border-2)]'>
           <div className='flex min-w-0 items-center gap-6px text-t-primary'>
             <NetworkTree size={15} className='shrink-0 text-primary' />
-            <div
-              className='min-w-0 truncate text-sm font-semibold'
-              title={t('team.organization.canvasCommandCenter')}
-            >
+            <div className='min-w-0 truncate text-sm font-semibold' title={t('team.organization.canvasCommandCenter')}>
               {t('team.organization.canvasCommandCenter', { defaultValue: '2D Org Command Center' })}
             </div>
           </div>

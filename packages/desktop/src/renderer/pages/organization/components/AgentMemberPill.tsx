@@ -110,9 +110,7 @@ export const AgentMemberPill: React.FC<AgentMemberPillProps> = ({
         </span>
       )}
       {isBusyElsewhere && (
-        <span className='text-primary font-semibold text-xs'>
-          Busy working in [{member.busyInDepartmentName}]
-        </span>
+        <span className='text-primary font-semibold text-xs'>Busy working in [{member.busyInDepartmentName}]</span>
       )}
       <div className='flex items-center gap-4px text-xs text-t-secondary mt-2px'>
         <span

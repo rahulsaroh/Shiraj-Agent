@@ -55,9 +55,7 @@ export const SiderOrganizationEntry: React.FC<SiderOrganizationEntryProps> = ({
             className='block leading-none shrink-0'
             style={{ lineHeight: 0 }}
           />
-          {badgeCount > 0 && (
-            <span className='size-6px rounded-full bg-info animate-pulse absolute top-1 right-2' />
-          )}
+          {badgeCount > 0 && <span className='size-6px rounded-full bg-info animate-pulse absolute top-1 right-2' />}
         </div>
       </Tooltip>
     );

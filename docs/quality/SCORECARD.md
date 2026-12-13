@@ -21,7 +21,7 @@ Phase wording is only "complete" where this audit verified the exit criteria.
 | `bun run package` + `bun run perf:budgets`                                                    | PASS               | vendor 4,594.7 KiB ≤ 4,687.5; main entry 1,571.9 KiB ≤ 1,611.3; total renderer JS 13,029.5 KiB ≤ 13,281.3                                    |
 | `bun audit`                                                                                   | RATCHET ONLY       | 6 critical (= 2026-12-11 CI baseline, pass), 165 high, 203 moderate, 40 low                                                                  |
 | axe accessibility e2e (`test:e2e:a11y`)                                                       | PASS               | 30/30 (3 themes × 10 surfaces), zero serious/critical violations; direct-injection axe runner (fixture Electron `createTarget` blocked)      |
-| Visual regression e2e                                                                         | PASS               | 24/24 (3 themes × 4 screens × 2 widths), `maxDiffPixelRatio: 0.002`; baselines committed in `visual-regression.e2e.ts-snapshots/`             |
+| Visual regression e2e                                                                         | PASS               | 24/24 (3 themes × 4 screens × 2 widths), `maxDiffPixelRatio: 0.002`; baselines committed in `visual-regression.e2e.ts-snapshots/`            |
 | Startup / idle-memory budgets (`bench:startup`)                                               | NOT MEASURED in R8 | Budgets exist (`scripts/perf/budgets.json`); last recorded cold start in the interim scorecard was 16.56 s vs the 10 s budget                |
 
 R8 also fixed, with tests: obsolete `orgTaskAutoRunner.dom.test.ts` suite
@@ -209,7 +209,7 @@ downloadable artifacts (R8 steps 4–5).
 | R1    | Complete (local)                     | [PHASE-R1-REPORT.md](PHASE-R1-REPORT.md); packaged matrix evidence is from the previous tagged release    |
 | R2    | Implemented, exit not fully verified | Sole-owner main engine landed; live-profile + app-level kill/restart checks open (see Multi-agent engine) |
 | R3    | Implemented, exit not fully verified | Templates/demo/model fallback + tests landed; packaged CEO fixture acceptance open                        |
-| R4    | Partial                              | i18n/theme/emoji metrics met; raw ≤30; axe e2e 30/30 clean; visual baselines committed (24/24)             |
+| R4    | Partial                              | i18n/theme/emoji metrics met; raw ≤30; axe e2e 30/30 clean; visual baselines committed (24/24)            |
 | R5    | Implemented, exit not fully verified | 0 missing keys; live channel/budget/notification proofs open                                              |
 | R6    | Implemented, exit not fully verified | Security/chaos/budget jobs landed; startup+memory measurement and audit debt reduction open               |
 | R7    | Implemented, exit not fully verified | Mobile suites + device test scaffolding landed; physical-device and coverage-gate exit checks open        |

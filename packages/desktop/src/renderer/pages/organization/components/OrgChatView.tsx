@@ -2702,9 +2702,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     <Peoples size={14} theme='outline' className='text-primary' />
                   </div>
                   <div className='flex flex-col gap-6px p-12px rounded-lg bg-[var(--color-bg-2)] border border-[var(--color-border-2)] text-sm max-w-[90%] shadow-sm'>
-                    <div className='text-xs font-mono text-t-tertiary px-2px'>
-                      Root CEO • Team Lineup Confirmation
-                    </div>
+                    <div className='text-xs font-mono text-t-tertiary px-2px'>Root CEO • Team Lineup Confirmation</div>
                     <div className='font-medium text-t-primary'>{activeAskLineup.question}</div>
                     <div className='flex flex-wrap gap-8px my-4px'>
                       {Array.isArray(activeAskLineup.suggestedMembers || activeAskLineup.members) &&
