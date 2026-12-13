@@ -399,5 +399,11 @@
     "work": "工作",
     "personal": "個人",
     "dev": "開發"
+  },
+  "a11y": {
+    "skipToMain": "跳到主要內容",
+    "sidebarNav": "側邊欄導航",
+    "mainContent": "主要內容",
+    "runCompleted": "執行已完成：{{status}}"
   }
 }

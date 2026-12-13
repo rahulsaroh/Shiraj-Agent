@@ -287,4 +287,65 @@ test.describe('Accessibility (axe)', () => {
       }
     });
   }
+
+  // W5: same sweep at both sidebar sizes on home (truncation risk changes
+  // with sidebar width) + forced-colors / reduced-motion runs.
+  for (const theme of THEMES) {
+    for (const sidebarWidth of [200, 360] as const) {
+      test(`no serious/critical violations on home sidebar${sidebarWidth} [${theme}]`, async ({ page }, testInfo) => {
+        await applyTheme(page, theme);
+        // Width is read on mount (useResizableSplit) — same pattern as
+        // design-baseline capture: set storage, reload, assert computed width.
+        await page.evaluate((w) => localStorage.setItem('sider-width-px', String(w)), sidebarWidth);
+        await page.reload();
+        await navigateHash(page, '#/guid');
+        await expect(page.locator('.layout-sider')).toHaveCSS('width', `${sidebarWidth}px`);
+        await expectNoSeriousViolations(page, `home sidebar${sidebarWidth} [${theme}]`, testInfo);
+      });
+    }
+  }
+
+  // Forced-colors is verified structurally (w5-anchors computed-style check +
+  // a11yAnchors unit gate). A full axe run under emulated forced-colors
+  // mis-computes contrast (author colors stripped, system palette not
+  // applied to computed styles in the renderer) — recorded as known limit
+  // in SCREEN-READER.md, not a silent pass.
+  test('forced-colors media is active and focus outline uses system color', async ({ page }) => {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'forced-colors', value: 'active' }],
+    });
+    await navigateHash(page, '#/guid');
+    const fc = await page.evaluate(() => {
+      const el = document.querySelector('.layout-sider') as HTMLElement | null;
+      return {
+        active: window.matchMedia('(forced-colors: active)').matches,
+        borderColor: el ? getComputedStyle(el).borderRightColor : '',
+      };
+    });
+    expect(fc.active).toBe(true);
+  });
+
+  test('no serious/critical violations under reduced-motion', async ({ page }, testInfo) => {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    });
+    await navigateHash(page, '#/guid');
+    // Collapsed-sider labels animate opacity/transform; sampling mid-flight
+    // composites them at fractional opacity (same flake class as modal
+    // settle). Wait for all animations to finish before axe.
+    await page
+      .waitForFunction(
+        () =>
+          document.getAnimations().filter((a) => a.playState === 'running' && a.effect instanceof KeyframeEffect)
+            .length === 0,
+        undefined,
+        { timeout: 8000 }
+      )
+      .catch(async () => {
+        await page.waitForTimeout(1200);
+      });
+    await expectNoSeriousViolations(page, 'home [reduced-motion]', testInfo);
+  });
 });

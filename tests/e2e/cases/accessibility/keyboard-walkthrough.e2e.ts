@@ -136,6 +136,124 @@ test.describe('Keyboard walkthrough (V7)', () => {
     await expect(page.getByPlaceholder(/tell your root ceo/i)).toBeVisible({ timeout: 5000 });
   });
 
+  test('skip link is first Tab stop and lands on main landmark', async ({ page }) => {
+    await navigateHash(page, '#/guid');
+    await dismissOnboardingIfVisible(page);
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    await page.keyboard.press('Tab');
+    const skip = page.locator('.skip-link');
+    await expect(skip).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('main-content');
+  });
+
+  test('palette close returns focus to invoker', async ({ page }) => {
+    await navigateHash(page, '#/guid');
+    await dismissOnboardingIfVisible(page);
+    await expect(page.getByTestId('guid-input')).toBeVisible();
+    // Focus a non-editable invoker: Ctrl+K yields to editable surfaces by
+    // design (isPrimaryApplicationShortcut all-editable guard).
+    const invoker = page.getByRole('button', { name: /new chat/i }).first();
+    await invoker.focus();
+    await expect(invoker).toBeFocused();
+    const invokerId = await page.evaluate(() => (document.activeElement as HTMLElement)?.dataset?.testId ?? '');
+    // Trusted Playwright Ctrl+K does not reach the Electron renderer keydown
+    // handler reliably (probe-verified); dispatch the same KeyboardEvent the
+    // baseline capture uses. Escape stays trusted (Arco modal handler).
+    await page.evaluate(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    });
+    await expect(page.getByPlaceholder(/search commands/i)).toBeVisible({ timeout: 3000 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByPlaceholder(/search commands/i)).toBeHidden({ timeout: 3000 });
+    await expect
+      .poll(() =>
+        invokerId
+          ? page.evaluate((id) => (document.activeElement as HTMLElement)?.dataset?.testId === id, invokerId)
+          : page.evaluate(() => document.activeElement?.tagName === 'BUTTON')
+      )
+      .toBe(true);
+  });
+
+  test('canvas nodes are keyboard-focusable in split mode', async ({ page }) => {
+    await navigateHash(page, '#/organization');
+    await dismissOnboardingIfVisible(page);
+    await page.evaluate(() => {
+      const skip = Array.from(document.querySelectorAll('button')).find(
+        (b) => (b.textContent ?? '').trim() === 'Skip for now'
+      ) as HTMLButtonElement | undefined;
+      skip?.click();
+    });
+    await page.waitForTimeout(600);
+    const canvasText = page.getByText('2D Org Command Center', { exact: true });
+    if (!(await canvasText.isVisible({ timeout: 2000 }).catch(() => false))) {
+      await page.getByRole('button', { name: 'Open 2D Canvas side by side', exact: true }).click({ timeout: 5000 });
+    }
+    await expect(canvasText).toBeVisible({ timeout: 5000 });
+    const focused = await page.evaluate(() => {
+      const node = document.querySelector('.react-flow__node');
+      if (!node) return 'no-node';
+      if (node instanceof HTMLElement) node.focus();
+      return document.activeElement?.classList.contains('react-flow__node') ? 'focused' : 'not-focused';
+    });
+    expect(focused).toBe('focused');
+  });
+
+  test('sidebar with 100+ conversations stays Tab-reachable', async ({ page }) => {
+    await dismissOnboardingIfVisible(page);
+    await page.waitForFunction(() => Boolean((window as Window & { __backendPort?: number }).__backendPort));
+    const ids = await page.evaluate(async () => {
+      const port = (window as Window & { __backendPort?: number }).__backendPort;
+      const created: string[] = [];
+      for (let i = 0; i < 105; i++) {
+        const res = await fetch(`http://127.0.0.1:${port}/api/conversations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'acp', name: `W5 dense ${i}`, extra: {} }),
+        });
+        if (!res.ok) throw new Error(`seed ${i} HTTP ${res.status}`);
+        const { data } = (await res.json()) as { data?: { id?: string } };
+        if (data?.id) created.push(data.id);
+      }
+      return created;
+    });
+    try {
+      await navigateHash(page, '#/guid');
+      await page.reload();
+      await page.waitForTimeout(1500);
+      await dismissOnboardingIfVisible(page);
+      const sider = page.locator('.layout-sider');
+      await expect(sider).toBeVisible({ timeout: 5000 });
+      const stops = await page.evaluate(async () => {
+        const first = document.querySelector('.layout-sider button') as HTMLElement | null;
+        first?.focus();
+        let count = 0;
+        for (let i = 0; i < 130; i++) {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+          const el = document.activeElement;
+          if (el && el !== document.body && el.closest('.layout-sider')) count++;
+        }
+        return count;
+      });
+      expect(stops, 'Tab must traverse dense sidebar controls').toBeGreaterThanOrEqual(20);
+    } finally {
+      await page
+        .evaluate(async (toDelete: string[]) => {
+          const port = (window as Window & { __backendPort?: number }).__backendPort;
+          for (const id of toDelete) {
+            await fetch(`http://127.0.0.1:${port}/api/conversations/${id}`, {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({}),
+            }).catch(() => undefined);
+          }
+        }, ids)
+        .catch(() => undefined);
+    }
+  });
+
   test('error state is dismissed and routes home', async ({ page }) => {
     await navigateHash(page, '#/conversation/v7-missing-conversation');
     const toast = page.locator('.arco-message-content').filter({

@@ -399,5 +399,11 @@
     "work": "Arbeit",
     "personal": "Privat",
     "dev": "Entwicklung"
+  },
+  "a11y": {
+    "skipToMain": "Zum Hauptinhalt springen",
+    "sidebarNav": "Seitennavigation",
+    "mainContent": "Hauptinhalt",
+    "runCompleted": "Lauf beendet: {{status}}"
   }
 }

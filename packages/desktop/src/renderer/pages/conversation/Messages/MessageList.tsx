@@ -165,7 +165,13 @@ const RunStatusChip: React.FC<{ status: 'stopped' | 'interrupted' | 'failed' }> 
   const { t } = useTranslation();
   const color = status === 'failed' ? 'red' : status === 'interrupted' ? 'orangered' : 'green';
   return (
-    <div className='flex items-center px-8px m-t-10px' data-testid='run-status-chip'>
+    <div
+      className='flex items-center px-8px m-t-10px'
+      data-testid='run-status-chip'
+      role='status'
+      aria-live='polite'
+      aria-label={t('common.a11y.runCompleted', { status: t(`messages.runStatus.${status}`) })}
+    >
       <Tag size='small' color={color} bordered>
         {t(`messages.runStatus.${status}`)}
       </Tag>

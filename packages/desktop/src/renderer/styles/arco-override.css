@@ -1017,6 +1017,31 @@ html.theme-crossfade *::after {
   font-variant-numeric: tabular-nums;
 }
 
+/* Forced colors (W5): Windows High Contrast strips author colors; keep borders/icons/focus legible via system colors. */
+@media (forced-colors: active) {
+  .skip-link {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  .arco-btn,
+  .arco-input-inner,
+  .arco-select-view,
+  .chat-filter-chip,
+  .layout-sider {
+    forced-color-adjust: auto;
+    border-color: CanvasText;
+  }
+  svg {
+    forced-color-adjust: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

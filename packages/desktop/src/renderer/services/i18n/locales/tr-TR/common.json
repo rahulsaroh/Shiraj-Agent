@@ -399,5 +399,11 @@
     "work": "İş",
     "personal": "Kişisel",
     "dev": "Geliştirme"
+  },
+  "a11y": {
+    "skipToMain": "Ana içeriğe atla",
+    "sidebarNav": "Kenar çubuğu gezinmesi",
+    "mainContent": "Ana içerik",
+    "runCompleted": "Çalışma tamamlandı: {{status}}"
   }
 }

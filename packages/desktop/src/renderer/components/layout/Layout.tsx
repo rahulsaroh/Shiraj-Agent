@@ -503,6 +503,9 @@ const Layout: React.FC<{
     >
       <NavigationHistoryProvider>
         <div className='app-shell flex flex-col size-full min-h-0'>
+          <a href='#main-content' className='skip-link'>
+            {t('common.a11y.skipToMain')}
+          </a>
           <Titlebar workspaceAvailable={workspaceAvailable} />
           {/* 移动端左侧边栏蒙板 / Mobile left sider backdrop */}
           {isMobile && !collapsed && (
@@ -519,44 +522,47 @@ const Layout: React.FC<{
               })}
               style={siderStyle}
             >
-              <ArcoLayout.Header
-                className={classNames(
-                  'flex items-center justify-start layout-sider-header',
-                  isMobile
-                    ? 'pt-8px pb-8px ps-18px pe-16px gap-12px layout-sider-header--mobile'
-                    : 'pt-6px pb-0 px-8px min-h-0',
-                  {
-                    'cursor-pointer group ': collapsed,
-                  }
-                )}
-              >
-                {isMobile && !collapsed && (
-                  <button
-                    type='button'
-                    className='app-titlebar__button app-titlebar__button--mobile'
-                    onClick={() => setCollapsed(true)}
-                    title='Collapse sidebar'
-                    aria-label='Collapse sidebar'
-                  >
-                    <SidebarIcon size={18} strokeWidth={2.5} />
-                  </button>
-                )}
-                {/* 侧栏折叠改由标题栏统一控制 / Sidebar folding handled by Titlebar toggle */}
-              </ArcoLayout.Header>
-              <ArcoLayout.Content className='pt-0 px-8px pb-0 layout-sider-content'>
-                {React.isValidElement(sider)
-                  ? React.cloneElement(
-                      sider as React.ReactElement<{ onSessionClick?: () => void; collapsed?: boolean }>,
-                      {
-                        onSessionClick: () => {
-                          cleanupSiderTooltips();
-                          if (isMobile) setCollapsed(true);
-                        },
-                        collapsed,
-                      }
-                    )
-                  : sider}
-              </ArcoLayout.Content>
+              {/* Arco Sider rejects role/aria-* props; wrapper div provides the navigation landmark (W5). */}
+              <div role='navigation' aria-label={t('common.a11y.sidebarNav')} className='flex min-h-0 flex-1 flex-col'>
+                <ArcoLayout.Header
+                  className={classNames(
+                    'flex items-center justify-start layout-sider-header',
+                    isMobile
+                      ? 'pt-8px pb-8px ps-18px pe-16px gap-12px layout-sider-header--mobile'
+                      : 'pt-6px pb-0 px-8px min-h-0',
+                    {
+                      'cursor-pointer group ': collapsed,
+                    }
+                  )}
+                >
+                  {isMobile && !collapsed && (
+                    <button
+                      type='button'
+                      className='app-titlebar__button app-titlebar__button--mobile'
+                      onClick={() => setCollapsed(true)}
+                      title='Collapse sidebar'
+                      aria-label='Collapse sidebar'
+                    >
+                      <SidebarIcon size={18} strokeWidth={2.5} />
+                    </button>
+                  )}
+                  {/* 侧栏折叠改由标题栏统一控制 / Sidebar folding handled by Titlebar toggle */}
+                </ArcoLayout.Header>
+                <ArcoLayout.Content className='pt-0 px-8px pb-0 layout-sider-content'>
+                  {React.isValidElement(sider)
+                    ? React.cloneElement(
+                        sider as React.ReactElement<{ onSessionClick?: () => void; collapsed?: boolean }>,
+                        {
+                          onSessionClick: () => {
+                            cleanupSiderTooltips();
+                            if (isMobile) setCollapsed(true);
+                          },
+                          collapsed,
+                        }
+                      )
+                    : sider}
+                </ArcoLayout.Content>
+              </div>
               {!isMobile &&
                 createSiderDragHandle({
                   className: 'z-20',
@@ -571,7 +577,12 @@ const Layout: React.FC<{
                 explorer column is a sibling of the route content, above the
                 per-conversation subtree → persists across same-project switches. */}
             <div ref={mainRowRef} className='relative flex flex-1 min-h-0 overflow-hidden'>
+              {/* Arco Content already renders <main>; id/tabIndex only —
+                  role='main' here produced duplicate-main axe findings. */}
               <ArcoLayout.Content
+                id='main-content'
+                aria-label={t('common.a11y.mainContent')}
+                tabIndex={-1}
                 className={'bg-1 layout-content flex flex-col min-h-0 flex-1'}
                 onClick={() => {
                   if (isMobile && !collapsed) setCollapsed(true);

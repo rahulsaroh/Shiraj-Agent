@@ -12,6 +12,12 @@
   animation: breathing 1.5s ease-in-out infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .badge-breathing .arco-badge-status-dot {
+    animation: none;
+  }
+}
+
 .tool-group-summary {
   margin: 4px 0;
   display: flex;

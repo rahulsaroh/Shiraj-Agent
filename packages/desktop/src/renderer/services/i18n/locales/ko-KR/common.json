@@ -399,5 +399,11 @@
     "work": "업무",
     "personal": "개인",
     "dev": "개발"
+  },
+  "a11y": {
+    "skipToMain": "메인 콘텐츠로 건너뛰기",
+    "sidebarNav": "사이드바 탐색",
+    "mainContent": "메인 콘텐츠",
+    "runCompleted": "실행 완료: {{status}}"
   }
 }

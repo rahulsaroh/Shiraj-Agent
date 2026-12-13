@@ -233,6 +233,24 @@
   }
 }
 
+/* Skip link (W5): first Tab stop; hidden until focused, then pinned top-start. */
+.skip-link {
+  position: absolute;
+  inset-inline-start: var(--space-2, 8px);
+  top: var(--space-2, 8px);
+  z-index: 10002;
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  border: 1px solid var(--border-base, CanvasText);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
 /* Message component positioning - center in conversation area (exclude left sider) */
 /* Use padding-inline-start offset while keeping inner message centered */
 .arco-message-wrapper {

@@ -399,5 +399,11 @@
     "work": "کار",
     "personal": "شخصی",
     "dev": "توسعه"
+  },
+  "a11y": {
+    "skipToMain": "پرش به محتوای اصلی",
+    "sidebarNav": "ناوبری کناری",
+    "mainContent": "محتوای اصلی",
+    "runCompleted": "اجرا به پایان رسید: {{status}}"
   }
 }

@@ -243,11 +243,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ visible, onClose
     setSelectedIndex(0);
   }, [search]);
 
-  // Focus input when opened
+  // Focus input when opened; remember the invoker so Escape/close returns
+  // focus there instead of dropping to <body> (W5 SR/keyboard pass).
+  const returnFocusRef = useRef<Element | null>(null);
   useEffect(() => {
     if (visible) {
+      returnFocusRef.current = document.activeElement;
       setSearch('');
       setSelectedIndex(0);
+    } else if (returnFocusRef.current instanceof HTMLElement) {
+      returnFocusRef.current.focus();
+      returnFocusRef.current = null;
     }
   }, [visible]);
 

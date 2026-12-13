@@ -399,5 +399,11 @@
     "work": "仕事",
     "personal": "個人",
     "dev": "開発"
+  },
+  "a11y": {
+    "skipToMain": "メインコンテンツへスキップ",
+    "sidebarNav": "サイドバーナビゲーション",
+    "mainContent": "メインコンテンツ",
+    "runCompleted": "実行完了：{{status}}"
   }
 }
