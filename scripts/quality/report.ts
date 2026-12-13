@@ -274,7 +274,10 @@ export function collectMetrics(): QualityMetrics {
   // component colors. Count hex only on lines that are not definitions.
   const countHardcodedHex = (content: string): number => {
     let total = 0;
-    for (const line of content.split(/\r?\n/)) {
+    // Strip block comments first: contrast-ratio documentation cites hex
+    // values that are not color usage.
+    const stripped = content.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const line of stripped.split(/\r?\n/)) {
       if (/--[\w-]+['"]?\s*:/.test(line)) continue;
       total += countMatches(line, /#[0-9a-fA-F]{3,8}\b/g);
     }
