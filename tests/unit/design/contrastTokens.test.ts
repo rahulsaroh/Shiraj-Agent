@@ -63,8 +63,16 @@ function notebookTokensFromTs(): Map<string, string> {
 }
 
 function resolve(tokens: Map<string, string>, name: string): Rgb {
-  const value = tokens.get(name);
+  let value = tokens.get(name);
   if (!value) throw new Error(`Token missing: ${name}`);
+  // Chase var() aliases (dark tokens now alias, e.g. --accent: var(--primary)).
+  let depth = 0;
+  let m: RegExpExecArray | null;
+  while ((m = /var\((--[\w-]+)\)/.exec(value)) && depth++ < 10) {
+    const inner = tokens.get(m[1]);
+    if (!inner) break;
+    value = value.replace(m[0], inner);
+  }
   return parseHex(value);
 }
 
