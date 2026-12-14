@@ -289,7 +289,7 @@ export async function clearMasterRoot(): Promise<void> {
 
 /**
  * Retrieves the organization master root, re-validating the stored value on every load.
- * If invalid, clears it, returns null (fail closed), and logs a warning.
+ * If invalid, returns null (fail closed) and preserves the configured path for retry.
  * The root_ceo fallback goes through the same validation and will not run if master_root
  * was explicitly set or cleared by the user.
  */
@@ -298,13 +298,9 @@ export async function getMasterRoot(): Promise<string | null> {
   if (inMemoryMasterRoot) {
     const val = validateCandidateMasterRoot(inMemoryMasterRoot);
     if (!val.valid || !val.canonical) {
-      console.warn(`[orgScope] Cached master root "${inMemoryMasterRoot}" is invalid (${val.reason}); clearing.`);
-      inMemoryMasterRoot = null;
-      if (isStorageAvailable()) {
-        try {
-          await getStorage().saveData('master_root', '', true);
-        } catch {}
-      }
+      console.warn(
+        `[orgScope] Cached master root "${inMemoryMasterRoot}" is unavailable (${val.reason}); failing closed.`
+      );
       return null;
     }
     inMemoryMasterRoot = val.canonical;
@@ -324,9 +320,7 @@ export async function getMasterRoot(): Promise<string | null> {
         inMemoryMasterRoot = val.canonical;
         return inMemoryMasterRoot;
       }
-      console.warn(`[orgScope] Stored master root "${saved}" is invalid (${val.reason}); clearing and failing closed.`);
-      inMemoryMasterRoot = null;
-      await getStorage().saveData('master_root', '', true);
+      console.warn(`[orgScope] Stored master root "${saved}" is unavailable (${val.reason}); failing closed.`);
       return null;
     }
 
@@ -335,21 +329,28 @@ export async function getMasterRoot(): Promise<string | null> {
       return null;
     }
 
-    // Fallback: check if root_ceo has an existing configured workspace (legacy migration only)
+    // Fallback: renderer writes master folder to hierarchy rootCeo
+    // ('aionui:org-hierarchy'); 'root_ceo' is a stale legacy mirror. Prefer live hierarchy.
+    const candidates: string[] = [];
+    const hierarchyRaw = await getStorage().loadData('aionui:org-hierarchy');
+    if (hierarchyRaw) {
+      const wp = JSON.parse(hierarchyRaw)?.rootCeo?.workspacePath;
+      if (typeof wp === 'string' && wp.trim()) candidates.push(wp.trim());
+    }
     const rootCeoRaw = await getStorage().loadData('root_ceo');
     if (rootCeoRaw) {
-      const parsed = JSON.parse(rootCeoRaw);
-      if (parsed?.workspacePath && typeof parsed.workspacePath === 'string') {
-        const candidate = parsed.workspacePath.trim();
-        const val = validateCandidateMasterRoot(candidate);
-        if (val.valid && val.canonical) {
-          inMemoryMasterRoot = val.canonical;
-          await getStorage().saveData('master_root', val.canonical, true);
-          await getStorage().saveData('master_root_configured', 'true', true);
-          return inMemoryMasterRoot;
-        } else {
-          console.warn(`[orgScope] Legacy root_ceo workspacePath "${candidate}" is invalid (${val.reason}); ignoring.`);
-        }
+      const wp = JSON.parse(rootCeoRaw)?.workspacePath;
+      if (typeof wp === 'string' && wp.trim()) candidates.push(wp.trim());
+    }
+    for (const candidate of candidates) {
+      const val = validateCandidateMasterRoot(candidate);
+      if (val.valid && val.canonical) {
+        inMemoryMasterRoot = val.canonical;
+        await getStorage().saveData('master_root', val.canonical, true);
+        await getStorage().saveData('master_root_configured', 'true', true);
+        return inMemoryMasterRoot;
+      } else {
+        console.warn(`[orgScope] root_ceo workspacePath "${candidate}" is invalid (${val.reason}); ignoring.`);
       }
     }
   } catch {

@@ -219,7 +219,7 @@ export function buildDenseOrgFixture(seed = 20261213): DenseOrgFixture {
   };
 
   const chatConversation = buildChatContentConversation(now);
-  const interruptedConversation = buildInterruptedConversation(now, departments[0]!.id, departments[0]!.teams[0]!.id);
+  const interruptedConversation = buildInterruptedConversation(now);
   const conversations: OrgConversation[] = [
     chatConversation,
     interruptedConversation,
@@ -364,7 +364,7 @@ export function buildChatContentConversation(now: number): OrgConversation {
     {
       id: 'stress-chat-a2',
       sender: 'Root CEO',
-      role: 'assistant',
+      role: 'system',
       content: 'Error: backend request failed with HTTP 500 (fixture error card)',
       timestamp: now + 2,
     },
@@ -372,7 +372,7 @@ export function buildChatContentConversation(now: number): OrgConversation {
       id: 'stress-chat-a3',
       sender: 'Root CEO',
       role: 'assistant',
-      content: 'Halted: fixture interrupted mid-stream',
+      content: 'The next response arrives in short chunks before the final summary.',
       timestamp: now + 3,
     },
   ];
@@ -395,16 +395,13 @@ export function buildChatContentConversation(now: number): OrgConversation {
 }
 
 /** Interrupted-run fixture: last message is a halted error → resume affordance shows. */
-function buildInterruptedConversation(now: number, departmentId: string, teamId: string): OrgConversation {
+function buildInterruptedConversation(now: number): OrgConversation {
   return {
     id: 'stress-interrupted-conv',
     title: 'Interrupted run (resume affordance)',
-    projectId: 'stress-project-0',
-    departmentId,
-    teamId,
-    type: 'team_execution',
+    type: 'ceo_directive',
     sourceNodeId: 'root-ceo',
-    targetNodeId: departmentId,
+    targetNodeId: 'root-ceo',
     timestamp: now,
     messages: [
       { id: 'stress-int-u1', sender: 'You', role: 'user', content: 'Run the long task', timestamp: now },
@@ -412,7 +409,7 @@ function buildInterruptedConversation(now: number, departmentId: string, teamId:
       {
         id: 'stress-int-a2',
         sender: 'Root CEO',
-        role: 'assistant',
+        role: 'system',
         content: 'Halted: connection lost mid-stream',
         timestamp: now + 2,
       },

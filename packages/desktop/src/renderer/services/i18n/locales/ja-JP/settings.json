@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "組織チャットの保持日数",
+  "orgChatRetentionDescription": "指定日数を過ぎた非アクティブな組織とワークスペースのチャットを完全に削除します。0 は無期限です。",
   "extensionTabNotFound": "拡張機能の設定タブが見つかりません。",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

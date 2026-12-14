@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "Зберігання чатів організації (дні)",
+  "orgChatRetentionDescription": "Неактивні чати організації та робочого простору назавжди видаляються після цього строку. Введіть 0, щоб зберігати всі чати.",
   "extensionTabNotFound": "Вкладку налаштувань розширення не знайдено.",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

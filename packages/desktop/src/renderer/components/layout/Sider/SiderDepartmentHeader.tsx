@@ -6,14 +6,14 @@
 
 import React from 'react';
 import { Button, Dropdown, Menu, Tooltip } from '@arco-design/web-react';
-import { Down, Folder, MessageOne, MoreOne, Peoples, Right } from '@icon-park/react';
+import { Attention, Down, Folder, MessageOne, MoreOne, Peoples, Right } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
 import type { OrgDepartmentNode, OrgNodeStatus } from '@/types/organization';
 import { ORG_THEME_PALETTE } from '@/renderer/pages/organization/utils/orgTheme';
 
-export type DepartmentRowAction = 'edit' | 'set-folder' | 'add-project' | 'add-team';
+export type DepartmentRowAction = 'edit' | 'set-folder' | 'add-project' | 'add-team' | 'merge';
 
 type SiderDepartmentHeaderProps = {
   department: OrgDepartmentNode;
@@ -67,6 +67,11 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
           {newHeadChatLabel}
         </Menu.Item>
       )}
+      {isDuplicate && (
+        <Menu.Item key='merge' onClick={() => onAction('merge')}>
+          {t('team.organization.mergeAction')}
+        </Menu.Item>
+      )}
       <Menu.Item key='edit' onClick={() => onAction('edit')}>
         {t('team.organization.editDepartment', { defaultValue: 'Edit Department' })}
       </Menu.Item>
@@ -106,28 +111,15 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
 
   return (
     <div
-      role='button'
-      tabIndex={0}
-      onClick={(e) => {
-        e.stopPropagation();
-        onOpenChat();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          e.stopPropagation();
-          onOpenChat();
-        }
-      }}
       className={classNames(
-        'group flex items-center justify-between px-10px py-7px cursor-pointer transition-colors text-xs select-none min-h-34px',
+        'group flex flex-wrap items-center justify-between gap-1 px-10px py-7px transition-colors text-xs select-none min-h-34px',
         isExpanded && 'border-b border-[var(--color-border-2)]/75',
         isSelected
           ? 'bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-t-primary shadow-[inset_2px_0_0_var(--primary)]'
           : 'hover:bg-fill-2/60 text-t-primary'
       )}
     >
-      <div className='flex items-center gap-6px min-w-0 flex-1 mr-6px'>
+      <div className='flex min-w-0 flex-auto basis-1/2 items-center gap-6px'>
         <span
           role='button'
           tabIndex={0}
@@ -160,32 +152,41 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
           }}
         />
         <Tooltip {...siderTooltipProps} content={department.name} position='right'>
-          <span
-            className='font-semibold truncate text-xs text-t-primary'
+          <Button
+            type='text'
+            size='mini'
+            className='min-w-0 !h-auto !p-0 !text-t-primary'
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenChat();
+            }}
             aria-label={t('team.organization.openDepartmentChat', {
               defaultValue: 'Open chat with {{name}}',
               name: department.name,
             })}
           >
-            {department.name}
-          </span>
+            <span className='block truncate text-xs font-semibold'>{department.name}</span>
+          </Button>
         </Tooltip>
+      </div>
+      <div className='ms-auto flex shrink-0 items-center gap-4px'>
         {isDuplicate && (
           <Tooltip
             {...siderTooltipProps}
             content={t('team.organization.possibleDuplicate', { defaultValue: 'Possible duplicate name' })}
             position='top'
           >
-            <span
-              className='text-xs px-4px py-1px rounded-full bg-warning/15 text-warning font-medium shrink-0'
+            <Button
+              type='text'
+              size='mini'
+              className='shrink-0 !rounded-full !border-warning/50 !bg-fill-2 !text-warning'
               data-testid='duplicate-badge'
-            >
-              {t('team.organization.possibleDuplicateShort', { defaultValue: 'Dupe' })}
-            </span>
+              aria-label={`${t('team.organization.possibleDuplicate')} · ${t('team.organization.mergeAction')}`}
+              icon={<Attention aria-hidden='true' />}
+              onClick={() => onAction('merge')}
+            />
           </Tooltip>
         )}
-      </div>
-      <div className='flex items-center gap-4px shrink-0'>
         {onToggleSubTab && (
           <div className='flex items-center bg-[var(--bg-2)] border border-[var(--color-border-2)] rounded-6px p-1px shrink-0'>
             {subTabs.map((tab) => {

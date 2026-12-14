@@ -940,7 +940,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
             onClick={() => setAllMembersVisible(true)}
             title={`${t('team.allMembers', { defaultValue: 'All members' })} (${organizationMembers.length})`}
           >
-            <span className='text-t-secondary'>{t('team.allMembers', { defaultValue: 'All members' })}</span>
+            <span className='text-t-secondary'>{t('team.allMembers', { defaultValue: 'All members' })}</span>{' '}
             <span className='ml-2px text-xs tabular-nums text-t-tertiary'>
               {formatNumber(organizationMembers.length, undefined, { notation: 'compact' })}
             </span>
@@ -1247,7 +1247,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                       onToggleExpand={() => toggleDept(dept.id)}
                       onToggleSubTab={activeFilter === 'active' ? undefined : (tab) => setDeptSubTab(dept.id, tab)}
                       onAction={(action: DepartmentRowAction) => {
-                        if (action === 'edit' || action === 'set-folder') {
+                        if (action === 'edit' || action === 'set-folder' || action === 'merge') {
                           handleOpenEntityEdit('department', dept, { departmentId: dept.id });
                           return;
                         }

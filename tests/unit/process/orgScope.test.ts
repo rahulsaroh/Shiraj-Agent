@@ -120,6 +120,30 @@ describe('Phase 1: OrgScope & Master Root Hardening', () => {
   });
 
   describe('resolveEffectiveScope enforcement', () => {
+    it.each([false, true])('recovers a temporarily unavailable master root (cached: %s)', async (cached) => {
+      const canonical = fs.realpathSync(validDir);
+      const storage = OrgStorageService.getInstance();
+      const state = new Map([
+        ['master_root', canonical],
+        ['master_root_configured', 'true'],
+      ]);
+      const load = vi.spyOn(storage, 'loadData').mockImplementation(async (key) => state.get(key) ?? null);
+      const save = vi.spyOn(storage, 'saveData').mockImplementation(async (key, value) => {
+        state.set(key, value);
+        return true;
+      });
+      try {
+        if (cached) await getMasterRoot();
+        fs.rmdirSync(validDir);
+        await expect(resolveEffectiveScope()).rejects.toThrow(/No organization master root is configured/);
+        fs.mkdirSync(validDir);
+        await expect(resolveEffectiveScope()).resolves.toBe(canonical);
+      } finally {
+        load.mockRestore();
+        save.mockRestore();
+      }
+    });
+
     it('allows an explicitly granted external department and keeps neighboring folders out of scope', async () => {
       setMasterRootForTesting(validDir);
       const external = fs.realpathSync(fs.mkdtempSync(path.join(tempRoot, 'department-')));

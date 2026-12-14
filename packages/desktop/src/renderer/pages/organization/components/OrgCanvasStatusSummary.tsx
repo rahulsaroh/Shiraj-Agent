@@ -18,7 +18,7 @@ export const OrgCanvasStatusSummary: React.FC<OrgCanvasStatusSummaryProps> = mem
   return (
     <div className='flex min-w-0 max-w-fit flex-col gap-4px rounded-10px border border-b-base/60 bg-2/80 p-8px select-none'>
       <span className='font-bold text-xs text-t-secondary uppercase tracking-wider font-mono'>
-        {t('team.organization.legendTitle', { defaultValue: 'Status' })}
+        {t('common.status')}
       </span>
       <div className='flex items-center gap-x-10px gap-y-4px text-xs font-medium [overflow-wrap:anywhere]'>
         <div className='flex items-center gap-5px'>

@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "Conservación de chats de organización (días)",
+  "orgChatRetentionDescription": "Elimina permanentemente los chats inactivos de la organización y del espacio de trabajo tras este plazo. Introduce 0 para conservarlos todos.",
   "extensionTabNotFound": "No se encontró la pestaña de configuración de la extensión.",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

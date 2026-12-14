@@ -561,6 +561,8 @@
   display: flex;
   gap: 8px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: 100%;
   padding: 10px 12px 12px;
   box-sizing: border-box;

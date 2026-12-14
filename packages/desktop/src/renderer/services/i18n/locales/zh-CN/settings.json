@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "组织聊天保留天数",
+  "orgChatRetentionDescription": "超过此天数后永久删除不活跃的组织和工作区聊天。输入 0 保留所有聊天。",
   "extensionTabNotFound": "未找到扩展设置标签页。",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

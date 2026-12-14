@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "Conservation des discussions de l’organisation (jours)",
+  "orgChatRetentionDescription": "Supprime définitivement les discussions inactives de l’organisation et de l’espace de travail après ce délai. Saisissez 0 pour toutes les conserver.",
   "extensionTabNotFound": "Onglet des paramètres de l’extension introuvable.",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

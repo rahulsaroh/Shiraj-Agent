@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "Retenção de conversas da organização (dias)",
+  "orgChatRetentionDescription": "Exclui permanentemente conversas inativas da organização e do espaço de trabalho após esse período. Digite 0 para manter todas.",
   "extensionTabNotFound": "Aba de configurações da extensão não encontrada.",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

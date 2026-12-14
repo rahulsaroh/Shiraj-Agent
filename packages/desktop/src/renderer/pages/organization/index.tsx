@@ -14,7 +14,12 @@ import { ipcBridge } from '@/common';
 import TeamPage from '@renderer/pages/team/TeamPage';
 import { ResizableChatPane, useResizableSplit } from '@renderer/hooks/ui/useResizableSplit';
 import OrganizationCanvasView from './OrganizationCanvasView';
-import OrgChatView from './components/OrgChatView';
+import OrgChatView, { OrgChatErrorPanel } from './components/OrgChatView';
+import {
+  dedupeOrganizationError,
+  ORGANIZATION_ERROR_EVENT,
+  type OrganizationErrorNotification,
+} from '@/renderer/components/chat/chatError';
 import { OrgCommandCenter } from './commandCenter';
 import { OrgMasterFolderModal } from './components/OrgMasterFolderModal';
 import { OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states';
@@ -83,6 +88,8 @@ export const OrganizationPage: React.FC = () => {
     setSelectedConversationId,
     closeOpenConversation,
     recordTeamChatPrompt,
+    openChatError,
+    clearOpenChatError,
   } = useOrgStore();
   const { t } = useTranslation();
   const selectedChat = conversations.find((chat) => chat.id === selectedConversationId);
@@ -90,6 +97,15 @@ export const OrganizationPage: React.FC = () => {
     .flatMap((department) => flattenTeams(department.teams))
     .find((team) => team.id === (selectedChat?.teamId || selectedTeamId));
   const [masterModalDismissed, setMasterModalDismissed] = useState(false);
+  const [actionError, setActionError] = useState<OrganizationErrorNotification | null>(null);
+  React.useEffect(() => {
+    const handleError = (event: Event) => {
+      const detail = (event as CustomEvent<OrganizationErrorNotification>).detail;
+      setActionError((current) => dedupeOrganizationError(current, detail.payload, detail.onRetry, detail.occurredAt));
+    };
+    window.addEventListener(ORGANIZATION_ERROR_EVENT, handleError);
+    return () => window.removeEventListener(ORGANIZATION_ERROR_EVENT, handleError);
+  }, []);
   const [hasMountedCanvas, setHasMountedCanvas] = useState(() => orgViewMode === 'canvas' || orgViewMode === 'split');
   const { splitRatio, dragHandle } = useResizableSplit({
     defaultWidth: 50,
@@ -154,8 +170,25 @@ export const OrganizationPage: React.FC = () => {
   const isSideBySideMultiChat = validOpenConversationIds.length > 1;
 
   return (
-    <>
-      <div className='flex size-full min-h-0 overflow-hidden'>
+    <div className='flex size-full min-h-0 flex-col'>
+      <OrgChatErrorPanel
+        error={actionError?.payload ?? openChatError}
+        count={actionError?.count ?? 1}
+        onRetry={
+          actionError?.onRetry
+            ? () => {
+                clearOpenChatError();
+                actionError.onRetry?.();
+                setActionError((current) => (current === actionError ? null : current));
+              }
+            : undefined
+        }
+        onDismiss={() => {
+          setActionError(null);
+          clearOpenChatError();
+        }}
+      />
+      <div className='flex min-h-0 flex-1 overflow-hidden'>
         {isCommandCenter && (
           <div className='flex-1 h-full min-w-0'>
             <OrgCommandCenter />
@@ -163,7 +196,10 @@ export const OrganizationPage: React.FC = () => {
         )}
         {showChatPane && (
           <div
-            className={isSplitView ? 'relative h-full min-w-0 shrink-0' : 'flex-1 h-full min-w-0'}
+            data-testid='org-chat-pane'
+            className={
+              isSplitView ? 'relative h-full min-w-0 shrink-0 overflow-hidden' : 'flex-1 h-full min-w-0 overflow-hidden'
+            }
             style={isSplitView ? { width: `${splitRatio}%` } : undefined}
           >
             {isSideBySideMultiChat ? (
@@ -260,7 +296,7 @@ export const OrganizationPage: React.FC = () => {
         onClose={() => setMasterModalDismissed(true)}
         mandatory={true}
       />
-    </>
+    </div>
   );
 };
 

@@ -220,9 +220,10 @@ const SURFACES: Surface[] = [
       // The split-toggle lives in the CEO chat header; enter that chat first
       // (same flow as the org-chat surface).
       await clickCeoEntry(page);
-      // Command Center button lives in the canvas toolbar — enter split mode first.
+      // Command Center is a view option in the canvas toolbar.
       await ensureSplitCanvas(page);
-      await page.getByRole('button', { name: 'Command Center', exact: true }).click({ timeout: 5000 });
+      const commandCenter = page.getByRole('radio', { name: 'Command Center', exact: true });
+      await page.locator('label').filter({ has: commandCenter }).click({ timeout: 5000 });
       await page.waitForTimeout(1500);
       await expect(page.getByText('No tasks yet', { exact: true })).toBeVisible({ timeout: 5000 });
     },

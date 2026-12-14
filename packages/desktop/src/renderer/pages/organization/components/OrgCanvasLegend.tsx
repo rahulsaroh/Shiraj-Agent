@@ -6,6 +6,19 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { OrgEmptyState } from '@/renderer/components/org-states';
+
+export const OrgCanvasEmptyState: React.FC<{ hasContent: boolean; onSeed: () => void }> = ({ hasContent, onSeed }) => {
+  const { t } = useTranslation();
+  if (hasContent) return null;
+  return (
+    <OrgEmptyState
+      title={t('common.orgStates.canvasEmptyTitle')}
+      description={t('common.orgStates.canvasEmptyDescription')}
+      primaryAction={{ label: t('common.orgStates.canvasSeed'), onClick: onSeed }}
+    />
+  );
+};
 
 export const OrgCanvasLegend: React.FC = () => {
   const { t } = useTranslation();

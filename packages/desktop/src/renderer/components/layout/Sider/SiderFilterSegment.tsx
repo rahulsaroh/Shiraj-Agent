@@ -36,7 +36,7 @@ export const SiderFilterSegment: React.FC<SiderFilterSegmentProps> = ({
 
   return (
     <div
-      className='flex items-center gap-6px w-full select-none overflow-x-auto px-2px py-2px'
+      className='flex min-w-0 max-w-full flex-nowrap items-center gap-6px w-full select-none overflow-x-auto px-2px py-2px'
       role='group'
       aria-label={t('team.organization.filterAria', { defaultValue: 'Filter departments, teams, projects' })}
     >
@@ -56,7 +56,10 @@ export const SiderFilterSegment: React.FC<SiderFilterSegmentProps> = ({
             >
               <span className='capitalize leading-none'>{opt.label}</span>
               {(opt.key === 'active' || (opt.count > 0 && !isSelected)) && (
-                <span className='text-xs leading-none opacity-65 tabular-nums'>{opt.count}</span>
+                <>
+                  {' '}
+                  <span className='text-xs leading-none text-t-secondary tabular-nums'>{opt.count}</span>
+                </>
               )}
             </Button>
           </Tooltip>

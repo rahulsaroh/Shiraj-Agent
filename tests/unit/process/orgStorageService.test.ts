@@ -19,6 +19,17 @@ describe('OrgStorageService', () => {
     expect(loaded).toBe(payload);
   });
 
+  it('round-trips conversation history larger than the general storage limit', async () => {
+    const key = 'aionui:org-conversations';
+    const payload = JSON.stringify([{ messages: [{ content: 'a'.repeat(10 * 1024 * 1024) }] }]);
+    expect(await service.saveData(key, payload)).toBe(true);
+    expect(await service.loadData(key)).toBe(payload);
+  });
+
+  it('still rejects oversized values for other organization keys', async () => {
+    expect(await service.saveData('aionui:org-test-key', 'a'.repeat(10 * 1024 * 1024 + 1))).toBe(false);
+  });
+
   it('returns null for missing key', async () => {
     const loaded = await service.loadData('non-existent-key');
     expect(loaded).toBeNull();

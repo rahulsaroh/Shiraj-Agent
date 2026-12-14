@@ -104,8 +104,9 @@ test('capture design baseline', async ({ page }) => {
               scale: 'css',
             });
           } catch (error) {
-            console.error(name, error);
-            failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+            const failure = `${name}: ${error instanceof Error ? error.message : String(error)}`;
+            console.error(failure);
+            failures.push(failure);
           } finally {
             await page.keyboard.press('Escape');
             await page.mouse.move(width - 5, 45);
@@ -140,19 +141,13 @@ test('capture design baseline', async ({ page }) => {
         await screenshot('workplace', 'conversation', async () => {
           if (!conversationId) throw new Error('Conversation could not be seeded');
           await navigate(page, `#/conversation/${conversationId}`);
-          await expect(page.getByTestId('single-chat-empty-state')).toBeVisible({ timeout: 5000 });
+          await expect(page.getByTestId('single-chat-empty-state')).toBeVisible();
         });
         await screenshot('workplace', 'team', async () => {
           if (!teamId) throw new Error('Team could not be seeded');
           await navigate(page, `#/team/${teamId}`);
           await expect(page.getByText('Baseline team', { exact: true }).last()).toBeVisible({ timeout: 3000 });
         });
-        await screenshot('app', 'error', async () => {
-          await navigate(page, '#/conversation/baseline-missing');
-          await expect(page.getByText('Conversation not found or has been deleted')).toBeVisible({ timeout: 3000 });
-        });
-
-        await expect(page.getByText('Conversation not found or has been deleted')).toBeHidden();
         await screenshot('organization', 'organization-ceo-chat', async () => {
           await navigate(page, '#/organization');
           const skipFolder = page.getByRole('button', { name: 'Skip for now', exact: true });
@@ -167,15 +162,49 @@ test('capture design baseline', async ({ page }) => {
             await ceoCard.click({ timeout: 3000 });
           }
           await expect(ceoInput).toBeVisible({ timeout: 3000 });
-          await expect(skipFolder).toBeHidden({ timeout: 3000 });
+          if (await skipFolder.isVisible()) await skipFolder.click();
+          await expect(page.locator('button[title^="All members ("]')).toHaveText(/^All members\s+\d+$/);
+          await expect(skipFolder).toBeHidden();
           await expect(page.locator('.arco-message-content')).toHaveCount(0);
         });
+        await screenshot('app', 'error', async () => {
+          await expect(page.locator('.arco-message-content')).toHaveCount(0);
+          await page.evaluate(() => {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              window.dispatchEvent(
+                new CustomEvent('aionui:organization-error', {
+                  detail: {
+                    payload: '503 Service Unavailable',
+                    occurredAt: Date.now(),
+                    onRetry: () => {
+                      document.body.dataset.captureRetried = 'true';
+                    },
+                  },
+                })
+              );
+            }
+          });
+          const error = page.getByRole('alert').filter({ hasText: 'Occurrences: 3' });
+          await expect(error).toHaveCount(1);
+          await expect(error.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+        });
+        const retry = page.getByRole('alert').getByRole('button', { name: 'Retry', exact: true });
+        if (await retry.isVisible()) {
+          await retry.click();
+          await expect(page.locator('body')).toHaveAttribute('data-capture-retried', 'true');
+          await expect(retry).toBeHidden();
+          await page.evaluate(() => {
+            delete document.body.dataset.captureRetried;
+          });
+        }
         await screenshot('organization', 'organization-canvas', async () => {
           await page.getByText('Organization Canvas', { exact: true }).first().click({ timeout: 3000 });
           await expect(page.getByText('2D Org Command Center', { exact: true })).toBeVisible({ timeout: 3000 });
+          await expect(page.locator('.org-canvas-container .react-flow__node-rootCeo')).toBeVisible();
+          await expect(page.getByText('Your organization canvas is empty', { exact: true })).toHaveCount(0);
         });
         await screenshot('organization', 'command-center', async () => {
-          await page.getByRole('button', { name: 'Command Center', exact: true }).click({ timeout: 3000 });
+          await page.getByText('Command Center', { exact: true }).click({ timeout: 3000 });
           await expect(page.getByText('No tasks yet', { exact: true })).toBeVisible({ timeout: 3000 });
         });
 

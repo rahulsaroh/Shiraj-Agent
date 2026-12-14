@@ -4,6 +4,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+.org-canvas-container {
+  container-type: inline-size;
+}
+
+.org-canvas-minimap svg {
+  display: block;
+  width: clamp(8rem, 20cqw, 12rem);
+  height: auto;
+}
+
+.org-canvas-minimap .react-flow__minimap-node {
+  vector-effect: non-scaling-stroke;
+}
+
+@container (width < 24rem) {
+  .org-canvas-minimap {
+    display: none;
+  }
+}
+
 /* Keyframe animations for live working glow and upward propagation */
 
 @keyframes pulseWorkingGlow {

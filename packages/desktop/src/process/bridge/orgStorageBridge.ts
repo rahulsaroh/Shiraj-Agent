@@ -8,7 +8,7 @@ import { ipcMain } from 'electron';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('orgStorageBridge');
 import type { OrgAgentMember, OrgProject, OrgStorageBundle } from '@/types/organization';
-import { orgStorageService, isValidOrgStorageKey, MAX_STORAGE_VALUE_BYTES } from '../services/org/orgStorageService';
+import { orgStorageService, isValidOrgStorageKey, isOrgStorageValueTooLarge } from '../services/org/orgStorageService';
 
 export function registerOrgStorageBridge(): void {
   ipcMain.handle('org:saveData', async (_event, params: { key: string; value: string }): Promise<boolean> => {
@@ -24,8 +24,8 @@ export function registerOrgStorageBridge(): void {
         console.error('[OrgStorageBridge] Rejected unwhitelisted storage key:', params.key);
         return false;
       }
-      if (Buffer.byteLength(params.value, 'utf8') > MAX_STORAGE_VALUE_BYTES) {
-        console.error('[OrgStorageBridge] Value exceeds 10 MB limit for saveData key:', params.key);
+      if (isOrgStorageValueTooLarge(params.key, params.value)) {
+        console.error('[OrgStorageBridge] Value exceeds storage limit for saveData key:', params.key);
         return false;
       }
       return await orgStorageService.saveData(params.key, params.value, false);

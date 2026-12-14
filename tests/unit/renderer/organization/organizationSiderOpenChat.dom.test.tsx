@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { OrgHierarchy, OrgProject } from '@/types/organization';
 
@@ -207,7 +207,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
 
     renderSider();
 
-    expect(screen.getByRole('button', { name: 'Active0' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Active 0' })).toHaveTextContent('Active 0');
     expect(screen.queryByLabelText('Open chat with Engineering')).toBeNull();
   });
 
@@ -223,7 +223,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
 
     renderSider();
 
-    expect(screen.getByRole('button', { name: 'Active1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Active 1' })).toHaveTextContent('Active 1');
     expect(screen.getByLabelText('Open chat with Project One')).toBeInTheDocument();
     expect(screen.queryByText('Untouched Project')).toBeNull();
   });
@@ -232,6 +232,22 @@ describe('OrganizationSiderContent openChat wiring', () => {
     renderSider();
     fireEvent.click(screen.getByLabelText('Open chat with Engineering'));
     expect(openChatMock).toHaveBeenCalledWith({ type: 'department_head', id: 'dept-1' });
+  });
+
+  it('opens the department merge form from a visible duplicate warning', () => {
+    const hierarchy = makeHierarchy();
+    const department = hierarchy.departments[0]!;
+    storeState.hierarchy = {
+      ...hierarchy,
+      departments: [department, { ...department, id: 'dept-duplicate', teams: [] }],
+    };
+    storeState.members = [];
+
+    renderSider();
+    const [warning] = screen.getAllByTestId('duplicate-badge');
+    expect(warning).toBeVisible();
+    fireEvent.click(warning);
+    expect(within(screen.getByRole('dialog')).getByText('Merge into another department')).toBeVisible();
   });
 
   it('starts with department chats and team details collapsed after reopening the department', () => {
@@ -563,9 +579,11 @@ describe('OrganizationSiderContent openChat wiring', () => {
 });
 
 describe('OrgChatErrorPanel', () => {
-  it('renders the inline error with the store error text', () => {
+  it('preserves the store error in the inline card diagnostics', () => {
     render(<OrgChatErrorPanel error='Agent could not be resolved' onDismiss={vi.fn()} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not open this chat: Agent could not be resolved');
+    const error = screen.getByRole('alert');
+    fireEvent.click(within(error).getByText('common.error_details'));
+    expect(within(error).getByText('Agent could not be resolved')).toBeVisible();
   });
 
   it('renders nothing when there is no error', () => {

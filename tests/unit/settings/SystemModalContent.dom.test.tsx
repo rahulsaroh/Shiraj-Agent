@@ -31,6 +31,8 @@ const clientBusinessSettingsMocks = vi.hoisted(() => ({
 const setOrgAgentTimeoutMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/renderer/pages/organization/store/useOrgStore', () => ({
+  getOrgChatRetentionDays: () => 0,
+  setOrgChatRetentionDays: vi.fn(),
   useOrgStore: () => ({ orgAgentTimeoutSeconds: 45, setOrgAgentTimeoutSeconds: setOrgAgentTimeoutMock }),
 }));
 

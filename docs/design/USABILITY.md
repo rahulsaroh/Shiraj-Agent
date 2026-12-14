@@ -7,6 +7,8 @@
 
 ## Method
 
+The targeted visual review still needs two real participants. For each of the five tasks below, record the participant's completion time, any hesitation over 10 seconds, the steps that led to it, and whether it recurred on a second attempt. Seed 150 conversations before task 3 and use a test profile with a recoverable model error and a pending approval. No participant timings have been collected for this review.
+
 Five-task script run by me (agent, not a representative user) on a fresh profile, recording time-to-complete and every hesitation. Tasks:
 
 1. First-run setup (skip onboarding, confirm a chat route lands)
@@ -92,7 +94,7 @@ Re-run `bun scripts/design/capture.ts` after the uncommitted `TodayPage.tsx` i18
 ## Exit criteria (W6)
 
 - [ ] `USABILITY.md` written with data and fixes — **done** (this file)
-- [x] Every double-hit friction point fixed — none found by expert run; logged instead
+- [ ] Fix friction that costs either participant more than 10 seconds twice. This remains pending participant sessions.
 - [ ] Reference review gaps closed or logged — **deferred** (no reference environment)
 - [ ] Re-capture + regenerate baselines — pending commit of TodayPage fix
 

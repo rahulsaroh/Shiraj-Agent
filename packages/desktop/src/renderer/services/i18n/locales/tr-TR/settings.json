@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "Kuruluş sohbetlerini saklama süresi (gün)",
+  "orgChatRetentionDescription": "Bu süre boyunca etkin olmayan kuruluş ve çalışma alanı sohbetleri kalıcı olarak silinir. Tüm sohbetleri saklamak için 0 girin.",
   "extensionTabNotFound": "Uzantı ayarları sekmesi bulunamadı.",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

@@ -39,7 +39,7 @@ import ProjectNode from './components/ProjectNode';
 import SharedMemberNode from './components/SharedMemberNode';
 import SharedMemberHeaderNode from './components/SharedMemberHeaderNode';
 import OrgCanvasTitleBlock from './components/OrgCanvasTitleBlock';
-import OrgCanvasLegend from './components/OrgCanvasLegend';
+import OrgCanvasLegend, { OrgCanvasEmptyState } from './components/OrgCanvasLegend';
 import OrgCanvasStatusSummary from './components/OrgCanvasStatusSummary';
 import { layoutOrgChart } from './utils/layoutOrgChart';
 import { createDepartmentShell, flattenTeams } from './utils/orgCoherence';
@@ -51,7 +51,6 @@ import { computeLifecycleStatus } from './utils/orgTheme';
 import { belongsToProjectRoster, listOrganizationTeammates, listProjectTeamMembers } from './utils/orgRoster';
 import { buildOrgDirectory, computeOrgDirectorySignature, renderOrgDirectoryMarkdown } from './utils/orgDirectory';
 import { useOrgStore } from './store/useOrgStore';
-import { OrgEmptyState } from '@/renderer/components/org-states';
 import { ipcBridge } from '@/common';
 import type { OrgProject, RootCEO, OrgAgentMember } from '@/types/organization';
 
@@ -878,20 +877,10 @@ const CanvasInner: React.FC = () => {
         <OrgCanvasStatusSummary counts={statusCounts} />
       </div>
 
-      {hierarchy.departments.length === 0 && (
-        <OrgEmptyState
-          title={t('common.orgStates.canvasEmptyTitle')}
-          description={t('common.orgStates.canvasEmptyDescription')}
-          primaryAction={{
-            label: t('team.organization.talkToRootCeo', { defaultValue: 'Talk to Root CEO' }),
-            onClick: () => handleDispatchToCeo(hierarchy.rootCeo),
-          }}
-          secondaryAction={{
-            label: t('common.orgStates.canvasSeed'),
-            onClick: () => setIsSeedModalOpen(true),
-          }}
-        />
-      )}
+      <OrgCanvasEmptyState
+        hasContent={Boolean(hierarchy.rootCeo) || hierarchy.departments.length > 0}
+        onSeed={() => setIsSeedModalOpen(true)}
+      />
 
       <ReactFlow
         className='min-h-0 min-w-0 flex-1'
@@ -915,20 +904,25 @@ const CanvasInner: React.FC = () => {
         <Background color='var(--canvas-bg)' gap={24} size={1} />
         <Controls
           orientation='horizontal'
-          className='!max-w-[calc(70%-30px)] flex-wrap !bg-2/90 !border-b-base !rounded-10px shadow-lg text-t-primary'
+          className='overflow-hidden rounded-lg shadow-lg [--xy-controls-button-background-color:var(--color-bg-2)] [--xy-controls-button-background-color-hover:var(--color-fill-2)] [--xy-controls-button-color:var(--color-text-1)] [--xy-controls-button-color-hover:var(--color-text-1)] [--xy-controls-button-border-color:var(--color-border-2)]'
         />
         <MiniMap
-          style={{ width: 120, height: 72 }}
-          nodeStrokeWidth={3}
+          nodeStrokeWidth={1}
+          nodeStrokeColor='var(--color-text-2)'
+          nodeBorderRadius={4}
+          style={{ backgroundColor: 'var(--color-bg-2)' }}
           nodeColor={(n) => {
             if (n.type === 'rootCeo') return 'var(--org-root-ceo)';
             if (n.type === 'department') return 'var(--org-department)';
             if (n.type === 'project') return 'var(--org-project)';
             if (n.type === 'team') return 'var(--org-team)';
             if (n.type === 'sharedMember') return 'var(--org-shared)';
-            return 'var(--org-default)';
+            return 'var(--color-text-2)';
           }}
-          className='!w-[min(30%,120px)] !h-auto [&>svg]:block [&>svg]:w-full [&>svg]:h-auto !bg-2/90 !border-b-base !rounded-10px shadow-lg'
+          maskColor='color-mix(in srgb, var(--color-bg-2) 25%, transparent)'
+          maskStrokeColor='var(--color-text-3)'
+          maskStrokeWidth={2}
+          className='org-canvas-minimap !bg-2 border border-b-base rounded-lg shadow-lg'
         />
       </ReactFlow>
 

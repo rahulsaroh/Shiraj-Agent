@@ -119,9 +119,9 @@ describe('Organization activity and canvas controls', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Minimize' }));
-    expect(screen.getByText('Chat View')).not.toBeVisible();
+    expect(screen.queryByRole('radio', { name: 'Chat' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Restore controls' }));
-    expect(screen.getByText('Chat View')).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'Chat' })).toBeVisible();
     expect(onFitView).not.toHaveBeenCalled();
   });
 });

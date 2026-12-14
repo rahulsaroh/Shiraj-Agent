@@ -98,13 +98,17 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
               >
                 {t('team.organization.ceoTitle', { defaultValue: 'CEO' })}
               </Tag>
-              <span className='font-bold text-base leading-tight tracking-wide text-t-primary truncate'>
-                {rootCeo.ceoAgent.name || rootCeo.name}
-              </span>
+              <Tooltip content={rootCeo.ceoAgent.name || rootCeo.name}>
+                <span className='min-w-0 line-clamp-2 break-words font-bold text-base leading-tight tracking-wide text-t-primary'>
+                  {rootCeo.ceoAgent.name || rootCeo.name}
+                </span>
+              </Tooltip>
             </div>
-            <span className='text-xs text-info/80 font-medium truncate mt-2px'>
-              {t('team.organization.ceoTagline', { defaultValue: 'Orchestrates Vision & Growth' })}
-            </span>
+            <Tooltip content={t('team.organization.ceoTagline', { defaultValue: 'Orchestrates Vision & Growth' })}>
+              <span className='text-xs text-info/80 font-medium truncate mt-2px'>
+                {t('team.organization.ceoTagline', { defaultValue: 'Orchestrates Vision & Growth' })}
+              </span>
+            </Tooltip>
           </div>
         </div>
 
@@ -138,28 +142,29 @@ export const RootCeoNode: React.FC<{ data: RootCeoNodeData; selected?: boolean }
               />
             </Tooltip>
           )}
-          <Tag
-            size='small'
-            style={{
-              borderColor: theme.borderColor,
-              color: theme.textColor,
-              backgroundColor: theme.backgroundColor,
-            }}
-            className='text-xs font-semibold px-5px py-0 rounded-full'
-          >
-            {theme.badgeText}
-          </Tag>
         </div>
       </div>
 
       {/* Main Body */}
       <div className='p-12px flex flex-col gap-8px'>
-        {/* Model & Executive Directive row */}
-        <div className='flex items-center justify-between gap-8px px-8px py-4px rounded-8px bg-2/50 border border-b-base/60 text-xs'>
-          <div className='flex items-center gap-6px text-t-secondary truncate'>
+        <div className='flex items-center justify-between gap-2 text-xs'>
+          <div className='flex min-w-0 items-center gap-2 text-t-secondary'>
             <Lightning size={12} className='text-info shrink-0' />
-            <span className='truncate text-xs font-mono'>{rootCeo.ceoAgent.title || 'Executive Command'}</span>
+            <Tooltip content={rootCeo.ceoAgent.title || t('team.organization.ceoTitle')}>
+              <span className='min-w-0 line-clamp-2 break-words font-mono'>
+                {rootCeo.ceoAgent.title || t('team.organization.ceoTitle')}
+              </span>
+            </Tooltip>
           </div>
+          <Tag
+            size='small'
+            style={{ borderColor: theme.borderColor, color: theme.textColor, backgroundColor: theme.backgroundColor }}
+            className='shrink-0 rounded-full text-xs font-semibold'
+          >
+            {theme.badgeText}
+          </Tag>
+        </div>
+        <div className='flex items-center gap-2'>
           <div className='shrink-0' onClick={(e) => e.stopPropagation()}>
             <OrgModelSelector
               currentModel={rootCeo.ceoAgent.model}

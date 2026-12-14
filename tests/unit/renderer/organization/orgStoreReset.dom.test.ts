@@ -22,6 +22,7 @@ vi.mock('@/common', () => ({
       loadData: vi.fn().mockResolvedValue(null),
       getProjects: vi.fn().mockResolvedValue([]),
       saveProjects: vi.fn().mockResolvedValue(true),
+      saveMembers: vi.fn().mockResolvedValue(true),
       departmentFolder: vi.fn().mockResolvedValue({ success: false }),
       grantWorkspaceFolder: vi.fn().mockResolvedValue({ valid: true, resolved: '' }),
       onOrgEvent: vi.fn(() => vi.fn()),
@@ -62,7 +63,14 @@ vi.mock('@/renderer/pages/organization/utils/openOrgChat', () => ({
   resolveOrgChatTarget: vi.fn().mockReturnValue({}),
 }));
 
-import { useOrgStore, getOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
+import {
+  useOrgStore,
+  getOrgStoreSnapshot,
+  mergeDepartmentsInStore,
+  retainOrgChats,
+  setOrgStoreSnapshot,
+} from '@/renderer/pages/organization/store/useOrgStore';
+import { createDepartmentShell } from '@/renderer/pages/organization/utils/orgCoherence';
 
 describe('useOrgStore.resetToDefault', () => {
   beforeEach(() => {
@@ -99,7 +107,69 @@ describe('useOrgStore.resetToDefault', () => {
 
     // Flush the debounced conversation persist so no timer leaks into other tests.
     await act(async () => {
-      vi.runAllTimers();
+      vi.advanceTimersByTime(1_000);
     });
+  });
+});
+
+describe('Organization chat retention', () => {
+  const day = 86_400_000;
+  const now = 40 * day;
+  const chats: Parameters<typeof retainOrgChats>[0] = [
+    { id: 'old', timestamp: day, messages: [] },
+    { id: 'active', timestamp: day, messages: [] },
+    { id: 'recent', timestamp: 39 * day, messages: [] },
+  ].map((chat) => ({ ...chat, title: '', type: 'ceo_directive', sourceNodeId: '', targetNodeId: '' }));
+
+  it('keeps every chat when automatic deletion is off', () => {
+    expect(retainOrgChats(chats, 0, [], now)).toEqual(chats);
+  });
+
+  it('drops expired chats without deleting running or recent chats', () => {
+    expect(retainOrgChats(chats, 30, ['active'], now).map((chat) => chat.id)).toEqual(['active', 'recent']);
+  });
+});
+
+describe('Department merge undo', () => {
+  const source = { ...createDepartmentShell('Source'), id: 'merge-source' };
+  const target = { ...createDepartmentShell('Target'), id: 'merge-target' };
+  let original: ReturnType<typeof getOrgStoreSnapshot>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    original = getOrgStoreSnapshot();
+    setOrgStoreSnapshot({
+      activeScope: 'organization',
+      hierarchy: { ...original.hierarchy, departments: [source, target] },
+      projects: [],
+      members: [],
+      conversations: [],
+      cronJobs: [],
+    });
+  });
+
+  afterEach(async () => {
+    await vi.runOnlyPendingTimersAsync();
+    setOrgStoreSnapshot(original);
+    localStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('restores the source department only once', async () => {
+    const merged = await mergeDepartmentsInStore(source.id, target.id);
+    if (!merged.success) throw new Error(merged.error);
+    expect(getOrgStoreSnapshot().hierarchy.departments).toHaveLength(1);
+    await expect(merged.undo()).resolves.toEqual({ success: true });
+    expect(getOrgStoreSnapshot().hierarchy.departments).toEqual([source, target]);
+    await expect(merged.undo()).resolves.toEqual({ success: false });
+  });
+
+  it('preserves a later department edit', async () => {
+    const merged = await mergeDepartmentsInStore(source.id, target.id);
+    if (!merged.success) throw new Error(merged.error);
+    const changed = { ...target, name: 'Renamed' };
+    setOrgStoreSnapshot({ hierarchy: { ...getOrgStoreSnapshot().hierarchy, departments: [changed] } });
+    await expect(merged.undo()).resolves.toEqual({ success: false });
+    expect(getOrgStoreSnapshot().hierarchy.departments).toEqual([changed]);
   });
 });

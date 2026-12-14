@@ -11,6 +11,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { OrgEmptyState, OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states/OrgStateViews';
+import { OrgCanvasEmptyState } from '@/renderer/pages/organization/components/OrgCanvasLegend';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -53,6 +54,21 @@ describe('OrgLoadingState', () => {
   it('uses a custom label when provided', () => {
     render(<OrgLoadingState label='Loading tasks…' />);
     expect(screen.getByText('Loading tasks…')).toBeTruthy();
+  });
+});
+
+describe('OrgCanvasEmptyState', () => {
+  it('hides the canvas empty state when a CEO or departments are present', () => {
+    render(<OrgCanvasEmptyState hasContent={true} onSeed={vi.fn()} />);
+    expect(screen.queryByText('common.orgStates.canvasEmptyTitle')).toBeNull();
+  });
+
+  it('shows a seed action only when the canvas has no CEO or departments', () => {
+    const onSeed = vi.fn();
+    render(<OrgCanvasEmptyState hasContent={false} onSeed={onSeed} />);
+    fireEvent.click(screen.getByRole('button', { name: 'common.orgStates.canvasSeed' }));
+    expect(onSeed).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('common.orgStates.canvasEmptyTitle')).toBeTruthy();
   });
 });
 

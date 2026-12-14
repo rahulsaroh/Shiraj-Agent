@@ -6,7 +6,7 @@
 
 import { belongsToProjectRoster, listOrganizationTeammates, listProjectTeamMembers } from '../utils/orgRoster';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Input, Modal, Select, Tag, InputNumber, Message } from '@arco-design/web-react';
+import { Button, Input, Modal, Select, Tag, InputNumber, Message, Notification } from '@arco-design/web-react';
 import { Edit, FolderOpen, Setting, Terminal, LinkOne } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -16,7 +16,7 @@ import {
   type OrgProject,
   type OrgTeamNode,
 } from '@/types/organization';
-import { flattenTeams, getTeamSubtreeHeight, isTeamDescendant } from '../utils/orgCoherence';
+import { applyMergeDepartments, flattenTeams, getTeamSubtreeHeight, isTeamDescendant } from '../utils/orgCoherence';
 import type { Assistant } from '@/common/types/agent/assistantTypes';
 import { ipcBridge } from '@/common';
 import { useOrgStore } from '../store/useOrgStore';
@@ -74,6 +74,8 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     deleteOrgProject,
     hierarchy,
     projects,
+    conversations,
+    cronJobs,
   } = useOrgStore();
 
   const [name, setName] = useState('');
@@ -830,25 +832,72 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                         const sourceDept = data as OrgDepartmentNode;
                         const targetDept = hierarchy.departments.find((d) => d.id === mergeTargetDeptId);
                         if (!targetDept) return;
+                        const preview = applyMergeDepartments({
+                          hierarchy,
+                          projects,
+                          members,
+                          conversations,
+                          cronJobs,
+                          sourceDepartmentId: sourceDept.id,
+                          targetDepartmentId: targetDept.id,
+                        });
                         Modal.confirm({
                           title: t('team.organization.mergeDepartment', {
                             defaultValue: 'Merge into another department',
                           }),
-                          content: t('team.organization.mergeDepartmentConfirm', {
-                            source: sourceDept.name,
-                            target: targetDept.name,
-                            defaultValue: `Merge "${sourceDept.name}" into "${targetDept.name}"? All teams, projects, members, and chats will move to "${targetDept.name}", and "${sourceDept.name}" will be removed.`,
-                          }),
+                          okButtonProps: { disabled: !preview.ok },
+                          content: (
+                            <>
+                              <p>
+                                {t('team.organization.mergeDepartmentConfirm', {
+                                  source: sourceDept.name,
+                                  target: targetDept.name,
+                                })}
+                              </p>
+                              {preview.ok === false && <p className='text-danger'>{preview.error}</p>}
+                              {preview.ok && (
+                                <ul>
+                                  <li>
+                                    {t('team.organization.teams')}: {preview.movedTeamsCount}
+                                  </li>
+                                  <li>
+                                    {t('team.organization.projects')}: {preview.movedProjectsCount}
+                                  </li>
+                                  <li>
+                                    {t('team.organization.mergeMembers')}: {preview.movedMembersCount}
+                                  </li>
+                                  <li>
+                                    {t('team.organization.mergeSubdepartments')}: {preview.reparentedDepartmentsCount}
+                                  </li>
+                                </ul>
+                              )}
+                            </>
+                          ),
                           onOk: async () => {
                             const res = await mergeDepartments(sourceDept.id, targetDept.id);
                             if (res.success) {
-                              Message.success(
-                                t('team.organization.mergeDepartmentSuccess', {
+                              const notificationId = `department-merge-${sourceDept.id}`;
+                              Notification.success({
+                                id: notificationId,
+                                duration: 0,
+                                title: t('team.organization.mergeDepartmentSuccess', {
                                   source: sourceDept.name,
                                   target: targetDept.name,
                                   defaultValue: `Merged "${sourceDept.name}" into "${targetDept.name}".`,
-                                })
-                              );
+                                }),
+                                content: (
+                                  <Button
+                                    size='small'
+                                    onClick={async () => {
+                                      Notification.remove(notificationId);
+                                      const undo = await res.undo();
+                                      if (!undo.success) Message.error(t('team.organization.mergeUndoFailed'));
+                                    }}
+                                  >
+                                    {t('team.organization.mergeUndo')}
+                                  </Button>
+                                ),
+                              });
                               onSave?.();
                               onClose();
                             } else {

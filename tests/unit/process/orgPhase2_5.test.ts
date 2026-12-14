@@ -147,14 +147,13 @@ describe('Phase 2.5: Main Process Master Root, Key Whitelisting & Path Guards', 
       // Now delete folder from disk
       fs.rmSync(deletedFolder, { recursive: true, force: true });
 
-      // getMasterRoot must fail closed and clear invalid value
+      // getMasterRoot must fail closed while the configured folder is unavailable.
       resetMasterRoot();
       const current = await getMasterRoot();
       expect(current).toBeNull();
 
-      // Stored value should now be cleared
-      const clearedRaw = await storageService.loadData('master_root', true);
-      expect(clearedRaw).toBe('');
+      const savedRoot = await storageService.loadData('master_root', true);
+      expect(savedRoot).toBe(deletedFolder);
     });
 
     it('does NOT run root_ceo fallback if master_root was explicitly set or cleared', async () => {

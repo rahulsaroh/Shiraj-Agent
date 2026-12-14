@@ -207,7 +207,7 @@ describe('Organization 2D Canvas side-by-side split view', () => {
   });
 
   it('switches between Chat View, Split View, and 2D Org View in OrgCanvasToolbar', () => {
-    storeState = makeStoreState('split');
+    storeState = { ...makeStoreState('split'), orgViewMode: 'command_center' };
     render(
       <MemoryRouter>
         <OrgCanvasToolbar
@@ -223,17 +223,17 @@ describe('Organization 2D Canvas side-by-side split view', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Chat View/i }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Chat' }));
     expect(setOrgViewModeMock).toHaveBeenCalledWith('chat');
 
-    fireEvent.click(screen.getByRole('button', { name: /Split View/i }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Split' }));
     expect(setOrgViewModeMock).toHaveBeenCalledWith('split');
 
-    fireEvent.click(screen.getByRole('button', { name: /2D Org View/i }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Canvas' }));
     expect(setOrgViewModeMock).toHaveBeenCalledWith('canvas');
   });
 
-  it('restores the canvas controls after minimizing the toolbar', () => {
+  it('restores the canvas controls after minimizing the toolbar', async () => {
     storeState = makeStoreState('split');
     const onFitView = vi.fn();
     render(
@@ -250,13 +250,14 @@ describe('Organization 2D Canvas side-by-side split view', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Minimize' }));
-    expect(screen.queryByRole('button', { name: 'Fit View' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Restore controls' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Fit View' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Fit view' }));
     expect(onFitView).toHaveBeenCalledOnce();
   });
 
-  it('offers a backup and only resets after explicit confirmation', () => {
+  it('offers a backup and only resets after explicit confirmation', async () => {
     storeState = makeStoreState('canvas');
     render(
       <OrgCanvasToolbar
@@ -271,7 +272,8 @@ describe('Organization 2D Canvas side-by-side split view', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Reset' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText(/hierarchy, projects, chats, and scheduled jobs/)).toBeInTheDocument();
     fireEvent.click(dialog.getByRole('button', { name: 'Export backup' }));

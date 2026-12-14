@@ -5,21 +5,8 @@
  */
 
 import React, { useState } from 'react';
-import { Button, Tooltip, Modal, Input } from '@arco-design/web-react';
-import {
-  FullScreen,
-  Plus,
-  NetworkTree,
-  Refresh,
-  Upload,
-  FolderPlus,
-  MessageOne,
-  AllApplication,
-  DashboardOne,
-  Down,
-  Up,
-  Play,
-} from '@icon-park/react';
+import { Button, Dropdown, Menu, Modal, Input, Radio } from '@arco-design/web-react';
+import { Down, MoreOne, NetworkTree, Plus, Up } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { getOrganizationResetBackup, getOrganizationResetSummary, useOrgStore } from '../store/useOrgStore';
 import { runDemoDelegation, type DemoDelegationResult } from '../utils/orgDemoTour';
@@ -102,294 +89,205 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
             aria-expanded={!minimized}
           />
         </div>
-        <div
-          hidden={minimized}
-          className={
-            minimized
-              ? 'hidden'
-              : 'flex min-h-0 flex-wrap content-start items-center gap-4px overflow-y-auto p-6px [&_.arco-btn]:max-w-full [&_.arco-btn]:!h-auto [&_.arco-btn]:min-h-24px [&_.arco-btn]:!whitespace-normal [&_.arco-btn]:[overflow-wrap:anywhere]'
-          }
-        >
-          {/* Back to Chat button */}
-          <Button
-            size='small'
-            type='secondary'
-            icon={<MessageOne size={13} theme='outline' />}
-            onClick={() => setOrgViewMode('chat')}
-            className='text-xs font-medium'
-          >
-            Chat View
-          </Button>
-
-          <Button
-            size='small'
-            type={orgViewMode === 'split' ? 'primary' : 'secondary'}
-            icon={<AllApplication size={13} theme='outline' />}
-            onClick={() => setOrgViewMode('split')}
-            className='text-xs font-medium'
-          >
-            Split View
-          </Button>
-
-          <Button
-            size='small'
-            type={orgViewMode === 'canvas' ? 'primary' : 'secondary'}
-            icon={<NetworkTree size={13} />}
-            onClick={() => setOrgViewMode('canvas')}
-            className='text-xs'
-          >
-            2D Org View
-          </Button>
-
-          <Button
-            size='small'
-            type={orgViewMode === 'command_center' ? 'primary' : 'secondary'}
-            icon={<DashboardOne size={13} />}
-            onClick={() => setOrgViewMode('command_center')}
-            className='text-xs'
-          >
-            {t('team.organization.commandCenter.title', { defaultValue: 'Command Center' })}
-          </Button>
-
-          <div className='contents'>
-            <Tooltip
-              content={direction === 'TB' ? 'Switch to Horizontal (LR)' : 'Switch to Vertical (TB)'}
-              position='top'
+        <div hidden={minimized} className={minimized ? 'hidden' : 'flex min-h-0 items-center gap-8px p-6px'}>
+          <div className='flex min-w-0 items-center gap-8px overflow-x-auto'>
+            <Radio.Group
+              type='button'
+              size='small'
+              value={orgViewMode}
+              onChange={(view) => setOrgViewMode(view)}
+              className='shrink-0'
             >
-              <Button size='small' type='secondary' onClick={onToggleDirection} className='text-xs'>
-                {direction === 'TB' ? 'Vertical (TB)' : 'Horizontal (LR)'}
-              </Button>
-            </Tooltip>
-
-            <Tooltip content='Fit Viewport to content' position='top'>
-              <Button size='small' type='secondary' icon={<FullScreen size={13} />} onClick={onFitView}>
-                Fit View
-              </Button>
-            </Tooltip>
-
-            <Tooltip content={isAllExpanded ? 'Collapse All Branches' : 'Expand All Branches'} position='top'>
-              <Button size='small' type='secondary' onClick={onToggleExpandAll} className='text-xs'>
-                {isAllExpanded ? 'Collapse All' : 'Expand All'}
-              </Button>
-            </Tooltip>
-          </div>
-
-          {/* Canvas Filter Chips: All / Active / Dormant / Shared */}
-          <div className='flex min-w-0 max-w-full flex-wrap items-center gap-2px bg-fill-2 p-2px rounded-8px border border-[var(--color-border-2)]'>
-            {(['all', 'active', 'dormant', 'shared'] as const).map((filterKey) => {
-              const isSelected = activeFilter === filterKey;
-              return (
-                <Button
-                  key={filterKey}
-                  size='mini'
-                  type={isSelected ? 'primary' : 'text'}
-                  onClick={() => setActiveFilter(filterKey)}
-                  className={`!px-8px !py-3px !rounded-6px text-xs font-medium capitalize ${
-                    isSelected ? 'shadow-xs font-semibold' : '!text-t-secondary hover:!text-t-primary hover:!bg-fill-3'
-                  }`}
-                >
-                  {filterKey}
-                </Button>
-              );
-            })}
-          </div>
-
-          {/* Organization actions */}
-          <div className='contents'>
-            <Tooltip content={t('team.organization.addDepartment', { defaultValue: 'Add Department' })} position='top'>
-              <Button size='small' type='outline' icon={<Plus size={13} />} onClick={onNewRootDepartment}>
-                {t('team.organization.addDepartment', { defaultValue: 'Add Department' })}
-              </Button>
-            </Tooltip>
-
-            <Tooltip content={t('team.organization.addProject', { defaultValue: 'Add Project' })} position='top'>
-              <Button size='small' type='outline' icon={<FolderPlus size={13} />} onClick={onNewProject}>
-                {t('team.organization.addProject', { defaultValue: 'Add Project' })}
-              </Button>
-            </Tooltip>
-
-            <Tooltip
-              content={t('team.organization.templatesAction', { defaultValue: 'Organization Templates' })}
-              position='top'
+              <Radio value='chat'>{t('team.organization.chatView', { defaultValue: 'Chat' })}</Radio>
+              <Radio value='split'>{t('team.organization.splitView', { defaultValue: 'Split' })}</Radio>
+              <Radio value='canvas'>{t('team.organization.canvasView', { defaultValue: 'Canvas' })}</Radio>
+              <Radio value='command_center'>{t('team.organization.commandCenterView')}</Radio>
+            </Radio.Group>
+            <Radio.Group
+              type='button'
+              size='small'
+              value={activeFilter}
+              onChange={setActiveFilter}
+              className='shrink-0'
             >
-              <Button
-                size='small'
-                type='secondary'
-                icon={<AllApplication size={13} />}
-                onClick={onOpenSeedModal}
-                className='text-xs'
+              {(['all', 'active', 'dormant', 'shared'] as const).map((filter) => (
+                <Radio key={filter} value={filter}>
+                  {t(`team.organization.filter${filter.charAt(0).toUpperCase()}${filter.slice(1)}`)}
+                </Radio>
+              ))}
+            </Radio.Group>
+          </div>
+          <Button
+            className='ms-auto shrink-0'
+            size='small'
+            type='primary'
+            icon={<Plus size={13} />}
+            onClick={onNewRootDepartment}
+          >
+            {t('team.organization.addDepartment')}
+          </Button>
+          <Dropdown
+            trigger='click'
+            position='br'
+            droplist={
+              <Menu
+                onClickMenuItem={(key) => {
+                  if (key === 'direction') onToggleDirection();
+                  if (key === 'fit') onFitView();
+                  if (key === 'expand') onToggleExpandAll();
+                  if (key === 'project') onNewProject();
+                  if (key === 'templates') onOpenSeedModal();
+                  if (key === 'demo') openDemoMode();
+                  if (key === 'reset') setResetOpen(true);
+                }}
               >
-                {t('team.organization.templatesAction', { defaultValue: 'Templates' })}
-              </Button>
-            </Tooltip>
+                <Menu.Item key='direction'>
+                  {t(direction === 'TB' ? 'team.organization.verticalLayout' : 'team.organization.horizontalLayout')}
+                </Menu.Item>
+                <Menu.Item key='fit'>{t('team.organization.fitView', { defaultValue: 'Fit view' })}</Menu.Item>
+                <Menu.Item key='expand'>
+                  {t(isAllExpanded ? 'team.organization.collapseAll' : 'team.organization.expandAll')}
+                </Menu.Item>
+                <Menu.Item key='project'>{t('team.organization.addProject')}</Menu.Item>
+                <Menu.Item key='templates'>{t('team.organization.templatesAction')}</Menu.Item>
+                <Menu.Item key='demo'>{t('team.organization.demoAction')}</Menu.Item>
+                <Menu.Item key='reset'>{t('team.organization.resetAction', { defaultValue: 'Reset' })}</Menu.Item>
+              </Menu>
+            }
+          >
+            <Button
+              size='small'
+              type='secondary'
+              className='shrink-0'
+              icon={<MoreOne size={16} />}
+              aria-label={t('team.organization.moreActions', { defaultValue: 'More actions' })}
+            />
+          </Dropdown>
+        </div>
 
-            <Tooltip content='Import / Export Org Seed JSON' position='top'>
+        <Modal
+          visible={resetOpen}
+          title={t('team.organization.resetTitle', { defaultValue: 'Reset Organization' })}
+          onCancel={() => setResetOpen(false)}
+          footer={
+            <>
+              <Button onClick={() => setResetOpen(false)}>{t('common.cancel')}</Button>
               <Button
-                size='small'
-                type='text'
-                icon={<Upload size={13} />}
-                aria-label={t('team.organization.seedImportExport', { defaultValue: 'Import / Export Org Seed JSON' })}
-                onClick={onOpenSeedModal}
-              />
-            </Tooltip>
-          </div>
-
-          <div className='contents'>
-            <Tooltip
-              content={t('team.organization.demoDetails', {
-                defaultValue:
-                  'Demo Mode runs on a throwaway in-memory copy of your organization. It changes no real data and calls no model.',
-              })}
-              position='top'
-            >
-              <Button
-                size='small'
-                type='secondary'
-                icon={<Play size={13} />}
-                onClick={openDemoMode}
-                className='text-xs'
+                onClick={() => {
+                  const backup = getOrganizationResetBackup();
+                  downloadTextContent(JSON.stringify(backup, null, 2), 'organization-backup.json', 'application/json');
+                }}
               >
-                {t('team.organization.demoAction', { defaultValue: 'Demo Mode' })}
+                {t('team.organization.resetExport', { defaultValue: 'Export backup' })}
               </Button>
-            </Tooltip>
-
-            <Tooltip content={t('team.organization.resetTitle', { defaultValue: 'Reset Organization' })} position='top'>
               <Button
-                size='small'
-                type='secondary'
-                icon={<Refresh size={13} />}
-                onClick={() => setResetOpen(true)}
-                className='text-xs'
+                type='primary'
+                status='danger'
+                onClick={() => {
+                  resetToDefault();
+                  setResetOpen(false);
+                  setTimeout(onFitView, 100);
+                }}
               >
                 {t('team.organization.resetAction', { defaultValue: 'Reset' })}
               </Button>
-            </Tooltip>
-          </div>
-        </div>
-      </div>
-
-      <Modal
-        visible={resetOpen}
-        title={t('team.organization.resetTitle', { defaultValue: 'Reset Organization' })}
-        onCancel={() => setResetOpen(false)}
-        footer={
-          <>
-            <Button onClick={() => setResetOpen(false)}>{t('common.cancel')}</Button>
-            <Button
-              onClick={() => {
-                const backup = getOrganizationResetBackup();
-                downloadTextContent(JSON.stringify(backup, null, 2), 'organization-backup.json', 'application/json');
-              }}
-            >
-              {t('team.organization.resetExport', { defaultValue: 'Export backup' })}
-            </Button>
-            <Button
-              type='primary'
-              status='danger'
-              onClick={() => {
-                resetToDefault();
-                setResetOpen(false);
-                setTimeout(onFitView, 100);
-              }}
-            >
-              {t('team.organization.resetAction', { defaultValue: 'Reset' })}
-            </Button>
-          </>
-        }
-      >
-        <div className='flex flex-col gap-10px text-sm text-t-primary'>
-          <div>
-            {t('team.organization.resetDetails', {
-              defaultValue:
-                'Resetting replaces the Organization hierarchy, projects, chats, and scheduled jobs with their defaults. Export a backup first if you need a copy.',
-            })}
-          </div>
-          <div className='font-semibold'>
-            {t('team.organization.resetExportFirst', { defaultValue: 'Export a backup first — recommended.' })}
-          </div>
-          {resetSummary ? (
-            <div className='flex flex-col gap-4px rounded-8px border border-border-2 bg-fill-2 p-10px text-xs'>
-              <div className='font-semibold'>
-                {t('team.organization.resetWillDelete', {
-                  defaultValue: 'This will delete the following current organization data:',
-                })}
-              </div>
-              <div>
-                {t('team.organization.resetDepartments', {
-                  defaultValue: 'Departments ({{count}}): {{names}}',
-                  count: resetSummary.departmentCount,
-                  names: resetSummary.departments.length > 0 ? resetSummary.departments.join(', ') : '—',
-                })}
-              </div>
-              <div>
-                {t('team.organization.resetProjects', {
-                  defaultValue: 'Projects ({{count}}): {{names}}',
-                  count: resetSummary.projects.length,
-                  names: resetSummary.projects.length > 0 ? resetSummary.projects.join(', ') : '—',
-                })}
-              </div>
-              <div>
-                {t('team.organization.resetChats', {
-                  defaultValue: 'Chats ({{count}})',
-                  count: resetSummary.conversations,
-                })}
-              </div>
-              <div>
-                {t('team.organization.resetJobs', {
-                  defaultValue: 'Scheduled jobs ({{count}})',
-                  count: resetSummary.cronJobs,
-                })}
-              </div>
+            </>
+          }
+        >
+          <div className='flex flex-col gap-10px text-sm text-t-primary'>
+            <div>
+              {t('team.organization.resetDetails', {
+                defaultValue:
+                  'Resetting replaces the Organization hierarchy, projects, chats, and scheduled jobs with their defaults. Export a backup first if you need a copy.',
+              })}
             </div>
-          ) : null}
-        </div>
-      </Modal>
-
-      <Modal
-        visible={demoOpen}
-        title={t('team.organization.demoTitle', { defaultValue: 'Demo Mode — preview only' })}
-        onCancel={() => setDemoOpen(false)}
-        footer={
-          <>
-            <Button onClick={() => setDemoOpen(false)}>{t('common.cancel')}</Button>
-            <Button type='primary' onClick={runDemoPreview}>
-              {t('team.organization.demoRun', { defaultValue: 'Run demo preview' })}
-            </Button>
-          </>
-        }
-      >
-        <div className='flex flex-col gap-10px'>
-          <div className='rounded-8px border border-primary/40 bg-primary-light-1 p-10px text-sm text-t-primary'>
-            {t('team.organization.demoDetails', {
-              defaultValue:
-                'Demo Mode runs on a throwaway in-memory copy of your organization. It changes no real data and calls no model.',
-            })}
-          </div>
-          <Input.TextArea
-            rows={2}
-            value={demoDirective}
-            onChange={(value) => setDemoDirective(value)}
-            placeholder={t('team.organization.demoDirective', { defaultValue: 'Demo directive' })}
-            aria-label={t('team.organization.demoDirective', { defaultValue: 'Demo directive' })}
-          />
-          {demoResult ? (
-            <div className='flex flex-col gap-6px'>
-              {demoResult.steps.map((step, index) => (
-                <div key={index} className='rounded-6px border border-border-2 bg-fill-2 p-8px text-xs'>
-                  <div className='font-semibold text-t-primary'>
-                    {step.fromName} → {step.toName}
-                  </div>
-                  <div className='text-t-secondary'>{step.message}</div>
-                  {step.workspacePath ? (
-                    <div className='truncate font-mono text-xs text-t-tertiary'>{step.workspacePath}</div>
-                  ) : null}
+            <div className='font-semibold'>
+              {t('team.organization.resetExportFirst', { defaultValue: 'Export a backup first — recommended.' })}
+            </div>
+            {resetSummary ? (
+              <div className='flex flex-col gap-4px rounded-8px border border-border-2 bg-fill-2 p-10px text-xs'>
+                <div className='font-semibold'>
+                  {t('team.organization.resetWillDelete', {
+                    defaultValue: 'This will delete the following current organization data:',
+                  })}
                 </div>
-              ))}
-              <div className='text-xs text-t-secondary'>{demoResult.synthesis}</div>
+                <div>
+                  {t('team.organization.resetDepartments', {
+                    defaultValue: 'Departments ({{count}}): {{names}}',
+                    count: resetSummary.departmentCount,
+                    names: resetSummary.departments.length > 0 ? resetSummary.departments.join(', ') : '—',
+                  })}
+                </div>
+                <div>
+                  {t('team.organization.resetProjects', {
+                    defaultValue: 'Projects ({{count}}): {{names}}',
+                    count: resetSummary.projects.length,
+                    names: resetSummary.projects.length > 0 ? resetSummary.projects.join(', ') : '—',
+                  })}
+                </div>
+                <div>
+                  {t('team.organization.resetChats', {
+                    defaultValue: 'Chats ({{count}})',
+                    count: resetSummary.conversations,
+                  })}
+                </div>
+                <div>
+                  {t('team.organization.resetJobs', {
+                    defaultValue: 'Scheduled jobs ({{count}})',
+                    count: resetSummary.cronJobs,
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </Modal>
+
+        <Modal
+          visible={demoOpen}
+          title={t('team.organization.demoTitle', { defaultValue: 'Demo Mode — preview only' })}
+          onCancel={() => setDemoOpen(false)}
+          footer={
+            <>
+              <Button onClick={() => setDemoOpen(false)}>{t('common.cancel')}</Button>
+              <Button type='primary' onClick={runDemoPreview}>
+                {t('team.organization.demoRun', { defaultValue: 'Run demo preview' })}
+              </Button>
+            </>
+          }
+        >
+          <div className='flex flex-col gap-10px'>
+            <div className='rounded-8px border border-primary/40 bg-primary-light-1 p-10px text-sm text-t-primary'>
+              {t('team.organization.demoDetails', {
+                defaultValue:
+                  'Demo Mode runs on a throwaway in-memory copy of your organization. It changes no real data and calls no model.',
+              })}
             </div>
-          ) : null}
-        </div>
-      </Modal>
+            <Input.TextArea
+              rows={2}
+              value={demoDirective}
+              onChange={(value) => setDemoDirective(value)}
+              placeholder={t('team.organization.demoDirective', { defaultValue: 'Demo directive' })}
+              aria-label={t('team.organization.demoDirective', { defaultValue: 'Demo directive' })}
+            />
+            {demoResult ? (
+              <div className='flex flex-col gap-6px'>
+                {demoResult.steps.map((step, index) => (
+                  <div key={index} className='rounded-6px border border-border-2 bg-fill-2 p-8px text-xs'>
+                    <div className='font-semibold text-t-primary'>
+                      {step.fromName} → {step.toName}
+                    </div>
+                    <div className='text-t-secondary'>{step.message}</div>
+                    {step.workspacePath ? (
+                      <div className='truncate font-mono text-xs text-t-tertiary'>{step.workspacePath}</div>
+                    ) : null}
+                  </div>
+                ))}
+                <div className='text-xs text-t-secondary'>{demoResult.synthesis}</div>
+              </div>
+            ) : null}
+          </div>
+        </Modal>
+      </div>
     </div>
   );
 };

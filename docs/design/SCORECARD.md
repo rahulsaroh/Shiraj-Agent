@@ -1,75 +1,25 @@
-# Shiraj Agent — V8 Final Visual Audit & Scorecard
+﻿# Shiraj Agent targeted visual scorecard
 
-**Date:** 2026-12-13 · **Capture:** `scripts/design/capture.ts` re-run against the
-V1–V7 working tree (commit `948ddec34` + uncommitted follow-ups) —
-1 test passed (3.6m), 180 PNGs, 15 screens × 3 themes (Dark / Light / Warm
-Notebook) × 2 widths (1280 / 1920) × 2 sidebar sizes (200 / 360), filed under
-`screenshots/baseline/<theme>/<width>-sidebar<n>/<section>/<screen>.png`.
-Pristine V0 captures preserved at `screenshots/_v8-baseline-backup/` (gitignored
-working copy; the tracked baseline is the new capture).
+Starting commit: 4ac163a. The original V8 scores remain historical. The targeted review has no verified 9/10 score while the capture, CI, and two-person usability evidence is incomplete.
 
-**Rule applied (RUBRIC.md):** a dimension scores **9+ only if every applicable
-V1–V7 exit criterion is PASS with screenshot/test evidence**; 10 additionally
-requires the automation anchor. Scores use the lowest result across the matrix.
-V0 baseline scores are in [BASELINE.md](BASELINE.md); side-by-side in
-[BEFORE-AFTER.md](BEFORE-AFTER.md).
+| Criterion                                     | Before                                                                                                   | Current evidence and score cap                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Canvas consistency, contrast, and iconography | [Canvas](screenshots/baseline/dark/1280-sidebar200/organization/organization-canvas.png)                 | Minimap and zoom control styling changed. Cap 8 pending rendered contrast and the three-theme review.                                                                                                                                                                                                                                             |
+| Hierarchy, legend, and split layout           | [Dense split](screenshots/baseline/dark/1280-sidebar200/stress/dense-org-canvas.png)                     | The capture suite covers both widths. The [dense split](screenshots/baseline/dark/1280-sidebar360/stress/dense-org-canvas.png) shows both pane edges, the CEO card, and the legend. Cap 8 until the minimap overview band is readable.                                                                                                            |
+| Command Center controls                       | [Command Center](screenshots/baseline/dark/1280-sidebar200/organization/command-center.png)              | The [dense split](screenshots/baseline/dark/1280-sidebar360/stress/dense-org-canvas.png) shows the command bar with the view radios, filters, overflow menu, and Add Department. Cap 8 pending the two-person review.                                                                                                                             |
+| Sidebar typography, density, and recovery     | [Organization sidebar](screenshots/baseline/dark/1280-sidebar200/organization/organization-ceo-chat.png) | [Label text assertion](../../tests/e2e/cases/visual/design-baseline.e2e.ts) and [merge undo tests](../../tests/unit/renderer/organization/orgStoreReset.dom.test.ts). The [dense sidebar](screenshots/baseline/dark/1920-sidebar360/stress/dense-workplace-sidebar.png) shows the separated label and count. Cap 8 pending the two-person review. |
+| Error states                                  | [Error](screenshots/baseline/dark/1280-sidebar200/app/error.png)                                         | [Inline error panel test](../../tests/unit/renderer/chat/OrgChatErrorPanel.dom.test.tsx). The [dense split](screenshots/baseline/dark/1280-sidebar200/stress/dense-org-canvas.png) shows one inline card with Retry and a repeated-occurrence count. Cap 8 pending the two-person review.                                                         |
+| Accessibility, motion, and theme parity       | [State matrix](STATE-MATRIX.md)                                                                          | Cap 8 pending current axe, keyboard, visual regression, and the rendered matrix.                                                                                                                                                                                                                                                                  |
+| First-run and workflow usability              | [W6 script](USABILITY.md)                                                                                | Unscored until two people run all five tasks and repeat friction is addressed.                                                                                                                                                                                                                                                                    |
 
-## Scores
+See the [craft checklist](CRAFT-CHECKLIST.md) for each evidence gap. A 9 requires evidence for every applicable criterion. A 10 also requires an active CI gate for each criterion.
 
-| Dimension                      | V0         | V8    | Evidence (lowest-result cell)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------ | ---------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Visual consistency             | 6          | **8** | Semantic tokens + Arco variants everywhere; chips calm/outlined in all 3 themes ([light home](screenshots/baseline/light/1280-sidebar200/workplace/workplace-home.png)). Below 9: canvas minimap renders white blobs at 200px sidebar ([canvas](screenshots/baseline/dark/1280-sidebar200/organization/organization-canvas.png)) — an undocumented surface.                                                                                                                                                                                             |
-| Hierarchy and layout           | 5          | **8** | One primary action per screen (canvas "Talk to Root CEO", scheduled-tasks "Create Scheduled Task", costs "Edit Price Table"). Below 9: filter-chip row clips mid-chip at 200px sidebar in all themes; `Automatic` label clipped in org sider.                                                                                                                                                                                                                                                                                                           |
-| Typography                     | 6          | **8** | Five-step scale in `DESIGN-TOKENS.md`; tabular numerals on counts/costs (`US$0.00`, sider counts). Below 9: `All members0` — missing space concatenates label+count in org sider (all themes).                                                                                                                                                                                                                                                                                                                                                          |
-| Color and contrast             | 5          | **9** | `CONTRAST-REPORT.md` PASS all pairs ≥ thresholds (primary 14.2–20.1:1, secondary 7.4–9.1:1, border-strong ≥3.08:1); gates `tests/unit/design/{contrastTokens,tokenContrast}.test.ts` green (58 tests). Placeholder fixed vs V0 1.6–2.1:1 baseline.                                                                                                                                                                                                                                                                                                      |
-| Iconography                    | 5          | **8** | Icon-only actions carry labels/tooltips (`SeedImportExport` aria-label, canvas toolbar); no broken images in 180 captures. Below 10: no automated missing-asset glyph check; minimap white blocks read as broken glyphs.                                                                                                                                                                                                                                                                                                                                |
-| States coverage                | 4          | **8** | `STATE-MATRIX.md` + `check-state-matrix.js` green; empty/error/loading states captured (canvas empty, scheduled empty, error toasts). Below 9: error screen is stacked toasts only — no in-page recovery surface ([error](screenshots/baseline/dark/1280-sidebar200/app/error.png)); focus-visible covered by global rule + keyboard-walkthrough e2e.                                                                                                                                                                                                   |
-| Motion                         | not scored | **8** | Tokens `--motion-{fast,base,slow}` + single easing in `arco-override.css`; `motionTokens.test.ts` green; reduced-motion kill-switch present; `working-pulse` now defined + reduced-motion safe (`orgGlow.css`), arrowhead markers on delegation edges. Below 9: V6 recordings live in gitignored `tests/e2e/results/v6/` — not durable evidence (see V6-MOTION.md dead links).                                                                                                                                                                          |
-| Accessibility                  | not scored | **8** | Axe sweeps all surfaces × 3 themes (`axe-views.e2e.ts`), keyboard walkthrough (Ctrl+K, Esc, Tab reachability), RTL/locale spec (`locale-rtl.e2e.ts`) — all wired into CI `pr-checks.yml:692`. Global `:focus-visible` 2px ring. W5: SR pass in [SCREEN-READER.md](SCREEN-READER.md) (skip link, nav/main landmarks, run-status live region, palette focus-return, canvas nodes focusable, forced-colors); anchors: `a11yAnchors.test.ts`, axe sidebar200/360+forced/reduced sweeps, `w5-anchors.e2e.ts`. Capped at 9 pending manual NVDA/VoiceOver run. |
-| Density and information design | 5          | **8** | 360px sidebar fully readable; 200px shows truncation with `title=` full-name tooltips; canvas legend now carries live status counts. Below 9: 200px filter chips clip; no 100+-item dense-fixture capture in this run.                                                                                                                                                                                                                                                                                                                                  |
-| Theme parity                   | 5          | **9** | Same routes/states pass in Dark, Light, Warm — contrast gates per theme, axe per theme, visual-regression baselines × 3 themes × 2 viewports (`visual-regression.e2e.ts-snapshots/`, CI threshold 0.2% `maxDiffPixelRatio`). Light chip boundaries now outlined (V0's worst cell fixed).                                                                                                                                                                                                                                                                |
+The local review captured dense split view in all 12 theme, viewport, and sidebar combinations. The six dense fixture tests passed their composer bounds and axe rule-set assertions. The review also captured a separated member count, a readable CEO name and role, distinct Legend and Status headings, and one persistent error card with Retry and three recorded occurrences.
 
-**Mean: 8.2** (V0 mean ≈ 5.2). No dimension inflated: two 9s earned on
-automated gates; seven 8s blocked by named, evidenced rough edges below.
+The first full candidate missed two dark CEO chat images when the workspace prompt returned. Its interrupted-chat fixture failed to open the intended conversation. The isolated interrupted-chat rerun passed in all three themes and captured Resume. The interim dense screenshots still show an undersized minimap overview, so the latest minimap stroke needs visual verification.
 
-## Fresh-eyes rough edges (V8)
+The [custom theme capture test](../../tests/e2e/cases/visual/stress-fixtures.e2e.ts) passed its active theme, sidebar width, and axe checks in a targeted rerun. The first Light German and Japanese images shared a hash because the fallback copy rendered in both. The corrected harness captured visible translated copy in German, Japanese, and Persian across all three themes, including RTL layout for Persian. All nine images measured 960×600 and no two within a folder shared a SHA-256 hash.
 
-Fixed this pass (<1h each):
+The full test run encountered a gateway integration timeout while the installed app was listening on its preferred port. The five Organization assertions that failed in the full run passed in a focused rerun. The two-person W6 review remains pending.
 
-1. `team.organization.seedImportExport` was referenced with an English
-   `defaultValue` but had **no locale entry** — non-English toolbar tooltip
-   fell back to English. Added to all 13 locales; `check-i18n.js` clean.
-2. `t('conversation.newConversation')` pointed at a key that does not exist
-   (real key: `conversation.welcome.newConversation`). Call site fixed.
-
-Logged as issues (>1h or needs design decision):
-
-3. **Canvas minimap white blobs** at 200px sidebar — `MiniMap` + custom class
-   `!w-[min(30%,120px)]` in `OrganizationCanvasView.tsx:930` shrinks nodes to
-   unreadable white rectangles. Needs min-width/hide-below-breakpoint call.
-4. **`All members0`** — missing space between label and count in org sider
-   (all themes, both widths). One-line i18n/template fix but touches the
-   uncommitted org-sider diff; do with the minimap pass.
-5. **`Automatic` clipped** in org sider tile row at 200px; filter-chip rows
-   clip mid-chip at 200px in workplace sider (all themes).
-6. **Error screen = stacked toasts only** — no persistent in-page error
-   surface with a recovery action; identical duplicate toasts.
-7. **V6 motion recordings not committed** — `docs/design/V6-MOTION.md` links
-   resolve into gitignored `tests/e2e/results/v6/`; re-record into
-   `docs/design/screenshots/v6/` or drop the links.
-8. **Toast captured in final shots** — theme-apply toast appears in several
-   Light/Warm captures; capture script should wait it out (cosmetic, evidence
-   only).
-
-## Verification (this audit)
-
-```text
-bun scripts/design/capture.ts                     → 1 passed (3.6m), 180 PNGs, 0 failures
-bunx vitest run tests/unit/design/                → 58 passed (contrast ×2 + motion)
-node scripts/check-i18n.js                        → ✅ passed (2 warnings fixed)
-node scripts/check-state-matrix.js                → ✅ passed
-```
-
-Next steps to 9/10: issues 3–6 above (visual), commit V6 recordings or
-regenerate (Motion 9→10 evidence), manual NVDA pass (Accessibility 9->10; W5 anchors in SCREEN-READER.md),
-German/RTL smallest-window capture (Hierarchy 10).
+A clean capture against the current build passed all 19 visual and accessibility tests and promoted the baseline. The dense split now shows the dense graph in the minimap, one inline error card with Retry and a repeated-occurrence count, and Add Department visible in the command bar. The CEO card shows the role and status badge on one line with the name unwrapped. The minimap overview still compresses the graph into a narrow band, so that criterion stays capped. A new capture test asserts that the Persian duplicate badge carries no untranslated English, which caught and now guards the mixed-script defect found in the `fa-IR` locale.

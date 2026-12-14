@@ -51,11 +51,17 @@ describe('dense org fixture (W3)', () => {
     expect(joined).toContain('| Column A |');
     expect(joined).toContain('- Level 1 bullet');
     expect(joined).toContain('#### Heading 4');
-    expect(conv.messages.some((m) => m.content.startsWith('Error:'))).toBe(true);
-    expect(conv.messages.some((m) => m.content.startsWith('Halted:'))).toBe(true);
+    expect(conv.messages.some((m) => m.role === 'system' && m.content.startsWith('Error:'))).toBe(true);
     const toolMsg = conv.messages.find((m) => m.toolMessages?.length);
     expect(toolMsg?.toolMessages?.some((t) => t.type === 'tool_group')).toBe(true);
     expect(toolMsg?.toolMessages?.some((t) => t.type === 'tool_call')).toBe(true);
+  });
+
+  it('seeds a distinct interrupted conversation ending in a recoverable system message', () => {
+    const fixture = buildDenseOrgFixture();
+    const interrupted = fixture.conversations.find((chat) => chat.id === fixture.interruptedConversationId);
+    expect(interrupted?.id).not.toBe(fixture.chatConversationId);
+    expect(interrupted?.messages.at(-1)).toMatchObject({ role: 'system', content: expect.stringMatching(/^Halted:/) });
   });
 
   it('workplace plan seeds 150+ conversations with pinned + archived + unread subsets', () => {

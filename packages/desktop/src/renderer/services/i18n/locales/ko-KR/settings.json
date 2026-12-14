@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "조직 채팅 보관 기간(일)",
+  "orgChatRetentionDescription": "지정한 기간 동안 활동이 없는 조직 및 작업 공간 채팅을 영구 삭제합니다. 0은 무기한 보관입니다.",
   "extensionTabNotFound": "확장 프로그램 설정 탭을 찾을 수 없습니다.",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

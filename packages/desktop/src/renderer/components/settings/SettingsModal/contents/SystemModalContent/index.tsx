@@ -1,3 +1,4 @@
+import { getOrgChatRetentionDays, setOrgChatRetentionDays } from '@renderer/pages/organization/store/useOrgStore';
 /**
  * @license
  * Copyright 2025 AionUi (aionui.com)
@@ -42,6 +43,8 @@ import VoiceInputSection from './VoiceInputSection';
  */
 const SystemModalContent: React.FC = () => {
   const { t } = useTranslation();
+  const [retentionDays, setRetentionDays] = useState<number | undefined>(getOrgChatRetentionDays);
+  const [savedRetentionDays, setSavedRetentionDays] = useState(getOrgChatRetentionDays);
   const isDesktop = isElectronDesktop();
   const [form] = Form.useForm();
   const [modal, modalContextHolder] = Modal.useModal();
@@ -1092,6 +1095,37 @@ const SystemModalContent: React.FC = () => {
 
           {/* In-app browser: sign-in state and cache */}
           <BrowserDataSection />
+
+          <PreferenceRow label={t('settings.orgChatRetention')} description={t('settings.orgChatRetentionDescription')}>
+            <div className='flex items-center gap-2'>
+              <InputNumber
+                aria-label={t('settings.orgChatRetention')}
+                min={0}
+                precision={0}
+                value={retentionDays}
+                onChange={setRetentionDays}
+              />
+              <Button
+                disabled={
+                  retentionDays === undefined ||
+                  !Number.isSafeInteger(retentionDays) ||
+                  retentionDays < 0 ||
+                  retentionDays === savedRetentionDays
+                }
+                onClick={() => {
+                  if (retentionDays === undefined) return;
+                  try {
+                    setOrgChatRetentionDays(retentionDays);
+                    setSavedRetentionDays(retentionDays);
+                  } catch {
+                    Message.error(t('common.saveFailed'));
+                  }
+                }}
+              >
+                {t('common.save')}
+              </Button>
+            </div>
+          </PreferenceRow>
 
           {/* Developer settings: DevTools + CDP (only visible in dev mode) */}
           <DevSettings />

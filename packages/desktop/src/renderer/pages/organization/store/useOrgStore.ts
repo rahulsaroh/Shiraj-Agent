@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { reportOrganizationError } from '@/renderer/components/chat/chatError';
 import { useEffect, useCallback, useSyncExternalStore } from 'react';
 import {
   MAX_TEAM_DEPTH,
@@ -630,15 +631,19 @@ function subscribeToOrgStore(listener: () => void): () => void {
  * Persist only the active scope's conversations while retaining conversations
  * from the other scope in the shared storage record.
  */
-function saveScopedConversations(conversations: OrgConversation[], scope = globalState.activeScope): void {
+function saveScopedConversations(
+  conversations: OrgConversation[],
+  scope = globalState.activeScope,
+  includeLegacy = true
+): void {
   conversationsByScope[scope] = conversations;
   const scopedConversations = conversations
     .filter((conversation) => belongsToScope(conversation, scope))
     .map((conversation) => ({ ...conversation, mode: conversation.mode ?? scope }));
   const scopedConversationIds = new Set(scopedConversations.map((conversation) => conversation.id));
-  const retainedConversations = loadStored<OrgConversation[]>(STORAGE_KEYS.CONVERSATIONS, () => []).filter(
-    (conversation) => !belongsToScope(conversation, scope) && !scopedConversationIds.has(conversation.id)
-  );
+  const retainedConversations = (
+    includeLegacy ? loadStored<OrgConversation[]>(STORAGE_KEYS.CONVERSATIONS, () => []) : []
+  ).filter((conversation) => !belongsToScope(conversation, scope) && !scopedConversationIds.has(conversation.id));
   const otherScope = scope === 'workplace' ? 'organization' : 'workplace';
   const otherScopeCache = conversationsByScope[otherScope].filter((chat) => !scopedConversationIds.has(chat.id));
   const { merged: preservedConversations } = mergeConversations(retainedConversations, otherScopeCache);
@@ -674,6 +679,61 @@ function saveScopedProjects(projects: OrgProject[], scope = globalState.activeSc
     console.warn('[useOrgStore] Failed to persist projects:', err);
     return false;
   });
+}
+
+const CHAT_RETENTION_KEY = 'aionui:org-chat-retention-days';
+const DAY_MS = 86_400_000;
+
+/** Zero keeps history indefinitely. */
+export function getOrgChatRetentionDays(): number {
+  const days = loadStored(CHAT_RETENTION_KEY, () => 0);
+  return Number.isSafeInteger(days) && days > 0 ? days : 0;
+}
+
+/** Store the local preference without changing any chat until cleanup runs. */
+export function setOrgChatRetentionDays(days: number): void {
+  if (!Number.isSafeInteger(days) || days < 0) return;
+  localStorage.setItem(CHAT_RETENTION_KEY, JSON.stringify(days));
+}
+
+/** Keep running chats and chats with activity inside the retention window. */
+export function retainOrgChats(
+  chats: OrgConversation[],
+  days: number,
+  workingIds: readonly string[],
+  now = Date.now()
+): OrgConversation[] {
+  if (days <= 0) return chats;
+  const cutoff = now - days * DAY_MS;
+  const working = new Set(workingIds);
+  return chats.filter(
+    (chat) =>
+      working.has(chat.id) ||
+      !Number.isFinite(chat.timestamp) ||
+      chat.timestamp >= cutoff ||
+      chat.messages?.some((message) => message.timestamp >= cutoff)
+  );
+}
+
+function pruneExpiredOrgChats(): void {
+  const days = getOrgChatRetentionDays();
+  if (!days) return;
+  const { activeScope, selectedConversationId, workingConversationIds } = globalState;
+  const now = Date.now();
+  const organization = retainOrgChats(conversationsByScope.organization, days, workingConversationIds, now);
+  const workplace = retainOrgChats(conversationsByScope.workplace, days, workingConversationIds, now);
+  if (
+    organization.length === conversationsByScope.organization.length &&
+    workplace.length === conversationsByScope.workplace.length
+  )
+    return;
+  conversationsByScope = { organization, workplace };
+  const conversations = conversationsByScope[activeScope];
+  const selection = conversations.some((chat) => chat.id === selectedConversationId) ? selectedConversationId : null;
+  globalState = { ...globalState, conversations, selectedConversationId: selection };
+  if (selection !== selectedConversationId) saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, selection);
+  saveScopedConversations(conversations, activeScope, false);
+  notify();
 }
 
 function notify() {
@@ -1751,8 +1811,9 @@ export function useOrgStore() {
 
   useEffect(() => {
     if (!hydrationPromise) {
-      hydrationPromise = syncFromPersistentStore();
+      hydrationPromise = syncFromPersistentStore().then(pruneExpiredOrgChats);
     }
+    const retentionTimer = setInterval(() => void hydrationPromise?.then(pruneExpiredOrgChats), 60_000);
     // Subscribe to main-process org events (read-model). Events are applied
     // to globalState and broadcast to subscribers via notify().
     const orgApi = ipcBridge.org as {
@@ -1772,6 +1833,7 @@ export function useOrgStore() {
       }
     });
     return () => {
+      clearInterval(retentionTimer);
       if (unsubscribeOrgEvent) {
         unsubscribeOrgEvent();
         unsubscribeOrgEvent = null;
@@ -2987,7 +3049,7 @@ export function useOrgStore() {
     notify();
   }, []);
 
-  const openChat = useCallback((target: OrgChatTarget): { ok: boolean; error?: string } => {
+  const openChat = useCallback(function openChat(target: OrgChatTarget): { ok: boolean; error?: string } {
     const t = (key: string, opts?: Record<string, unknown>) =>
       (opts?.defaultValue as string) ||
       (i18next.isInitialized ? (i18next.t(key, opts as Record<string, string>) as string) : key) ||
@@ -3003,6 +3065,10 @@ export function useOrgStore() {
       globalState.members
     );
     if ('error' in result) {
+      const scope = globalState.activeScope;
+      reportOrganizationError(result.error, () => {
+        if (globalState.activeScope === scope) openChat(target);
+      });
       globalState = { ...globalState, openChatError: result.error, selectedConversationId: null, orgViewMode: 'chat' };
       notify();
       return { ok: false, error: result.error };
@@ -3970,7 +4036,8 @@ export async function mergeDepartmentsInStore(
   options?: { targetFolder?: string }
 ) {
   const mergeResult = await enqueueOrgMutation(async () => {
-    const activeScope = globalState.activeScope;
+    const before = globalState;
+    const activeScope = before.activeScope;
     const result = applyMergeDepartments({
       hierarchy: globalState.hierarchy,
       projects: globalState.projects,
@@ -4013,6 +4080,37 @@ export async function mergeDepartmentsInStore(
       movedProjectsCount: result.movedProjectsCount,
       movedMembersCount: result.movedMembersCount,
       reparentedDepartmentsCount: result.reparentedDepartmentsCount,
+      undo: () =>
+        enqueueOrgMutation(async () => {
+          const current = globalState;
+          const unchanged = (['hierarchy', 'projects', 'members', 'conversations', 'cronJobs'] as const).every(
+            (key) => current[key] === result[key]
+          );
+          if (options?.targetFolder?.trim() || current.activeScope !== activeScope || !unchanged) {
+            return { success: false as const };
+          }
+          projectsByScope[activeScope] = before.projects;
+          conversationsByScope[activeScope] = before.conversations;
+          globalState = {
+            ...current,
+            hierarchy: before.hierarchy,
+            projects: before.projects,
+            members: before.members,
+            conversations: before.conversations,
+            cronJobs: before.cronJobs,
+            selectedDepartmentId:
+              current.selectedDepartmentId === targetDepartmentId && before.selectedDepartmentId === sourceDepartmentId
+                ? sourceDepartmentId
+                : current.selectedDepartmentId,
+          };
+          persistHierarchyAndProjects({ hierarchy: before.hierarchy, projects: before.projects }, activeScope);
+          saveStored(STORAGE_KEYS.MEMBERS, before.members);
+          void ipcBridge.org.saveMembers(before.members).catch(() => {});
+          saveScopedConversations(before.conversations);
+          saveStored(STORAGE_KEYS.CRON_JOBS, before.cronJobs);
+          notify();
+          return { success: true as const };
+        }),
     };
   });
 

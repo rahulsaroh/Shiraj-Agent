@@ -15,7 +15,7 @@
  * Run via `bun scripts/design/capture.ts` (sets DESIGN_CAPTURE_DIR).
  */
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { expect, test, type Page } from '../../fixtures';
 import { blockingViolations, runAxe, summarizeViolationNodes } from '../../helpers/axe';
 import { buildDenseOrgFixture, buildDenseWorkplacePlan, MIN_WINDOW } from './fixtures/denseOrgFixture';
@@ -152,6 +152,17 @@ async function noHorizontalOverflow(page: Page): Promise<void> {
   expect(overflow, 'horizontal overflow px').toBeLessThanOrEqual(1);
 }
 
+async function expectSplitChatWithinPane(page: Page): Promise<void> {
+  const pane = page.getByTestId('org-chat-pane');
+  const composer = pane.getByPlaceholder(/tell your root ceo/i);
+  await expect(composer).toBeVisible();
+  const paneBounds = await pane.boundingBox();
+  const composerBounds = await composer.boundingBox();
+  if (!paneBounds || !composerBounds) throw new Error('Split chat or its composer is missing');
+  expect(composerBounds.x).toBeGreaterThanOrEqual(paneBounds.x);
+  expect(composerBounds.x + composerBounds.width).toBeLessThanOrEqual(paneBounds.x + paneBounds.width + 1);
+}
+
 /** Load + switch to a locale bundle via the test-only `__i18n` seam. */
 async function switchLanguage(page: Page, language: string): Promise<void> {
   const bundle =
@@ -160,7 +171,7 @@ async function switchLanguage(page: Page, language: string): Promise<void> {
       : (() => {
           const merged: Record<string, unknown> = {};
           for (const file of readdirSync(join(LOCALES_DIR, language)).filter((f) => f.endsWith('.json'))) {
-            Object.assign(merged, JSON.parse(readFileSync(join(LOCALES_DIR, language, file), 'utf8')) as object);
+            merged[basename(file, '.json')] = JSON.parse(readFileSync(join(LOCALES_DIR, language, file), 'utf8'));
           }
           return merged;
         })();
@@ -170,9 +181,12 @@ async function switchLanguage(page: Page, language: string): Promise<void> {
         __i18n?: {
           addResourceBundle: (lng: string, ns: string, res: unknown, deep?: boolean, overwrite?: boolean) => void;
           changeLanguage: (lng: string) => Promise<unknown>;
+          options: { supportedLngs?: string[] | false };
         };
       };
       if (!w.__i18n) throw new Error('window.__i18n missing — test seam not active');
+      const supported = w.__i18n.options.supportedLngs;
+      if (supported && !supported.includes(lng)) supported.push(lng);
       if (b) w.__i18n.addResourceBundle(lng, 'translation', b, true, true);
       await w.__i18n.changeLanguage(lng);
     },
@@ -193,8 +207,9 @@ test.describe('Phase W3 stress fixtures', () => {
           description: `${fixture.departmentCount} depts, ${fixture.teamCount} teams, ${fixture.memberCount} members, ${fixture.projectCount} projects`,
         });
 
-        await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined);
+        await page.setViewportSize({ width: 1280, height: 900 });
         await dismissOnboarding(page);
+        await page.evaluate((width) => localStorage.setItem('sider-width-px', String(width)), sidebar);
         await injectOrgFixture(page, {
           hierarchyJson: fixture.hierarchy,
           projectsJson: fixture.projects,
@@ -207,8 +222,19 @@ test.describe('Phase W3 stress fixtures', () => {
         await navigate(page, '#/organization');
         await openCeoSplitCanvas(page);
         await frameCanvas(page);
+        const sider = page.locator('.layout-sider');
+        await expect(sider).toHaveCSS('width', `${sidebar}px`);
+        await expectSplitChatWithinPane(page);
         await normalizeTransientUi(page);
         await shoot(page, theme, 1280, sidebar, 'dense-org-canvas.png');
+        await noHorizontalOverflow(page);
+        await page.setViewportSize({ width: 1920, height: 900 });
+        await frameCanvas(page);
+        await expect(sider).toHaveCSS('width', `${sidebar}px`);
+        await expectSplitChatWithinPane(page);
+        await noHorizontalOverflow(page);
+        await shoot(page, theme, 1920, sidebar, 'dense-org-canvas.png');
+        await page.setViewportSize({ width: 1280, height: 900 });
 
         const violations = await runAxe(page);
         const blocking = blockingViolations(violations);
@@ -237,8 +263,9 @@ test.describe('Phase W3 stress fixtures', () => {
       const plan = buildDenseWorkplacePlan();
       const org = buildDenseOrgFixture();
 
-      await page.setViewportSize({ width: 1920, height: 900 }).catch(() => undefined);
+      await page.setViewportSize({ width: 1920, height: 900 });
       await dismissOnboarding(page);
+      await page.evaluate(() => localStorage.setItem('sider-width-px', '360'));
       await injectOrgFixture(page, {
         hierarchyJson: org.hierarchy,
         projectsJson: org.projects,
@@ -256,6 +283,7 @@ test.describe('Phase W3 stress fixtures', () => {
       await waitBackend(page);
       await navigate(page, '#/guid');
       await expect(page.getByText('Stress conversation').first()).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('.layout-sider')).toHaveCSS('width', '360px');
       await shoot(page, theme, 1920, 360, 'dense-workplace-sidebar.png');
 
       const probe = await measureSidebarScroll(page);
@@ -265,22 +293,41 @@ test.describe('Phase W3 stress fixtures', () => {
 
       // Chat content stress via the seeded org chat transcript seam.
       await page.evaluate((id) => {
+        localStorage.setItem('sider-width-px', '200');
         localStorage.setItem('aionui:org-selected-conversation', JSON.stringify(id));
       }, org.chatConversationId);
+      await page.reload();
+      await waitBackend(page);
       await navigate(page, '#/organization');
-      await expect(page.getByText('Dense content stress transcript'))
-        .toBeVisible({ timeout: 15_000 })
-        .catch(() => undefined);
+      await expect(page.locator('.layout-sider')).toHaveCSS('width', '200px');
+      await expect(page.getByText(/Paragraph 1 of the stress transcript/).first()).toBeVisible({ timeout: 15_000 });
       await shoot(page, theme, 1920, 200, 'chat-content-stress.png');
+    });
 
-      // Interrupted run: halted message + resume affordance.
+    test(`interrupted chat ${theme}`, async ({ page }, testInfo) => {
+      const org = buildDenseOrgFixture();
+      await page.setViewportSize({ width: 1920, height: 900 });
+      await dismissOnboarding(page);
+      await applyTheme(page, theme);
       await page.evaluate((id) => {
+        localStorage.setItem('sider-width-px', '200');
         localStorage.setItem('aionui:org-selected-conversation', JSON.stringify(id));
       }, org.interruptedConversationId);
+      await injectOrgFixture(page, {
+        hierarchyJson: org.hierarchy,
+        projectsJson: org.projects,
+        conversationsJson: org.conversations.filter((chat) => chat.id === org.interruptedConversationId),
+        selectedConversationId: org.interruptedConversationId,
+      });
+      await dismissOnboarding(page);
       await navigate(page, '#/organization');
-      await expect(page.getByText(/halted/i).first())
-        .toBeVisible({ timeout: 15_000 })
-        .catch(() => undefined);
+      const skipWorkspace = page.getByRole('button', { name: 'Skip for now', exact: true });
+      if (await skipWorkspace.isVisible()) await skipWorkspace.click();
+      await testInfo.attach('interrupted-render', { body: await page.screenshot(), contentType: 'image/png' });
+      await expect(page.locator('.layout-sider')).toHaveCSS('width', '200px');
+      await expect(page.getByText('Run the long task', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
+      await expect(page.locator('.arco-message-content')).toHaveCount(0);
       await shoot(page, theme, 1920, 200, 'chat-interrupted.png');
     });
   }
@@ -288,7 +335,7 @@ test.describe('Phase W3 stress fixtures', () => {
   for (const locale of LOCALES) {
     test(`locale ${locale} at narrow window`, async ({ page }) => {
       const org = buildDenseOrgFixture();
-      await page.setViewportSize({ width: NARROW.width, height: NARROW.height }).catch(() => undefined);
+      await page.setViewportSize({ width: NARROW.width, height: NARROW.height });
       await dismissOnboarding(page);
       await injectOrgFixture(page, {
         hierarchyJson: org.hierarchy,
@@ -297,6 +344,9 @@ test.describe('Phase W3 stress fixtures', () => {
         selectedConversationId: org.chatConversationId,
       });
       await switchLanguage(page, locale);
+      const { promptExamplesHint } = JSON.parse(readFileSync(join(LOCALES_DIR, locale, 'guid.json'), 'utf8')) as {
+        promptExamplesHint: string;
+      };
 
       const attrs = await page.evaluate(() => ({
         dir: document.documentElement.dir,
@@ -306,20 +356,50 @@ test.describe('Phase W3 stress fixtures', () => {
       else expect(attrs.dir, `LTR direction for ${locale}`).toBe('ltr');
       expect(attrs.lang).toBe(locale);
 
-      await navigate(page, '#/guid');
-      await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
-      await noHorizontalOverflow(page);
-      await shoot(page, 'dark', `${NARROW.width}x${NARROW.height}`, 'min', `locale-${locale}-min.png`);
-
-      // Restore en-US: the app instance is shared across the suite.
-      await switchLanguage(page, 'en-US').catch(() => undefined);
+      for (const theme of THEMES) {
+        await applyTheme(page, theme);
+        await navigate(page, '#/guid');
+        await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        await expect(page.getByText(promptExamplesHint, { exact: true })).toBeVisible();
+        await noHorizontalOverflow(page);
+        await normalizeTransientUi(page);
+        await shoot(page, theme, `${NARROW.width}x${NARROW.height}`, 'min', `locale-${locale}-min.png`);
+      }
     });
   }
 
+  test('localized organization sidebar keeps translated copy', async ({ page }) => {
+    const org = buildDenseOrgFixture();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await dismissOnboarding(page);
+    await page.evaluate(() => localStorage.setItem('sider-width-px', '360'));
+    await injectOrgFixture(page, {
+      hierarchyJson: org.hierarchy,
+      projectsJson: org.projects,
+      conversationsJson: org.conversations,
+      selectedConversationId: org.chatConversationId,
+    });
+    await switchLanguage(page, 'fa-IR');
+
+    await navigate(page, '#/organization');
+    const skipWorkspace = page.getByRole('button', { name: 'Skip for now', exact: true });
+    if (await skipWorkspace.isVisible()) await skipWorkspace.click();
+    const duplicate = page.getByTestId('duplicate-badge').first();
+    await expect(duplicate).toBeVisible({ timeout: 15_000 });
+    // The badge label must be Persian. A mixed-script string (English word inside
+    // a translated sentence) is a translation defect, not a styling one.
+    const label = await duplicate.getAttribute('aria-label');
+    expect(label).toBeTruthy();
+    expect(label).not.toMatch(/Possibly|Duplicate/i);
+    expect(label).toMatch(/[؀-ۿ]/);
+  });
+
   test('custom CSS theme + axe', async ({ page }) => {
     const org = buildDenseOrgFixture();
-    await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined);
+    await page.setViewportSize({ width: 1280, height: 900 });
     await dismissOnboarding(page);
+    await page.evaluate(() => localStorage.setItem('sider-width-px', '360'));
     await injectOrgFixture(page, {
       hierarchyJson: org.hierarchy,
       projectsJson: org.projects,
@@ -354,13 +434,14 @@ test.describe('Phase W3 stress fixtures', () => {
         builtin: false,
         created_at: Date.now(),
         updated_at: Date.now(),
+        css: '#main-content { --color-text-3: var(--text-secondary); }',
         tokens: {
           light: {
             '--bg-base': '#fdf6ec',
             '--bg-1': '#f7ecd9',
             '--text-primary': '#1d1508',
             '--text-secondary': '#5c4a2f',
-            '--color-primary': '#0b5cad',
+            '--primary': '#0b5cad',
           },
         },
       }
@@ -370,17 +451,23 @@ test.describe('Phase W3 stress fixtures', () => {
 
     await navigate(page, '#/guid');
     await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('html')).toHaveAttribute('data-theme-id', 'w3-stress-theme');
+    await expect(page.locator('.layout-sider')).toHaveCSS('width', '360px');
+    await shoot(page, 'custom', 1280, 360, 'custom-theme-home.png');
     const violations = await runAxe(page);
     expect(blockingViolations(violations), 'custom theme axe blocking violations').toEqual([]);
-    await shoot(page, 'custom', 1280, 360, 'custom-theme-home.png');
   });
 
   test('smallest supported window probe (app minimum)', async ({ page }) => {
-    await page.setViewportSize({ width: MIN_WINDOW.width, height: MIN_WINDOW.height }).catch(() => undefined);
+    await page.setViewportSize({ width: MIN_WINDOW.width, height: MIN_WINDOW.height });
     await dismissOnboarding(page);
-    await navigate(page, '#/guid');
-    await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
-    await noHorizontalOverflow(page);
-    await shoot(page, 'dark', `${MIN_WINDOW.width}x${MIN_WINDOW.height}`, 'min', 'min-window-home.png');
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await navigate(page, '#/guid');
+      await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
+      await noHorizontalOverflow(page);
+      await normalizeTransientUi(page);
+      await shoot(page, theme, `${MIN_WINDOW.width}x${MIN_WINDOW.height}`, 'min', 'min-window-home.png');
+    }
   });
 });

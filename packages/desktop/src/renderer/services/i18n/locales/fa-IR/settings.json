@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "مدت نگهداری گفتگوهای سازمان (روز)",
+  "orgChatRetentionDescription": "گفتگوهای غیرفعال سازمان و فضای کاری پس از این مدت برای همیشه حذف می‌شوند. برای نگهداری همه گفتگوها ۰ وارد کنید.",
   "extensionTabNotFound": "زبانه تنظیمات افزونه پیدا نشد.",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

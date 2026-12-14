@@ -1,4 +1,6 @@
 {
+  "orgChatRetention": "Aufbewahrung von Organisationschats (Tage)",
+  "orgChatRetentionDescription": "Inaktive Organisations- und Arbeitsbereichschats werden nach dieser Zeit endgültig gelöscht. Geben Sie 0 ein, um alle Chats zu behalten.",
   "extensionTabNotFound": "Registerkarte für Erweiterungseinstellungen nicht gefunden.",
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",

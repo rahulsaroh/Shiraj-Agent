@@ -20,7 +20,16 @@ import type {
   OrgExecutionEngine,
 } from '@/types/organization';
 
-export const MAX_STORAGE_VALUE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_STORAGE_VALUE_BYTES = 10 * 1024 * 1024;
+/** Conversation snapshots contain the entire history and have no application size cap. */
+export function isOrgStorageValueTooLarge(key: string, value: string): boolean {
+  return (
+    key !== 'aionui:org-conversations' &&
+    key !== 'conversations' &&
+    Buffer.byteLength(value, 'utf8') > MAX_STORAGE_VALUE_BYTES
+  );
+}
+
 const LEGACY_IMPORT_MARKER = 'org_local_storage_import_v1';
 
 function mergeImportedRecords<T extends { id: string }>(stored: T[], incoming: T[]): T[] {
@@ -240,8 +249,8 @@ export class OrgStorageService {
       console.error(`[OrgStorageService] Rejected unwhitelisted storage key: "${key}"`);
       return false;
     }
-    if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > MAX_STORAGE_VALUE_BYTES) {
-      console.error(`[OrgStorageService] Value size exceeds 10 MB limit for key: "${key}"`);
+    if (typeof value !== 'string' || isOrgStorageValueTooLarge(key, value)) {
+      console.error(`[OrgStorageService] Invalid or oversized value for key: "${key}"`);
       return false;
     }
 
@@ -675,26 +684,40 @@ export class OrgStorageService {
         return null;
       }
 
-      const rootCeo: RootCEO = rootCeoRaw
-        ? JSON.parse(rootCeoRaw)
-        : {
-            id: 'root-ceo',
-            name: 'Global Executive HQ',
-            parentId: null,
-            workspacePath: null,
-            ceoAgent: {
-              id: 'agent-root-ceo',
-              canonicalAgentId: 'canonical-root-ceo',
-              name: 'Global Organization CEO',
-              title: 'Chief Executive Officer',
-              role: 'ceo',
-              assignedTeamIds: [],
-              lastActiveAt: Date.now(),
-              status: 'idle',
-            },
-            status: 'idle',
+      // Renderer saves hierarchy to 'aionui:org-hierarchy'; 'root_ceo' is a
+      // legacy mirror only written by full-bundle import. Prefer the live
+      // hierarchy so a freshly configured master folder is not shadowed by a
+      // stale root_ceo (workspacePath empty → fail-closed scope check).
+      let rootCeo: RootCEO;
+      const hierarchyRootCeo: RootCEO | null = storedHierarchy ? (JSON.parse(storedHierarchy)?.rootCeo ?? null) : null;
+      const legacyRootCeo: RootCEO | null = rootCeoRaw ? JSON.parse(rootCeoRaw) : null;
+      if (hierarchyRootCeo && typeof hierarchyRootCeo === 'object') {
+        rootCeo = { ...hierarchyRootCeo };
+        if (!rootCeo.workspacePath && legacyRootCeo?.workspacePath) {
+          rootCeo.workspacePath = legacyRootCeo.workspacePath;
+        }
+      } else if (legacyRootCeo) {
+        rootCeo = legacyRootCeo;
+      } else {
+        rootCeo = {
+          id: 'root-ceo',
+          name: 'Global Executive HQ',
+          parentId: null,
+          workspacePath: null,
+          ceoAgent: {
+            id: 'agent-root-ceo',
+            canonicalAgentId: 'canonical-root-ceo',
+            name: 'Global Organization CEO',
+            title: 'Chief Executive Officer',
+            role: 'ceo',
+            assignedTeamIds: [],
             lastActiveAt: Date.now(),
-          };
+            status: 'idle',
+          },
+          status: 'idle',
+          lastActiveAt: Date.now(),
+        };
+      }
 
       const memberMap = new Map<string, OrgAgentMember>();
       for (const m of members) {
@@ -798,8 +821,7 @@ export class OrgStorageService {
       throw new Error('Invalid Organization migration bundle');
     }
     const bundle = { hierarchy, projects, members, cronJobs, conversations, activeScope };
-    const source = JSON.stringify(bundle);
-    if (Buffer.byteLength(source, 'utf8') > MAX_STORAGE_VALUE_BYTES)
+    if (Buffer.byteLength(JSON.stringify({ ...bundle, conversations: undefined }), 'utf8') > MAX_STORAGE_VALUE_BYTES)
       throw new Error('Organization migration bundle exceeds the storage limit');
 
     const db = await this.getDriver();
@@ -810,7 +832,7 @@ export class OrgStorageService {
     this.reconcileImportedBundle(db, bundle);
     const destinationRevision = db.pragma('data_version', { simple: true });
     const backupDir = fs.mkdtempSync(path.join(options.backupParent ?? getDataPath(), 'org-import-v1-'));
-    fs.writeFileSync(path.join(backupDir, 'local-storage.json'), source, { flag: 'wx', mode: 0o600 });
+    fs.writeFileSync(path.join(backupDir, 'local-storage.json'), JSON.stringify(bundle), { flag: 'wx', mode: 0o600 });
     db.prepare('VACUUM INTO ?').run(path.join(backupDir, 'aionui.db'));
     return db.transaction(() => {
       if (marker.get(LEGACY_IMPORT_MARKER)) return 'already-imported' as const;
@@ -881,8 +903,6 @@ export class OrgStorageService {
     stmtState.run('aionui:org-cron-jobs', JSON.stringify(bundle.cronJobs || []), now);
     if (bundle.conversations) {
       const conversations = JSON.stringify(bundle.conversations);
-      if (Buffer.byteLength(conversations, 'utf8') > MAX_STORAGE_VALUE_BYTES)
-        throw new Error('Conversation data exceeds the storage limit.');
       stmtState.run('conversations', conversations, now);
       stmtState.run('aionui:org-conversations', conversations, now);
     }

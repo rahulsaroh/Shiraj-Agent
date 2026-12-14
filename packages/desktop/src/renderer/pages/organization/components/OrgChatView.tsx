@@ -109,26 +109,23 @@ import type {
 export interface OrgChatErrorPanelProps {
   error: string | null;
   onDismiss: () => void;
+  onRetry?: () => void;
+  count?: number;
 }
 
-export const OrgChatErrorPanel: React.FC<OrgChatErrorPanelProps> = ({ error, onDismiss }) => {
+export const OrgChatErrorPanel: React.FC<OrgChatErrorPanelProps> = ({ error, onDismiss, onRetry, count = 1 }) => {
   const { t } = useTranslation();
   if (!error) return null;
   return (
-    <div
-      role='alert'
-      className='mx-24px mt-16px flex items-center justify-between gap-8px rounded-8px border border-danger/30 bg-danger/10 px-12px py-8px text-xs text-danger shrink-0'
-    >
-      <span className='truncate'>
-        {t('team.organization.openChatFailed', {
-          defaultValue: 'Could not open this chat: {{error}}',
-          error,
-        })}
-      </span>
+    <div role='alert' className='relative mx-24px mt-16px shrink-0'>
+      <ErrorCard payload={error} onCopy={() => void navigator.clipboard.writeText(error)} onRetry={onRetry} />
+      {count > 1 && (
+        <div className='mt-4px text-xs font-medium text-danger'>{t('team.organization.errorRepeated', { count })}</div>
+      )}
       <Button
         type='text'
         size='mini'
-        className='!text-danger hover:!text-danger shrink-0'
+        className='!absolute end-8px top-8px !text-danger hover:!text-danger'
         aria-label={t('team.organization.dismiss', { defaultValue: 'Dismiss' })}
         onClick={onDismiss}
       >
@@ -198,8 +195,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     touchNodeActivity,
     updateAgentModel,
     updateRootCeo,
-    openChatError,
-    clearOpenChatError,
     autoApprovePermissions = 'off',
     setAutoApprovePermissions = () => {},
     autoResumeOnError = false,
@@ -1828,8 +1823,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   if (isTeamChat && activeTeam) {
     return (
       <div className={teamChatStyles.workspaceShell}>
-        <OrgChatErrorPanel error={openChatError} onDismiss={clearOpenChatError} />
-
         <OrgTeamChatHeader
           team={activeTeam}
           departmentName={activeDept?.name}
@@ -2355,7 +2348,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         </div>
 
         {/* Inline open-chat error (set when the sidebar cannot resolve a target) */}
-        <OrgChatErrorPanel error={openChatError} onDismiss={clearOpenChatError} />
 
         {/* Message timeline */}
         <div
