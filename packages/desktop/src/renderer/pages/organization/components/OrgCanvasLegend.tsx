@@ -21,7 +21,10 @@ export const OrgCanvasEmptyState: React.FC<{
       description={t('common.orgStates.canvasEmptyDescription')}
       primaryAction={
         onTalkToRootCeo
-          ? { label: t('team.organization.talkToRootCeo', { defaultValue: 'Talk to Root CEO' }), onClick: onTalkToRootCeo }
+          ? {
+              label: t('team.organization.talkToRootCeo', { defaultValue: 'Talk to Root CEO' }),
+              onClick: onTalkToRootCeo,
+            }
           : { label: t('common.orgStates.canvasSeed'), onClick: onSeed }
       }
       secondaryAction={onTalkToRootCeo ? { label: t('common.orgStates.canvasSeed'), onClick: onSeed } : undefined}

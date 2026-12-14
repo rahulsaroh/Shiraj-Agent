@@ -129,8 +129,7 @@ export function layoutOrgChart(
         let nextGroupY = 0;
         const staffIds = [...teamIds, ...memberIds];
         const staffSet = new Set(staffIds);
-        const hasReportees = (id: string) =>
-          (reports.get(id) || []).some((child) => staffSet.has(child));
+        const hasReportees = (id: string) => (reports.get(id) || []).some((child) => staffSet.has(child));
         const placeBranch = (rootId: string) => {
           const nextYByDepth = new Map<number, number>();
           let groupBottom = nextGroupY;
@@ -267,10 +266,7 @@ export function layoutOrgChart(
 
     const rootXs = firstRowXs ?? currentRowXs;
     const rootX = rootXs.length
-      ? (Math.min(...rootXs) +
-          Math.max(...rootXs) +
-          NODE_DIMENSIONS.department.width -
-          NODE_DIMENSIONS.rootCeo.width) /
+      ? (Math.min(...rootXs) + Math.max(...rootXs) + NODE_DIMENSIONS.department.width - NODE_DIMENSIONS.rootCeo.width) /
         2
       : 0;
     positions.set(root.id, {

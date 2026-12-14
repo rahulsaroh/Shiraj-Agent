@@ -74,9 +74,7 @@ describe('OrgCanvasEmptyState', () => {
   it('promotes the root CEO action and keeps the template action as secondary', () => {
     const onSeed = vi.fn();
     const onTalkToRootCeo = vi.fn();
-    render(
-      <OrgCanvasEmptyState hasContent={false} onSeed={onSeed} onTalkToRootCeo={onTalkToRootCeo} />
-    );
+    render(<OrgCanvasEmptyState hasContent={false} onSeed={onSeed} onTalkToRootCeo={onTalkToRootCeo} />);
     fireEvent.click(screen.getByRole('button', { name: 'team.organization.talkToRootCeo' }));
     expect(onTalkToRootCeo).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'common.orgStates.canvasSeed' }));
