@@ -10,15 +10,15 @@
 
 .org-canvas-minimap svg {
   display: block;
-  width: clamp(8rem, 20cqw, 12rem);
-  height: auto;
+  width: 100%;
+  height: 100%;
 }
 
 .org-canvas-minimap .react-flow__minimap-node {
   vector-effect: non-scaling-stroke;
 }
 
-@container (width < 24rem) {
+@container (width < 20rem) {
   .org-canvas-minimap {
     display: none;
   }

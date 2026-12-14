@@ -36,7 +36,10 @@ export const SiderFilterSegment: React.FC<SiderFilterSegmentProps> = ({
 
   return (
     <div
-      className='flex min-w-0 max-w-full flex-nowrap items-center gap-6px w-full select-none overflow-x-auto px-2px py-2px'
+      className={classNames(
+        'flex min-w-0 max-w-full flex-nowrap items-center gap-6px w-full select-none overflow-x-auto py-2px',
+        styles.filterSegment
+      )}
       role='group'
       aria-label={t('team.organization.filterAria', { defaultValue: 'Filter departments, teams, projects' })}
     >
@@ -53,6 +56,7 @@ export const SiderFilterSegment: React.FC<SiderFilterSegmentProps> = ({
                 isSelected ? `${styles.filterPillActive} !font-semibold` : `${styles.filterPill} !font-medium`
               )}
               aria-pressed={isSelected}
+              data-filter-key={opt.key}
             >
               <span className='capitalize leading-none'>{opt.label}</span>
               {(opt.key === 'active' || (opt.count > 0 && !isSelected)) && (

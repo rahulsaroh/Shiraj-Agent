@@ -54,6 +54,7 @@ vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
 }));
 
 import OrganizationSiderContent from '@/renderer/components/layout/Sider/OrganizationSiderContent';
+import siderStyles from '@/renderer/components/layout/Sider/Sider.module.css';
 import { OrgChatErrorPanel } from '@/renderer/pages/organization/components/OrgChatView';
 
 const makeHierarchy = (): OrgHierarchy => ({
@@ -196,6 +197,38 @@ describe('OrganizationSiderContent openChat wiring', () => {
     };
   });
 
+  it.each([
+    { name: 'YouTube', description: 'Video production', icon: 'youtube' },
+    { name: 'App Development', description: '', icon: 'code' },
+    { name: 'North Star', description: 'Payroll and accounting', icon: 'finance' },
+    { name: 'North Star', description: '', icon: 'department' },
+  ])('assigns $icon to a department from its details', ({ name, description, icon }) => {
+    const department = storeState.hierarchy.departments[0];
+    Object.assign(department, { name, description, workspacePath: null });
+
+    renderSider();
+
+    expect(screen.getByLabelText(`Open chat with ${name}`).querySelector('[data-department-icon]')).toHaveAttribute(
+      'data-department-icon',
+      icon
+    );
+  });
+
+  it.each([
+    { working: false, nodeStatuses: {}, workingConversationIds: [] },
+    { working: true, nodeStatuses: { 'team-1': 'working' }, workingConversationIds: [] },
+    { working: true, nodeStatuses: {}, workingConversationIds: ['dept-chat'] },
+  ])('uses the working highlight only for live department activity ($working)', (activity) => {
+    storeState.nodeStatuses = activity.nodeStatuses;
+    storeState.workingConversationIds = activity.workingConversationIds;
+    storeState.conversations = [{ id: 'dept-chat', departmentId: 'dept-1', messages: [] }];
+
+    renderSider();
+
+    const card = screen.getByLabelText('Open chat with Engineering').closest(`.${siderStyles.deptCard}`);
+    expect(card?.classList.contains(siderStyles.deptCardWorking)).toBe(activity.working);
+  });
+
   it('shows zero active projects when a working team has a selected but empty project chat', () => {
     storeState.activeFilter = 'active';
     storeState.nodeStatuses = { 'team-1': 'working' };
@@ -279,6 +312,36 @@ describe('OrganizationSiderContent openChat wiring', () => {
     fireEvent.click(screen.getByLabelText('Expand: Project One'));
     expect(screen.getByText('Project planning chat')).toBeTruthy();
     expect(screen.queryByText('Member')).toBeNull();
+  });
+
+  it('collapses department rows and resets expanded team details', () => {
+    renderSider();
+    fireEvent.click(screen.getByLabelText('team.organization.teammates'));
+    fireEvent.click(screen.getByLabelText('Expand: Core Team'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.collapseAll' }));
+    expect(screen.getByLabelText('Open chat with Engineering')).toBeVisible();
+    expect(screen.queryByLabelText('Collapse: Core Team')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Expand', { selector: 'span[aria-expanded]' }));
+    expect(screen.getByLabelText('Expand: Core Team')).toBeVisible();
+  });
+
+  it('returns the expanded CEO history to the recent chats', () => {
+    storeState.conversations = [1, 2, 3].map((timestamp) => ({
+      id: `ceo-${timestamp}`,
+      title: `CEO chat ${timestamp}`,
+      type: 'ceo_directive',
+      timestamp,
+      messages: [{ role: 'user', content: 'A task for the CEO' }],
+    }));
+    renderSider();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all (3)' }));
+    expect(screen.getByText('CEO chat 1')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.collapseAll' }));
+    expect(screen.queryByText('CEO chat 1')).not.toBeInTheDocument();
+    expect(screen.getByText('CEO chat 3')).toBeVisible();
   });
 
   it('opens or starts a new department head chat from the department header and menu', () => {
@@ -461,9 +524,15 @@ describe('OrganizationSiderContent openChat wiring', () => {
     const setOrgViewMode = vi.fn();
     storeState.setOrgViewMode = setOrgViewMode;
     renderSider();
-    const canvasBtn = screen.getByText('Organization Canvas');
+    const canvasBtn = screen.getByRole('button', { name: 'Organization Canvas' });
     fireEvent.click(canvasBtn);
     expect(setOrgViewMode).toHaveBeenCalledWith('canvas');
+  });
+
+  it('opens the member list independently from the Root CEO chat', async () => {
+    renderSider();
+    fireEvent.click(screen.getByRole('button', { name: /^All members/ }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('All members');
   });
 
   it('opens Add Department modal from the inline section header action and creates department with optional folder', async () => {
@@ -561,6 +630,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
     );
 
     expect(screen.getByText('Active CEO Chat')).toBeInTheDocument();
+    expect(screen.getByText('Current task').parentElement).toContainElement(screen.getByText('Active CEO Chat'));
     expect(screen.getByText('Older CEO Chat')).toBeInTheDocument();
     expect(screen.queryByText(/Show all/i)).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-working-dot-conv-ceo-2')).toBeInTheDocument();

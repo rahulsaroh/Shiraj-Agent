@@ -184,22 +184,22 @@ html[data-theme-id='notebook'] body[arco-theme='light'] {
 
 html[data-theme='dark'],
 body[arco-theme='dark'] {
-  --aion-overlay-bg: #0b120e;
-  --aion-overlay-text: #f0f7f3;
-  --aion-overlay-border: #16241d;
+  --aion-overlay-bg: var(--surface-3, #161b22);
+  --aion-overlay-text: var(--text-primary, #f1f3f5);
+  --aion-overlay-border: var(--border-base, #292f38);
   --aion-overlay-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
 
-  /* Arco primary color scale overrides for emerald theme */
-  --arcoblue-1: 6, 26, 17;
-  --arcoblue-2: 8, 43, 27;
-  --arcoblue-3: 10, 69, 41;
-  --arcoblue-4: 0, 115, 62;
-  --arcoblue-5: 0, 179, 94;
-  --arcoblue-6: 0, 230, 118;
-  --arcoblue-7: 38, 235, 137;
-  --arcoblue-8: 77, 240, 156;
-  --arcoblue-9: 140, 247, 189;
-  --arcoblue-10: 204, 252, 224;
+  /* Arco primary color scale overrides for the dark theme */
+  --arcoblue-1: 9, 23, 34;
+  --arcoblue-2: 12, 38, 57;
+  --arcoblue-3: 16, 54, 81;
+  --arcoblue-4: 25, 84, 127;
+  --arcoblue-5: 25, 125, 185;
+  --arcoblue-6: 0, 157, 255;
+  --arcoblue-7: 87, 188, 255;
+  --arcoblue-8: 131, 206, 255;
+  --arcoblue-9: 179, 226, 255;
+  --arcoblue-10: 225, 244, 255;
 
   --primary-1: var(--arcoblue-1);
   --primary-2: var(--arcoblue-2);
@@ -212,54 +212,68 @@ body[arco-theme='dark'] {
   --primary-9: var(--arcoblue-9);
   --primary-10: var(--arcoblue-10);
 
-  --color-primary-light-1: rgba(0, 230, 118, 0.12);
-  --color-primary-light-2: rgba(0, 230, 118, 0.2);
-  --color-primary-light-3: rgba(0, 230, 118, 0.3);
-  --color-primary-light-4: rgba(0, 230, 118, 0.4);
+  --color-primary-light-1: rgba(var(--primary-rgb, 0, 157, 255), 0.12);
+  --color-primary-light-2: rgba(var(--primary-rgb, 0, 157, 255), 0.2);
+  --color-primary-light-3: rgba(var(--primary-rgb, 0, 157, 255), 0.3);
+  --color-primary-light-4: rgba(var(--primary-rgb, 0, 157, 255), 0.4);
 
   /* V7: warning tints (see light block note). */
-  --color-warning-light-1: rgba(255, 179, 0, 0.16);
-  --color-warning-light-2: rgba(255, 179, 0, 0.24);
-  --color-warning-light-3: rgba(255, 179, 0, 0.34);
-  --color-warning-light-4: rgba(255, 179, 0, 0.44);
+  --color-warning-light-1: rgba(255, 176, 32, 0.16);
+  --color-warning-light-2: rgba(255, 176, 32, 0.24);
+  --color-warning-light-3: rgba(255, 176, 32, 0.34);
+  --color-warning-light-4: rgba(255, 176, 32, 0.44);
 
   /* V7: Arco dark text-2 = rgba(255,255,255,.5/0.7) composites to #4e5969
      (2.01:1). Re-assert semantic tokens on the dark body selector so they
      beat Arco's own dark body rules by source order/specificity. */
+  --color-bg-1: var(--bg-base);
+  --color-bg-2: var(--surface-2);
+  --color-bg-3: var(--surface-3);
+  --color-bg-4: var(--bg-hover);
+  --color-bg-5: var(--bg-active);
+  --color-bg-popup: var(--surface-3);
+  --color-border-1: var(--border-light);
+  --color-border-2: var(--border-base);
+  --color-border-3: var(--bg-4);
+  --color-border-4: var(--border-strong);
+  --color-fill-1: var(--bg-1);
+  --color-fill-2: var(--bg-2);
+  --color-fill-3: var(--bg-hover);
+  --color-fill-4: var(--bg-active);
   --color-text-2: var(--text-secondary);
   --color-text-3: var(--text-secondary);
   --color-text-4: var(--text-secondary);
-  --text-secondary-rgb: 158, 179, 166;
+  --text-secondary-rgb: 160, 168, 179;
 }
 
 body[arco-theme='dark'] .arco-btn-primary:not(.arco-btn-disabled) {
-  background-color: #00e676;
-  border-color: #00e676;
-  color: #05140b;
+  background-color: var(--primary-button-bg, #006ba3);
+  border-color: var(--primary, rgb(var(--primary-6)));
+  color: var(--text-primary);
   font-weight: 600;
 }
 
 body[arco-theme='dark'] .arco-btn-primary:not(.arco-btn-disabled):hover {
-  background-color: #26eb89;
-  border-color: #26eb89;
-  color: #05140b;
+  background-color: var(--primary-button-hover, #0874ac);
+  border-color: var(--primary-button-hover, #0874ac);
+  color: var(--text-primary);
 }
 
 body[arco-theme='dark'] .arco-btn-primary:not(.arco-btn-disabled):active {
-  background-color: #00c853;
-  border-color: #00c853;
-  color: #05140b;
+  background-color: var(--primary-button-active, #005987);
+  border-color: var(--primary-button-active, #005987);
+  color: var(--text-primary);
 }
 
 body[arco-theme='dark'] .arco-checkbox-checked .arco-checkbox-mask,
 body[arco-theme='dark'] .arco-switch-checked,
 body[arco-theme='dark'] .arco-radio-checked .arco-radio-mask {
-  background-color: #00e676 !important;
-  border-color: #00e676 !important;
+  background-color: var(--primary, rgb(var(--primary-6))) !important;
+  border-color: var(--primary, rgb(var(--primary-6))) !important;
 }
 
 body[arco-theme='dark'] .arco-checkbox-checked .arco-checkbox-mask .arco-icon {
-  color: #05140b !important;
+  color: var(--accent-text, #08131c) !important;
 }
 
 /* Arco's arco.css puts 'Inter' first in font-family, which causes very thin

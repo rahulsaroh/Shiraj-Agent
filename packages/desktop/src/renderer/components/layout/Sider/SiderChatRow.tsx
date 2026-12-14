@@ -44,6 +44,7 @@ type SiderChatRowProps = {
   conversation: OrgConversation;
   isSelected: boolean;
   isWorking?: boolean;
+  inlinePreview?: boolean;
   badge?: string;
   relativeTime: string;
   onSelect: () => void;
@@ -56,6 +57,7 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
   conversation,
   isSelected,
   isWorking = false,
+  inlinePreview = false,
   badge,
   relativeTime,
   onSelect,
@@ -108,6 +110,14 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
   // Step 1c: show last user/assistant message text, never engine status text
   const preview = useMemo(() => getLastMessagePreview(conversation), [conversation]);
   const hasMenuActions = Boolean(onOpenSideBySide || onRename || onDelete);
+  const previewLabel = preview && (
+    <span
+      className={classNames('text-xs text-t-secondary truncate leading-snug', inlinePreview && 'min-w-0 flex-1')}
+      title={preview}
+    >
+      {preview}
+    </span>
+  );
 
   return (
     <div
@@ -124,8 +134,8 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
             : 'border-transparent hover:bg-fill-2 text-t-secondary hover:text-t-primary hover:border-[var(--color-border-2)]'
       )}
     >
-      <div className='flex items-center justify-between gap-4px'>
-        <div className='flex items-center gap-6px min-w-0'>
+      <div className={classNames('flex items-center gap-4px', !inlinePreview && 'justify-between')}>
+        <div className={classNames('flex items-center gap-6px min-w-0', inlinePreview && preview && 'max-w-1/2')}>
           {conversation.type === 'ceo_directive' ? (
             <Robot
               size={13}
@@ -171,8 +181,9 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
         >
           {status ? t(`team.organization.activity.${status}`) : relativeTime}
         </span>
+        {inlinePreview && previewLabel}
         {hasMenuActions && (
-          <div onClick={(event) => event.stopPropagation()}>
+          <div className={inlinePreview ? 'ms-auto shrink-0' : undefined} onClick={(event) => event.stopPropagation()}>
             <Dropdown
               trigger='click'
               droplist={
@@ -234,12 +245,7 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
           </div>
         )}
       </div>
-      {/* Step 1c: last message preview (plain text, 1 line, no engine status) */}
-      {preview && (
-        <span className='text-xs text-t-secondary truncate leading-snug' title={preview}>
-          {preview}
-        </span>
-      )}
+      {!inlinePreview && previewLabel}
       {badge && <span className='text-xs text-t-tertiary shrink-0'>{badge}</span>}
     </div>
   );

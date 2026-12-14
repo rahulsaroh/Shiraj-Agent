@@ -707,12 +707,6 @@
   border-radius: var(--radius-lg);
   padding: 16px;
 }
-.assistantRow > :first-child {
-  display: none;
-}
-.assistantRow > :last-child {
-  width: 100%;
-}
 .scrollSurface {
   scrollbar-width: thin;
   scrollbar-color: var(--org-line, var(--color-fill-4)) transparent;
@@ -796,4 +790,37 @@
 .composerInput::placeholder {
   color: var(--text-secondary);
   opacity: 1;
+}
+
+:global([data-color-scheme='default'][data-theme='dark']) {
+  .slot {
+    --org-panel: var(--bg-base);
+    --org-raised: var(--surface-3);
+    --org-line: var(--border-base);
+  }
+
+  .slotHeader {
+    background: linear-gradient(var(--surface-3), var(--surface-2));
+  }
+
+  .inputRow {
+    background: linear-gradient(var(--surface-3), var(--bg-1));
+  }
+
+  .inputRow :global(.arco-textarea)::placeholder {
+    color: var(--text-secondary);
+  }
+
+  .reply .fileLink {
+    color: var(--info);
+  }
+
+  .inputActions > :first-child:not(:disabled) {
+    background: var(--primary-button-bg);
+    border-color: var(--primary);
+  }
+
+  .inputActions > :first-child:not(:disabled):hover {
+    background: var(--primary-button-hover);
+  }
 }

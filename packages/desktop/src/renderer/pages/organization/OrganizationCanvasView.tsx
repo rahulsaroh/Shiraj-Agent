@@ -878,8 +878,11 @@ const CanvasInner: React.FC = () => {
       </div>
 
       <OrgCanvasEmptyState
-        hasContent={Boolean(hierarchy.rootCeo) || hierarchy.departments.length > 0}
+        // The root CEO is always present, so the canvas is only "empty" when
+        // the organization has no departments to lay out beneath it.
+        hasContent={hierarchy.departments.length > 0}
         onSeed={() => setIsSeedModalOpen(true)}
+        onTalkToRootCeo={() => handleDispatchToCeo(hierarchy.rootCeo)}
       />
 
       <ReactFlow
@@ -907,10 +910,12 @@ const CanvasInner: React.FC = () => {
           className='overflow-hidden rounded-lg shadow-lg [--xy-controls-button-background-color:var(--color-bg-2)] [--xy-controls-button-background-color-hover:var(--color-fill-2)] [--xy-controls-button-color:var(--color-text-1)] [--xy-controls-button-color-hover:var(--color-text-1)] [--xy-controls-button-border-color:var(--color-border-2)]'
         />
         <MiniMap
+          pannable
+          zoomable
           nodeStrokeWidth={1}
           nodeStrokeColor='var(--color-text-2)'
           nodeBorderRadius={4}
-          style={{ backgroundColor: 'var(--color-bg-2)' }}
+          style={{ width: 224, height: 160, backgroundColor: 'var(--color-bg-2)' }}
           nodeColor={(n) => {
             if (n.type === 'rootCeo') return 'var(--org-root-ceo)';
             if (n.type === 'department') return 'var(--org-department)';

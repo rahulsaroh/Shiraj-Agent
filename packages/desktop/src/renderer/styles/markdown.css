@@ -54,6 +54,10 @@
   word-break: break-all;
   overflow-wrap: anywhere;
 }
+[data-color-scheme='default'][data-theme='dark'] .aionui-markdown :where(a) {
+  color: var(--info);
+}
+
 .aionui-markdown :where(a):hover {
   text-decoration: underline;
 }

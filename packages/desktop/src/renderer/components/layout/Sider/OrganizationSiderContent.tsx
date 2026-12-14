@@ -13,6 +13,7 @@ import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
 import { formatNumber } from '@/renderer/services/i18n/format';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 import { computeLifecycleStatus } from '@/renderer/pages/organization/utils/orgTheme';
+import { computeOrgStatusPropagation } from '@/renderer/pages/organization/utils/orgStatusPropagation';
 import {
   createDepartmentShell,
   createTeamShell,
@@ -51,7 +52,7 @@ import SiderEmptyState from './SiderEmptyState';
 import OrgCronJobManager from '@/renderer/pages/organization/components/OrgCronJobManager';
 import type { DepartmentRowAction } from './SiderDepartmentHeader';
 
-import { NetworkTree, AlarmClock, SunOne, Wallet, Checklist, Plus, Lightning } from '@icon-park/react';
+import { NetworkTree, AlarmClock, SunOne, Wallet, Checklist, Plus, Lightning, FoldUpOne } from '@icon-park/react';
 
 const RECENT_CEO_CHAT_COUNT = 2;
 
@@ -275,6 +276,15 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   }, [conversations, selectedConversationId]);
   const [showAllCeoChats, setShowAllCeoChats] = useState(false);
 
+  const collapseAll = () => {
+    setCollapsedDepts(new Set(hierarchy.departments.map(({ id }) => id)));
+    setExpandedDeptChats(new Set());
+    setExpandedTeamIds(new Set());
+    setExpandedProjectIds(new Set());
+    setExpandedMemberIds(new Set());
+    setShowAllCeoChats(false);
+  };
+
   const allAgentMembers = useMemo(() => {
     const membersList: OrgAgentMember[] = [];
     if (hierarchy.rootCeo.ceoAgent) membersList.push(hierarchy.rootCeo.ceoAgent);
@@ -376,6 +386,15 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       computeLifecycleStatus(team.lastActiveAt, nodeStatuses[team.id] || team.status),
     [nodeStatuses]
   );
+
+  const workingDepartmentIds = useMemo(() => {
+    const runningNodes = new Set(computeOrgStatusPropagation(hierarchy, projects, nodeStatuses).workingNodeIds);
+    const runningChats = new Set(workingConversationIds);
+    for (const { id, departmentId } of conversations) {
+      if (departmentId && runningChats.has(id)) runningNodes.add(departmentId);
+    }
+    return runningNodes;
+  }, [hierarchy, projects, nodeStatuses, conversations, workingConversationIds]);
 
   const activeProjects = useMemo(() => {
     const chattedProjectIds = new Set<string>();
@@ -913,13 +932,27 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     <div className={classNames(organizationStyles.sidebar, 'flex flex-col h-full overflow-hidden')}>
       <div className='flex-1 overflow-y-auto custom-scrollbar'>
         {/* Primary Actions */}
-        <div className='px-8px mb-4px flex flex-col gap-2px'>
+        <div className='px-12px pt-12px mb-12px flex flex-col gap-10px'>
           <div className='flex items-center gap-8px'>
             <div className='flex-1 min-w-0'>
               <SiderCommandCard
                 onNewChat={handleNewCeoChat}
                 onOpenChat={handleOpenCeoChat}
                 selected={orgViewMode === 'chat' && !selectedProjectId && !selectedTeamId && !selectedDepartmentId}
+                endAction={
+                  <Button
+                    size='mini'
+                    type='text'
+                    className={classNames('!px-6px shrink-0 text-xs', styles.commandCardAction)}
+                    onClick={() => setAllMembersVisible(true)}
+                    title={`${t('team.allMembers', { defaultValue: 'All members' })} (${organizationMembers.length})`}
+                  >
+                    <span className='text-t-secondary'>{t('team.allMembers', { defaultValue: 'All members' })}</span>{' '}
+                    <span className='tabular-nums text-t-tertiary'>
+                      {formatNumber(organizationMembers.length, undefined, { notation: 'compact' })}
+                    </span>
+                  </Button>
+                }
               />
             </div>
             <Tooltip {...siderTooltipProps} content={t('team.organization.newCeoChat')} position='right'>
@@ -927,27 +960,15 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 type='text'
                 size='mini'
                 aria-label={t('team.organization.newCeoChat')}
-                icon={<Plus size={12} theme='outline' />}
+                icon={<Plus size={16} theme='outline' fill='currentColor' />}
                 onClick={handleNewCeoChat}
-                className={classNames('!size-28px !p-0 shrink-0', styles.commandAddBtn)}
+                className={classNames('!size-30px !p-0 shrink-0', styles.commandAddBtn)}
               />
             </Tooltip>
           </div>
-          <Button
-            size='mini'
-            type='text'
-            className='!justify-start'
-            onClick={() => setAllMembersVisible(true)}
-            title={`${t('team.allMembers', { defaultValue: 'All members' })} (${organizationMembers.length})`}
-          >
-            <span className='text-t-secondary'>{t('team.allMembers', { defaultValue: 'All members' })}</span>{' '}
-            <span className='ml-2px text-xs tabular-nums text-t-tertiary'>
-              {formatNumber(organizationMembers.length, undefined, { notation: 'compact' })}
-            </span>
-          </Button>
           {/* Recent CEO chats */}
           {ceoConversations.length > 0 && (
-            <div className='flex flex-col gap-1px pl-6px pr-2px py-1px'>
+            <div className='flex flex-col gap-6px [&>div]:px-8px [&>div]:py-4px'>
               {(showAllCeoChats ? ceoConversations : ceoConversations.slice(0, RECENT_CEO_CHAT_COUNT)).map((conv) => {
                 const isChatSelected = selectedConversationId === conv.id;
                 return (
@@ -956,6 +977,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                     conversation={conv}
                     isSelected={isChatSelected}
                     relativeTime={formatChatTime(conv.timestamp)}
+                    inlinePreview
                     onSelect={() => {
                       clearOrgSelection();
                       setSelectedConversationId(conv.id);
@@ -973,7 +995,10 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   size='mini'
                   aria-expanded={showAllCeoChats}
                   onClick={() => setShowAllCeoChats((visible) => !visible)}
-                  className='text-xs text-t-primary self-start px-4px py-2px bg-transparent border-none cursor-pointer shrink-0 hover:bg-fill-2'
+                  className={classNames(
+                    styles.showAllChats,
+                    'text-xs text-t-primary self-start px-4px py-2px bg-transparent border-none cursor-pointer shrink-0 hover:bg-fill-2'
+                  )}
                 >
                   {showAllCeoChats
                     ? t('team.organization.showLess', { defaultValue: 'Show less' })
@@ -985,21 +1010,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
               )}
             </div>
           )}
-          <SiderNavRow
-            icon={<NetworkTree size={14} theme='outline' fill='currentColor' />}
-            label={t('team.organization.canvas', { defaultValue: 'Organization Canvas' })}
-            selected={isCanvasActive}
-            badge='Live'
-            isLiveBadge
-            onClick={() => {
-              setOrgViewMode('canvas');
-              setSelectedConversationId(null);
-              clearOrgSelection();
-              onSessionClick?.();
-              void navigate('/organization');
-            }}
-          />
-          <div className='grid grid-cols-3 gap-4px pt-2px'>
+          <div className='grid grid-cols-4 gap-4px'>
             <Tooltip
               {...siderTooltipProps}
               content={t('team.organization.automation', { defaultValue: 'Automation' })}
@@ -1013,7 +1024,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   void navigate('/automation');
                 }}
                 className={classNames(
-                  '!w-full !h-auto !px-4px !py-6px flex flex-col items-center justify-center gap-3px relative min-w-0',
+                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px relative min-w-0',
                   styles.quickLinkPill,
                   isAutomationsActive && styles.quickLinkPillActive
                 )}
@@ -1037,8 +1048,9 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   void navigate('/today');
                 }}
                 className={classNames(
-                  '!w-full !h-auto !px-4px !py-6px flex flex-col items-center justify-center gap-3px min-w-0',
+                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
                   styles.quickLinkPill,
+                  styles.digestAccent,
                   isTodayActive && styles.quickLinkPillActive
                 )}
               >
@@ -1061,8 +1073,9 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   void navigate('/costs');
                 }}
                 className={classNames(
-                  '!w-full !h-auto !px-4px !py-6px flex flex-col items-center justify-center gap-3px min-w-0',
+                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
                   styles.quickLinkPill,
+                  styles.costsAccent,
                   isCostsActive && styles.quickLinkPillActive
                 )}
               >
@@ -1072,11 +1085,41 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 </span>
               </Button>
             </Tooltip>
+            <Tooltip
+              {...siderTooltipProps}
+              content={t('team.organization.canvas', { defaultValue: 'Organization Canvas' })}
+              position='top'
+            >
+              <Button
+                type='text'
+                size='mini'
+                aria-label={t('team.organization.canvas', { defaultValue: 'Organization Canvas' })}
+                aria-pressed={isCanvasActive}
+                onClick={() => {
+                  setOrgViewMode('canvas');
+                  setSelectedConversationId(null);
+                  clearOrgSelection();
+                  onSessionClick?.();
+                  void navigate('/organization');
+                }}
+                className={classNames(
+                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
+                  styles.quickLinkPill,
+                  styles.canvasAccent,
+                  isCanvasActive && styles.quickLinkPillActive
+                )}
+              >
+                <NetworkTree size={14} theme='outline' fill='currentColor' />
+                <span className='text-xs leading-none truncate w-full text-center'>
+                  {t('team.organization.commandCenter.nav.canvas', { defaultValue: 'Canvas' })}
+                </span>
+              </Button>
+            </Tooltip>
           </div>
         </div>
 
         {/* Search and Filters */}
-        <div className='px-8px mb-8px flex flex-col gap-6px'>
+        <div className='px-12px mb-12px flex flex-col gap-10px'>
           <SiderSearchInput value={searchQuery} onChange={setSearchQuery} siderTooltipProps={siderTooltipProps} />
           <SiderFilterSegment
             activeFilter={activeFilter}
@@ -1086,7 +1129,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           />
         </div>
 
-        <div className='h-1px bg-[var(--color-border-2)] mx-10px my-4px' />
+        <div className='h-1px bg-[var(--color-border-2)] mx-12px mb-6px' />
 
         {/* Breadcrumb */}
         <SiderBreadcrumb
@@ -1111,26 +1154,38 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           collapsed={collapsedSections.has('departments')}
           onToggle={() => toggleSection('departments')}
           action={
-            <Tooltip {...siderTooltipProps} content={t('team.organization.addDepartment')}>
-              <Button
-                size='mini'
-                type='text'
-                aria-label={t('team.organization.addDepartment')}
-                icon={<Plus size={14} theme='outline' />}
-                className='!size-24px !p-0 text-t-secondary hover:text-primary'
-                onClick={() => setCreateDeptModalVisible(true)}
-              />
-            </Tooltip>
+            <div className='flex items-center gap-2px'>
+              <Tooltip {...siderTooltipProps} content={t('team.organization.collapseAll')}>
+                <Button
+                  size='mini'
+                  type='text'
+                  aria-label={t('team.organization.collapseAll')}
+                  icon={<FoldUpOne size={14} theme='outline' />}
+                  className='!size-24px !p-0 text-t-secondary hover:text-primary'
+                  onClick={collapseAll}
+                />
+              </Tooltip>
+              <Tooltip {...siderTooltipProps} content={t('team.organization.addDepartment')}>
+                <Button
+                  size='mini'
+                  type='text'
+                  aria-label={t('team.organization.addDepartment')}
+                  icon={<Plus size={14} theme='outline' />}
+                  className='!size-24px !p-0 text-t-secondary hover:text-primary'
+                  onClick={() => setCreateDeptModalVisible(true)}
+                />
+              </Tooltip>
+            </div>
           }
         />
 
         {!collapsedSections.has('departments') && (
-          <div className='flex flex-col gap-8px px-8px mt-4px flex-1 min-h-0'>
+          <div className='flex flex-col gap-4px px-12px mt-6px pb-12px flex-1 min-h-0'>
             {filteredDepartments.length === 0 ? (
               <SiderEmptyState hasSearchQuery={!!searchQuery} />
             ) : (
               filteredDepartments.map((dept) => {
-                const status = deptStatus(dept);
+                const status = workingDepartmentIds.has(dept.id) ? 'working' : deptStatus(dept);
                 const isSelected = selectedDepartmentId === dept.id;
                 const isDeptExpanded = !collapsedDepts.has(dept.id);
                 const deptTeams = allTeams.filter((teamItem) => teamItem.departmentId === dept.id);
@@ -1224,6 +1279,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                       'flex flex-col transition-all cursor-grab active:cursor-grabbing',
                       styles.deptCard,
                       isSelected && styles.deptCardSelected,
+                      status === 'working' && styles.deptCardWorking,
                       draggedDeptId === dept.id && 'opacity-40',
                       deptDropIndicator?.id === dept.id &&
                         deptDropIndicator.position === 'top' &&

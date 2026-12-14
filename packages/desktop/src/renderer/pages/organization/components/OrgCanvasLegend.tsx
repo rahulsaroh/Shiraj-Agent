@@ -8,14 +8,23 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { OrgEmptyState } from '@/renderer/components/org-states';
 
-export const OrgCanvasEmptyState: React.FC<{ hasContent: boolean; onSeed: () => void }> = ({ hasContent, onSeed }) => {
+export const OrgCanvasEmptyState: React.FC<{
+  hasContent: boolean;
+  onSeed: () => void;
+  onTalkToRootCeo?: () => void;
+}> = ({ hasContent, onSeed, onTalkToRootCeo }) => {
   const { t } = useTranslation();
   if (hasContent) return null;
   return (
     <OrgEmptyState
       title={t('common.orgStates.canvasEmptyTitle')}
       description={t('common.orgStates.canvasEmptyDescription')}
-      primaryAction={{ label: t('common.orgStates.canvasSeed'), onClick: onSeed }}
+      primaryAction={
+        onTalkToRootCeo
+          ? { label: t('team.organization.talkToRootCeo', { defaultValue: 'Talk to Root CEO' }), onClick: onTalkToRootCeo }
+          : { label: t('common.orgStates.canvasSeed'), onClick: onSeed }
+      }
+      secondaryAction={onTalkToRootCeo ? { label: t('common.orgStates.canvasSeed'), onClick: onSeed } : undefined}
     />
   );
 };

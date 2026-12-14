@@ -7,7 +7,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Input, Button, Tag, Tooltip, Popover } from '@arco-design/web-react';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
-import { Send, Square, AllApplication, Robot, Peoples, User, Edit, BookOne, Copy, More, Crown } from '@icon-park/react';
+import { Send, Square, AllApplication, Robot, Peoples, Edit, BookOne, Copy, More, Crown } from '@icon-park/react';
 import { continueNumberedList, useCompositionInput } from '@/renderer/hooks/chat/useCompositionInput';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -221,8 +221,8 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                 <div className='flex items-center gap-6px text-t-secondary'>
                   <span
                     className={classNames('size-6px rounded-full shrink-0', {
-                      'bg-primary animate-pulse': isExecuting,
-                      'bg-primary': !isExecuting,
+                      'bg-success animate-pulse': isExecuting,
+                      'bg-success': !isExecuting,
                     })}
                     title={isExecuting ? 'Running...' : 'Idle'}
                   />
@@ -344,35 +344,11 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
             const isUser = msg.role === 'user';
             const displayContent = isUser ? stripTaskBreakdownPrompt(msg.content) : msg.content;
             return (
-              <div
-                key={msg.id}
-                className={classNames(
-                  !isUser && styles.assistantRow,
-                  'flex gap-8px w-full',
-                  isUser ? 'ml-auto flex-row-reverse' : 'mr-auto'
-                )}
-              >
-                <div
-                  className={classNames(
-                    'size-26px rounded-full flex items-center justify-center text-xs shrink-0 mt-1px shadow-xs',
-                    isUser ? 'bg-message-user text-primary border border-primary/20' : memberColorClass
-                  )}
-                >
-                  {isUser ? (
-                    <User size={13} theme='outline' />
-                  ) : isLeader ? (
-                    <Crown size={13} theme='outline' className='text-primary' />
-                  ) : isHr ? (
-                    <Peoples size={13} theme='outline' />
-                  ) : (
-                    <Robot size={13} theme='outline' />
-                  )}
-                </div>
-
+              <div key={msg.id} className={classNames('flex w-full', isUser ? 'ml-auto flex-row-reverse' : 'mr-auto')}>
                 <div
                   className={classNames(
                     'flex flex-col gap-3px min-w-0 max-w-full',
-                    isUser ? 'items-end' : 'items-start'
+                    isUser ? 'items-end' : 'w-full items-start'
                   )}
                 >
                   <div className='flex items-center gap-4px text-xs font-mono text-t-tertiary px-2px select-none'>
@@ -397,7 +373,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                       styles.messageBubble,
                       'p-10px rounded-12px text-xs leading-relaxed border shadow-xs select-text whitespace-pre-wrap break-words',
                       isUser
-                        ? 'bg-message-user border-primary/15 text-t-primary rounded-tr-2px'
+                        ? 'bg-message-user border-[var(--color-border-2)] text-t-primary rounded-tr-2px'
                         : msg.role === 'system'
                           ? 'bg-warning/10 border-warning/30 text-t-primary rounded-tl-2px'
                           : 'bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px'
@@ -442,22 +418,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
 
         {/* Live step indicator & streaming */}
         {isExecuting && (
-          <div className='flex gap-8px w-full mr-auto'>
-            <div
-              className={classNames(
-                'size-26px rounded-full flex items-center justify-center text-xs shrink-0 mt-1px shadow-xs',
-                memberColorClass
-              )}
-            >
-              {isLeader ? (
-                <Crown size={16} />
-              ) : isHr ? (
-                <Peoples size={13} theme='outline' />
-              ) : (
-                <Robot size={13} theme='outline' />
-              )}
-            </div>
-
+          <div className='flex w-full mr-auto'>
             <div className='flex flex-col gap-4px min-w-0 max-w-full'>
               {(streamingContent || liveToolMessages?.length || liveStepText) && (
                 <div className='p-10px rounded-12px text-xs leading-relaxed border shadow-xs select-text whitespace-pre-wrap break-words bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px relative group'>

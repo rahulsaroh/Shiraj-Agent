@@ -6,12 +6,81 @@
 
 import React from 'react';
 import { Button, Dropdown, Menu, Tooltip } from '@arco-design/web-react';
-import { Attention, Down, Folder, MessageOne, MoreOne, Peoples, Right } from '@icon-park/react';
+import {
+  Announcement,
+  Attention,
+  Balance,
+  BankCard,
+  Briefcase,
+  Code,
+  Down,
+  Earth,
+  Experiment,
+  Folder,
+  Hotel,
+  MessageOne,
+  MoreOne,
+  Movie,
+  Peoples,
+  Right,
+} from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
 import type { OrgDepartmentNode, OrgNodeStatus } from '@/types/organization';
 import { ORG_THEME_PALETTE } from '@/renderer/pages/organization/utils/orgTheme';
+import githubLogo from '@renderer/assets/icons/github-icon.svg';
+import youtubeLogo from '@renderer/assets/icons/youtube-icon.svg';
+import styles from './Sider.module.css';
+
+const departmentIconRules = [
+  { kind: 'youtube', pattern: /\byou[\s-]*tube\b/i, logo: youtubeLogo },
+  { kind: 'github', pattern: /\bgithub\b/i, logo: githubLogo },
+  { kind: 'legal', pattern: /\b(legal|law|compliance)\b/i, Icon: Balance },
+  { kind: 'finance', pattern: /\b(finance|accounting|payroll|billing|treasury)\b/i, Icon: BankCard },
+  { kind: 'social', pattern: /\b(social media|community|public relations)\b/i, Icon: Peoples },
+  { kind: 'marketing', pattern: /\b(marketing|advertising|campaigns?|brand)\b/i, Icon: Announcement },
+  { kind: 'web', pattern: /\b(website|web site|web design|web portal)\b/i, Icon: Earth },
+  {
+    kind: 'code',
+    pattern: /\b(app dev(?:elopment)?|software|engineering|coding|code|programming|developer)\b/i,
+    Icon: Code,
+  },
+  { kind: 'research', pattern: /\b(research|science|labs?|analytics)\b/i, Icon: Experiment },
+  { kind: 'media', pattern: /\b(video|podcast|media|production)\b/i, Icon: Movie },
+  { kind: 'business', pattern: /\b(freelanc(?:e|ing)|clients?|sales|consulting)\b/i, Icon: Briefcase },
+  { kind: 'people', pattern: /\b(hr|human resources|recruitment|people operations)\b/i, Icon: Peoples },
+] as const;
+
+function DepartmentIcon({ department }: { department: OrgDepartmentNode }) {
+  if (department.icon && /\p{Extended_Pictographic}/u.test(department.icon)) {
+    return (
+      <span className={styles.departmentIcon} aria-hidden='true'>
+        {department.icon}
+      </span>
+    );
+  }
+
+  const folderName = department.workspacePath
+    ?.split(/[\\/]+/)
+    .filter(Boolean)
+    .at(-1);
+  const match = [department.name, department.description, folderName]
+    .filter(Boolean)
+    .map((value) => departmentIconRules.find(({ pattern }) => pattern.test(value?.replace(/[_-]+/g, ' ') ?? '')))
+    .find(Boolean);
+  const Icon = match && 'Icon' in match ? match.Icon : Hotel;
+
+  return (
+    <span className={styles.departmentIcon} data-department-icon={match?.kind ?? 'department'} aria-hidden='true'>
+      {match && 'logo' in match ? (
+        <img src={match.logo} alt='' />
+      ) : (
+        <Icon size={12} theme='two-tone' fill={['currentColor', 'var(--department-icon-detail)']} />
+      )}
+    </span>
+  );
+}
 
 export type DepartmentRowAction = 'edit' | 'set-folder' | 'add-project' | 'add-team' | 'merge';
 
@@ -112,14 +181,15 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
   return (
     <div
       className={classNames(
-        'group flex flex-wrap items-center justify-between gap-1 px-10px py-7px transition-colors text-xs select-none min-h-34px',
+        'group flex items-center gap-4px px-8px py-1px transition-colors text-xs select-none',
+        styles.departmentHeader,
         isExpanded && 'border-b border-[var(--color-border-2)]/75',
         isSelected
           ? 'bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] text-t-primary shadow-[inset_2px_0_0_var(--primary)]'
           : 'hover:bg-fill-2/60 text-t-primary'
       )}
     >
-      <div className='flex min-w-0 flex-auto basis-1/2 items-center gap-6px'>
+      <div className='flex min-w-0 flex-1 items-center gap-6px'>
         <span
           role='button'
           tabIndex={0}
@@ -155,7 +225,7 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
           <Button
             type='text'
             size='mini'
-            className='min-w-0 !h-auto !p-0 !text-t-primary'
+            className='min-w-0 !h-auto !p-0 !inline-flex items-center gap-5px !text-t-primary'
             onClick={(e) => {
               e.stopPropagation();
               onOpenChat();
@@ -165,6 +235,7 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
               name: department.name,
             })}
           >
+            <DepartmentIcon department={department} />
             <span className='block truncate text-xs font-semibold'>{department.name}</span>
           </Button>
         </Tooltip>
@@ -179,7 +250,7 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
             <Button
               type='text'
               size='mini'
-              className='shrink-0 !rounded-full !border-warning/50 !bg-fill-2 !text-warning'
+              className='shrink-0 !size-20px !p-0 !rounded-full !border-warning/50 !bg-fill-2 !text-warning'
               data-testid='duplicate-badge'
               aria-label={`${t('team.organization.possibleDuplicate')} · ${t('team.organization.mergeAction')}`}
               icon={<Attention aria-hidden='true' />}

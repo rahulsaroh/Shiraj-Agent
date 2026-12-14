@@ -58,17 +58,29 @@ describe('OrgLoadingState', () => {
 });
 
 describe('OrgCanvasEmptyState', () => {
-  it('hides the canvas empty state when a CEO or departments are present', () => {
+  it('hides the canvas empty state when the canvas has content', () => {
     render(<OrgCanvasEmptyState hasContent={true} onSeed={vi.fn()} />);
     expect(screen.queryByText('common.orgStates.canvasEmptyTitle')).toBeNull();
   });
 
-  it('shows a seed action only when the canvas has no CEO or departments', () => {
+  it('shows a seed action only when the canvas has no content', () => {
     const onSeed = vi.fn();
     render(<OrgCanvasEmptyState hasContent={false} onSeed={onSeed} />);
     fireEvent.click(screen.getByRole('button', { name: 'common.orgStates.canvasSeed' }));
     expect(onSeed).toHaveBeenCalledTimes(1);
     expect(screen.getByText('common.orgStates.canvasEmptyTitle')).toBeTruthy();
+  });
+
+  it('promotes the root CEO action and keeps the template action as secondary', () => {
+    const onSeed = vi.fn();
+    const onTalkToRootCeo = vi.fn();
+    render(
+      <OrgCanvasEmptyState hasContent={false} onSeed={onSeed} onTalkToRootCeo={onTalkToRootCeo} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.talkToRootCeo' }));
+    expect(onTalkToRootCeo).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'common.orgStates.canvasSeed' }));
+    expect(onSeed).toHaveBeenCalledTimes(1);
   });
 });
 

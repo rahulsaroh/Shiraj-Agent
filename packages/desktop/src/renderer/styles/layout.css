@@ -38,13 +38,12 @@
   border-inline-end: 1px solid var(--border-base);
 }
 
-[data-theme='dark'] .layout-content {
-  background-color: var(--bg-1);
-  background-image:
-    radial-gradient(ellipse 75% 55% at 90% -10%, rgba(0, 230, 118, 0.12) 0%, transparent 65%),
-    radial-gradient(ellipse 65% 45% at 90% 100%, rgba(0, 230, 118, 0.08) 0%, transparent 60%),
-    radial-gradient(ellipse 55% 40% at 15% 100%, rgba(0, 230, 118, 0.05) 0%, transparent 60%);
-  background-attachment: fixed;
+[data-color-scheme='default'][data-theme='dark'] .layout-content {
+  background: var(--bg-base);
+}
+
+[data-color-scheme='default'][data-theme='dark'] .layout-sider {
+  background: var(--bg-1) !important;
 }
 
 /* Arco Layout inner container needs flex layout so Header + Content + Footer

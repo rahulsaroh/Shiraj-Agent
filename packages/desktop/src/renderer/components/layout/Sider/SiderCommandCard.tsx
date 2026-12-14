@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { Button } from '@arco-design/web-react';
 import { Crown } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +16,7 @@ type SiderCommandCardProps = {
   onOpenChat?: () => void;
   shortcut?: string;
   selected?: boolean;
+  endAction?: React.ReactNode;
 };
 
 export const SiderCommandCard: React.FC<SiderCommandCardProps> = ({
@@ -22,40 +24,39 @@ export const SiderCommandCard: React.FC<SiderCommandCardProps> = ({
   onOpenChat,
   shortcut,
   selected = false,
+  endAction,
 }) => {
   const { t } = useTranslation();
   const label = t('team.organization.talkToRootCeo', { defaultValue: 'Talk to Root CEO' });
 
   return (
     <div
-      role='button'
-      tabIndex={0}
-      onClick={onOpenChat || onNewChat}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          (onOpenChat || onNewChat)();
-        }
-      }}
       className={classNames(
-        'w-full h-36px px-12px flex items-center justify-start gap-8px text-left cursor-pointer select-none',
+        'w-full h-36px pr-4px flex items-center gap-2px select-none',
         styles.commandCard,
         selected && styles.commandCardSelected
       )}
     >
-      <Crown
-        size={16}
-        theme='filled'
-        fill='currentColor'
-        className='shrink-0 text-[rgb(var(--warning-6))]'
-        style={{ lineHeight: 0 }}
-      />
-      <span className='font-semibold text-sm text-t-primary truncate leading-none flex-1'>{label}</span>
-      {Boolean(shortcut?.trim()) && (
-        <span className='text-xs font-medium px-5px py-1px rounded bg-fill-2 text-t-secondary border border-[var(--color-border-2)] leading-tight shrink-0'>
-          {shortcut}
-        </span>
-      )}
+      <Button
+        type='text'
+        className='!h-full !pl-10px !pr-2px !justify-start flex-1 min-w-0 gap-6px'
+        onClick={onOpenChat || onNewChat}
+      >
+        <Crown
+          size={16}
+          theme='filled'
+          fill='currentColor'
+          className='shrink-0 !text-warning'
+          style={{ lineHeight: 0 }}
+        />
+        <span className='font-semibold text-sm text-t-primary truncate leading-none'>{label}</span>
+        {Boolean(shortcut?.trim()) && (
+          <span className='text-xs font-medium px-5px py-1px rounded bg-fill-2 text-t-secondary border border-[var(--color-border-2)] leading-tight shrink-0'>
+            {shortcut}
+          </span>
+        )}
+      </Button>
+      {endAction}
     </div>
   );
 };

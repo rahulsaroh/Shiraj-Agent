@@ -458,6 +458,73 @@ test.describe('Phase W3 stress fixtures', () => {
     expect(blockingViolations(violations), 'custom theme axe blocking violations').toEqual([]);
   });
 
+  test('canvas empty state (dark 1280 sidebar200)', async ({ page }) => {
+    const theme = 'dark';
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await dismissOnboarding(page);
+    // An org with a root CEO but no departments is the empty canvas: the CEO
+    // is always present, so departments are what make the canvas non-empty.
+    const emptyHierarchy = { ...buildDenseOrgFixture().hierarchy, departments: [] };
+    await injectOrgFixture(page, {
+      hierarchyJson: emptyHierarchy,
+      projectsJson: [],
+      conversationsJson: [],
+      selectedConversationId: '',
+    });
+    await applyTheme(page, theme);
+    await dismissOnboarding(page);
+    await navigate(page, '#/organization');
+    await openCeoSplitCanvas(page);
+    await frameCanvas(page);
+    await expect(page.getByText(/canvas is empty/i).first()).toBeVisible({ timeout: 10_000 });
+    await normalizeTransientUi(page);
+    await shoot(page, theme, 1280, 200, 'canvas-empty.png');
+  });
+
+  test('canvas populated state (dark 1280 sidebar200)', async ({ page }) => {
+    const theme = 'dark';
+    const fixture = buildDenseOrgFixture();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await dismissOnboarding(page);
+    await injectOrgFixture(page, {
+      hierarchyJson: fixture.hierarchy,
+      projectsJson: fixture.projects,
+      conversationsJson: fixture.conversations,
+      selectedConversationId: fixture.chatConversationId,
+    });
+    await applyTheme(page, theme);
+    await dismissOnboarding(page);
+    await navigate(page, '#/organization');
+    await openCeoSplitCanvas(page);
+    await frameCanvas(page);
+    await expect(page.locator('.org-canvas-container .react-flow__node-rootCeo')).toBeVisible({
+      timeout: 15_000,
+    });
+    await normalizeTransientUi(page);
+    await shoot(page, theme, 1280, 200, 'canvas-populated.png');
+  });
+
+  test('motion layout-stability pairs (dark 1280 sidebar200)', async ({ page }) => {
+    const theme = 'dark';
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await dismissOnboarding(page);
+    await page.evaluate(() => localStorage.setItem('sider-width-px', '360'));
+    await page.reload();
+    await dismissOnboarding(page);
+    await navigate(page, '#/guid');
+    await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.layout-sider')).toHaveCSS('width', '360px');
+    await shoot(page, theme, 1280, 360, 'motion-sidebar-before.png');
+
+    await page.evaluate(() => localStorage.setItem('sider-width-px', '200'));
+    await page.reload();
+    await dismissOnboarding(page);
+    await navigate(page, '#/guid');
+    await expect(page.getByTestId('guid-input')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.layout-sider')).toHaveCSS('width', '200px');
+    await shoot(page, theme, 1280, 200, 'motion-sidebar-after.png');
+  });
+
   test('smallest supported window probe (app minimum)', async ({ page }) => {
     await page.setViewportSize({ width: MIN_WINDOW.width, height: MIN_WINDOW.height });
     await dismissOnboarding(page);

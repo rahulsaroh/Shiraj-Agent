@@ -310,4 +310,44 @@ describe('layoutOrgChart', () => {
       expect(edge.source).toBe('shared-canonical-architect');
     });
   });
+
+  it('wraps many departments into rows so the minimap overview stays readable', () => {
+    const nodes: Node[] = [{ id: 'ceo', type: 'rootCeo', data: {}, position: { x: 0, y: 0 } }];
+    const edges: Edge[] = [];
+    for (let d = 0; d < 34; d++) {
+      const deptId = `dept-${d}`;
+      nodes.push({ id: deptId, type: 'department', data: {}, position: { x: 0, y: 0 } });
+      edges.push({ id: `e-ceo-${deptId}`, source: 'ceo', target: deptId });
+      for (let t = 0; t < 2; t++) {
+        const teamId = `team-${d}-${t}`;
+        nodes.push({ id: teamId, type: 'team', data: {}, position: { x: 0, y: 0 } });
+        edges.push({ id: `e-${deptId}-${teamId}`, source: deptId, target: teamId });
+      }
+    }
+
+    const { nodes: laid } = layoutOrgChart(nodes, edges, 'TB');
+    const bounds = laid.reduce(
+      (acc, node) => {
+        acc.minX = Math.min(acc.minX, node.position.x);
+        acc.maxX = Math.max(acc.maxX, node.position.x + 320);
+        acc.minY = Math.min(acc.minY, node.position.y);
+        acc.maxY = Math.max(acc.maxY, node.position.y + 170);
+        return acc;
+      },
+      { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+    );
+    const width = bounds.maxX - bounds.minX;
+    const height = bounds.maxY - bounds.minY;
+
+    // A single endless row (~29,000 px wide) collapses the minimap into an
+    // unreadable band; the layout must stay within a bounded, near-square
+    // footprint.
+    expect(width).toBeLessThan(8000);
+    expect(width / height).toBeLessThan(6);
+
+    const departmentRows = new Set(
+      laid.filter((node) => node.type === 'department').map((node) => Math.round(node.position.y))
+    );
+    expect(departmentRows.size).toBeGreaterThan(1);
+  });
 });

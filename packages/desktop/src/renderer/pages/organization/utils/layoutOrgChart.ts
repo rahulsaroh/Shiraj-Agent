@@ -65,9 +65,34 @@ export function layoutOrgChart(
       }
     });
     const assigned = new Set<string>([root.id, ...departments.map((department) => department.id)]);
-    const departmentY = NODE_DIMENSIONS.rootCeo.height + 90;
-    const contentY = departmentY + NODE_DIMENSIONS.department.height + 90;
-    let cursorX = 0;
+
+    // Geometry shared by every department branch.
+    const ROW_GAP = 140;
+    const BRANCH_GAP = 120;
+    const STAFF_ORIGIN_X = 460;
+    const STAFF_COLUMN_GAP = 48;
+    const STAFF_ROW_GAP = 46;
+    // A department with dozens of teammates used to become one very tall
+    // column, which stretched the canvas to tens of thousands of pixels and
+    // collapsed the minimap into an unreadable band. Past this many leaf
+    // teammates the branch packs them into a grid instead.
+    const LEAF_GRID_THRESHOLD = 12;
+    const MAX_LEAF_COLUMNS = 8;
+    // Small organizations stay on a single row so the tree keeps its shape.
+    const SINGLE_ROW_DEPARTMENT_LIMIT = 8;
+    // The minimap panel is 224x160. Keeping the canvas close to that ratio
+    // lets the overview fill the panel instead of being letterboxed into a
+    // narrow band.
+    const MINIMAP_WIDTH = 224;
+    const MINIMAP_HEIGHT = 160;
+
+    // Phase 1 - lay out every department branch in its own local space.
+    const branches: {
+      departmentId: string;
+      local: Map<string, { x: number; y: number }>;
+      width: number;
+      height: number;
+    }[] = [];
 
     departments.forEach((department) => {
       const descendants: string[] = [];
@@ -87,21 +112,33 @@ export function layoutOrgChart(
         descendants.every((id) => ['project', 'member', 'team'].includes(byId.get(id)?.type || '')) &&
         (teamIds.length === 0 ||
           edges.some((edge) => edge.hidden && edge.source === department.id && teamIds.includes(edge.target)));
+
+      // Build the branch in local coordinates first, so the row can be
+      // wrapped before the branch is committed to the canvas.
+      const localPositions = new Map<string, { x: number; y: number }>();
+      let branchWidth = 0;
+      let branchBottom = 0;
+
       if (isMemberProjectLayout) {
-        let branchWidth = 740;
+        branchWidth = 740;
         projectIds.forEach((id, index) => {
-          positions.set(id, { x: cursorX, y: contentY + index * (NODE_DIMENSIONS.project.height + 50) });
+          const y = index * (NODE_DIMENSIONS.project.height + 50);
+          localPositions.set(id, { x: 0, y });
+          branchBottom = Math.max(branchBottom, y + NODE_DIMENSIONS.project.height);
         });
-        let nextGroupY = contentY;
+        let nextGroupY = 0;
         const staffIds = [...teamIds, ...memberIds];
+        const staffSet = new Set(staffIds);
+        const hasReportees = (id: string) =>
+          (reports.get(id) || []).some((child) => staffSet.has(child));
         const placeBranch = (rootId: string) => {
           const nextYByDepth = new Map<number, number>();
           let groupBottom = nextGroupY;
           const place = (id: string, depth: number, parentY: number) => {
-            if (positions.has(id)) return;
+            if (localPositions.has(id)) return;
             const x = 460 + depth * 340;
             const y = Math.max(parentY, nextYByDepth.get(depth) ?? nextGroupY);
-            positions.set(id, { x: cursorX + x, y });
+            localPositions.set(id, { x, y });
             const bottom = y + heightMap[id] + 50;
             nextYByDepth.set(depth, bottom);
             groupBottom = Math.max(groupBottom, bottom);
@@ -111,43 +148,133 @@ export function layoutOrgChart(
           place(rootId, 0, nextGroupY);
           nextGroupY = groupBottom;
         };
-        staffIds.filter((id) => !reportingTargets.has(id)).forEach(placeBranch);
-        staffIds.filter((id) => !positions.has(id)).forEach(placeBranch);
-        positions.set(department.id, {
-          x: cursorX + (branchWidth - NODE_DIMENSIONS.department.width) / 2,
-          y: departmentY,
+        // Teammates that report to someone keep one column per reporting depth.
+        staffIds.filter((id) => !reportingTargets.has(id) && hasReportees(id)).forEach(placeBranch);
+        // Anything still unplaced (a reporting cycle) gets a spot too.
+        staffIds.filter((id) => !localPositions.has(id)).forEach(placeBranch);
+
+        // Teammates without a reporting line pack into a grid, so a busy
+        // department stays short instead of becoming one very tall column.
+        const leafRoots = staffIds.filter(
+          (id) => !reportingTargets.has(id) && !hasReportees(id) && !localPositions.has(id)
+        );
+        const gridTop = nextGroupY;
+        let leafBottom = gridTop;
+        if (leafRoots.length > 0) {
+          const columns =
+            leafRoots.length > LEAF_GRID_THRESHOLD
+              ? Math.min(MAX_LEAF_COLUMNS, Math.ceil(Math.sqrt(leafRoots.length)))
+              : 1;
+          const cellWidth = Math.max(...leafRoots.map((id) => widthMap[id])) + STAFF_COLUMN_GAP;
+          const cellHeight = Math.max(...leafRoots.map((id) => heightMap[id])) + STAFF_ROW_GAP;
+          leafRoots.forEach((id, index) => {
+            const column = index % columns;
+            const row = Math.floor(index / columns);
+            const x = STAFF_ORIGIN_X + column * cellWidth;
+            const y = gridTop + row * cellHeight;
+            localPositions.set(id, { x, y });
+            leafBottom = Math.max(leafBottom, y + heightMap[id]);
+          });
+          branchWidth = Math.max(branchWidth, STAFF_ORIGIN_X + columns * cellWidth);
+        }
+
+        branchBottom = Math.max(branchBottom, leafBottom);
+      } else {
+        const graph = new dagre.graphlib.Graph();
+        graph.setDefaultEdgeLabel(() => ({}));
+        graph.setGraph({ rankdir: 'LR', nodesep: 70, ranksep: 80, align: 'UL' });
+        descendants.forEach((id) => graph.setNode(id, { width: widthMap[id], height: heightMap[id] }));
+        edges.forEach((edge) => {
+          if (edge.type !== 'tether' && graph.hasNode(edge.source) && graph.hasNode(edge.target)) {
+            graph.setEdge(edge.source, edge.target);
+          }
         });
-        cursorX += branchWidth + 120;
-        return;
+        if (descendants.length) dagre.layout(graph);
+        const contentWidth = descendants.length ? graph.graph().width : 0;
+        branchWidth = Math.max(NODE_DIMENSIONS.department.width, contentWidth);
+        descendants.forEach((id) => {
+          const placed = graph.node(id);
+          localPositions.set(id, { x: placed.x - placed.width / 2, y: placed.y - placed.height / 2 });
+        });
+        branchBottom = descendants.length ? graph.graph().height : 0;
       }
 
-      const graph = new dagre.graphlib.Graph();
-      graph.setDefaultEdgeLabel(() => ({}));
-      graph.setGraph({ rankdir: 'LR', nodesep: 70, ranksep: 80, align: 'UL' });
-      descendants.forEach((id) => graph.setNode(id, { width: widthMap[id], height: heightMap[id] }));
-      edges.forEach((edge) => {
-        if (edge.type !== 'tether' && graph.hasNode(edge.source) && graph.hasNode(edge.target)) {
-          graph.setEdge(edge.source, edge.target);
-        }
+      branches.push({
+        departmentId: department.id,
+        local: localPositions,
+        width: branchWidth,
+        height: branchBottom,
       });
-      if (descendants.length) dagre.layout(graph);
-      const contentWidth = descendants.length ? graph.graph().width : 0;
-      const branchWidth = Math.max(NODE_DIMENSIONS.department.width, contentWidth);
-      positions.set(department.id, {
-        x: cursorX + (branchWidth - NODE_DIMENSIONS.department.width) / 2,
-        y: departmentY,
-      });
-      descendants.forEach((id) => {
-        const placed = graph.node(id);
-        positions.set(id, { x: cursorX + placed.x - placed.width / 2, y: contentY + placed.y - placed.height / 2 });
-      });
-      cursorX += branchWidth + 120;
     });
 
-    const first = positions.get(departments[0].id)!;
-    const last = positions.get(departments[departments.length - 1].id)!;
+    // Phase 2 - arrange the branches into rows. One branch per row makes the
+    // canvas very tall, too many per row makes it very wide, so pick the
+    // count whose footprint fits the minimap panel best.
+    const measureRows = (perRow: number): { width: number; height: number } => {
+      let width = 0;
+      let height = 0;
+      for (let start = 0; start < branches.length; start += perRow) {
+        const row = branches.slice(start, start + perRow);
+        const rowWidth = row.reduce((sum, branch) => sum + branch.width, 0) + BRANCH_GAP * (row.length - 1);
+        width = Math.max(width, rowWidth);
+        height += Math.max(...row.map((branch) => branch.height)) + ROW_GAP;
+      }
+      return { width, height: Math.max(0, height - ROW_GAP) };
+    };
+
+    let perRow = branches.length;
+    if (branches.length > SINGLE_ROW_DEPARTMENT_LIMIT) {
+      let bestScale = Infinity;
+      for (let candidate = 1; candidate <= branches.length; candidate++) {
+        const { width, height } = measureRows(candidate);
+        const scale = Math.max(width / MINIMAP_WIDTH, height / MINIMAP_HEIGHT);
+        if (scale < bestScale) {
+          bestScale = scale;
+          perRow = candidate;
+        }
+      }
+    }
+
+    let cursorX = 0;
+    let rowDepartmentY = NODE_DIMENSIONS.rootCeo.height + 90;
+    let rowContentY = rowDepartmentY + NODE_DIMENSIONS.department.height + 90;
+    let rowBottom = rowDepartmentY + NODE_DIMENSIONS.department.height;
+    const currentRowXs: number[] = [];
+    let firstRowXs: number[] | null = null;
+
+    branches.forEach((branch, index) => {
+      if (index > 0 && index % perRow === 0) {
+        if (firstRowXs === null) firstRowXs = currentRowXs.slice();
+        currentRowXs.length = 0;
+        cursorX = 0;
+        rowDepartmentY = rowBottom + ROW_GAP;
+        rowContentY = rowDepartmentY + NODE_DIMENSIONS.department.height + 90;
+        rowBottom = rowDepartmentY + NODE_DIMENSIONS.department.height;
+      }
+
+      // Anchor the department card over its projects and first staff column
+      // rather than the full width of a wide branch.
+      const anchorWidth = Math.min(branch.width, STAFF_ORIGIN_X + 340);
+      const departmentX = cursorX + Math.max(0, (anchorWidth - NODE_DIMENSIONS.department.width) / 2);
+      positions.set(branch.departmentId, { x: departmentX, y: rowDepartmentY });
+      branch.local.forEach((pos, id) => {
+        positions.set(id, { x: cursorX + pos.x, y: rowContentY + pos.y });
+      });
+      currentRowXs.push(departmentX);
+      rowBottom = Math.max(rowBottom, rowContentY + branch.height);
+      cursorX += branch.width + BRANCH_GAP;
+    });
+
+    const rootXs = firstRowXs ?? currentRowXs;
+    const rootX = rootXs.length
+      ? (Math.min(...rootXs) +
+          Math.max(...rootXs) +
+          NODE_DIMENSIONS.department.width -
+          NODE_DIMENSIONS.rootCeo.width) /
+        2
+      : 0;
     positions.set(root.id, {
-      x: (first.x + last.x + NODE_DIMENSIONS.department.width - NODE_DIMENSIONS.rootCeo.width) / 2,
+      x: rootX,
       y: 0,
     });
   }

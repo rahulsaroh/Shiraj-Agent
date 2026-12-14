@@ -14,7 +14,6 @@ import {
   Send,
   NetworkTree,
   Robot,
-  User,
   FolderClose,
   Peoples,
   Time,
@@ -29,7 +28,6 @@ import {
   Copy,
   PlayOne,
   Refresh,
-  Attention,
   Crown,
 } from '@icon-park/react';
 import classNames from 'classnames';
@@ -2075,11 +2073,11 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           })}
         >
           <div className='flex items-center gap-12px min-w-0'>
-            <span className='size-34px rounded-10px bg-warning/15 text-warning flex items-center justify-center text-lg shadow-sm shrink-0'>
+            <span className='size-34px rounded-10px bg-warning-light-1 text-warning flex items-center justify-center text-lg shadow-sm shrink-0'>
               {activeProject ? (
                 <FolderClose size={18} theme='outline' />
               ) : isCeoChat ? (
-                <Crown size={18} theme='outline' className='text-primary' />
+                <Crown size={18} theme='outline' className='text-warning' />
               ) : (
                 <Robot size={18} theme='outline' className='text-primary' />
               )}
@@ -2133,8 +2131,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 >
                   <span
                     className={classNames('size-6px rounded-full', {
-                      'bg-primary': runStatus === 'idle',
-                      'bg-primary animate-pulse': runStatus === 'running',
+                      'bg-success': runStatus === 'idle',
+                      'bg-success animate-pulse': runStatus === 'running',
                       'bg-danger': runStatus === 'error',
                     })}
                   />
@@ -2360,7 +2358,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         >
           {messages.length === 0 ? (
             <div className='my-auto flex flex-col items-center justify-center max-w-560px mx-auto text-center gap-16px select-none py-32px'>
-              <span className='size-64px rounded-20px bg-gradient-to-tr from-warning/20 via-primary/15 to-primary/20 flex items-center justify-center text-xl shadow-md border border-warning/30'>
+              <span className='size-64px rounded-20px bg-primary-light-1 flex items-center justify-center text-xl shadow-md border border-warning/30'>
                 {activeProject ? (
                   <FolderClose size={32} theme='outline' className='text-warning' />
                 ) : activeTeam ? (
@@ -2368,7 +2366,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 ) : activeTargetAgent ? (
                   <Robot size={32} theme='outline' className='text-primary' />
                 ) : (
-                  <Crown size={32} theme='outline' className='text-primary' />
+                  <Crown size={32} theme='outline' className='text-warning' />
                 )}
               </span>
               <div className='flex flex-col gap-6px'>
@@ -2516,33 +2514,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 return (
                   <div
                     key={msg.id}
-                    className={classNames(
-                      'flex gap-12px max-w-800px w-full',
-                      isUser ? 'ml-auto flex-row-reverse' : 'mr-auto'
-                    )}
+                    className={classNames('flex max-w-800px w-full', isUser ? 'ml-auto flex-row-reverse' : 'mr-auto')}
                   >
-                    {/* Avatar */}
-                    <div
-                      className={classNames(
-                        'size-32px rounded-full flex items-center justify-center text-base shrink-0 mt-2px shadow-sm',
-                        isUser
-                          ? 'bg-message-user text-primary border border-primary/20'
-                          : 'bg-warning/20 text-warning border border-warning/30'
-                      )}
-                    >
-                      {isUser ? (
-                        <User size={16} theme='outline' />
-                      ) : activeProject ? (
-                        <FolderClose size={16} theme='outline' className='text-warning' />
-                      ) : activeTeam ? (
-                        <Peoples size={16} theme='outline' className='text-primary' />
-                      ) : activeTargetAgent ? (
-                        <Robot size={16} theme='outline' className='text-primary' />
-                      ) : (
-                        <Crown size={16} theme='outline' className='text-primary' />
-                      )}
-                    </div>
-
                     {/* Bubble */}
                     <div
                       className={classNames(
@@ -2572,9 +2545,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                           'p-14px rounded-14px text-sm leading-relaxed border shadow-sm select-text whitespace-pre-wrap break-words',
                           msg.role !== 'system' && teamChatStyles.messageBubble,
                           isUser
-                            ? 'bg-message-user border-primary/15 text-t-primary rounded-tr-2px'
+                            ? 'bg-message-user border-[var(--color-border-2)] text-t-primary rounded-tr-2px'
                             : msg.role === 'system'
-                              ? 'bg-warning/10 border-warning/30 text-t-primary rounded-tl-2px'
+                              ? 'bg-warning-light-1 border-warning/30 text-t-primary rounded-tl-2px'
                               : 'bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px'
                         )}
                       >
@@ -2638,10 +2611,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
               {/* Active structure proposal card */}
               {activeProposal && (
-                <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-warning/20                   text-warning border border-warning/30 flex items-center justify-center text-base shrink-0 mt-2px shadow-sm'>
-                    <Crown size={14} theme='outline' className='text-primary' />
-                  </div>
+                <div className='flex max-w-800px w-full mr-auto'>
                   <div className='flex flex-col gap-4px min-w-0 max-w-[90%]'>
                     <div className='text-xs text-t-tertiary px-2px'>Root CEO • Proposed Organization Structure</div>
                     <OrgProposalCard
@@ -2689,10 +2659,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
               {/* Active lineup confirmation card */}
               {activeAskLineup && (
-                <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-info/20                   text-info border border-info/30 flex items-center justify-center text-base shrink-0 mt-2px shadow-sm'>
-                    <Peoples size={14} theme='outline' className='text-primary' />
-                  </div>
+                <div className='flex max-w-800px w-full mr-auto'>
                   <div className='flex flex-col gap-6px p-12px rounded-lg bg-[var(--color-bg-2)] border border-[var(--color-border-2)] text-sm max-w-[90%] shadow-sm'>
                     <div className='text-xs font-mono text-t-tertiary px-2px'>Root CEO • Team Lineup Confirmation</div>
                     <div className='font-medium text-t-primary'>{activeAskLineup.question}</div>
@@ -2746,10 +2713,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
               {/* Active permission request card */}
               {activePermission && (
-                <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-warning/20 text-warning                   border border-warning/30 flex items-center justify-center text-base shrink-0 mt-2px shadow-sm'>
-                    <Attention size={14} theme='outline' className='text-warning' />
-                  </div>
+                <div className='flex max-w-800px w-full mr-auto'>
                   <div className='flex flex-col gap-4px min-w-0 max-w-[90%]'>
                     <div className='text-xs font-mono text-t-tertiary px-2px flex items-center gap-6px'>
                       <span>
@@ -2758,7 +2722,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         Permission Request
                       </span>
                       {permissionQueue.length > 1 && (
-                        <span className='px-6px py-1px rounded-full bg-warning/20 text-warning text-xs font-medium'>
+                        <span className='px-6px py-1px rounded-full bg-warning-light-2 text-warning text-xs font-medium'>
                           1 of {permissionQueue.length}
                         </span>
                       )}
@@ -2815,18 +2779,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
               {/* Live execution indicator */}
               {isExecuting && (
-                <div className='flex gap-12px max-w-800px w-full mr-auto'>
-                  <div className='size-32px rounded-full bg-warning/20 text-warning border border-warning/30 flex items-center justify-center text-base shrink-0 mt-2px shadow-sm'>
-                    {activeProject ? (
-                      <FolderClose size={16} theme='outline' className='text-warning' />
-                    ) : activeTeam ? (
-                      <Peoples size={16} theme='outline' className='text-primary' />
-                    ) : activeTargetAgent ? (
-                      <Robot size={16} theme='outline' className='text-primary' />
-                    ) : (
-                      <Crown size={16} theme='outline' className='text-primary' />
-                    )}
-                  </div>
+                <div className='flex max-w-800px w-full mr-auto'>
                   <div className='flex flex-col gap-4px min-w-0 flex-1 max-w-[85%]'>
                     <span className='text-xs font-semibold text-t-secondary px-2px'>{currentTargetAgent.name}</span>
                     <div className='p-14px rounded-14px bg-[var(--color-bg-2)] border border-primary/25 text-t-primary rounded-tl-2px flex flex-col gap-10px shadow-sm text-sm leading-relaxed relative group'>
