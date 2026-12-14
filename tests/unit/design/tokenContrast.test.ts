@@ -66,8 +66,25 @@ function themeMaps() {
       .map((n) => Number(n).toString(16).padStart(2, '0'))
       .join('')}`;
   if (arcoLight.get('--arcoblue-6')) light.set('--primary', toHex(arcoLight.get('--arcoblue-6')!));
-  dark.set('--primary', '#00e676');
   notebook.set('--primary', '#b35917');
+  // Dark tokens alias through var() chains (e.g. --accent: var(--primary)).
+  // Chase them to literals so contrast math sees real hex values.
+  const resolveVars = (map: Map<string, string>) => {
+    for (const [name, value] of map) {
+      let v = value;
+      let depth = 0;
+      let m: RegExpExecArray | null;
+      while ((m = /var\((--[\w-]+)\)/.exec(v)) && depth++ < 10) {
+        const inner = map.get(m[1]);
+        if (!inner) break;
+        v = v.replace(m[0], inner);
+      }
+      if (v !== value) map.set(name, v.trim());
+    }
+  };
+  resolveVars(light);
+  resolveVars(dark);
+  resolveVars(notebook);
   return { light, dark, notebook };
 }
 

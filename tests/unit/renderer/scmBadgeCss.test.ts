@@ -100,7 +100,7 @@ describe('every badge class actually produces a CSS rule', () => {
     const light = scheme.slice(0, darkAt); // everything before the dark block = the :root/light scope
     const dark = scheme.slice(darkAt);
     expect(light).toMatch(/--text-primary:\s*(?:#000000|#0a140e)/i); // light → black / near-black
-    expect(dark).toMatch(/--text-primary:\s*#ffffff/i); //  dark  → white
+    expect(dark).toMatch(/--text-primary:\s*#f1f3f5/i); //  dark  → near-white
   });
 
   it('resolves the conflicted chip variables down to real RGB components', () => {
