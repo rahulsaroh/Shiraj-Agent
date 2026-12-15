@@ -60,7 +60,7 @@ export interface OrgEngineContext {
   files?: Array<{ path: string; name?: string }>;
   /** Extra system prompt for a newly created backend conversation. */
   systemPrompt?: string;
-  /** Idempotency key: duplicate calls with the same key return the existing run. */
+  historyFallback?: string /** Idempotency key: duplicate calls with the same key return the existing run. */;
   idempotencyKey: string;
   /** Optional callback performing the actual agent-turn work for this directive. */
   runStep?: (params: {
@@ -79,6 +79,7 @@ export interface OrgEngineContext {
     assistantThoughtLevel?: string;
     files?: OrgEngineContext['files'];
     systemPrompt?: string;
+    historyFallback?: string;
     fromNodeId?: string;
     toNodeId?: string;
   }) => Promise<{ success: boolean; summary: string; resultPayload?: unknown }>;
@@ -366,6 +367,7 @@ async function executeNewDirective(
       assistantThoughtLevel: ctx.assistantThoughtLevel,
       files: ctx.files,
       systemPrompt: ctx.systemPrompt,
+      historyFallback: ctx.historyFallback,
       fromNodeId: ctx.fromNodeId,
       toNodeId: ctx.toNodeId,
     });

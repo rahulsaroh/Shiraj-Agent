@@ -382,6 +382,7 @@ export interface OrgDirectiveStepParams {
   assistantThoughtLevel?: string;
   files?: Array<{ path: string; name?: string }>;
   systemPrompt?: string;
+  historyFallback?: string;
   fromNodeId?: string;
   toNodeId?: string;
 }
@@ -918,7 +919,19 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
       (params.depth ?? 0) === 0
         ? 'For a request with multiple independent project subtasks, break it into small deliverables and use list_org to find eligible existing teammates. Call assign_parallel_tasks with two or three distinct teammates and give each a self-contained task. Keep concurrent edits in separate files or areas, and sequence dependent work. Review every result and integrate and verify the work before replying. If eligible teammates are unavailable or the request is simple, handle it through the usual workflow.'
         : '';
-    const prompt = [systemPrefix, directoryBlock, handbookBlock, knowledgeBlock, delegationBlock, params.directive]
+    const historyBlock =
+      createdNewConversation && params.historyFallback?.trim()
+        ? `[Earlier messages from this chat. The backend session was restarted, so this transcript is your only memory of the conversation. Treat the "${resolved.agent.name}:" lines as YOUR OWN previous replies. Resolve short user replies such as "yes", "1", "flip 2", "continue" against what you last offered here before asking the user to clarify.]\n${params.historyFallback.trim()}`
+        : '';
+    const prompt = [
+      systemPrefix,
+      historyBlock,
+      directoryBlock,
+      handbookBlock,
+      knowledgeBlock,
+      delegationBlock,
+      params.directive,
+    ]
       .filter((part) => typeof part === 'string' && part.trim())
       .join('\n\n');
 

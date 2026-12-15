@@ -102,6 +102,9 @@ function parseRunDirectiveParams(params: unknown): OrgEngineContext | null {
     ...(typeof params.systemPrompt === 'string' && params.systemPrompt.length <= 20000
       ? { systemPrompt: params.systemPrompt }
       : {}),
+    ...(typeof params.historyFallback === 'string' && params.historyFallback.trim()
+      ? { historyFallback: params.historyFallback.slice(-24_000) }
+      : {}),
     ...(priority === 'low' || priority === 'normal' || priority === 'high' || priority === 'urgent'
       ? { priority }
       : {}),

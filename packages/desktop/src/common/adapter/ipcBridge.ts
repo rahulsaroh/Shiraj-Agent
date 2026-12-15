@@ -3008,6 +3008,7 @@ type OrgElectronApi = {
     assistantThoughtLevel?: string;
     files?: Array<{ path: string; name?: string }>;
     systemPrompt?: string;
+    historyFallback?: string;
     priority?: 'low' | 'normal' | 'high' | 'urgent';
     idempotencyKey: string;
   }) => Promise<{ ok: boolean; data?: OrgDirectiveResult; error?: string }>;

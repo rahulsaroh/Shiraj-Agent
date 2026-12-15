@@ -562,6 +562,7 @@ describe('OrgExecutionEngine', () => {
         }
         if (method === 'POST' && url.includes('/messages')) {
           expect(url).toContain('/api/conversations/conversation-1/messages');
+          expect(String(init?.body).includes('Earlier messages from this chat')).toBe(!resumed && probeStatus !== 500);
           expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
             status: 'running',
             resultPayload: expect.stringContaining('"stage":"dispatching"'),
@@ -589,6 +590,7 @@ describe('OrgExecutionEngine', () => {
             projectId: 'project-1',
             assistantId,
             backendConversationId: probeStatus ? 'conversation-1' : undefined,
+            historyFallback: 'Project Head: say flip 2',
             assistantModel: modelId ? { modelId } : undefined,
             assistantThoughtLevel: thoughtLevel,
             directive: 'Analyze',

@@ -445,6 +445,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     assistantThoughtLevel?: string;
     files?: Array<{ path: string; name?: string }>;
     systemPrompt?: string;
+    historyFallback?: string;
     idempotencyKey?: string;
     depth?: number;
   }) => ipcRenderer.invoke('org:runDirective', params),
