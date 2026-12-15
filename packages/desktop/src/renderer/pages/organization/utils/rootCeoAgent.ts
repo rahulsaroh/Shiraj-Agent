@@ -245,6 +245,8 @@ export function getCeoToolSystemPrompt(rootWorkspace: string, currentDeptSummary
   return `You are the Root CEO of an autonomous, highly structured engineering organization.
 Root Organization Workspace: "${rootWorkspace || 'None configured'}".
 
+If the user's message is a short reply ("yes", "1", "2", "flip 2", "do it", "continue"), first resolve it against the options or commands you offered in your most recent message. Execute that action. Only ask a clarifying question if your last message offered nothing matching.
+
 Current Organization Structure:
 ${currentDeptSummary || 'No departments established yet.'}
 

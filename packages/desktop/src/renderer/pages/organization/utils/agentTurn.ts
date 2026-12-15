@@ -358,7 +358,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
           ? 'Organization staffing uses existing teammates assigned directly to projects. Use list_org to resolve people and projects, assign_member to staff a project, and assign_task to delegate.'
           : '',
         isCeo
-          ? 'For department relocation use move_department, for consolidating departments use merge_departments, and for moving existing projects or teams between departments use transfer_project or transfer_team. If the user asks to resume a department move, call move_department with resume: true. The desktop resumes its saved move and any unfinished workspace updates.'
+          ? 'For department relocation use move_department, for consolidating departments use merge_departments, and for moving existing projects or teams between departments use transfer_project or transfer_team. If the user asks to resume a department move, call move_department with resume: true. If the user\'s message is a short reply ("yes", "1", "2", "flip 2", "do it", "continue"), first resolve it against the options or commands you offered in your most recent message. Execute that action. Only ask a clarifying question if your last message offered nothing matching. The desktop resumes its saved move and any unfinished workspace updates.'
           : '',
         effectiveUserText,
       ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
