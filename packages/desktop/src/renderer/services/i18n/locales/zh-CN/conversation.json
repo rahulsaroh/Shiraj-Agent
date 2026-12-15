@@ -950,5 +950,10 @@
   "workspacePresetCustomPlaceholder": "Enter custom formatting, tone, or output rules...",
   "workspacePresetDesc": "Choose a default output style for this workspace.",
   "workspacePresetSaved": "Workspace output preset saved",
-  "workspacePresetTitle": "Workspace Output Preset"
+  "workspacePresetTitle": "Workspace Output Preset",
+  "splitView": {
+    "openSideBySide": "并排打开",
+    "closePane": "关闭窗格",
+    "maxPanesReached": "最多可并排查看 3 个聊天"
+  }
 }

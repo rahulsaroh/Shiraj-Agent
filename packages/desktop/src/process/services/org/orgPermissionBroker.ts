@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Main-process brokering of ACP permission frames for Organization turns:
- * the per-turn tool-call runaway cap, auto-approve policy (all / read-only /
- * manual), typed decisions from the renderer, and the 120s wait timeout.
+ * the per-turn tool-call runaway cap, agent mode policy (plan /
+ * read-only / yolo / manual), typed decisions from the renderer, and the
+ * 120s wait timeout.
  * Extracted from orgExecutionService (Phase R2 file-size split); behavior is
  * unchanged.
  */
@@ -169,7 +170,7 @@ export async function answerPermissionFrame(params: {
   runId: string;
   agentName: string;
   signal: AbortSignal;
-  autoApproveMode: 'all' | 'read_only' | 'none';
+  autoApproveMode: 'plan' | 'read_only' | 'yolo' | 'all' | 'none';
   markWaiting: (waiting: boolean) => void;
 }): Promise<void> {
   const { conversationId, info, runId, agentName, signal, autoApproveMode, markWaiting } = params;
@@ -178,13 +179,14 @@ export async function answerPermissionFrame(params: {
     options.find((o) => o.kind === 'allow_once' || o.kind === 'allow_always') ||
     options.find((o) => o.option_id?.includes('allow') || o.name?.toLowerCase().includes('allow'));
 
+  const isReadOnlyTool =
+    !info.isShell && READ_ONLY_PERMISSION_TOOLS.has(info.toolName.split(/[:/]|__/).pop() || info.toolName);
   let shouldAutoApprove = false;
   if (info.toolName !== 'ask_user') {
-    if (autoApproveMode === 'all') {
-      shouldAutoApprove = !(info.toolName.includes('assistant') || info.toolName.includes('global'));
-    } else if (autoApproveMode === 'read_only' && !info.isShell) {
-      const normalized = info.toolName.split(/[:/]|__/).pop() || info.toolName;
-      shouldAutoApprove = Boolean(normalized && READ_ONLY_PERMISSION_TOOLS.has(normalized));
+    if (autoApproveMode === 'yolo' || autoApproveMode === 'all') {
+      shouldAutoApprove = true;
+    } else if (autoApproveMode === 'read_only' || autoApproveMode === 'plan') {
+      shouldAutoApprove = isReadOnlyTool;
     }
   }
   if (options.length > 0 && !allowOption) shouldAutoApprove = false;
@@ -206,6 +208,27 @@ export async function answerPermissionFrame(params: {
   if (shouldAutoApprove) {
     await confirmWith(allowOption?.option_id, true);
     return;
+  }
+
+  // Plan mode: read-only tools auto-approved above; every write/shell request
+  // is denied outright — no approval card, agent keeps planning.
+  if (autoApproveMode === 'plan' && info.toolName !== 'ask_user') {
+    const denyOption = options.find(
+      (o) =>
+        o.kind === 'reject_once' ||
+        !!o.kind?.includes('reject') ||
+        !!o.kind?.includes('deny') ||
+        o.option_id?.includes('reject') ||
+        o.option_id?.includes('deny') ||
+        o.name?.toLowerCase().includes('reject') ||
+        o.name?.toLowerCase().includes('decline')
+    );
+    if (denyOption) {
+      await confirmWith(denyOption.option_id ?? denyOption.value, false);
+      return;
+    }
+    await cancelCoreTurn(conversationId);
+    throw new Error(`Plan mode blocked "${info.description || info.toolName || 'agent tool'}"`);
   }
 
   const requestId = `org-perm-${randomUUID()}`;

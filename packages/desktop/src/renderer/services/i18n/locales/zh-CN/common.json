@@ -331,6 +331,16 @@
     }
   },
   "orgStates": {
+    "treeMode": "树状图",
+    "networkMode": "关系图",
+    "networkSearch": "搜索组织",
+    "reportingOff": "隐藏汇报关系",
+    "reportingOn": "显示汇报关系",
+    "networkReset": "重置",
+    "networkCollapsed": "双击节点展开",
+    "networkEmpty": "未找到匹配项",
+    "networkFilters": { "all": "全部", "department": "部门", "project": "项目", "team": "团队", "member": "成员" },
+    "networkKinds": { "ceo": "CEO", "department": "部门", "project": "项目", "team": "团队", "member": "成员" },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",

@@ -57,6 +57,7 @@ vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
 }));
 
 vi.mock('@/renderer/pages/organization/components/OrgModelSelector', () => ({
+  OrgCliSelector: () => null,
   OrgModelSelector: () => <span data-testid='org-model-selector'>Model</span>,
 }));
 
@@ -153,7 +154,13 @@ describe('Auto-approve permissions & Queue in OrgChatView', () => {
       // R2: the store no longer writes localStorage; SQLite via saveData is
       // authoritative and the in-memory snapshot reflects the mode.
       setAutoApprovePermissionsInStore('all');
-      expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('all');
+      expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('yolo');
+
+      setAutoApprovePermissionsInStore('yolo');
+      expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('yolo');
+
+      setAutoApprovePermissionsInStore('plan');
+      expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('plan');
 
       setAutoApprovePermissionsInStore('read_only');
       expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('read_only');
@@ -163,7 +170,7 @@ describe('Auto-approve permissions & Queue in OrgChatView', () => {
 
       // Boolean backwards compatibility
       setAutoApprovePermissionsInStore(true);
-      expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('all');
+      expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('yolo');
 
       setAutoApprovePermissionsInStore(false);
       expect(getOrgStoreSnapshot().autoApprovePermissions).toBe('off');
@@ -310,6 +317,17 @@ describe('Auto-approve permissions & Queue in OrgChatView', () => {
       });
 
       expect(setAutoApproveMock).toHaveBeenCalledWith('read_only');
+
+      // Plan and YOLO are offered alongside the original three options
+      act(() => {
+        fireEvent.click(screen.getByText('Plan Mode'));
+      });
+      expect(setAutoApproveMock).toHaveBeenCalledWith('plan');
+
+      act(() => {
+        fireEvent.click(screen.getByText('YOLO'));
+      });
+      expect(setAutoApproveMock).toHaveBeenCalledWith('yolo');
     });
   });
 });

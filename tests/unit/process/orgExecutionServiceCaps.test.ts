@@ -8,15 +8,18 @@
  * permission decisions resolve exactly the pending request they target.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   OrgTurnFrameTracker,
   _resetOrgDirectivePermissionsForTests,
+  readAutoApproveMode,
   resolveOrgDirectivePermission,
 } from '@/process/services/org/orgExecutionService';
 import { ORG_RUNAWAY_CAPS } from '@/process/services/org/orgExecutionEngine';
+import { orgStorageService } from '@/process/services/org/orgStorageService';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   _resetOrgDirectivePermissionsForTests();
 });
 
@@ -60,6 +63,35 @@ describe('OrgTurnFrameTracker tool-call cap', () => {
     tracker.note({ type: 'acp_tool_call' });
     expect(tracker.toolCallCount).toBe(2);
     expect(tracker.note({ type: 'acp_tool_call' })).toBe(true);
+  });
+});
+
+describe('Organization auto-approval persistence', () => {
+  it('honors the JSON-serialized all mode saved by the renderer', async () => {
+    vi.spyOn(orgStorageService, 'loadData').mockResolvedValue(JSON.stringify('all'));
+
+    await expect(readAutoApproveMode()).resolves.toBe('all');
+  });
+
+  it.each([
+    ['legacy all', 'all', 'all'],
+    ['legacy read-only', 'read_only', 'read_only'],
+    ['plan', 'plan', 'plan'],
+    ['json plan', JSON.stringify('plan'), 'plan'],
+    ['json yolo', JSON.stringify('yolo'), 'yolo'],
+    ['legacy boolean true', 'true', 'yolo'],
+    ['off', JSON.stringify('off'), 'none'],
+    ['invalid JSON', '{invalid', 'none'],
+  ] as const)('reads %s without enabling unintended approvals', async (_name, stored, expected) => {
+    vi.spyOn(orgStorageService, 'loadData').mockResolvedValue(stored);
+
+    await expect(readAutoApproveMode()).resolves.toBe(expected);
+  });
+
+  it('falls back to manual approval when storage fails', async () => {
+    vi.spyOn(orgStorageService, 'loadData').mockRejectedValue(new Error('storage unavailable'));
+
+    await expect(readAutoApproveMode()).resolves.toBe('none');
   });
 });
 

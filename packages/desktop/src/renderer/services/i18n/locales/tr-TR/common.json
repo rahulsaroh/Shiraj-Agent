@@ -331,6 +331,22 @@
     }
   },
   "orgStates": {
+    "treeMode": "Ağaç",
+    "networkMode": "Ağ",
+    "networkSearch": "Kuruluşta ara",
+    "reportingOff": "Raporlama ilişkilerini gizle",
+    "reportingOn": "Raporlama ilişkilerini göster",
+    "networkReset": "Sıfırla",
+    "networkCollapsed": "Genişletmek için düğüme çift tıklayın",
+    "networkEmpty": "Eşleşme bulunamadı",
+    "networkFilters": {
+      "all": "Tümü",
+      "department": "Departmanlar",
+      "project": "Projeler",
+      "team": "Ekipler",
+      "member": "Üyeler"
+    },
+    "networkKinds": { "ceo": "CEO", "department": "Departman", "project": "Proje", "team": "Ekip", "member": "Üye" },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",

@@ -331,6 +331,16 @@
     }
   },
   "orgStates": {
+    "treeMode": "트리",
+    "networkMode": "네트워크",
+    "networkSearch": "조직 검색",
+    "reportingOff": "보고 관계 숨기기",
+    "reportingOn": "보고 관계 표시",
+    "networkReset": "초기화",
+    "networkCollapsed": "노드를 더블 클릭하여 펼치기",
+    "networkEmpty": "일치하는 항목 없음",
+    "networkFilters": { "all": "전체", "department": "부서", "project": "프로젝트", "team": "팀", "member": "팀원" },
+    "networkKinds": { "ceo": "CEO", "department": "부서", "project": "프로젝트", "team": "팀", "member": "팀원" },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",

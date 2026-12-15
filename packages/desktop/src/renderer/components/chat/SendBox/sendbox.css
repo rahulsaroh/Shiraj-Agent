@@ -544,6 +544,11 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   position: relative;
 }
 
+.sendbox-highlight-container textarea.arco-textarea:not(:disabled):not(.sendbox-highlight-textarea) {
+  color: var(--text-primary);
+  caret-color: var(--text-primary);
+}
+
 .sendbox-highlight-layer {
   position: absolute;
   inset: 0;

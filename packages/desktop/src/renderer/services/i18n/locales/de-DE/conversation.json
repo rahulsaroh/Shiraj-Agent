@@ -951,5 +951,10 @@
   "workspacePresetCustomPlaceholder": "Enter custom formatting, tone, or output rules...",
   "workspacePresetDesc": "Choose a default output style for this workspace.",
   "workspacePresetSaved": "Workspace output preset saved",
-  "workspacePresetTitle": "Workspace Output Preset"
+  "workspacePresetTitle": "Workspace Output Preset",
+  "splitView": {
+    "openSideBySide": "Nebeneinander öffnen",
+    "closePane": "Bereich schließen",
+    "maxPanesReached": "Du kannst höchstens 3 Chats nebeneinander ansehen"
+  }
 }

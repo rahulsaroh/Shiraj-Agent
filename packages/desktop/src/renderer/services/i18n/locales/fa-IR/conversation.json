@@ -950,5 +950,10 @@
   "workspacePresetCustomPlaceholder": "Enter custom formatting, tone, or output rules...",
   "workspacePresetDesc": "Choose a default output style for this workspace.",
   "workspacePresetSaved": "Workspace output preset saved",
-  "workspacePresetTitle": "Workspace Output Preset"
+  "workspacePresetTitle": "Workspace Output Preset",
+  "splitView": {
+    "openSideBySide": "باز کردن کنار هم",
+    "closePane": "بستن پنل",
+    "maxPanesReached": "حداکثر ۳ چت را می‌توانید کنار هم مشاهده کنید"
+  }
 }

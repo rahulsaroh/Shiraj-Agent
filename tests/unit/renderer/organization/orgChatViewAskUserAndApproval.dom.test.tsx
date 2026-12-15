@@ -53,6 +53,7 @@ vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
 }));
 
 vi.mock('@/renderer/pages/organization/components/OrgModelSelector', () => ({
+  OrgCliSelector: () => null,
   OrgModelSelector: ({ currentModel }: { currentModel?: { modelName?: string; modelId?: string } }) => (
     <span data-testid='org-model-selector'>{currentModel?.modelName || currentModel?.modelId || 'No model'}</span>
   ),

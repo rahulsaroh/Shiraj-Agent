@@ -31,6 +31,7 @@ import {
   type ApprovalRequest,
 } from '@process/services/org/orgExecution';
 import { normalizeApprovalPolicy } from '@process/services/org/orgApprovalPolicy';
+import { readAutoApproveMode } from '@process/services/org/orgStorageService';
 import { readOrgDirectory } from '@process/services/org/orgDirectory';
 import { bridge } from '@/common/platform/bridge';
 import { orgMobilePushService } from '@process/services/org/orgMobilePush';
@@ -175,6 +176,9 @@ export function resolvePendingOrgApproval(requestId: unknown, decisionRaw: unkno
  * clients and the Expo push service, so approvals work headless/backgrounded.
  */
 async function rendererApprovalBroker(req: ApprovalRequest): Promise<'allow' | 'allow_always' | 'deny'> {
+  const mode = await readAutoApproveMode();
+  if (mode === 'yolo' || mode === 'all') return 'allow';
+
   ensureIpcRegistered();
   let targetWindow: BrowserWindow | null = null;
   try {
@@ -630,6 +634,7 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'delete_member',
       'remove_members_from_department_projects',
       'assign_task',
+      'assign_parallel_tasks',
       'list_org',
       'find_owner',
       'get_org_directory',
@@ -666,6 +671,7 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'delete_member',
       'remove_members_from_department_projects',
       'assign_task',
+      'assign_parallel_tasks',
       'list_org',
       'find_owner',
       'get_org_directory',
@@ -693,6 +699,7 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
   } else if (role === 'project_head') {
     const allowed = new Set([
       'assign_task',
+      'assign_parallel_tasks',
       'get_status',
       'get_project_status',
       'list_project_tasks',
@@ -1095,6 +1102,7 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
  * Starts the local HTTP bridge server for Org MCP.
  */
 export async function startOrgBridgeServer(): Promise<{ port: number; token: string }> {
+  setOrgBashApprovalBroker(rendererApprovalBroker);
   if (bridgeServer && bridgePort && bridgeToken) {
     return { port: bridgePort, token: bridgeToken };
   }

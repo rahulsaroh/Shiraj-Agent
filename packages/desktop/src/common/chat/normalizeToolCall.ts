@@ -683,8 +683,8 @@ export function normalizeToolCall(message: IMessageToolCall): NormalizedToolCall
   const lineRange = category === 'explore' && exploreAction === 'analyzed' ? extractLineRange(rawParams) : undefined;
 
   const resolvedDescription =
-    description ||
     (category === 'command' ? firstString(rawParams, ['command', 'cmd']) : undefined) ||
+    description ||
     filePath ||
     undefined;
 

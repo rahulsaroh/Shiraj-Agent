@@ -440,6 +440,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     targetType?: 'ceo' | 'department_head' | 'project_head' | 'team_lead' | 'member';
     targetId?: string;
     backendConversationId?: string;
+    assistantId?: string;
+    assistantModel?: { modelId: string; providerId?: string };
+    assistantThoughtLevel?: string;
     files?: Array<{ path: string; name?: string }>;
     systemPrompt?: string;
     idempotencyKey?: string;

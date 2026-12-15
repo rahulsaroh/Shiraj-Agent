@@ -45,6 +45,68 @@ export function isRootCeoConversation(conv: OrgConversation, rootCeoAgentId?: st
   return false;
 }
 
+export interface ResolvedCeoWorkContext {
+  departmentId?: string;
+  projectId?: string;
+}
+
+function normalizeWorkPath(value: string): string {
+  return value.replace(/\\/g, '/').toLowerCase();
+}
+
+function nameMatches(text: string, needle: string): boolean {
+  return Boolean(needle) && text.toLowerCase().includes(needle);
+}
+
+/**
+ * Resolves the department/project a Root CEO run is working on without changing
+ * the conversation's `projectId`, so the thread stays a CEO thread.
+ *
+ * Order: a match in the new prompt (work can switch mid-chat) > the previous
+ * link (resume keeps context). A dept-only match leaves the project unset so
+ * the user can choose one in the chat header.
+ */
+export function resolveCeoWorkContext(args: {
+  prompt: string;
+  hierarchy: OrgHierarchy;
+  projects: OrgProject[];
+  resume?: ResolvedCeoWorkContext;
+}): ResolvedCeoWorkContext | undefined {
+  const { prompt, hierarchy, projects, resume } = args;
+
+  const text = (prompt || '').trim();
+  if (!text) return resume?.departmentId || resume?.projectId ? resume : undefined;
+  const normText = normalizeWorkPath(text);
+
+  const projectPaths = (project: OrgProject) =>
+    [project.workspacePath, ...(project.workspacePaths ?? []), project.path].filter((value): value is string =>
+      Boolean(value)
+    );
+
+  let bestProject: OrgProject | undefined;
+  for (const project of projects) {
+    const byName = nameMatches(text, project.name.toLowerCase());
+    const byPath = projectPaths(project).some((path) => {
+      const norm = normalizeWorkPath(path);
+      return norm.length > 2 && normText.includes(norm);
+    });
+    if (byName || byPath) {
+      bestProject = project;
+      break;
+    }
+  }
+  if (bestProject) {
+    return { departmentId: bestProject.departmentId, projectId: bestProject.id };
+  }
+
+  const dept = hierarchy.departments.find((item) => nameMatches(text, item.name.toLowerCase()));
+  if (dept) return { departmentId: dept.id };
+
+  if (resume?.departmentId || resume?.projectId) return resume;
+
+  return undefined;
+}
+
 export function resolveProjectHead(project: OrgProject, hierarchy: OrgHierarchy): OrgAgentMember {
   const department = hierarchy.departments.find((item) => item.id === project.departmentId);
   const fallback = department?.departmentCeoAgent ?? hierarchy.rootCeo.ceoAgent;

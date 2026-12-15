@@ -331,6 +331,16 @@
     }
   },
   "orgStates": {
+    "treeMode": "樹狀圖",
+    "networkMode": "關係圖",
+    "networkSearch": "搜尋組織",
+    "reportingOff": "隱藏匯報關係",
+    "reportingOn": "顯示匯報關係",
+    "networkReset": "重設",
+    "networkCollapsed": "按兩下節點以展開",
+    "networkEmpty": "找不到符合的項目",
+    "networkFilters": { "all": "全部", "department": "部門", "project": "專案", "team": "團隊", "member": "成員" },
+    "networkKinds": { "ceo": "CEO", "department": "部門", "project": "專案", "team": "團隊", "member": "成員" },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",

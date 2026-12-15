@@ -952,5 +952,10 @@
   "workspacePresetCustomPlaceholder": "Enter custom formatting, tone, or output rules...",
   "workspacePresetDesc": "Choose a default output style for this workspace.",
   "workspacePresetSaved": "Workspace output preset saved",
-  "workspacePresetTitle": "Workspace Output Preset"
+  "workspacePresetTitle": "Workspace Output Preset",
+  "splitView": {
+    "openSideBySide": "Yan yana aç",
+    "closePane": "Bölmeyi kapat",
+    "maxPanesReached": "En fazla 3 sohbeti yan yana görüntüleyebilirsiniz"
+  }
 }

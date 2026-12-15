@@ -127,16 +127,16 @@ export const OrgMessageContent: React.FC<{
 }> = ({ content, workspacePath, toolMessages, durationMs, activityText, scrollable = false, streaming = false }) => {
   const { t } = useTranslation();
   const openLocalFile = useLocalFilePreview(workspacePath ?? undefined);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(streaming);
   const detailsId = useId();
   const viewportRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const followScroll = useRef(true);
   const { reply, activity } = useMemo(() => splitMessageActivity(content), [content]);
-  const activityDetails = [activity, activityText].filter(Boolean).join('\n');
+  const liveActivity = streaming ? activityText : undefined;
+  const activityDetails = [activity, streaming ? undefined : activityText].filter(Boolean).join('\n');
   const hasActivity = Boolean(activityDetails || toolMessages?.length);
-  const previewStep = scrollable && streaming && !expanded && !reply && activityText;
-  const hasVisibleContent = Boolean(reply || previewStep || (expanded && hasActivity));
+  const hasVisibleContent = Boolean(reply || (expanded && hasActivity));
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -155,6 +155,11 @@ export const OrgMessageContent: React.FC<{
 
   return (
     <>
+      {liveActivity && (
+        <div role='status' className='text-xs text-t-secondary break-words'>
+          {liveActivity}
+        </div>
+      )}
       {hasActivity && (
         <div className='w-full whitespace-normal'>
           <Button
@@ -202,7 +207,6 @@ export const OrgMessageContent: React.FC<{
               )}
             </div>
           )}
-          {previewStep && <div className='text-xs text-t-secondary break-words'>{previewStep}</div>}
           {reply && (
             <div className={styles.reply}>
               <ReactMarkdown

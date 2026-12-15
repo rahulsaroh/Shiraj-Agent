@@ -23,10 +23,16 @@ export interface OrgPropagationResult {
   exceedsAnimationLimit: boolean;
 }
 
+export interface OrgLinkedWorkContext {
+  departmentId?: string;
+  projectId?: string;
+}
+
 export function computeOrgStatusPropagation(
   hierarchy: OrgHierarchy,
   projects: OrgProject[],
-  nodeStatuses: Record<string, OrgNodeStatus>
+  nodeStatuses: Record<string, OrgNodeStatus>,
+  linkedWorking: OrgLinkedWorkContext[] = []
 ): OrgPropagationResult {
   const workingNodeIds = new Set<string>();
   const errorNodeIds = new Set<string>();
@@ -190,6 +196,24 @@ export function computeOrgStatusPropagation(
   });
 
   const exceedsAnimationLimit = workingEdgeIds.size > 15;
+
+  // Linked Root CEO runs: light the department (and project) they are working on.
+  for (const context of linkedWorking) {
+    if (context.departmentId) {
+      workingNodeIds.add(context.departmentId);
+      workingNodeIds.add(hierarchy.rootCeo.id);
+      workingEdgeIds.add(`edge-${hierarchy.rootCeo.id}->${context.departmentId}`);
+    }
+    if (context.projectId) {
+      workingNodeIds.add(`project-${context.projectId}`);
+      const project = projects.find((item) => item.id === context.projectId);
+      const deptId = context.departmentId || project?.departmentId;
+      if (deptId) {
+        workingEdgeIds.add(`edge-${deptId}->project-${context.projectId}`);
+        workingEdgeIds.add(`edge-${hierarchy.rootCeo.id}->${deptId}`);
+      }
+    }
+  }
 
   return {
     workingNodeIds,

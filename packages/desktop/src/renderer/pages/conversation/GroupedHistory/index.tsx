@@ -7,12 +7,13 @@
 import type { TChatConversation } from '@/common/config/storage';
 import AionModal from '@/renderer/components/base/AionModal';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
+import { canOpenSplitPane, openSplitPane } from '@/renderer/pages/conversation/splitViewStore';
 import { useCronJobsMap } from '@/renderer/pages/cron';
 import { restrictToVerticalAxis } from '@/renderer/utils/ui/dndModifiers';
 import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Button, Dropdown, Empty, Input, Menu, Modal, Tooltip } from '@arco-design/web-react';
-import { Delete, FolderClose, MoreOne, NetworkTree, Plus, Right } from '@icon-park/react';
+import { Delete, FolderClose, ViewGridList, MoreOne, NetworkTree, Plus, Right } from '@icon-park/react';
 import classNames from 'classnames';
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -571,7 +572,16 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                 const projectMenu = (
                   <Menu
                     onClickMenuItem={(key) => {
-                      if (key === 'moveToOrg') {
+                      if (key === 'openSideBySide') {
+                        // Open the project's latest chat beside the current one
+                        // (latest activity first; individual chats via row menu).
+                        let opened = false;
+                        for (const c of group.conversations) {
+                          opened =
+                            openSplitPane({ conversationId: c.id, name: c.name, projectId: undefined }) || opened;
+                          if (opened) break;
+                        }
+                      } else if (key === 'moveToOrg') {
                         setMoveToOrgTarget({
                           kind: 'project',
                           projectName: group.displayName,
@@ -590,6 +600,12 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                         <NetworkTree theme='outline' size='14' />
                         {t('conversation.history.moveProjectToOrg')}
                       </span>
+                    </Menu.Item>
+                    <Menu.Item key='openSideBySide' disabled={!canOpenSplitPane()}>
+                      <div className='flex items-center gap-8px'>
+                        <ViewGridList theme='outline' size='14' />
+                        <span>{t('conversation.splitView.openSideBySide')}</span>
+                      </div>
                     </Menu.Item>
                     <Menu.Item key='archive'>
                       <span className='flex items-center gap-8px'>

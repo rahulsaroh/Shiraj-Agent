@@ -568,6 +568,17 @@
   box-sizing: border-box;
   overflow: hidden;
 }
+
+:global(body[arco-theme='dark']) .workspaceShell,
+:global(body[arco-theme='dark']) .directShell,
+:global(body[arco-theme='dark']) .slot {
+  background: var(--color-black);
+}
+
+:global(body[arco-theme='dark']) .workspaceShell {
+  --org-chat-edge: var(--color-black);
+}
+
 .scrollSurface,
 .rosterList {
   scrollbar-width: auto;
@@ -823,4 +834,85 @@
   .inputActions > :first-child:not(:disabled):hover {
     background: var(--primary-button-hover);
   }
+}
+
+/* Keep the model list and its portaled thinking-level menu visually paired. */
+.modelPickerCard :global(.arco-menu),
+.modelPickerCard :global(.arco-dropdown-menu) {
+  background: transparent;
+  padding: 2px;
+}
+
+.modelPickerCard :global(.dropdown-search-scroll),
+.thinkingLevelPopup :global(.arco-dropdown-menu) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-fill-4) transparent;
+}
+
+.modelPickerCard :global(.dropdown-search-scroll) {
+  max-height: min(288px, 50vh);
+}
+
+.thinkingLevelPopup :global(.arco-dropdown-menu) {
+  min-width: 170px;
+  max-width: min(240px, calc(100vw - 24px));
+  max-height: min(288px, 55vh);
+  padding: 5px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 14px;
+  background: var(--color-bg-popup);
+  box-shadow: var(--shadow-2);
+}
+
+.thinkingLevelPopup :global(.arco-dropdown-menu-group-title) {
+  margin: 0 4px 4px;
+  padding: 7px 5px 8px;
+  border-bottom: 1px solid var(--color-border-2);
+  color: var(--color-text-1);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.runtimePickerRow,
+.modelPickerCard .runtimePickerRow,
+.modelPickerCard :global(.arco-menu-item),
+.modelPickerCard :global(.arco-dropdown-menu-item) {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  height: auto;
+  margin: 0 3px 2px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-2);
+  line-height: 20px;
+}
+
+.runtimePickerRow :global(.arco-dropdown-menu-icon-suffix),
+.runtimePickerRow :global(.arco-menu-icon-suffix) {
+  position: static;
+  flex-shrink: 0;
+  margin-inline-start: 7px;
+}
+
+.runtimePickerRow:hover,
+.modelPickerCard .runtimePickerRow:hover,
+.modelPickerCard .runtimePickerRow[aria-expanded='true'],
+.modelPickerCard :global(.arco-menu-item:hover),
+.modelPickerCard :global(.arco-dropdown-menu-item:hover) {
+  background: var(--color-fill-2);
+  color: var(--color-text-1);
+}
+
+.runtimePickerSelected,
+.runtimePickerSelected:hover,
+.modelPickerCard .runtimePickerSelected,
+.modelPickerCard .runtimePickerSelected:hover,
+.modelPickerCard :global(.arco-menu-selected),
+.modelPickerCard :global(.arco-dropdown-menu-selected) {
+  background: var(--color-primary-light-1);
+  color: var(--color-text-1);
+  font-weight: 600;
 }

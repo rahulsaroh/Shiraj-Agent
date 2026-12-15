@@ -535,6 +535,19 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
   );
 
   server.tool(
+    'assign_parallel_tasks',
+    'Runs independent project subtasks concurrently on distinct existing teammates and returns each result. Use list_org to resolve project and teammate IDs.',
+    {
+      project_id: z.string().min(1).describe('Project ID, or omit to use the current project').optional(),
+      tasks: z
+        .array(z.object({ member_id: z.string().min(1), text: z.string().min(1) }))
+        .min(2)
+        .max(3),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('assign_parallel_tasks', args))
+  );
+
+  server.tool(
     'assign_task',
     'Delegates an execution task to a specific project lead or department. If new team members should be recruited, pass approved_lineup_id after getting explicit user approval first.',
     {

@@ -956,5 +956,10 @@
   "workspacePresetCustomPlaceholder": "Enter custom formatting, tone, or output rules...",
   "workspacePresetDesc": "Choose a default output style for this workspace.",
   "workspacePresetSaved": "Workspace output preset saved",
-  "workspacePresetTitle": "Workspace Output Preset"
+  "workspacePresetTitle": "Workspace Output Preset",
+  "splitView": {
+    "openSideBySide": "Abrir lado a lado",
+    "closePane": "Fechar painel",
+    "maxPanesReached": "Você pode ver no máximo 3 chats lado a lado"
+  }
 }

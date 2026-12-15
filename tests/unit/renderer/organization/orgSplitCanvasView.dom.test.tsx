@@ -42,6 +42,7 @@ vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
 }));
 
 vi.mock('@/renderer/pages/organization/components/OrgModelSelector', () => ({
+  OrgCliSelector: () => null,
   OrgModelSelector: () => <span data-testid='org-model-selector'>Model</span>,
 }));
 
@@ -199,7 +200,7 @@ describe('Organization 2D Canvas side-by-side split view', () => {
 
     const split = screen.getByTestId('org-side-by-side-panes');
     const pane = split.children[paneId === 'left' ? 0 : 1] as HTMLElement;
-    fireEvent.click(within(pane).getByRole('button', { name: 'New CEO Chat' }));
+    fireEvent.click(within(pane).getByRole('button', { name: /^New CEO chat$/i }));
     const newChat = baseState.addOrgConversation.mock.calls[0][0];
 
     expect(baseState.setSelectedConversationId).toHaveBeenCalledWith(newChat.id, paneId);

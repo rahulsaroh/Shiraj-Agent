@@ -74,6 +74,19 @@ vi.mock('@/process/services/org/orgExecutionService', () => ({
   runOrgDirectiveStep: (params: unknown) => harness.runDirective(params),
 }));
 
+vi.mock('@/process/services/org/orgExecutionEngine', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/process/services/org/orgExecutionEngine')>();
+  return {
+    ...actual,
+    executeDirective: (context: Parameters<typeof actual.executeDirective>[0]) =>
+      context.runStep?.({
+        ...context,
+        runId: `run-${context.idempotencyKey}`,
+        signal: new AbortController().signal,
+      }),
+  };
+});
+
 vi.mock('@/process/services/org/orgBackendClient', () => ({
   orgBackendJson: (route: string, init?: unknown) => harness.backendJson(route, init),
   orgBackendFetch: (route: string, init?: unknown) => harness.backendFetch(route, init),
@@ -541,6 +554,62 @@ describe('executeOrgStateTool (main-process SQLite executor)', () => {
         { role: 'ceo', depth: MAX_DELEGATION_DEPTH }
       )
     ).rejects.toThrow(`Maximum delegation depth (${MAX_DELEGATION_DEPTH}) exceeded`);
+    expect(harness.runDirective).not.toHaveBeenCalled();
+  });
+
+  it('starts distinct teammate turns concurrently and preserves results when one fails', async () => {
+    const { deptFolder } = seed();
+    harness.stored!.members.push(member('spec-2', 'Specialist Two'));
+    harness.stored!.projects = [
+      {
+        id: 'proj-1',
+        name: 'Alpha',
+        departmentId: 'dept-eng',
+        workspacePath: deptFolder,
+        memberIds: ['spec-1', 'spec-2'],
+        status: 'active',
+      },
+    ];
+    const first = Promise.withResolvers<{ success: boolean; summary: string }>();
+    harness.runDirective.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('Provider unavailable'));
+    const result = executeOrgStateTool(
+      'assign_parallel_tasks',
+      {
+        tasks: [
+          { member_id: 'spec-1', text: 'Review the data layer' },
+          { member_id: 'spec-2', text: 'Review the presentation layer' },
+        ],
+      },
+      { role: 'ceo', agentId: 'ceo-1', runId: 'run-outer', projectId: 'proj-1' }
+    );
+    try {
+      await vi.waitFor(() => expect(harness.runDirective).toHaveBeenCalledTimes(2));
+    } finally {
+      first.resolve({ success: true, summary: 'Data review complete' });
+    }
+    await expect(result).resolves.toMatchObject({
+      results: [
+        { member_id: 'spec-1', result: { success: true, response: 'Data review complete' } },
+        { member_id: 'spec-2', result: { success: false, error: 'Provider unavailable' } },
+      ],
+    });
+  });
+
+  it('rejects duplicate recipients before dispatching a parallel batch', async () => {
+    seed();
+    harness.stored!.projects = [{ id: 'proj-1', departmentId: 'dept-eng', memberIds: ['spec-1'] }];
+    await expect(
+      executeOrgStateTool(
+        'assign_parallel_tasks',
+        {
+          tasks: [
+            { member_id: 'spec-1', text: 'First task' },
+            { member_id: 'spec-1', text: 'Second task' },
+          ],
+        },
+        { role: 'ceo', agentId: 'ceo-1', runId: 'run-outer', projectId: 'proj-1' }
+      )
+    ).rejects.toThrow('distinct teammate ID');
     expect(harness.runDirective).not.toHaveBeenCalled();
   });
 

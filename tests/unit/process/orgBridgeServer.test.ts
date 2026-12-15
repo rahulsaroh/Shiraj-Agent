@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -16,6 +16,7 @@ import {
 } from '@/process/resources/builtinMcp/orgBridgeServer';
 import { setMasterRootForTesting, resetMasterRoot } from '@/process/services/org/orgScope';
 import { setOrgBashApprovalBroker } from '@/process/services/org/orgExecution';
+import { orgStorageService } from '@/process/services/org/orgStorageService';
 import { createInMemoryTestDb } from '../pipeline/testDbHelper';
 
 describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
@@ -283,6 +284,22 @@ describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
       expect(response.result).toMatchObject({ stdout: expect.stringContaining('org-shell-ok') });
     }
   );
+
+  it('honors saved YOLO for Root CEO shell commands under the default project policy', async () => {
+    const savedMode = vi.spyOn(orgStorageService, 'loadData').mockResolvedValue('"yolo"');
+    try {
+      await startOrgBridgeServer();
+      const response = await handleOrgToolRequest({
+        tool: 'run_shell',
+        args: { command: 'echo org-yolo-ok' },
+        role: 'ceo',
+      });
+      expect(response.success).toBe(true);
+      expect(response.result).toMatchObject({ stdout: expect.stringContaining('org-yolo-ok') });
+    } finally {
+      savedMode.mockRestore();
+    }
+  });
 
   it('Root CEO cannot use the direct file-writing tool', async () => {
     const writeRes = await handleOrgToolRequest({

@@ -24,6 +24,7 @@ import { OrgCommandCenter } from './commandCenter';
 import { OrgMasterFolderModal } from './components/OrgMasterFolderModal';
 import { OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states';
 import { useOrgStore } from './store/useOrgStore';
+import { initTelemetryBridge } from './store/useOrgTelemetryStore';
 import { syncAssignmentRoster } from './store/orgBackendTeam';
 import { ORG_THEME_PALETTE } from './utils/orgTheme';
 import { flattenTeams } from './utils/orgCoherence';
@@ -75,6 +76,9 @@ const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ conversat
 };
 
 export const OrganizationPage: React.FC = () => {
+  React.useEffect(() => {
+    initTelemetryBridge();
+  }, []);
   const {
     orgViewMode,
     hierarchy,

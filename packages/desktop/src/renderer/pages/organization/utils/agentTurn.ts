@@ -14,10 +14,13 @@
 
 import type { ChatFileRef } from '@/common/types/chatFile';
 import { chatFileRefPath } from '@/common/types/chatFile';
-import { normalizeToolMessages } from '@/common/chat/normalizeToolCall';
+import { hasRunningToolMessages, normalizeToolMessages } from '@/common/chat/normalizeToolCall';
 import type { ToolMessage } from '@/common/chat/normalizeToolCall';
+import { composeMessage, transformMessage } from '@/common/chat/chatLib';
 import { createAsyncEventQueue } from '@/common/utils';
+import type { IResponseMessage } from '@/common/adapter/ipcBridge';
 import { org } from '@/common/adapter/ipcBridge';
+import i18n from '@/renderer/services/i18n';
 import type {
   OrgAgentMember,
   OrgConversation,
@@ -75,6 +78,7 @@ export interface RunAgentTurnOptions {
   workspacePath: string;
   systemContext: string;
   conversation?: OrgConversation | null;
+  userMessageId?: string;
   isCeo?: boolean;
   onNodeStatusUpdate?: (nodeId: string, status: string) => void;
   signal?: AbortSignal;
@@ -94,7 +98,52 @@ export function isResumeOrRetryPrompt(text: string): boolean {
   return RESUME_RETRY_PATTERN.test(text);
 }
 
-/** Finds the most recent user message containing an actual task/prompt (excluding short retry/resume commands). */
+/**
+ * Pins (or clears) a thread's CLI override. Any change to the pin invalidates
+ * the backend session so the next turn starts fresh on the new CLI; local
+ * history is re-sent by runAgentTurn whenever backendConversationId is empty.
+ * A visible system divider records mid-chat switches (never injected into the
+ * model prompt, since history replay only forwards user/assistant messages).
+ */
+export function applyCliSwitch(
+  conversation: OrgConversation,
+  opts: {
+    assistantId?: string;
+    from: string;
+    to: string;
+    createId?: () => string;
+    now?: () => number;
+  }
+): OrgConversation {
+  const previous = conversation.assistantId;
+  const next = opts.assistantId;
+  if (previous === next) return conversation;
+  const switchedMidChat = Boolean(
+    conversation.backendConversationId || conversation.messages.some((m) => m.role === 'user')
+  );
+  return {
+    ...conversation,
+    assistantId: next,
+    assistantModel: undefined,
+    assistantThoughtLevel: undefined,
+    backendConversationId: undefined,
+    messages: switchedMidChat
+      ? [
+          ...conversation.messages,
+          {
+            id: opts.createId?.() ?? crypto.randomUUID(),
+            sender: 'system',
+            role: 'system',
+            content: '',
+            cliSwitch: { from: opts.from, to: opts.to },
+            timestamp: opts.now?.() ?? Date.now(),
+          },
+        ]
+      : conversation.messages,
+  };
+}
+
+/** Finds the most recent user task, skipping short retry and resume commands. */
 export function findLastSubstantiveUserMessage(messages: OrgConversationMessage[]): OrgConversationMessage | undefined {
   return [...messages]
     .toReversed()
@@ -210,6 +259,16 @@ function buildRoleSystemPrompt(options: RunAgentTurnOptions): string | undefined
   return resolvedSystemPrompt;
 }
 
+/** Applies a tool frame using the same call IDs and update rules as conversation chat. */
+export function mergeOrgToolFrame(frame: IResponseMessage, messages: ToolMessage[]): ToolMessage[] {
+  if (frame.type !== 'tool_call' && frame.type !== 'tool_group' && frame.type !== 'acp_tool_call') return messages;
+  if (!frame.data || (frame.type === 'tool_group' ? !Array.isArray(frame.data) : typeof frame.data !== 'object')) {
+    return messages;
+  }
+  const message = transformMessage(frame);
+  return composeMessage(message, [...messages]) as ToolMessage[];
+}
+
 export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
   const { target, userText, files, agent, systemContext, conversation, isCeo, onNodeStatusUpdate, signal } = options;
 
@@ -219,9 +278,46 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
   const startedAt = Date.now();
   const idempotencyKey = options.mainRun?.key ?? crypto.randomUUID();
   const runId = `run-${idempotencyKey}`;
+  let toolMessages: ToolMessage[] = [];
+  const publishActivity = (text: string) => queue.push({ type: 'step', data: { text } });
+  const unsubscribeActivity = org.onOrgEvent((event) => {
+    const activity = event.payload;
+    if (cancelled || event.type !== 'org.directiveActivity' || activity?.runId !== runId) return;
+    switch (activity.phase) {
+      case 'waitingForModel':
+        publishActivity(i18n.t('conversation.thinking.label'));
+        break;
+      case 'responding':
+        publishActivity(i18n.t('team.organization.responding'));
+        break;
+      case 'tool': {
+        const frame = activity.toolFrame as IResponseMessage | undefined;
+        if (!frame) break;
+        const updated = mergeOrgToolFrame(frame, toolMessages);
+        if (updated === toolMessages) break;
+        toolMessages = updated;
+        queue.push({ type: 'tool-activity', data: { toolMessages } });
+        publishActivity(
+          hasRunningToolMessages(toolMessages)
+            ? i18n.t('team.organization.executing')
+            : i18n.t('messages.activity.working')
+        );
+        break;
+      }
+      case 'approval':
+        publishActivity(i18n.t('messages.permissionRequest'));
+        break;
+      case 'delegating':
+        if (typeof activity.target === 'string') {
+          publishActivity(i18n.t('team.organization.directiveHandingOff', { target: activity.target }));
+        }
+        break;
+    }
+  });
 
   const cancel = async (): Promise<void> => {
     cancelled = true;
+    unsubscribeActivity();
     queue.close();
     await org.cancel({ runId }).catch((): void => undefined);
   };
@@ -240,8 +336,12 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
       // directory/handbook/knowledge context itself from SQLite.
       const priorMessages = !conversation?.backendConversationId
         ? (conversation?.messages ?? [])
-            .slice(0, -1)
-            .filter((message) => message.role === 'user' || message.role === 'assistant')
+            .filter((message, index, messages) => {
+              const isCurrent = options.userMessageId
+                ? message.id === options.userMessageId
+                : index === messages.length - 1;
+              return !isCurrent && (message.role === 'user' || message.role === 'assistant' || message.role === 'ceo');
+            })
             .slice(-30)
         : [];
       const conversationHistory = priorMessages
@@ -285,10 +385,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
                 ? 'team_lead'
                 : 'member';
 
-      queue.push({
-        type: 'step',
-        data: { step: { from: 'System', to: agent.name, message: 'Directive dispatched to main process' } },
-      });
+      publishActivity(i18n.t('team.organization.processingDirective'));
 
       const runResult = options.mainRun?.resume
         ? await org.resumeDirective(runId)
@@ -303,6 +400,12 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
             targetType: targetType as never,
             targetId: agent.id,
             backendConversationId: conversation?.backendConversationId,
+            assistantId: conversation?.assistantId,
+            assistantThoughtLevel: conversation?.assistantThoughtLevel,
+            assistantModel: conversation?.assistantModel && {
+              modelId: conversation.assistantModel.modelId,
+              providerId: conversation.assistantModel.providerId,
+            },
             files: files?.length
               ? files.map((f) => ({
                   path: chatFileRefPath(f),
@@ -350,6 +453,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
         data: { error: err instanceof Error ? err.message : String(err) },
       });
     } finally {
+      unsubscribeActivity();
       onNodeStatusUpdate?.(agent.id, cancelled ? 'idle' : failed ? 'error' : 'recently_finished');
       queue.close();
     }

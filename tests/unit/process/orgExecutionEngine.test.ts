@@ -26,6 +26,7 @@ import { canResumeOrgDirective, runOrgDirectiveStep } from '@/process/services/o
 import { orgRunManager } from '@/process/services/org/orgRunManager';
 import { orgStorageService } from '@/process/services/org/orgStorageService';
 import * as orgScope from '@/process/services/org/orgScope';
+import { onOrgEvent } from '@/process/services/org/orgEventBus';
 
 vi.mock('../../../packages/desktop/src/process/services/org/orgSessionMcp', () => ({
   buildOrgSessionMcpServer: vi.fn(async () => ({
@@ -338,6 +339,12 @@ describe('OrgExecutionEngine', () => {
     vi.stubGlobal('WebSocket', CoreSocket);
     vi.stubGlobal('__backendPort', 13400);
     const request = vi.spyOn(globalThis, 'fetch');
+    const activity = vi.fn();
+    const networkWork = vi.fn();
+    const stopListening = onOrgEvent((event) => {
+      if (event.type === 'org.directiveActivity') activity(event.payload);
+      if (event.type === 'org.networkWork') networkWork(event.payload);
+    });
     let messagePosts = 0;
     request.mockImplementation(async (input, init) => {
       const url = String(input);
@@ -364,6 +371,14 @@ describe('OrgExecutionEngine', () => {
       }
       if (method === 'POST' && url.includes('/messages')) {
         messagePosts += 1;
+        for (const status of ['running', 'completed']) {
+          send({
+            type: 'tool_call',
+            conversation_id: 'conversation-1',
+            msg_id: 'shell-1',
+            data: { call_id: 'shell-1', name: 'exec_command', args: { command: 'git status --short' }, status },
+          });
+        }
         send({ type: 'text', conversation_id: 'conversation-1', msg_id: '1', data: 'Redispatched answer' });
         send({ type: 'finish', conversation_id: 'conversation-1' });
         return Response.json({ data: { turn_id: 'turn-9' } });
@@ -382,7 +397,19 @@ describe('OrgExecutionEngine', () => {
         })
       ).resolves.toMatchObject({ success: true, summary: 'Redispatched answer' });
       expect(messagePosts).toBe(1);
+      expect(networkWork.mock.calls.map(([event]) => event)).toMatchObject([
+        { status: 'queued_next', runId: 'dispatching-redispatch', projectId: 'project-1', departmentId: 'dept-1' },
+        { status: 'working', runId: 'dispatching-redispatch', projectId: 'project-1', departmentId: 'dept-1' },
+        { status: 'idle', runId: 'dispatching-redispatch', projectId: 'project-1', departmentId: 'dept-1' },
+      ]);
+      expect(activity.mock.calls.map(([event]) => event)).toMatchObject([
+        { phase: 'waitingForModel', runId: 'dispatching-redispatch' },
+        { phase: 'tool', toolFrame: { data: { args: { command: 'git status --short' }, status: 'running' } } },
+        { phase: 'tool', toolFrame: { data: { status: 'completed' } } },
+        { phase: 'responding' },
+      ]);
     } finally {
+      stopListening();
       vi.unstubAllGlobals();
       getRun.mockRestore();
       updateRun.mockRestore();
@@ -394,76 +421,38 @@ describe('OrgExecutionEngine', () => {
     }
   });
 
-  it.each([false, true])('dispatches a scoped turn with a durable checkpoint (resumed: %s)', async (resumed) => {
-    const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue(null);
-    const updateRun = vi.spyOn(orgRunManager, 'updateRun').mockResolvedValue(true);
-    if (resumed) {
-      getRun.mockResolvedValue({
-        runId: 'bound-project',
-        directiveId: 'directive',
-        directive: 'Analyze',
-        status: 'interrupted',
-        startedAt: 1,
-        updatedAt: 2,
-        depth: 0,
-        idempotencyKey: 'key',
-        recovered: 1,
-        resultPayload: {
-          stage: 'prepared',
-          conversationId: 'conversation-1',
-          workspace: '/workspace/project',
-          assistantId: 'project-assistant',
-        },
-      });
-    }
-    const projects = vi.spyOn(orgStorageService, 'getProjects').mockResolvedValue([
-      {
-        id: 'project-1',
-        name: 'Project',
-        departmentId: 'dept-1',
-        teamIds: [],
-        workspacePath: '/workspace/project',
-        leadAssistantId: 'project-assistant',
-        status: 'active',
-      },
-    ]);
-    const member = (id: string, role: string) =>
-      ({
-        id,
-        canonicalAgentId: id,
-        name: id,
-        role,
-        assignedTeamIds: [],
-        lastActiveAt: null,
-        status: 'idle',
-        workspacePath: null,
-      }) as never;
-    const bundle = vi.spyOn(orgStorageService, 'getFullBundle').mockResolvedValue({
-      hierarchy: {
-        rootCeo: {
-          id: 'root-ceo',
-          name: 'Root CEO',
-          parentId: null,
-          ceoAgent: member('root-ceo', 'ceo'),
-          lastActiveAt: null,
-          status: 'idle',
-          workspacePath: '/workspace',
-        },
-        departments: [
-          {
-            id: 'dept-1',
-            name: 'Dept',
-            parentDepartmentId: null,
-            departmentCeoAgent: member('dept-head', 'department_head'),
-            teams: [],
-            linkedProjects: [],
-            lastActiveAt: null,
-            status: 'idle',
+  it.each([
+    { resumed: false, busy: false, assistantId: undefined },
+    { resumed: false, busy: false, assistantId: 'pinned-codex' },
+    { resumed: false, busy: false, assistantId: 'pinned-codex', modelId: 'codex-model', thoughtLevel: 'high' },
+    { resumed: false, busy: false, assistantId: 'pinned-codex', thoughtLevel: 'medium' },
+    { resumed: true, busy: false, assistantId: undefined },
+    { resumed: true, busy: true, assistantId: undefined },
+  ])(
+    'dispatches a scoped turn with a durable checkpoint ($resumed, busy: $busy, CLI: $assistantId)',
+    async ({ resumed, busy, assistantId, modelId, thoughtLevel }) => {
+      const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue(null);
+      const updateRun = vi.spyOn(orgRunManager, 'updateRun').mockResolvedValue(true);
+      if (resumed) {
+        getRun.mockResolvedValue({
+          runId: 'bound-project',
+          directiveId: 'directive',
+          directive: 'Analyze',
+          status: 'interrupted',
+          startedAt: 1,
+          updatedAt: 2,
+          depth: 0,
+          idempotencyKey: 'key',
+          recovered: 1,
+          resultPayload: {
+            stage: 'prepared',
+            conversationId: 'conversation-1',
+            workspace: '/workspace/project',
+            assistantId: 'project-assistant',
           },
-        ],
-        lastUpdated: 1,
-      },
-      projects: [
+        });
+      }
+      const projects = vi.spyOn(orgStorageService, 'getProjects').mockResolvedValue([
         {
           id: 'project-1',
           name: 'Project',
@@ -473,80 +462,152 @@ describe('OrgExecutionEngine', () => {
           leadAssistantId: 'project-assistant',
           status: 'active',
         },
-      ],
-    } as never);
-    const members = vi.spyOn(orgStorageService, 'getMembers').mockResolvedValue([]);
-    const scope = vi.spyOn(orgScope, 'resolveEffectiveScope').mockResolvedValue('/workspace/project');
-    const socket = Object.assign(new EventTarget(), { close: () => {} });
-    const CoreSocket = vi.fn(function () {
-      queueMicrotask(() => socket.dispatchEvent(new Event('open')));
-      return socket;
-    });
-    const send = (data: object) =>
-      socket.dispatchEvent(
-        new MessageEvent('message', {
-          data: JSON.stringify({ event: 'message.stream', data }),
-        })
-      );
-    vi.stubGlobal('WebSocket', CoreSocket);
-    vi.stubGlobal('__backendPort', 13400);
-    const request = vi.spyOn(globalThis, 'fetch');
-    let createCalls = 0;
-    request.mockImplementation(async (input, init) => {
-      const url = String(input);
-      const method = init?.method ?? 'GET';
-      if (method === 'GET' && url.includes('/api/assistants')) {
-        return Response.json({
-          data: [{ id: 'project-assistant', name: 'Project Assistant', enabled: true, agent: { type: 'aionrs' } }],
-        });
-      }
-      if (method === 'GET' && url.includes('/api/providers')) {
-        return Response.json({ data: [{ id: 'provider-1', enabled: true, models: ['model-1'] }] });
-      }
-      if (method === 'POST' && url.endsWith('/api/conversations')) {
-        createCalls += 1;
-        return Response.json({ data: { id: 'conversation-1' } });
-      }
-      if (method === 'POST' && url.includes('/messages')) {
+      ]);
+      const member = (id: string, role: string) =>
+        ({
+          id,
+          canonicalAgentId: id,
+          name: id,
+          role,
+          assignedTeamIds: [],
+          lastActiveAt: null,
+          status: 'idle',
+          workspacePath: null,
+        }) as never;
+      const bundle = vi.spyOn(orgStorageService, 'getFullBundle').mockResolvedValue({
+        hierarchy: {
+          rootCeo: {
+            id: 'root-ceo',
+            name: 'Root CEO',
+            parentId: null,
+            ceoAgent: member('root-ceo', 'ceo'),
+            lastActiveAt: null,
+            status: 'idle',
+            workspacePath: '/workspace',
+          },
+          departments: [
+            {
+              id: 'dept-1',
+              name: 'Dept',
+              parentDepartmentId: null,
+              departmentCeoAgent: member('dept-head', 'department_head'),
+              teams: [],
+              linkedProjects: [],
+              lastActiveAt: null,
+              status: 'idle',
+            },
+          ],
+          lastUpdated: 1,
+        },
+        projects: [
+          {
+            id: 'project-1',
+            name: 'Project',
+            departmentId: 'dept-1',
+            teamIds: [],
+            workspacePath: '/workspace/project',
+            leadAssistantId: 'project-assistant',
+            status: 'active',
+          },
+        ],
+      } as never);
+      const members = vi.spyOn(orgStorageService, 'getMembers').mockResolvedValue([]);
+      const scope = vi.spyOn(orgScope, 'resolveEffectiveScope').mockResolvedValue('/workspace/project');
+      const socket = Object.assign(new EventTarget(), { close: () => {} });
+      const CoreSocket = vi.fn(function () {
+        queueMicrotask(() => socket.dispatchEvent(new Event('open')));
+        return socket;
+      });
+      const send = (data: object) =>
+        socket.dispatchEvent(
+          new MessageEvent('message', {
+            data: JSON.stringify({ event: 'message.stream', data }),
+          })
+        );
+      vi.stubGlobal('WebSocket', CoreSocket);
+      vi.stubGlobal('__backendPort', 13400);
+      const request = vi.spyOn(globalThis, 'fetch');
+      let createCalls = 0;
+      let dispatchCalls = 0;
+      request.mockImplementation(async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        if (method === 'GET' && url.includes('/api/assistants')) {
+          return Response.json({
+            data: [
+              { id: 'project-assistant', name: 'Project Assistant', enabled: true, agent: { type: 'aionrs' } },
+              { id: 'pinned-codex', name: 'Codex', enabled: true, agent: { type: 'acp' } },
+            ],
+          });
+        }
+        if (method === 'GET' && url.includes('/api/providers')) {
+          return Response.json({ data: [{ id: 'provider-1', enabled: true, models: ['model-1'] }] });
+        }
+        if (method === 'POST' && url.endsWith('/api/conversations')) {
+          createCalls += 1;
+          const body = JSON.parse(String(init?.body));
+          expect(body.assistant).toEqual({
+            id: assistantId ?? 'project-assistant',
+            ...(modelId || thoughtLevel
+              ? { conversation_overrides: { model: modelId, thought_level: thoughtLevel } }
+              : {}),
+          });
+          if (assistantId) expect(body.extra.current_model_id).toBe(modelId);
+          return Response.json({ data: { id: 'conversation-1' } });
+        }
+        if (method === 'POST' && url.includes('/messages')) {
+          expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
+            status: 'running',
+            resultPayload: expect.stringContaining('"stage":"dispatching"'),
+          });
+          dispatchCalls += 1;
+          if (busy && dispatchCalls === 1) {
+            send({ type: 'text', conversation_id: 'conversation-1', msg_id: 'old', data: 'Previous answer' });
+            send({ type: 'finish', conversation_id: 'conversation-1' });
+            return Response.json(
+              { code: 'CONFLICT', error: 'conversation conversation-1 is already running' },
+              { status: 409 }
+            );
+          }
+          send({ type: 'text', conversation_id: 'conversation-1', msg_id: '1', data: 'Answer' });
+          send({ type: 'finish', conversation_id: 'conversation-1' });
+          return Response.json({ data: { turn_id: 'turn-1' } });
+        }
+        throw new Error(`Unexpected backend request: ${method} ${url}`);
+      });
+      try {
+        await expect(canResumeOrgDirective('bound-project')).resolves.toBe(resumed);
+        await expect(
+          runOrgDirectiveStep({
+            runId: 'bound-project',
+            projectId: 'project-1',
+            assistantId,
+            assistantModel: modelId ? { modelId } : undefined,
+            assistantThoughtLevel: thoughtLevel,
+            directive: 'Analyze',
+            depth: 0,
+            signal: new AbortController().signal,
+          })
+        ).resolves.toMatchObject({ success: true, summary: 'Answer' });
+        expect(createCalls).toBe(resumed ? 0 : 1);
+        // assistants + providers (+ conversation create when fresh) + message dispatch
+        expect(request).toHaveBeenCalledTimes((resumed ? 3 : 4) + Number(busy));
         expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
           status: 'running',
-          resultPayload: expect.stringContaining('"stage":"dispatching"'),
+          resultPayload: expect.stringContaining('"turnId":"turn-1"'),
         });
-        send({ type: 'text', conversation_id: 'conversation-1', msg_id: '1', data: 'Answer' });
-        send({ type: 'finish', conversation_id: 'conversation-1' });
-        return Response.json({ data: { turn_id: 'turn-1' } });
+      } finally {
+        vi.unstubAllGlobals();
+        getRun.mockRestore();
+        updateRun.mockRestore();
+        projects.mockRestore();
+        bundle.mockRestore();
+        members.mockRestore();
+        scope.mockRestore();
+        request.mockRestore();
       }
-      throw new Error(`Unexpected backend request: ${method} ${url}`);
-    });
-    try {
-      await expect(canResumeOrgDirective('bound-project')).resolves.toBe(resumed);
-      await expect(
-        runOrgDirectiveStep({
-          runId: 'bound-project',
-          projectId: 'project-1',
-          directive: 'Analyze',
-          depth: 0,
-          signal: new AbortController().signal,
-        })
-      ).resolves.toMatchObject({ success: true, summary: 'Answer' });
-      expect(createCalls).toBe(resumed ? 0 : 1);
-      // assistants + providers (+ conversation create when fresh) + message dispatch
-      expect(request).toHaveBeenCalledTimes(resumed ? 3 : 4);
-      expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
-        status: 'running',
-        resultPayload: expect.stringContaining('"turnId":"turn-1"'),
-      });
-    } finally {
-      vi.unstubAllGlobals();
-      getRun.mockRestore();
-      updateRun.mockRestore();
-      projects.mockRestore();
-      bundle.mockRestore();
-      members.mockRestore();
-      scope.mockRestore();
-      request.mockRestore();
     }
-  });
+  );
 
   it('recovers a SQLite run after its process dies and calls its resumed step once', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'org-crash-resume-'));

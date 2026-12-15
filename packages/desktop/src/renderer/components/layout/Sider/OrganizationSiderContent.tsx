@@ -387,14 +387,25 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     [nodeStatuses]
   );
 
+  const linkedWorkingContexts = useMemo(() => {
+    const runningChats = new Set(workingConversationIds);
+    return conversations.flatMap((conv) =>
+      runningChats.has(conv.id) && (conv.linkedDepartmentId || conv.linkedProjectId)
+        ? [{ departmentId: conv.linkedDepartmentId, projectId: conv.linkedProjectId }]
+        : []
+    );
+  }, [conversations, workingConversationIds]);
+
   const workingDepartmentIds = useMemo(() => {
-    const runningNodes = new Set(computeOrgStatusPropagation(hierarchy, projects, nodeStatuses).workingNodeIds);
+    const runningNodes = new Set(
+      computeOrgStatusPropagation(hierarchy, projects, nodeStatuses, linkedWorkingContexts).workingNodeIds
+    );
     const runningChats = new Set(workingConversationIds);
     for (const { id, departmentId } of conversations) {
       if (departmentId && runningChats.has(id)) runningNodes.add(departmentId);
     }
     return runningNodes;
-  }, [hierarchy, projects, nodeStatuses, conversations, workingConversationIds]);
+  }, [hierarchy, projects, nodeStatuses, conversations, workingConversationIds, linkedWorkingContexts]);
 
   const activeProjects = useMemo(() => {
     const chattedProjectIds = new Set<string>();
@@ -404,8 +415,11 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         chattedProjectIds.add(projectId);
       }
     }
+    for (const context of linkedWorkingContexts) {
+      if (context.projectId) chattedProjectIds.add(context.projectId);
+    }
     return projects.filter((project) => chattedProjectIds.has(project.id));
-  }, [conversations, projects]);
+  }, [conversations, projects, linkedWorkingContexts]);
 
   const query = searchQuery.trim().toLowerCase();
   const filteredDepartments = useMemo(() => {

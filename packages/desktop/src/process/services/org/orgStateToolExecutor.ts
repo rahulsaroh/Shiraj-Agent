@@ -28,7 +28,7 @@ import { createLogger } from '@/common/utils/logger';
 import type { OrgAgentMember, OrgDepartmentNode, OrgHierarchy, OrgProject, OrgTeamNode } from '@/types/organization';
 import { orgBackendFetch, orgBackendJson } from './orgBackendClient';
 import { emitOrgEvent } from './orgEventBus';
-import { MAX_DELEGATION_DEPTH } from './orgExecutionEngine';
+import { executeDirective, MAX_DELEGATION_DEPTH } from './orgExecutionEngine';
 import { runOrgDirectiveStep } from './orgExecutionService';
 import { knowledgeRepoService } from '../knowledgeRepo/knowledgeRepoService';
 import { assertWithinScope } from './pathGuard';
@@ -585,7 +585,8 @@ async function markApprovedLineupUsed(
 async function dispatchAssignTask(
   state: OrgState,
   args: Record<string, unknown>,
-  meta?: OrgStateToolMeta
+  meta?: OrgStateToolMeta,
+  trackRun = false
 ): Promise<unknown> {
   const target = String(args.project_id || args.target || meta?.projectId || '').trim();
   const taskText = String(args.text || args.task || '').trim();
@@ -710,23 +711,35 @@ async function dispatchAssignTask(
     if (depth > MAX_DELEGATION_DEPTH) {
       throw new Error(`Maximum delegation depth (${MAX_DELEGATION_DEPTH}) exceeded.`);
     }
-    const nestedRunId = `run-assign-${createHash('sha256')
-      .update(`${meta?.runId ?? 'tool'}|${agent.id}|${enrichedText}`)
+    const directiveId = `assign-${createHash('sha256')
+      .update(JSON.stringify([meta?.runId, matchedProj.id, agent.id, enrichedText]))
       .digest('hex')
       .slice(0, 24)}`;
-    const controller = new AbortController();
-    const response = await runOrgDirectiveStep({
-      runId: nestedRunId,
-      signal: controller.signal,
+    if (meta?.runId) {
+      emitOrgEvent('org.directiveActivity', { runId: meta.runId, phase: 'delegating', target: agent.name });
+    }
+    const directive = {
       directive: enrichedText,
       depth,
       projectId: matchedProj.id,
       departmentId: matchedProj.departmentId,
-      targetType: 'member',
+      targetType: 'member' as const,
       targetId: agent.id,
       fromNodeId: callerId,
       toNodeId: agent.id,
-    });
+    };
+    const response = trackRun
+      ? await executeDirective({
+          ...directive,
+          fromNodeId: callerId ?? matchedProj.id,
+          idempotencyKey: directiveId,
+          runStep: runOrgDirectiveStep,
+        })
+      : await runOrgDirectiveStep({
+          ...directive,
+          runId: `run-${directiveId}`,
+          signal: new AbortController().signal,
+        });
     const succeeded =
       response.success && Boolean(response.summary.trim()) && !/\[(?:Inference )?Error:/.test(response.summary);
     if (succeeded && matchedRecord) await markApprovedLineupUsed(state, matchedRecord, matchedProj.id);
@@ -749,6 +762,9 @@ async function dispatchAssignTask(
         `/api/teams/${encodeURIComponent(backendTeamId)}/knowledge`
       ).catch((): { instructions?: string } => ({}));
       const teamInput = summary.instructions ? `${summary.instructions}\n\n---\n${enrichedText}` : enrichedText;
+      if (meta?.runId) {
+        emitOrgEvent('org.directiveActivity', { runId: meta.runId, phase: 'delegating', target: targetName });
+      }
       await sendBackendTeamMessage(backendTeamId, teamInput);
     } catch (err) {
       return {
@@ -903,9 +919,20 @@ export async function executeOrgStateTool(
     }
 
     case 'list_org': {
-      const memberMap = new Map<string, { id: string; name: string; role: string; skills?: string[] }>();
+      const memberMap = new Map<
+        string,
+        { id: string; name: string; role: string; skills?: string[]; reportsToMemberId?: string }
+      >();
       for (const m of collectOrgMembers(state.hierarchy, state.members)) {
-        if (m?.id) memberMap.set(m.id, { id: m.id, name: m.name, role: m.role, skills: m.skills });
+        if (m?.id) {
+          memberMap.set(m.id, {
+            id: m.id,
+            name: m.name,
+            role: m.role,
+            skills: m.skills,
+            reportsToMemberId: m.reportsToMemberId,
+          });
+        }
       }
       const departments = state.hierarchy.departments.map((d) => ({
         id: d.id,
@@ -925,6 +952,7 @@ export async function executeOrgStateTool(
             workspacePath: p.workspacePath,
             goal: p.goal,
             memberIds: p.memberIds || [],
+            delegationRosterIds: projectRosterIds(p, state),
           })),
       }));
       const members = [...memberMap.values()];
@@ -938,6 +966,7 @@ export async function executeOrgStateTool(
           workspacePath: p.workspacePath,
           goal: p.goal,
           memberIds: p.memberIds || [],
+          delegationRosterIds: projectRosterIds(p, state),
         })),
         members,
         departmentsCount: departments.length,
@@ -1902,6 +1931,42 @@ export async function executeOrgStateTool(
               : `Registered ${assigned.length} teammate(s).`,
         };
       });
+    }
+
+    case 'assign_parallel_tasks': {
+      if (!meta?.runId || !meta.agentId) throw new Error('Parallel delegation requires an active Organization run.');
+      const projectId = args.project_id ?? meta.projectId;
+      if (typeof projectId !== 'string' || !state.projects.some((project) => project.id === projectId)) {
+        throw new Error('Parallel delegation requires a valid project ID.');
+      }
+      if (!Array.isArray(args.tasks) || args.tasks.length < 2 || args.tasks.length > 3) {
+        throw new Error('Provide two to three independent subtasks.');
+      }
+      const memberIds = new Set<string>();
+      const tasks = (args.tasks as unknown[]).map((task) => {
+        const input = task as { member_id?: unknown; text?: unknown } | null;
+        const memberId = typeof input?.member_id === 'string' ? input.member_id.trim() : '';
+        const taskText = typeof input?.text === 'string' ? input.text.trim() : '';
+        if (!memberId || !taskText || memberIds.has(memberId)) {
+          throw new Error('Each subtask requires task text and a distinct teammate ID.');
+        }
+        memberIds.add(memberId);
+        return { member_id: memberId, text: taskText, project_id: projectId };
+      });
+      const settled = await Promise.allSettled(tasks.map((task) => dispatchAssignTask(state, task, meta, true)));
+      return {
+        success: true,
+        results: settled.map((result, index) => ({
+          member_id: tasks[index].member_id,
+          result:
+            result.status === 'fulfilled'
+              ? result.value
+              : {
+                  success: false,
+                  error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+                },
+        })),
+      };
     }
 
     case 'assign_task': {

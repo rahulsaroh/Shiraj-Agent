@@ -217,8 +217,12 @@ export interface OrgCreatedEntityRef {
 }
 
 export interface OrgConversationMessage {
+  cliSwitch?: { from: string; to: string };
   /** Durable main-process delivery key for a submitted user turn. */
   mainRunKey?: string;
+  /** Model chosen for this user turn on a pinned assistant. */
+  assistantModel?: OrgAgentModelConfig;
+  assistantThoughtLevel?: string;
   files?: import('@/common/types/chatFile').ChatFileRef[];
   id: string;
   sender: string;
@@ -243,12 +247,21 @@ export interface OrgConversation {
   projectId?: string;
   /** Optional department for department-head threads. */
   departmentId?: string;
+  /** Soft work-context link for Root CEO threads; never reclassifies the chat as a project chat. */
+  linkedDepartmentId?: string;
+  /** Soft work-context link to the project the CEO run is currently handling. */
+  linkedProjectId?: string;
   /** Optional team that handled the chat. */
   teamId?: string;
   /** Optional agent that handled the chat. */
   agentId?: string;
   /** Underlying backend conversation ID for conversational continuity across turns. */
   backendConversationId?: string;
+  /** Optional assistant/CLI override for this thread; falls back to the agent default. */
+  assistantId?: string;
+  /** Model selected for this thread’s pinned assistant. */
+  assistantModel?: OrgAgentModelConfig;
+  assistantThoughtLevel?: string;
   type: 'ceo_directive' | 'dept_handoff' | 'team_execution' | 'agent_direct';
   sourceNodeId: string;
   targetNodeId: string;

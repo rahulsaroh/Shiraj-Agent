@@ -10,6 +10,8 @@ import {
   Background,
   Controls,
   MiniMap,
+  getNodesBounds,
+  getViewportForBounds,
   useNodesState,
   useEdgesState,
   type Node,
@@ -27,6 +29,16 @@ import RootCeoNode from './components/RootCeoNode';
 import DepartmentNode from './components/DepartmentNode';
 import TeamNode from './components/TeamNode';
 import DelegationEdge from './components/DelegationEdge';
+import { OrgNetworkToolbar } from './components/OrgNetworkToolbar';
+import { OrgNetworkCanvas, type OrgNetworkCanvasEdge, type OrgNetworkFlowNode } from './components/OrgNetworkCanvas';
+import { useOrgTelemetryStore } from './store/useOrgTelemetryStore';
+import {
+  buildNetworkGraph,
+  computeOrgNetworkActivity,
+  filterNetworkGraph,
+  networkConversationWork,
+  type NetworkKindFilter,
+} from './utils/orgNetworkGraph';
 import SharedMemberTetherEdge from './components/SharedMemberTetherEdge';
 import OrgCanvasToolbar from './components/OrgCanvasToolbar';
 import OrgInspectorDrawer, { type OrgNodeType } from './components/OrgInspectorDrawer';
@@ -54,6 +66,22 @@ import { useOrgStore } from './store/useOrgStore';
 import { ipcBridge } from '@/common';
 import type { OrgProject, RootCEO, OrgAgentMember } from '@/types/organization';
 
+const NETWORK_PALETTE = [
+  'var(--org-department)',
+  'var(--org-team)',
+  'var(--warning)',
+  'var(--org-project)',
+  'var(--danger)',
+  'var(--org-root-ceo)',
+  'var(--org-shared)',
+  'var(--color-text-2)',
+];
+const NETWORK_NODE_SIZE = 28;
+const EMPTY_NETWORK_NODES: OrgNetworkFlowNode[] = [];
+const EMPTY_NETWORK_EDGES: OrgNetworkCanvasEdge[] = [];
+const NO_FLOW_NODES: Node[] = [];
+const NO_FLOW_EDGES: Edge[] = [];
+
 const nodeTypes: NodeTypes = {
   rootCeo: RootCeoNode,
   department: DepartmentNode,
@@ -70,6 +98,7 @@ const edgeTypes: EdgeTypes = {
 };
 
 let lastCanvasViewport = { x: 80, y: 80, zoom: 1 };
+const CANVAS_MODE_STORAGE_KEY = 'aionui:org-canvas-mode';
 
 const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -116,6 +145,8 @@ const CanvasInner: React.FC = () => {
     projects,
     members,
     nodeStatuses,
+    conversations,
+    workingConversationIds,
     activeFilter,
     orgViewMode,
     setOrgViewMode,
@@ -124,11 +155,25 @@ const CanvasInner: React.FC = () => {
   } = useOrgStore();
 
   const navigate = useNavigate();
-  const { fitView, setCenter, getNode } = useReactFlow();
+  const { fitView, setCenter, getNode, setViewport } = useReactFlow();
   const canvasContainerRef = React.useRef<HTMLDivElement>(null);
+  const treeViewportToRestore = React.useRef(false);
+  const lastNetworkFit = React.useRef('');
   const lastDirectorySignatureRef = React.useRef('');
 
   const [direction, setDirection] = useState<'TB' | 'LR'>('TB');
+  const [canvasMode, setCanvasMode] = useState<'tree' | 'network'>(() => {
+    try {
+      return localStorage.getItem(CANVAS_MODE_STORAGE_KEY) === 'network' ? 'network' : 'tree';
+    } catch {
+      return 'tree';
+    }
+  });
+  const [networkKind, setNetworkKind] = useState<NetworkKindFilter>('all');
+  const [networkQuery, setNetworkQuery] = useState('');
+  const [showNetworkReporting, setShowNetworkReporting] = useState(false);
+  const [networkReset, setNetworkReset] = useState(0);
+  const [networkCollapsed, setNetworkCollapsed] = useState<Set<string>>(new Set());
   const [collapsedBranchIds, setCollapsedBranchIds] = useState<Set<string>>(new Set());
   const [collapsedTeamMemberIds, setCollapsedTeamMemberIds] = useState<Set<string>>(new Set());
   const [collapsedCardIds, setCollapsedCardIds] = useState<Set<string>>(new Set());
@@ -199,9 +244,18 @@ const CanvasInner: React.FC = () => {
   }, [hierarchy]);
 
   // Compute live upward propagation of working and error states
+  const linkedWorkingContexts = useMemo(() => {
+    const runningChats = new Set(workingConversationIds);
+    return conversations.flatMap((conv) =>
+      runningChats.has(conv.id) && (conv.linkedDepartmentId || conv.linkedProjectId)
+        ? [{ departmentId: conv.linkedDepartmentId, projectId: conv.linkedProjectId }]
+        : []
+    );
+  }, [conversations, workingConversationIds]);
+
   const propagation = useMemo(
-    () => computeOrgStatusPropagation(hierarchy, projects, nodeStatuses),
-    [hierarchy, projects, nodeStatuses]
+    () => computeOrgStatusPropagation(hierarchy, projects, nodeStatuses, linkedWorkingContexts),
+    [hierarchy, projects, nodeStatuses, linkedWorkingContexts]
   );
 
   // Status summary counts for the top bar
@@ -771,6 +825,7 @@ const CanvasInner: React.FC = () => {
       }
       const target = e.target as HTMLElement | null;
       if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (canvasMode === 'network') return;
       const selectable = displayNodes.filter((node) => toKeyboardNodeType(node.type) !== null);
       if (selectable.length === 0) return;
       if (e.key === 'Enter') {
@@ -797,6 +852,7 @@ const CanvasInner: React.FC = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    canvasMode,
     clearOrgSelection,
     displayNodes,
     selectedNodeId,
@@ -849,11 +905,161 @@ const CanvasInner: React.FC = () => {
 
   useEffect(() => {
     if (orgViewMode !== 'split' && orgViewMode !== 'canvas') return;
+    if (canvasMode !== 'tree') return;
     const rafId = requestAnimationFrame(() => {
-      void fitView({ padding: 0.25, duration: motionDuration(250) });
+      if (treeViewportToRestore.current) {
+        treeViewportToRestore.current = false;
+        void setViewport(lastCanvasViewport);
+      } else {
+        void fitView({ padding: 0.25, duration: motionDuration(250) });
+      }
     });
     return () => cancelAnimationFrame(rafId);
-  }, [orgViewMode, fitView]);
+  }, [canvasMode, orgViewMode, fitView, setViewport]);
+
+  const networkGraph = useMemo(
+    () => (canvasMode === 'network' ? buildNetworkGraph(hierarchy, projects, members) : null),
+    [canvasMode, hierarchy, projects, members]
+  );
+  const filteredNetwork = useMemo(
+    () => (networkGraph ? filterNetworkGraph(networkGraph, networkKind, networkQuery, true, networkCollapsed) : null),
+    [networkGraph, networkKind, networkQuery, networkCollapsed]
+  );
+  const networkNodes = useMemo<OrgNetworkFlowNode[]>(() => {
+    if (!networkGraph || !filteredNetwork) return EMPTY_NETWORK_NODES;
+    const colors = new Map(
+      hierarchy.departments.map(({ id }, index) => [
+        `department:${id}`,
+        NETWORK_PALETTE[index % NETWORK_PALETTE.length],
+      ])
+    );
+    const parents = new Set(networkGraph.nodes.map(({ parent }) => parent));
+    return filteredNetwork.nodes.map(({ id, entityId, kind, label, departmentId, position }) => {
+      const data: OrgNetworkFlowNode['data'] = {
+        label,
+        entityId,
+        kind,
+        departmentColor:
+          kind === 'ceo' ? 'var(--org-root-ceo)' : (colors.get(departmentId ?? '') ?? 'var(--org-default)'),
+        diameter: kind === 'ceo' ? 42 : kind === 'department' ? 28 : kind === 'team' ? 18 : 12,
+        onExpand: parents.has(id)
+          ? () =>
+              setNetworkCollapsed((current) => {
+                const next = new Set(current);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              })
+          : undefined,
+      };
+      return {
+        id,
+        type: 'network',
+        position,
+        origin: [0.5, 0.5],
+        initialWidth: NETWORK_NODE_SIZE,
+        initialHeight: NETWORK_NODE_SIZE,
+        ariaLabel: `${label} · ${t(`common.orgStates.networkKinds.${kind}`)}`,
+        data,
+      };
+    });
+  }, [filteredNetwork, hierarchy.departments, networkGraph, t]);
+  const { networkWork, activeHandoffs } = useOrgTelemetryStore();
+  const networkActivity = useMemo(() => {
+    if (!networkGraph) return undefined;
+    const running = new Set(workingConversationIds);
+    return computeOrgNetworkActivity(networkGraph, [
+      ...Object.values(networkWork),
+      ...conversations.filter(({ id }) => running.has(id)).map(networkConversationWork),
+      ...Object.values(activeHandoffs)
+        .filter(({ status }) => status === 'in_flight' || status === 'error')
+        .map(({ targetSubTeamId, status }) => ({
+          entityId: targetSubTeamId,
+          status: status === 'error' ? ('error' as const) : ('working' as const),
+        })),
+    ]);
+  }, [networkGraph, networkWork, activeHandoffs, conversations, workingConversationIds]);
+  const networkStatusCounts = useMemo(() => {
+    if (!networkGraph || !networkActivity) return statusCounts;
+    let working = 0;
+    let blocked = 0;
+    let queued = 0;
+    for (const mark of networkActivity.marks.values()) {
+      if (mark === 'running') working++;
+      if (mark === 'blocked') blocked++;
+      if (mark === 'queued') queued++;
+    }
+    return { working, blocked, idle: networkGraph.nodes.length - working - blocked - queued };
+  }, [networkActivity, networkGraph, statusCounts]);
+  const networkColorByNode = useMemo(
+    () => new Map(networkNodes.map(({ id, data }) => [id, data.departmentColor])),
+    [networkNodes]
+  );
+  const networkEdges = useMemo<OrgNetworkCanvasEdge[]>(() => {
+    if (!filteredNetwork) return EMPTY_NETWORK_EDGES;
+    const placement = new Map(filteredNetwork.nodes.map(({ id, groupId }) => [id, groupId]));
+    const membershipCounts = new Map<string, number>();
+    for (const { source, kind } of filteredNetwork.edges) {
+      if (kind === 'membership') membershipCounts.set(source, (membershipCounts.get(source) ?? 0) + 1);
+    }
+    return filteredNetwork.edges
+      .filter(({ kind }) => showNetworkReporting || kind !== 'reporting')
+      .map(({ id, source, target, kind }) => {
+        let opacity = kind === 'hierarchy' ? 0.26 : 0.55;
+        if (kind === 'membership') {
+          const placementsMatch = (placement.get(source) ?? source) === placement.get(target);
+          const busy = (membershipCounts.get(source) ?? 0) > 60;
+          opacity = placementsMatch ? (busy ? 0.28 : 0.48) : busy ? 0.06 : 0.16;
+        }
+        return {
+          id,
+          source,
+          target,
+          color: kind === 'reporting' ? 'var(--warning)' : (networkColorByNode.get(target) ?? 'var(--org-default)'),
+          opacity,
+          dashed: kind === 'reporting',
+        };
+      });
+  }, [filteredNetwork, networkColorByNode, showNetworkReporting]);
+  const activeNetworkId = networkNodes.find(
+    ({ data }) => data.entityId === selectedNodeId && data.kind === selectedNodeType
+  )?.id;
+  const selectNetworkNode = useCallback(
+    ({ data }: OrgNetworkFlowNode) => handleSelectNode(data.entityId, data.kind),
+    [handleSelectNode]
+  );
+  const networkFitSignature = useMemo(
+    () => JSON.stringify(networkNodes.map(({ id, position }) => [id, position.x, position.y])),
+    [networkNodes]
+  );
+  const fitNetworkViewport = useCallback(
+    (duration = 0) => {
+      const surface = canvasContainerRef.current?.querySelector('.react-flow');
+      if (!networkNodes.length || !surface?.clientWidth || !surface.clientHeight) return;
+      let bounds = getNodesBounds(networkNodes);
+      if (networkKind === 'all' && !networkQuery.trim() && !networkCollapsed.size) {
+        const halfWidth = Math.max(-bounds.x, bounds.x + bounds.width);
+        const halfHeight = Math.max(-bounds.y, bounds.y + bounds.height);
+        bounds = { x: -halfWidth, y: -halfHeight, width: halfWidth * 2, height: halfHeight * 2 };
+      }
+      const viewport = getViewportForBounds(bounds, surface.clientWidth, surface.clientHeight, 0.05, 1.05, 0.15);
+      void setViewport(viewport, { duration });
+    },
+    [networkCollapsed, networkKind, networkNodes, networkQuery, setViewport]
+  );
+  useEffect(() => {
+    const key = `${orgViewMode}:${networkReset}:${networkFitSignature}`;
+    if (!networkNodes.length || (orgViewMode !== 'split' && orgViewMode !== 'canvas')) {
+      lastNetworkFit.current = '';
+      return;
+    }
+    if (lastNetworkFit.current === key) return;
+    const frame = requestAnimationFrame(() => {
+      lastNetworkFit.current = key;
+      fitNetworkViewport();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [networkNodes, networkFitSignature, networkReset, orgViewMode, fitNetworkViewport]);
 
   const editingDepartment = editingDepartmentId
     ? (hierarchy.departments.find((department) => department.id === editingDepartmentId) ?? null)
@@ -862,19 +1068,56 @@ const CanvasInner: React.FC = () => {
   return (
     <div
       ref={canvasContainerRef}
+      data-network-mode={canvasMode === 'network' ? '' : undefined}
       role='region'
       aria-label={t('common.orgStates.canvasLabel')}
       data-org-canvas-active={orgViewMode === 'split' || orgViewMode === 'canvas' ? '' : undefined}
       className='org-canvas-container relative flex size-full min-w-0 flex-col overflow-hidden'
       style={{
         background:
-          'radial-gradient(ellipse at 50% 15%, var(--color-fill-2) 0%, var(--color-bg-2) 60%, var(--color-bg-1) 100%)',
+          canvasMode === 'network'
+            ? 'var(--color-bg-1)'
+            : 'radial-gradient(ellipse at 50% 15%, var(--color-fill-2) 0%, var(--color-bg-2) 60%, var(--color-bg-1) 100%)',
       }}
     >
       <div className='flex max-h-[30%] shrink-0 flex-wrap items-start justify-between gap-8px overflow-y-auto p-8px'>
         <OrgCanvasTitleBlock />
         <OrgCanvasLegend />
-        <OrgCanvasStatusSummary counts={statusCounts} />
+        <OrgCanvasStatusSummary counts={canvasMode === 'network' ? networkStatusCounts : statusCounts} />
+      </div>
+
+      <div className='flex shrink-0 justify-center px-8px pb-8px'>
+        <OrgNetworkToolbar
+          mode={canvasMode}
+          kind={networkKind}
+          query={networkQuery}
+          showReporting={showNetworkReporting}
+          collapsed={networkCollapsed.size > 0}
+          onModeChange={(mode) => {
+            if (mode === 'tree' && canvasMode === 'network') treeViewportToRestore.current = true;
+            if (mode === 'network' && canvasMode === 'tree') lastNetworkFit.current = '';
+            setCanvasMode(mode);
+            try {
+              localStorage.setItem(CANVAS_MODE_STORAGE_KEY, mode);
+            } catch {
+              // Keep the view switch usable when local storage is unavailable.
+            }
+            setSelectedNodeId(null);
+            setSelectedNodeType(null);
+          }}
+          onKindChange={setNetworkKind}
+          onQueryChange={setNetworkQuery}
+          onShowReportingChange={setShowNetworkReporting}
+          onReset={() => {
+            setNetworkReset((value) => value + 1);
+            setNetworkKind('all');
+            setNetworkQuery('');
+            setShowNetworkReporting(false);
+            setNetworkCollapsed(new Set());
+            setSelectedNodeId(null);
+            setSelectedNodeType(null);
+          }}
+        />
       </div>
 
       <OrgCanvasEmptyState
@@ -885,56 +1128,83 @@ const CanvasInner: React.FC = () => {
         onTalkToRootCeo={() => handleDispatchToCeo(hierarchy.rootCeo)}
       />
 
+      {canvasMode === 'network' && networkNodes.length === 0 && (
+        <div role='status' className='pb-8px text-center text-t-secondary'>
+          {t('common.orgStates.networkEmpty')}
+        </div>
+      )}
       <ReactFlow
         className='min-h-0 min-w-0 flex-1'
-        nodes={displayNodes}
-        edges={displayEdges}
+        nodes={canvasMode === 'network' ? NO_FLOW_NODES : displayNodes}
+        edges={canvasMode === 'network' ? NO_FLOW_EDGES : displayEdges}
         nodesFocusable
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onNodeMouseEnter={(_event, node) => setHoveredNodeId(node.id)}
-        onNodeMouseLeave={() => setHoveredNodeId(null)}
+        onNodesChange={canvasMode === 'tree' ? onNodesChange : undefined}
+        onEdgesChange={canvasMode === 'tree' ? onEdgesChange : undefined}
+        onNodeMouseEnter={(_event, node) => {
+          if (canvasMode === 'tree') setHoveredNodeId(node.id);
+        }}
+        onNodeMouseLeave={() => {
+          setHoveredNodeId(null);
+        }}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        minZoom={0.2}
-        maxZoom={1.6}
+        minZoom={canvasMode === 'network' ? 0.05 : 0.2}
+        maxZoom={canvasMode === 'network' ? 2.5 : 1.6}
+        zoomOnDoubleClick={canvasMode === 'tree'}
         defaultViewport={lastCanvasViewport}
         onMoveEnd={(_event, viewport) => {
-          lastCanvasViewport = viewport;
+          if (canvasMode === 'tree') lastCanvasViewport = viewport;
         }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color='var(--canvas-bg)' gap={24} size={1} />
+        {canvasMode === 'tree' && <Background color='var(--canvas-bg)' gap={24} size={1} />}
+        {canvasMode === 'network' && (
+          <OrgNetworkCanvas
+            nodes={networkNodes}
+            edges={networkEdges}
+            activity={networkActivity}
+            activeNodeId={activeNetworkId}
+            label={t('common.orgStates.canvasLabel')}
+            onSelect={selectNetworkNode}
+          />
+        )}
         <Controls
           orientation='horizontal'
+          onFitView={canvasMode === 'network' ? () => fitNetworkViewport(motionDuration(180)) : undefined}
           className='overflow-hidden rounded-lg shadow-lg [--xy-controls-button-background-color:var(--color-bg-2)] [--xy-controls-button-background-color-hover:var(--color-fill-2)] [--xy-controls-button-color:var(--color-text-1)] [--xy-controls-button-color-hover:var(--color-text-1)] [--xy-controls-button-border-color:var(--color-border-2)]'
         />
-        <MiniMap
-          pannable
-          zoomable
-          nodeStrokeWidth={1}
-          nodeStrokeColor='var(--color-text-2)'
-          nodeBorderRadius={4}
-          style={{ width: 224, height: 160, backgroundColor: 'var(--color-bg-2)' }}
-          nodeColor={(n) => {
-            if (n.type === 'rootCeo') return 'var(--org-root-ceo)';
-            if (n.type === 'department') return 'var(--org-department)';
-            if (n.type === 'project') return 'var(--org-project)';
-            if (n.type === 'team') return 'var(--org-team)';
-            if (n.type === 'sharedMember') return 'var(--org-shared)';
-            return 'var(--color-text-2)';
-          }}
-          maskColor='color-mix(in srgb, var(--color-bg-2) 25%, transparent)'
-          maskStrokeColor='var(--color-text-3)'
-          maskStrokeWidth={2}
-          className='org-canvas-minimap !bg-2 border border-b-base rounded-lg shadow-lg'
-        />
+        {canvasMode === 'tree' && (
+          <MiniMap
+            pannable
+            zoomable
+            nodeStrokeWidth={1}
+            nodeStrokeColor='var(--color-text-2)'
+            nodeBorderRadius={4}
+            style={{ width: 224, height: 160, backgroundColor: 'var(--color-bg-2)' }}
+            nodeColor={(n) => {
+              if (n.type === 'rootCeo') return 'var(--org-root-ceo)';
+              if (n.type === 'department') return 'var(--org-department)';
+              if (n.type === 'project') return 'var(--org-project)';
+              if (n.type === 'team') return 'var(--org-team)';
+              if (n.type === 'sharedMember') return 'var(--org-shared)';
+              return 'var(--color-text-2)';
+            }}
+            maskColor='color-mix(in srgb, var(--color-bg-2) 25%, transparent)'
+            maskStrokeColor='var(--color-text-3)'
+            maskStrokeWidth={2}
+            className='org-canvas-minimap !bg-2 border border-b-base rounded-lg shadow-lg'
+          />
+        )}
       </ReactFlow>
 
       <OrgCanvasToolbar
         direction={direction}
         onToggleDirection={() => setDirection((d) => (d === 'TB' ? 'LR' : 'TB'))}
-        onFitView={() => void fitView({ padding: 0.25, duration: motionDuration(260) })}
+        onFitView={() =>
+          canvasMode === 'network'
+            ? fitNetworkViewport(motionDuration(180))
+            : void fitView({ padding: 0.25, duration: motionDuration(260) })
+        }
         onToggleExpandAll={handleToggleExpandAll}
         isAllExpanded={
           !isRootCollapsed &&

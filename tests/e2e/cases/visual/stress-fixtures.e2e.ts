@@ -504,6 +504,237 @@ test.describe('Phase W3 stress fixtures', () => {
     await shoot(page, theme, 1280, 200, 'canvas-populated.png');
   });
 
+  test('reopening the 2D Canvas restores the last Tree or Network view', async ({ page }) => {
+    const fixture = buildDenseOrgFixture();
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await dismissOnboarding(page);
+    await injectOrgFixture(page, {
+      hierarchyJson: {
+        ...fixture.hierarchy,
+        rootCeo: { ...fixture.hierarchy.rootCeo, workspacePath: process.cwd() },
+        departments: fixture.hierarchy.departments.slice(0, 1),
+      },
+      projectsJson: [],
+      conversationsJson: fixture.conversations,
+      selectedConversationId: fixture.chatConversationId,
+    });
+    await navigate(page, '#/organization');
+    await openCeoSplitCanvas(page);
+
+    const canvas = page.locator('.org-canvas-container');
+    const tree = canvas.locator('.react-flow__node-rootCeo');
+    const network = canvas.locator('canvas[data-network-node-count]');
+    await expect(tree).toBeVisible();
+    await canvas.getByText('Network', { exact: true }).click();
+    await expect(network).toBeVisible();
+
+    await page.reload();
+    await openCeoSplitCanvas(page);
+    await expect(network).toBeVisible();
+    await canvas.getByText('Tree', { exact: true }).click();
+    await expect(tree).toBeVisible();
+
+    await page.reload();
+    await openCeoSplitCanvas(page);
+    await expect(tree).toBeVisible();
+  });
+
+  test('dense Network overview fits and preserves the viewport when reporting lines change', async ({
+    page,
+    electronApp,
+  }, testInfo) => {
+    const fixture = buildDenseOrgFixture();
+    const department = fixture.hierarchy.departments[0];
+    const [parentTeam, subteam] = department.teams;
+    department.teams = [parentTeam];
+    parentTeam.subTeams = [subteam];
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await dismissOnboarding(page);
+    await injectOrgFixture(page, {
+      hierarchyJson: fixture.hierarchy,
+      projectsJson: fixture.projects,
+      conversationsJson: fixture.conversations,
+      selectedConversationId: fixture.chatConversationId,
+    });
+    await applyTheme(page, 'dark');
+    await navigate(page, '#/organization');
+    await openCeoSplitCanvas(page);
+
+    const canvas = page.locator('.org-canvas-container');
+    const viewport = canvas.locator('.react-flow__viewport');
+    const graph = canvas.locator('canvas[data-network-node-count]');
+    const earlyRun = { runId: 'before-network-open', entityId: fixture.hierarchy.rootCeo.ceoAgent.id };
+    const emitWork = async (payload: {
+      runId: string;
+      entityId: string;
+      status: string;
+      departmentId?: string;
+      teamId?: string;
+    }) =>
+      electronApp.evaluate(({ BrowserWindow }, work) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.send('org:event', { type: 'org.networkWork', payload: work });
+        }
+      }, payload);
+    const earlyOverlay = canvas.locator('canvas[data-network-activity]');
+    const nodeCount = async () => Number(await graph.getAttribute('data-network-node-count'));
+    const treeTransform = await viewport.getAttribute('style');
+    await emitWork({ ...earlyRun, status: 'working' });
+    await canvas.getByText('Network', { exact: true }).click();
+    await expect.poll(nodeCount).toBeGreaterThan(1_300);
+    await expect(earlyOverlay).toHaveAttribute('data-running-count', '1');
+    await emitWork({ ...earlyRun, status: 'idle' });
+    await expect(earlyOverlay).toHaveCount(0);
+    await expect.poll(async () => viewport.getAttribute('style')).not.toBe(treeTransform);
+    await expect
+      .poll(async () =>
+        graph.evaluate((element: HTMLCanvasElement) => {
+          const { width, height } = element;
+          const context = element.getContext('2d');
+          if (!context) return false;
+          const pixels = context.getImageData(0, 0, width, height).data;
+          let painted = 0;
+          for (let i = 3; i < pixels.length; i += 4) {
+            if (pixels[i]) painted++;
+          }
+          return painted > Number(element.dataset.networkNodeCount);
+        })
+      )
+      .toBe(true);
+    await canvas.screenshot({ path: testInfo.outputPath('organization-network-dense.png') });
+
+    const graphBounds = await graph.boundingBox();
+    if (!graphBounds) throw new Error('Missing Network canvas');
+    const pixelsNearCeo = (offset: number) =>
+      graph.evaluate((element: HTMLCanvasElement, offset) => {
+        const ctx = element.getContext('2d');
+        if (!ctx) return 0;
+        const scale = element.width / element.clientWidth;
+        const pixels = ctx.getImageData(
+          Math.floor(element.width / 2 - 40 * scale),
+          Math.floor(element.height / 2 + offset * scale),
+          Math.round(80 * scale),
+          Math.round(28 * scale)
+        ).data;
+        let opaque = 0;
+        for (let index = 3; index < pixels.length; index += 4) {
+          if (pixels[index] === 255) opaque++;
+        }
+        return opaque;
+      }, offset);
+    expect(await pixelsNearCeo(15)).toBeLessThan(100);
+    const pixelsAboveCeo = () => pixelsNearCeo(-45);
+    const beforeHover = await pixelsAboveCeo();
+    await page.mouse.move(graphBounds.x + graphBounds.width / 2, graphBounds.y + graphBounds.height / 2);
+    await expect.poll(pixelsAboveCeo).toBeGreaterThan(beforeHover + 100);
+    await page.mouse.move(graphBounds.x + 5, graphBounds.y + 5);
+    await expect.poll(pixelsAboveCeo).toBe(beforeHover);
+
+    const pane = canvas.locator('.react-flow__pane');
+    const bounds = await pane.boundingBox();
+    if (!bounds) throw new Error('Missing Network viewport');
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    const fitted = await viewport.getAttribute('style');
+    await page.mouse.wheel(0, -240);
+    await expect.poll(async () => viewport.getAttribute('style')).not.toBe(fitted);
+    const measureWheelFrames = () =>
+      pane.evaluate(
+        (element) =>
+          new Promise<number>((resolve) => {
+            const frame = element.getBoundingClientRect();
+            const intervals: number[] = [];
+            let previous = 0;
+            const tick = (now: number) => {
+              if (previous) intervals.push(now - previous);
+              previous = now;
+              if (intervals.length >= 36) {
+                intervals.sort((a, b) => a - b);
+                resolve(intervals[Math.floor(intervals.length * 0.95)]);
+                return;
+              }
+              element.dispatchEvent(
+                new WheelEvent('wheel', {
+                  bubbles: true,
+                  cancelable: true,
+                  view: window,
+                  clientX: frame.left + frame.width / 2,
+                  clientY: frame.top + frame.height / 2,
+                  deltaY: intervals.length % 12 < 6 ? -14 : 14,
+                })
+              );
+              requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          })
+      );
+    const frameP95 = await measureWheelFrames();
+    testInfo.annotations.push({ type: 'network-wheel-frame-p95-ms', description: frameP95.toFixed(1) });
+    console.log(`Dense Network wheel interaction p95 frame time: ${frameP95.toFixed(1)} ms`);
+    expect(frameP95).toBeLessThan(50);
+    await canvas.getByRole('button', { name: 'Reset', exact: true }).click();
+    await expect(viewport).toHaveAttribute('style', fitted ?? '');
+    const initialZoom = await viewport.getAttribute('style');
+    const overlay = canvas.locator('canvas[data-network-activity]');
+    const ceo = { runId: 'test-ceo', entityId: fixture.hierarchy.rootCeo.ceoAgent.id };
+    const child = {
+      runId: 'test-child',
+      entityId: subteam.teamLeadAgent.id,
+      departmentId: department.id,
+      teamId: subteam.id,
+    };
+    await emitWork({ ...ceo, status: 'working' });
+    await expect(overlay).toHaveAttribute('data-running-count', '1');
+    await canvas.screenshot({ path: testInfo.outputPath('network-activity-ceo.png') });
+    await emitWork({ ...child, status: 'queued_next' });
+    await expect(overlay).toHaveAttribute('data-queued-count', '1');
+    await expect(overlay).toHaveAttribute('data-running-count', '1');
+    await emitWork({ ...child, status: 'working' });
+    await expect(overlay).toHaveAttribute('data-running-count', '2');
+    await emitWork({ ...ceo, status: 'idle' });
+    await expect(overlay).toHaveAttribute('data-running-count', '1');
+    await expect(viewport).toHaveAttribute('style', initialZoom ?? '');
+    await canvas.screenshot({ path: testInfo.outputPath('network-activity-delegated.png') });
+    await emitWork({ ...child, status: 'idle' });
+    await expect(overlay).toHaveCount(0);
+    await canvas.screenshot({ path: testInfo.outputPath('network-activity-finished.png') });
+
+    const parallel = fixture.hierarchy.departments.slice(1, 4).map(({ id, teams }, index) => ({
+      runId: `test-parallel-${index}`,
+      entityId: teams[0].teamLeadAgent.id,
+      departmentId: id,
+      teamId: teams[0].id,
+    }));
+    for (const run of [...parallel, child]) await emitWork({ ...run, status: 'working' });
+    await expect(overlay).toHaveAttribute('data-running-count', '4');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const workingP95 = await measureWheelFrames();
+    console.log(`Dense Network with four working branches p95 frame time: ${workingP95.toFixed(1)} ms`);
+    expect(workingP95).toBeLessThan(50);
+    await canvas.getByText('Tree', { exact: true }).click();
+    await expect(overlay).toHaveCount(0);
+    await canvas.getByText('Network', { exact: true }).click();
+    await expect(overlay).toHaveAttribute('data-running-count', '4');
+    for (const run of [...parallel, child]) await emitWork({ ...run, status: 'idle' });
+    await expect(overlay).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const zoomed = await viewport.getAttribute('style');
+    await canvas.getByText('Show reporting lines', { exact: true }).click();
+    await expect(viewport).toHaveAttribute('style', zoomed ?? '');
+
+    await canvas.getByPlaceholder('Search organization').fill('no matching network entity');
+    await expect(graph).toHaveAttribute('data-network-node-count', '0');
+    await canvas.getByRole('button', { name: 'Reset', exact: true }).click();
+    await expect.poll(nodeCount).toBeGreaterThan(1_300);
+    await graph.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.arco-drawer').last()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await canvas.getByText('Tree', { exact: true }).click();
+    await expect(canvas.locator('.react-flow__node-rootCeo')).toBeVisible();
+  });
+
   test('motion layout-stability pairs (dark 1280 sidebar200)', async ({ page }) => {
     const theme = 'dark';
     await page.setViewportSize({ width: 1280, height: 900 });

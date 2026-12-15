@@ -333,6 +333,28 @@
     }
   },
   "orgStates": {
+    "treeMode": "Дерево",
+    "networkMode": "Сеть",
+    "networkSearch": "Поиск по организации",
+    "reportingOff": "Скрыть связи подчинения",
+    "reportingOn": "Показать связи подчинения",
+    "networkReset": "Сбросить",
+    "networkCollapsed": "Дважды щёлкните по узлу, чтобы развернуть его",
+    "networkEmpty": "Ничего не найдено",
+    "networkFilters": {
+      "all": "Все",
+      "department": "Отделы",
+      "project": "Проекты",
+      "team": "Команды",
+      "member": "Участники"
+    },
+    "networkKinds": {
+      "ceo": "Гендиректор",
+      "department": "Отдел",
+      "project": "Проект",
+      "team": "Команда",
+      "member": "Участник"
+    },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",

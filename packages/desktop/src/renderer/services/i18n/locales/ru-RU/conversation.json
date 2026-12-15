@@ -966,5 +966,10 @@
   "workspacePresetCustomPlaceholder": "Enter custom formatting, tone, or output rules...",
   "workspacePresetDesc": "Choose a default output style for this workspace.",
   "workspacePresetSaved": "Workspace output preset saved",
-  "workspacePresetTitle": "Workspace Output Preset"
+  "workspacePresetTitle": "Workspace Output Preset",
+  "splitView": {
+    "openSideBySide": "Открыть рядом",
+    "closePane": "Закрыть панель",
+    "maxPanesReached": "Вы можете видеть не более 3 чатов рядом"
+  }
 }

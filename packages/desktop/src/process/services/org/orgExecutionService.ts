@@ -18,10 +18,12 @@
  * `org.approvalRequested` events; it executes nothing.
  */
 
+import { setTimeout as delay } from 'node:timers/promises';
 import { buildCreateConversationBody } from '@/common/adapter/apiModelMapper';
 import type { TProviderWithModel } from '@/common/config/storage';
-import type { OrgProject } from '@/types/organization';
+import type { OrgAgentModelConfig, OrgConversation, OrgProject } from '@/types/organization';
 import { createLogger } from '@/common/utils/logger';
+import { emitOrgEvent } from './orgEventBus';
 import {
   orgBackendFetch as backendFetch,
   orgBackendJson as backendJson,
@@ -49,7 +51,7 @@ import {
 } from './orgPermissionBroker';
 import { resolveEffectiveScope } from './orgScope';
 import { buildOrgSessionMcpServer } from './orgSessionMcp';
-import { orgStorageService } from './orgStorageService';
+import { orgStorageService, readAutoApproveMode } from './orgStorageService';
 import { resolveOrgTarget, type OrgResolvedTarget } from './orgTargetResolver';
 import { orgRunManager } from './orgRunManager';
 
@@ -61,17 +63,7 @@ export {
 
 const logger = createLogger('orgExecutionService');
 
-export { setOrgBackendPortProviderForTests };
-
-async function readAutoApproveMode(): Promise<'all' | 'read_only' | 'none'> {
-  try {
-    const raw = await orgStorageService.loadData('aionui:org-auto-approve-permissions');
-    if (raw === 'all' || raw === 'read_only') return raw;
-  } catch {
-    // Settings are best-effort; default is manual approval.
-  }
-  return 'none';
-}
+export { readAutoApproveMode, setOrgBackendPortProviderForTests };
 
 async function readAgentTimeoutSeconds(): Promise<number> {
   try {
@@ -117,6 +109,14 @@ function matchProvider(
   return undefined;
 }
 
+/** Recovered/resumed runs only carry the backend conversation id, so re-read the
+ * thread's pinned CLI from durable org storage instead of dropping the override. */
+async function lookupPinnedConversation(backendConversationId?: string): Promise<OrgConversation | undefined> {
+  if (!backendConversationId) return undefined;
+  const bundle = await orgStorageService.getFullBundle().catch((): null => null);
+  return bundle?.conversations?.find((c: OrgConversation) => c.backendConversationId === backendConversationId);
+}
+
 /**
  * Resolve assistant + model from the backend catalogs, mirroring the former
  * renderer engine fallback order: linked assistant → ACP-preferred / aionrs
@@ -124,9 +124,14 @@ function matchProvider(
  * caller fails the run) → linked assistant model → Root CEO model → first
  * enabled provider model.
  */
-async function resolveAssistantAndModel(target: OrgResolvedTarget): Promise<{
+async function resolveAssistantAndModel(
+  target: OrgResolvedTarget,
+  assistantIdOverride?: string,
+  assistantModel?: OrgAgentModelConfig
+): Promise<{
   assistantId: string;
   isAcp: boolean;
+  runtimeModelId?: string;
   systemPrompt: string;
   skillIds: string[];
   model?: ResolvedModel;
@@ -139,11 +144,17 @@ async function resolveAssistantAndModel(target: OrgResolvedTarget): Promise<{
     assistants = [];
   }
   const enabled = assistants.filter((a) => a.enabled !== false);
-  const linkedId = agent.linkedAssistantId || agent.canonicalAgentId;
+  let pinnedAssistant: AssistantSummary | undefined;
+  if (assistantIdOverride) {
+    pinnedAssistant = enabled.find((a) => a.id === assistantIdOverride);
+    if (!pinnedAssistant) {
+      throw new Error(`Selected CLI assistant is unavailable: ${assistantIdOverride}`);
+    }
+  }
+  const linkedId = pinnedAssistant ? undefined : agent.linkedAssistantId || agent.canonicalAgentId;
   let isAcp = agent.assistant_backend === 'acp';
   let assistantId = '';
-  let resolvedAssistant: AssistantSummary | undefined;
-  if (linkedId) resolvedAssistant = enabled.find((a) => a.id === linkedId);
+  let resolvedAssistant = pinnedAssistant ?? enabled.find((a) => a.id === linkedId);
   if (resolvedAssistant) {
     assistantId = resolvedAssistant.id;
     isAcp = resolvedAssistant.agent?.type === 'acp' || Boolean(resolvedAssistant.agent?.acp_backend);
@@ -179,6 +190,37 @@ async function resolveAssistantAndModel(target: OrgResolvedTarget): Promise<{
     providers = [];
   }
 
+  if (pinnedAssistant) {
+    const configuredModels = pinnedAssistant.models ?? [];
+    const eligibleProviders = configuredModels.length
+      ? providers.map((provider) => ({
+          ...provider,
+          models: provider.models?.filter((model) => configuredModels.includes(model)),
+        }))
+      : providers;
+    const selectedModel = assistantModel ? matchProvider(eligibleProviders, assistantModel) : undefined;
+    if (!isAcp && assistantModel && !selectedModel) {
+      throw new Error(`Model "${assistantModel.modelId}" is unavailable for the selected assistant.`);
+    }
+    const firstProvider = eligibleProviders.find((provider) => provider.enabled !== false && provider.models?.length);
+    const firstModel = firstProvider?.models?.[0];
+    const model = isAcp
+      ? undefined
+      : (selectedModel ??
+        (agent.model ? matchProvider(eligibleProviders, agent.model) : undefined) ??
+        (firstProvider && firstModel
+          ? { id: firstProvider.id, use_model: firstModel, provider_id: firstProvider.id }
+          : undefined));
+    return {
+      assistantId,
+      isAcp,
+      runtimeModelId: isAcp ? assistantModel?.modelId : undefined,
+      systemPrompt: pinnedAssistant.rules?.content || agent.systemPrompt || '',
+      skillIds,
+      model,
+    };
+  }
+
   const explicit = agent.model?.modelId?.trim()
     ? matchProvider(providers, { providerId: agent.model.providerId, modelId: agent.model.modelId.trim() })
     : undefined;
@@ -211,18 +253,14 @@ async function resolveAssistantAndModel(target: OrgResolvedTarget): Promise<{
     if (first?.models?.[0]) model = { id: first.id, use_model: first.models[0], provider_id: first.id };
   }
 
-  // ACP assistants can only use their own CLI models; an API model would be
-  // rejected by the CLI, so switch to an API (aionrs) assistant (renderer parity).
-  if (isAcp && model) {
-    const cliModels = resolvedAssistant?.models ?? [];
-    if (cliModels.length > 0 && !cliModels.includes(model.use_model)) {
-      const apiAssistant =
-        enabled.find((a) => a.source === 'generated' && a.agent?.type === 'aionrs') ??
-        enabled.find((a) => a.agent?.type === 'aionrs') ??
-        enabled.find((a) => a.id === 'bare:632f31d2' || a.id.includes('aionrs'));
-      assistantId = apiAssistant?.id ?? 'bare:632f31d2';
-      isAcp = false;
-    }
+  // API models cannot be sent to ACP runtimes.
+  if (isAcp && model && resolvedAssistant?.models?.length && !resolvedAssistant.models.includes(model.use_model)) {
+    const apiAssistant =
+      enabled.find((a) => a.source === 'generated' && a.agent?.type === 'aionrs') ??
+      enabled.find((a) => a.agent?.type === 'aionrs') ??
+      enabled.find((a) => a.id === 'bare:632f31d2' || a.id.includes('aionrs'));
+    assistantId = apiAssistant?.id ?? 'bare:632f31d2';
+    isAcp = false;
   }
 
   return {
@@ -338,6 +376,10 @@ export interface OrgDirectiveStepParams {
   targetId?: string;
   agentId?: string;
   backendConversationId?: string;
+  /** Thread-level assistant/CLI override; wins over the agent default when set. */
+  assistantId?: string;
+  assistantModel?: OrgAgentModelConfig;
+  assistantThoughtLevel?: string;
   files?: Array<{ path: string; name?: string }>;
   systemPrompt?: string;
   fromNodeId?: string;
@@ -352,6 +394,7 @@ type ExecuteCoreTurnParams = {
   agentName: string;
   signal: AbortSignal;
   onDispatching?: () => Promise<void>;
+  onDispatchRejected?: () => Promise<void>;
   onAcknowledged?: (turnId: string) => Promise<void>;
 };
 
@@ -365,8 +408,15 @@ type ExecuteCoreTurnParams = {
 async function executeCoreTurn(
   params: ExecuteCoreTurnParams
 ): Promise<{ summary: string; turnId: string | undefined }> {
-  const { conversationId, prompt, files, runId, agentName, signal, onDispatching, onAcknowledged } = params;
+  const { conversationId, prompt, files, runId, agentName, signal, onDispatching, onDispatchRejected, onAcknowledged } =
+    params;
   const tracker = new OrgTurnFrameTracker();
+  let activity: 'waitingForModel' | 'responding' | 'tool' | 'approval' | undefined;
+  const reportActivity = (phase: NonNullable<typeof activity>, toolFrame?: Record<string, unknown>) => {
+    if (activity === phase && !toolFrame) return;
+    activity = phase;
+    emitOrgEvent('org.directiveActivity', { runId, phase, toolFrame });
+  };
   const autoApproveMode = await readAutoApproveMode();
   const timeoutSeconds = await readAgentTimeoutSeconds();
   let lastActivity = Date.now();
@@ -377,6 +427,10 @@ async function executeCoreTurn(
   let turnId: string | undefined;
   const fragments = new Map<string, string>();
   let permissionChain: Promise<void> = Promise.resolve();
+  let accepted = false;
+  let pendingFrames: Record<string, unknown>[] | undefined;
+  let handleFrame!: (frame: Record<string, unknown>) => void;
+  const listenerLifetime = new AbortController();
 
   const socket = new WebSocket(orgBackendUrl('/ws').replace('http://', 'ws://').replace('https://', 'wss://'));
   const socketReady = new Promise<void>((resolve, reject) => {
@@ -397,7 +451,7 @@ async function executeCoreTurn(
       }
     };
     const watchdog = setInterval(() => {
-      if (finished || waitingForPermission) return;
+      if (!accepted || finished || waitingForPermission) return;
       const limitMs = Math.max(sawContent ? timeoutSeconds * 1000 : 120_000, 45_000);
       if (Date.now() - lastActivity > limitMs) {
         runError = `Organization agent inactivity timeout after ${Math.round(limitMs / 1000)}s`;
@@ -411,6 +465,7 @@ async function executeCoreTurn(
       clearInterval(watchdog);
       settle();
     };
+    listenerLifetime.signal.addEventListener('abort', finish, { once: true });
     socket.addEventListener('message', (event: MessageEvent) => {
       let raw: Record<string, unknown>;
       try {
@@ -429,6 +484,13 @@ async function executeCoreTurn(
       }
       if (frame.conversation_id !== conversationId && frame.conversationId !== conversationId) return;
       if (frame.position === 'right') return;
+      if (accepted) handleFrame(frame);
+      else pendingFrames?.push(frame);
+    });
+    handleFrame = (frame) => {
+      if (finished) return;
+      const incomingTurnId = frameTurnId(frame);
+      if (turnId && incomingTurnId && incomingTurnId !== turnId) return;
       lastActivity = Date.now();
 
       if (frame.type === 'error' || frame.status === 'error') {
@@ -464,7 +526,14 @@ async function executeCoreTurn(
               autoApproveMode,
               markWaiting: (waiting) => {
                 waitingForPermission = waiting;
-                if (!waiting) lastActivity = Date.now();
+                if (waiting) {
+                  reportActivity('approval');
+                } else {
+                  lastActivity = Date.now();
+                  if (activity === 'approval') {
+                    reportActivity('waitingForModel');
+                  }
+                }
               },
             })
           )
@@ -483,9 +552,17 @@ async function executeCoreTurn(
         settle();
         return;
       }
+      if (frame.type === 'tool_group' || frame.type === 'acp_tool_call' || frame.type === 'tool_call') {
+        reportActivity('tool', frame);
+      }
+      if (frame.type === 'thought' || frame.type === 'thinking') {
+        const thought = frame.data as { status?: string } | undefined;
+        if (thought?.status !== 'done') reportActivity('waitingForModel');
+      }
       if (frame.type === 'content' || frame.type === 'text') {
         const text = frameText(frame);
         if (text) {
+          reportActivity('responding');
           const id = typeof frame.msg_id === 'string' ? frame.msg_id : '';
           const previous = frame.replace ? '' : (fragments.get(id) ?? '');
           fragments.set(id, previous + text);
@@ -497,7 +574,7 @@ async function executeCoreTurn(
         if (!turnId) turnId = frameTurnId(frame);
         finish();
       }
-    });
+    };
     socket.addEventListener('error', () => {
       runError = runError ?? 'Organization backend stream disconnected';
       finish();
@@ -506,26 +583,45 @@ async function executeCoreTurn(
     signal.addEventListener(
       'abort',
       () => {
-        void cancelCoreTurn(conversationId, turnId);
+        if (accepted && !finished) void cancelCoreTurn(conversationId, turnId);
         settle();
       },
-      { once: true }
+      { once: true, signal: listenerLifetime.signal }
     );
   });
 
   try {
-    await onDispatching?.();
-    const dispatched = await backendFetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, {
+    reportActivity('waitingForModel');
+    const dispatchPath = `/api/conversations/${encodeURIComponent(conversationId)}/messages`;
+    const dispatchOptions = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         content: prompt,
         ...(files?.length ? { files } : {}),
       }),
-    });
-    if (!dispatched.ok) {
+    };
+    const busyDeadline = Date.now() + 5 * 60_000;
+    let dispatched: Response;
+    for (;;) {
+      signal.throwIfAborted();
+      if (runError || finished) throw new Error(runError ?? 'Organization backend stream disconnected');
+      await onDispatching?.();
+      signal.throwIfAborted();
+      pendingFrames = [];
+      dispatched = await backendFetch(dispatchPath, dispatchOptions);
+      if (dispatched.ok) break;
+      pendingFrames = undefined;
       const body = await dispatched.text().catch(() => '');
-      throw new Error(`Organization backend message dispatch failed (${dispatched.status}): ${body}`);
+      // This rejection means the backend did not accept the new message.
+      // Only this conflict is safe to retry without reconciliation.
+      const isBusy = dispatched.status === 409 && /already (?:running|processing)/i.test(body);
+      if (!isBusy) throw new Error(`Organization backend message dispatch failed (${dispatched.status}): ${body}`);
+      await onDispatchRejected?.();
+      if (Date.now() >= busyDeadline) {
+        throw new Error('The previous Organization turn is still running. This message was not sent.');
+      }
+      await delay(1000, undefined, { signal });
     }
     const dispatchedJson = (await dispatched.json().catch(() => ({}))) as {
       turn_id?: unknown;
@@ -538,9 +634,15 @@ async function executeCoreTurn(
       (typeof ack.turnId === 'string' ? ack.turnId : undefined) ??
       turnId;
     if (turnId) await onAcknowledged?.(turnId);
+    accepted = true;
+    lastActivity = Date.now();
+    if (signal.aborted && !finished) void cancelCoreTurn(conversationId, turnId);
+    for (const frame of pendingFrames ?? []) handleFrame(frame);
+    pendingFrames = undefined;
     await framePromise;
     await permissionChain.catch((): void => undefined);
   } finally {
+    listenerLifetime.abort();
     try {
       socket.close();
     } catch {
@@ -558,6 +660,8 @@ async function createCoreConversation(params: {
   name: string;
   assistantId: string;
   isAcp: boolean;
+  runtimeModelId?: string;
+  thoughtLevel?: string;
   model?: ResolvedModel;
   skillIds: string[];
   workspace: string;
@@ -566,6 +670,7 @@ async function createCoreConversation(params: {
   projectId?: string;
   orgConversationId?: string;
 }): Promise<string> {
+  const runtimeModelId = params.runtimeModelId ?? (params.isAcp ? params.model?.use_model : undefined);
   const extra: Record<string, unknown> = {
     workspace: params.workspace,
     custom_workspace: true,
@@ -574,12 +679,17 @@ async function createCoreConversation(params: {
     org_run_id: params.runId,
     ...(params.projectId ? { org_project_id: params.projectId } : {}),
     ...(params.orgConversationId ? { orgConversationId: params.orgConversationId } : {}),
-    ...(params.isAcp && params.model ? { current_model_id: params.model.use_model } : {}),
+    ...(runtimeModelId ? { current_model_id: runtimeModelId } : {}),
   };
   const body = buildCreateConversationBody({
     name: params.name,
     mode: 'organization',
-    assistant: { id: params.assistantId },
+    assistant: {
+      id: params.assistantId,
+      ...(params.runtimeModelId || params.thoughtLevel
+        ? { conversation_overrides: { model: params.runtimeModelId, thought_level: params.thoughtLevel } }
+        : {}),
+    },
     extra,
     ...(!params.isAcp && params.model
       ? {
@@ -694,7 +804,14 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
     throw new Error(budget.reason ?? 'Organization budget limit reached; directive paused before the model call.');
   }
 
-  const resolvedAssistant = await resolveAssistantAndModel(resolved);
+  const pinnedConversation = params.assistantId
+    ? undefined
+    : await lookupPinnedConversation(params.backendConversationId);
+  const resolvedAssistant = await resolveAssistantAndModel(
+    resolved,
+    params.assistantId ?? pinnedConversation?.assistantId,
+    params.assistantModel ?? pinnedConversation?.assistantModel
+  );
   const targetSignature = {
     targetType: resolved.targetType,
     targetId: resolved.agent.id,
@@ -765,6 +882,10 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
         name: `Org: ${resolved.agent.name}`,
         assistantId: resolvedAssistant.assistantId,
         isAcp: resolvedAssistant.isAcp,
+        runtimeModelId: resolvedAssistant.runtimeModelId,
+        thoughtLevel: resolvedAssistant.isAcp
+          ? (params.assistantThoughtLevel ?? pinnedConversation?.assistantThoughtLevel)
+          : undefined,
         model: resolvedAssistant.model,
         skillIds: resolvedAssistant.skillIds,
         workspace,
@@ -787,21 +908,46 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
 
     const systemPrefix =
       createdNewConversation && resolvedAssistant.systemPrompt ? `${resolvedAssistant.systemPrompt}\n\n` : '';
-    const prompt = [systemPrefix, directoryBlock, handbookBlock, knowledgeBlock, params.directive]
+    const delegationBlock =
+      (params.depth ?? 0) === 0
+        ? 'For a request with multiple independent project subtasks, break it into small deliverables and use list_org to find eligible existing teammates. Call assign_parallel_tasks with two or three distinct teammates and give each a self-contained task. Keep concurrent edits in separate files or areas, and sequence dependent work. Review every result and integrate and verify the work before replying. If eligible teammates are unavailable or the request is simple, handle it through the usual workflow.'
+        : '';
+    const prompt = [systemPrefix, directoryBlock, handbookBlock, knowledgeBlock, delegationBlock, params.directive]
       .filter((part) => typeof part === 'string' && part.trim())
       .join('\n\n');
 
-    const result = await executeCoreTurn({
-      conversationId,
-      prompt,
-      files: params.files,
-      runId: params.runId,
-      agentName: resolved.agent.name,
-      signal: params.signal,
-      onDispatching: () => saveCheckpoint(params.runId, { ...prepared, stage: 'dispatching' }),
-      onAcknowledged: (turnId) => saveCheckpoint(params.runId, { ...prepared, stage: 'acknowledged', turnId }),
-    });
-    return await finishTurn({ conversationId, turnId: result.turnId, summary: result.summary });
+    const publishWork = (status: 'queued_next' | 'working' | 'idle' | 'error') =>
+      emitOrgEvent('org.networkWork', {
+        runId: params.runId,
+        entityId: resolved.agent.id,
+        departmentId: resolved.deptId,
+        projectId: resolved.projectId,
+        teamId: resolved.teamId,
+        status,
+      });
+    publishWork('queued_next');
+    let completed = false;
+    try {
+      const result = await executeCoreTurn({
+        conversationId,
+        prompt,
+        files: params.files,
+        runId: params.runId,
+        agentName: resolved.agent.name,
+        signal: params.signal,
+        onDispatching: () => saveCheckpoint(params.runId, { ...prepared, stage: 'dispatching' }),
+        onDispatchRejected: () => saveCheckpoint(params.runId, prepared),
+        onAcknowledged: async (turnId) => {
+          await saveCheckpoint(params.runId, { ...prepared, stage: 'acknowledged', turnId });
+          publishWork('working');
+        },
+      });
+      const resultPayload = await finishTurn({ conversationId, turnId: result.turnId, summary: result.summary });
+      completed = true;
+      return resultPayload;
+    } finally {
+      publishWork(completed || params.signal.aborted ? 'idle' : 'error');
+    }
   } finally {
     releaseKnowledgeLocks(resolved);
   }

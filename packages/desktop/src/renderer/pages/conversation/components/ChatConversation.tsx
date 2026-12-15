@@ -148,10 +148,12 @@ const _AddNewConversation: React.FC<{ conversation: TChatConversation }> = ({ co
 
 type AionrsConversation = Extract<TChatConversation, { type: 'aionrs' }>;
 
-const AionrsConversationPanel: React.FC<{ conversation: AionrsConversation; sliderTitle: React.ReactNode }> = ({
-  conversation,
-  sliderTitle,
-}) => {
+const AionrsConversationPanel: React.FC<{
+  conversation: AionrsConversation;
+  sliderTitle: React.ReactNode;
+  /** Body-only mode for side-by-side panes: skips `ChatLayout` + browser panel. */
+  embedded?: boolean;
+}> = ({ conversation, sliderTitle, embedded }) => {
   const runtimeView = useConversationRuntimeView(conversation.id);
   const onSelectModel = useCallback(
     async (_provider: IProvider, modelName: string) => {
@@ -262,27 +264,27 @@ const AionrsConversationPanel: React.FC<{ conversation: AionrsConversation; slid
     />
   );
 
-  return (
-    <ChatLayout {...chatLayoutProps} conversation_id={conversation.id}>
-      <div className='relative flex flex-row flex-1 h-full w-full overflow-hidden'>
-        <div className='relative flex flex-col flex-1 h-full min-w-0 overflow-hidden'>
-          <AionrsChat
-            conversation_id={conversation.id}
-            workspace={conversation.extra.workspace}
-            emptySlot={emptySlot}
-            modelSelection={modelSelection}
-            session_mode={conversation.extra?.session_mode}
-            cron_job_id={cronJobId}
-            loadedSkills={(conversation.extra as { skills?: string[] } | undefined)?.skills}
-            loadedMcpServers={(conversation.extra as { mcp_servers?: string[] } | undefined)?.mcp_servers}
-            loadedMcpStatuses={
-              (conversation.extra as { mcp_statuses?: IConversationMcpStatus[] } | undefined)?.mcp_statuses
-            }
-            agent_name={presetAssistantInfo?.name}
-            assistantId={aionrsAssistantId}
-            forkCapability={conversation.fork_capability}
-          />
-        </div>
+  const aionrsChatNode = (
+    <div className='relative flex flex-row flex-1 h-full w-full overflow-hidden'>
+      <div className='relative flex flex-col flex-1 h-full min-w-0 overflow-hidden'>
+        <AionrsChat
+          conversation_id={conversation.id}
+          workspace={conversation.extra.workspace}
+          emptySlot={emptySlot}
+          modelSelection={modelSelection}
+          session_mode={conversation.extra?.session_mode}
+          cron_job_id={cronJobId}
+          loadedSkills={(conversation.extra as { skills?: string[] } | undefined)?.skills}
+          loadedMcpServers={(conversation.extra as { mcp_servers?: string[] } | undefined)?.mcp_servers}
+          loadedMcpStatuses={
+            (conversation.extra as { mcp_statuses?: IConversationMcpStatus[] } | undefined)?.mcp_statuses
+          }
+          agent_name={presetAssistantInfo?.name}
+          assistantId={aionrsAssistantId}
+          forkCapability={conversation.fork_capability}
+        />
+      </div>
+      {!embedded && (
         <div
           className='relative flex flex-col h-full bg-[var(--color-bg-2)] border-l border-[var(--color-border-2)]'
           style={{
@@ -304,7 +306,15 @@ const AionrsConversationPanel: React.FC<{ conversation: AionrsConversation; slid
             onClose={() => setIsBrowserOpen(false)}
           />
         </div>
-      </div>
+      )}
+    </div>
+  );
+
+  if (embedded) return aionrsChatNode;
+
+  return (
+    <ChatLayout {...chatLayoutProps} conversation_id={conversation.id}>
+      {aionrsChatNode}
     </ChatLayout>
   );
 };
@@ -312,7 +322,13 @@ const AionrsConversationPanel: React.FC<{ conversation: AionrsConversation; slid
 const ChatConversation: React.FC<{
   conversation?: TChatConversation;
   hideSendBox?: boolean;
-}> = ({ conversation, hideSendBox }) => {
+  /**
+   * Render the chat body only: skip `ChatLayout` (layout header, global
+   * sider, workspace/preview/browser panels). Used for side-by-side panes so
+   * several chats can share one route layout without clobbering its panels.
+   */
+  embedded?: boolean;
+}> = ({ conversation, hideSendBox, embedded }) => {
   const [runtimeReadyConversationId, setRuntimeReadyConversationId] = useState<string | null>(null);
   const [isBrowserOpen, setIsBrowserOpen] = useState<boolean>(false);
   const { splitRatio: browserWidthPx, createDragHandle: createBrowserDragHandle } = useResizableSplit({
@@ -448,7 +464,14 @@ const ChatConversation: React.FC<{
   ]);
 
   if (conversation && conversation.type === 'aionrs') {
-    return <AionrsConversationPanel key={conversation.id} conversation={conversation} sliderTitle={sliderTitle} />;
+    return (
+      <AionrsConversationPanel
+        key={conversation.id}
+        conversation={conversation}
+        sliderTitle={sliderTitle}
+        embedded={embedded}
+      />
+    );
   }
 
   // 如果有预设助手信息，使用预设助手的 logo 和名称；加载中时不进入 fallback；否则使用 backend 的 logo
@@ -487,6 +510,10 @@ const ChatConversation: React.FC<{
       />
     </div>
   );
+
+  if (embedded) {
+    return <div className='flex h-full min-h-0 flex-1 flex-col'>{conversationNode}</div>;
+  }
 
   return (
     <ChatLayout

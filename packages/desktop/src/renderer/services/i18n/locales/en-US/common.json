@@ -331,6 +331,28 @@
     }
   },
   "orgStates": {
+    "treeMode": "Tree",
+    "networkMode": "Network",
+    "networkSearch": "Search organization",
+    "reportingOff": "Hide reporting lines",
+    "reportingOn": "Show reporting lines",
+    "networkReset": "Reset",
+    "networkCollapsed": "Double-click a node to expand it",
+    "networkEmpty": "No matching entities",
+    "networkFilters": {
+      "all": "All",
+      "department": "Departments",
+      "project": "Projects",
+      "team": "Teams",
+      "member": "Teammates"
+    },
+    "networkKinds": {
+      "ceo": "CEO",
+      "department": "Department",
+      "project": "Project",
+      "team": "Team",
+      "member": "Teammate"
+    },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",

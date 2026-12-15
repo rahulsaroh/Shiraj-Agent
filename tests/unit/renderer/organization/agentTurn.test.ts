@@ -5,9 +5,9 @@
  */
 
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import type { OrgHierarchy, OrgProject } from '@/types/organization';
+import type { OrgConversation, OrgHierarchy, OrgProject } from '@/types/organization';
 import { org } from '@/common/adapter/ipcBridge';
-import { runAgentTurn } from '@/renderer/pages/organization/utils/agentTurn';
+import { applyCliSwitch, runAgentTurn } from '@/renderer/pages/organization/utils/agentTurn';
 
 type RunDirectiveResult = Awaited<ReturnType<typeof org.runDirective>>;
 
@@ -58,6 +58,101 @@ describe('runAgentTurn', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows activity for the current directive while its response is pending', async () => {
+    const unsubscribe = vi.fn();
+    let receiveActivity: (payload: unknown) => void = () => {};
+    vi.stubGlobal('window', {
+      electronAPI: {
+        onOrgEvent: (callback: (payload: unknown) => void) => {
+          receiveActivity = callback;
+          return unsubscribe;
+        },
+      },
+    });
+    const pending = Promise.withResolvers<RunDirectiveResult>();
+    runDirectiveSpy.mockReturnValue(pending.promise);
+    const result = runAgentTurn({
+      hierarchy,
+      projects,
+      threadId: 'live-chat',
+      target: { type: 'ceo', id: 'root-ceo' },
+      userText: 'Coordinate this work',
+      agent: hierarchy.rootCeo.ceoAgent,
+      workspacePath: '/root',
+      systemContext: 'ctx',
+      mainRun: { key: 'live-key', resume: false },
+    });
+    const events = result.events[Symbol.asyncIterator]();
+    await events.next();
+    receiveActivity('invalid JSON');
+    receiveActivity(
+      JSON.stringify({
+        type: 'org.directiveActivity',
+        payload: { runId: 'run-other-key', phase: 'delegating', target: 'Unrelated agent' },
+      })
+    );
+    receiveActivity(
+      JSON.stringify({
+        type: 'org.directiveActivity',
+        payload: { runId: 'run-live-key', phase: 'delegating', target: 'Project Lead' },
+      })
+    );
+    expect(await events.next()).toMatchObject({
+      value: { type: 'step', data: { text: 'Handing off to Project Lead…' } },
+    });
+    pending.resolve(successResult());
+    for await (const _event of result.events) {
+      // Drain the final reply.
+    }
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it('merges command updates while the directive is still running', async () => {
+    const pending = Promise.withResolvers<RunDirectiveResult>();
+    runDirectiveSpy.mockReturnValue(pending.promise);
+    let receiveActivity: Parameters<typeof org.onOrgEvent>[0] = () => {};
+    vi.spyOn(org, 'onOrgEvent').mockImplementation((callback) => {
+      receiveActivity = callback;
+      return () => {};
+    });
+    const { events } = runAgentTurn({
+      hierarchy,
+      projects,
+      threadId: 'live-chat',
+      target: { type: 'ceo', id: 'root-ceo' },
+      userText: 'Check the workspace',
+      agent: hierarchy.rootCeo.ceoAgent,
+      workspacePath: '/root',
+      systemContext: 'ctx',
+      mainRun: { key: 'live-key', resume: false },
+    });
+    const iterator = events[Symbol.asyncIterator]();
+    await iterator.next();
+    const sendCommand = (data: Record<string, unknown>) =>
+      receiveActivity({
+        type: 'org.directiveActivity',
+        payload: {
+          runId: 'run-live-key',
+          phase: 'tool',
+          toolFrame: { type: 'tool_call', msg_id: 'msg', data: { call_id: 'shell-1', ...data } },
+        },
+      });
+    sendCommand({ name: 'exec_command', args: { command: 'git status --short' }, status: 'running' });
+    expect((await iterator.next()).value?.data.toolMessages).toMatchObject([
+      { content: { args: { command: 'git status --short' }, status: 'running' } },
+    ]);
+    await iterator.next();
+    sendCommand({ status: 'completed' });
+    expect((await iterator.next()).value?.data.toolMessages).toMatchObject([
+      { content: { args: { command: 'git status --short' }, status: 'completed' } },
+    ]);
+    pending.resolve(successResult());
+    for await (const _event of events) {
+      // Drain the final reply.
+    }
   });
 
   it('resumes the saved main-process run without dispatching a new directive', async () => {
@@ -136,6 +231,60 @@ describe('runAgentTurn', () => {
       expect.objectContaining({ backendConversationId: 'backend-conv-123', targetType: 'ceo' })
     );
     expect(events.at(-1)).toMatchObject({ type: 'done', data: { backendConversationId: 'backend-conv-123' } });
+  });
+
+  it('starts a new CLI session with the previous task and reply after switching from the default', async () => {
+    const previous: OrgConversation = {
+      id: 'ceo-chat',
+      title: 'CEO Chat',
+      type: 'ceo_directive',
+      sourceNodeId: 'root-ceo',
+      targetNodeId: 'root-ceo',
+      backendConversationId: 'old-session',
+      summary: '',
+      timestamp: 1,
+      messages: [
+        { id: 'task', role: 'user', sender: 'User', content: 'Plan the migration', timestamp: 1 },
+        { id: 'reply', role: 'assistant', sender: 'CEO', content: 'Draft plan ready', timestamp: 2 },
+      ],
+    };
+    const switched = applyCliSwitch(previous, { assistantId: 'codex', from: 'Agent default', to: 'Codex' });
+    expect(switched.messages.at(-1)).toMatchObject({
+      role: 'system',
+      cliSwitch: { from: 'Agent default', to: 'Codex' },
+    });
+
+    const current = { id: 'follow-up', role: 'user', sender: 'User', content: 'Review the migration', timestamp: 3 };
+    const result = runAgentTurn({
+      hierarchy,
+      projects,
+      threadId: previous.id,
+      target: { type: 'ceo', id: hierarchy.rootCeo.ceoAgent.id },
+      agent: hierarchy.rootCeo.ceoAgent,
+      workspacePath: '/workspace',
+      systemContext: '',
+      userText: current.content,
+      userMessageId: current.id,
+      conversation: {
+        ...switched,
+        assistantModel: { modelId: 'codex-model' },
+        assistantThoughtLevel: 'high',
+        messages: [...switched.messages, current],
+      },
+    });
+    for await (const event of result.events) {
+      if (event.type === 'done') break;
+    }
+    expect(runDirectiveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assistantId: 'codex',
+        assistantModel: { modelId: 'codex-model' },
+        assistantThoughtLevel: 'high',
+        backendConversationId: undefined,
+        directive: expect.stringMatching(/Previous conversation:[\s\S]*Plan the migration[\s\S]*Draft plan ready/),
+      })
+    );
+    expect(resumeSpy).not.toHaveBeenCalled();
   });
 
   it('dispatches non-CEO member turns with the member target type', async () => {

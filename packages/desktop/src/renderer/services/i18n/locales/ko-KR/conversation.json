@@ -950,5 +950,10 @@
   "workspacePresetCustomPlaceholder": "Enter custom formatting, tone, or output rules...",
   "workspacePresetDesc": "Choose a default output style for this workspace.",
   "workspacePresetSaved": "Workspace output preset saved",
-  "workspacePresetTitle": "Workspace Output Preset"
+  "workspacePresetTitle": "Workspace Output Preset",
+  "splitView": {
+    "openSideBySide": "나란히 열기",
+    "closePane": "페인 닫기",
+    "maxPanesReached": "채팅을 최대 3개까지 나란히 볼 수 있습니다"
+  }
 }

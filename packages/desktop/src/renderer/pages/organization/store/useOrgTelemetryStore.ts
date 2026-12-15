@@ -20,18 +20,107 @@ import {
 } from './useOrgStore';
 
 import { assignmentSlotForMember, isSyncingAssignmentRoster } from './orgBackendTeam';
+import { flattenTeams } from '../utils/orgCoherence';
+import type { OrgNetworkWork } from '../utils/orgNetworkGraph';
 
 type OrgTelemetryState = {
   nodeStatuses: Record<string, NodeExecutionStatus>;
   activeHandoffs: Record<string, ActiveHandoff>;
   activityTicker: Record<string, NodeActivityUpdate>;
+  networkWork: Record<string, OrgNetworkWork>;
 };
 
 let telemetryState: OrgTelemetryState = {
   nodeStatuses: {},
   activeHandoffs: {},
   activityTicker: {},
+  networkWork: {},
 };
+
+const pendingNetworkEvents = new Map<string, symbol>();
+let unsubscribeDirectiveWork: (() => void) | undefined;
+
+function applyDirectiveWork(payload?: Record<string, unknown>) {
+  const { runId, entityId, departmentId, projectId, teamId, status } = payload ?? {};
+  if (typeof runId !== 'string' || typeof entityId !== 'string') return;
+  const key = `directive:${runId}`;
+  const networkWork = { ...telemetryState.networkWork };
+  if (status === 'working' || status === 'queued_next' || status === 'error') {
+    const actor = getOrgStoreSnapshot().hierarchy.rootCeo.ceoAgent.id === entityId ? 'ceo' : entityId;
+    const work = {
+      entityId: actor,
+      departmentId: typeof departmentId === 'string' ? departmentId : undefined,
+      projectId: typeof projectId === 'string' ? projectId : undefined,
+      teamId: typeof teamId === 'string' ? teamId : undefined,
+      status,
+    } satisfies OrgNetworkWork;
+    for (const [id, old] of Object.entries(networkWork)) {
+      if (
+        old.status === 'error' &&
+        old.entityId === actor &&
+        old.teamId === work.teamId &&
+        old.projectId === work.projectId &&
+        old.departmentId === work.departmentId
+      ) {
+        delete networkWork[id];
+      }
+    }
+    networkWork[key] = work;
+  } else if (status === 'idle') {
+    if (!networkWork[key]) return;
+    delete networkWork[key];
+  } else {
+    return;
+  }
+  telemetryState = { ...telemetryState, networkWork };
+  notify();
+}
+
+async function recordNetworkWork(
+  backendTeamId: string,
+  slotId: string | undefined,
+  status: OrgNodeStatus,
+  resolved: ReturnType<typeof findOrgMemberBySlot>
+) {
+  const prefix = `${backendTeamId}:`;
+  const key = `${prefix}${slotId ?? ''}`;
+  const token = Symbol();
+  const previousWork = telemetryState.networkWork;
+  pendingNetworkEvents.set(key, token);
+  if (!slotId && (status === 'idle' || status === 'recently_finished' || status === 'error')) {
+    for (const pending of pendingNetworkEvents.keys()) {
+      if (pending !== key && pending.startsWith(prefix)) pendingNetworkEvents.delete(pending);
+    }
+  }
+  const { member, team, project } = await resolved;
+  if (pendingNetworkEvents.get(key) !== token) return;
+  pendingNetworkEvents.delete(key);
+  const conversation = getOrgStoreSnapshot().conversations.find((item) => item.backendTeamId === backendTeamId);
+  const teamId = conversation?.teamId ?? team?.id;
+  const projectId = conversation?.projectId ?? conversation?.linkedProjectId ?? project?.id;
+  const departmentId =
+    conversation?.departmentId ?? conversation?.linkedDepartmentId ?? team?.departmentId ?? project?.departmentId;
+  const rootCeoId = getOrgStoreSnapshot().hierarchy.rootCeo.ceoAgent.id;
+  const entityId =
+    (member?.id === rootCeoId || (!slotId && conversation?.type === 'ceo_directive') ? 'ceo' : member?.id) ??
+    teamId ??
+    projectId ??
+    departmentId ??
+    conversation?.targetNodeId;
+  const networkWork = { ...telemetryState.networkWork };
+  if (!slotId && (status === 'idle' || status === 'recently_finished' || status === 'error')) {
+    for (const scoped of Object.keys(networkWork)) {
+      if (scoped.startsWith(prefix) && networkWork[scoped] === previousWork[scoped]) delete networkWork[scoped];
+    }
+  }
+  if (entityId && (status === 'working' || status === 'queued_next' || status === 'error')) {
+    networkWork[key] = { entityId, departmentId, projectId, teamId, status };
+  } else {
+    delete networkWork[key];
+  }
+  telemetryState = { ...telemetryState, networkWork };
+  notify();
+}
 
 const listeners = new Set<(state: OrgTelemetryState) => void>();
 
@@ -174,8 +263,10 @@ export function recordDelegationComplete(params: { sourceTeamId: string; targetS
     setOrgNodeStatus(sourceTeamId, success ? 'recently_finished' : 'error');
     setOrgNodeStatus(targetSubTeamId, success ? 'recently_finished' : 'error');
 
-    // Auto-clear completed handoff and return nodes to idle after 4 seconds
+    const completedHandoff = telemetryState.activeHandoffs[handoffId];
+    // An older completion must not clear a new handoff between the same teams.
     setTimeout(() => {
+      if (telemetryState.activeHandoffs[handoffId] !== completedHandoff) return;
       const nextHandoffs = { ...telemetryState.activeHandoffs };
       delete nextHandoffs[handoffId];
       telemetryState = {
@@ -243,15 +334,13 @@ export async function findOrgMemberBySlot(
   const project = store.projects.find((p) => p.backendTeamId === teamId);
 
   // 2. Find team in hierarchy where backendTeamId === teamId, or linked to project
-  const allTeams: OrgTeamNode[] = [];
-  store.hierarchy.departments.forEach((dept) => {
-    dept.teams.forEach((t) => allTeams.push(t));
-  });
+  const allTeams = store.hierarchy.departments.flatMap((dept) => flattenTeams(dept.teams));
 
   const chatTeamId = getOrganizationTeamIdForBackend(teamId);
   let team = allTeams.find((t) => t.backendTeamId === teamId || t.id === chatTeamId);
   if (!team && project) {
-    team = allTeams.find((t) => project.teamIds?.includes(t.id) || t.linkedProjectId === project.id);
+    const candidates = allTeams.filter((t) => project.teamIds?.includes(t.id) || t.linkedProjectId === project.id);
+    if (candidates.length === 1) team = candidates[0];
   }
 
   // Collect candidate members
@@ -355,17 +444,24 @@ export async function findOrgMemberBySlot(
 let isInitialized = false;
 
 export function resetTelemetryBridge() {
+  unsubscribeDirectiveWork?.();
+  unsubscribeDirectiveWork = undefined;
   isInitialized = false;
   telemetryState = {
     nodeStatuses: {},
     activeHandoffs: {},
     activityTicker: {},
+    networkWork: {},
   };
+  pendingNetworkEvents.clear();
 }
 
 export function initTelemetryBridge() {
   if (isInitialized) return;
   isInitialized = true;
+  unsubscribeDirectiveWork = ipcBridge.org?.onOrgEvent?.((event) => {
+    if (event.type === 'org.networkWork') applyDirectiveWork(event.payload);
+  });
 
   // Window delegation events dispatched from subTeamDelegationBridge
   if (typeof window !== 'undefined') {
@@ -392,7 +488,9 @@ export function initTelemetryBridge() {
   try {
     ipcBridge.team.runStarted?.on(async (e) => {
       if (e?.team_id) {
-        const { team, project } = await findOrgMemberBySlot(e.team_id);
+        const resolved = findOrgMemberBySlot(e.team_id);
+        void recordNetworkWork(e.team_id, undefined, 'working', resolved);
+        const { team, project } = await resolved;
         const targetId = team?.teamLeadAgent?.id || team?.id || project?.id || e.team_id;
         touchNodeActivity(targetId);
         setOrgNodeStatus(targetId, 'working');
@@ -406,7 +504,9 @@ export function initTelemetryBridge() {
 
     ipcBridge.team.runCompleted?.on(async (e) => {
       if (e?.team_id) {
-        const { team, project } = await findOrgMemberBySlot(e.team_id);
+        const resolved = findOrgMemberBySlot(e.team_id);
+        void recordNetworkWork(e.team_id, undefined, 'recently_finished', resolved);
+        const { team, project } = await resolved;
         const targetId = team?.teamLeadAgent?.id || team?.id || project?.id || e.team_id;
         setOrgNodeStatus(targetId, 'recently_finished');
         updateActivityTicker(targetId, {
@@ -419,7 +519,9 @@ export function initTelemetryBridge() {
 
     ipcBridge.team.runFailed?.on(async (e) => {
       if (e?.team_id) {
-        const { team, project } = await findOrgMemberBySlot(e.team_id);
+        const resolved = findOrgMemberBySlot(e.team_id);
+        void recordNetworkWork(e.team_id, undefined, 'error', resolved);
+        const { team, project } = await resolved;
         const targetId = team?.teamLeadAgent?.id || team?.id || project?.id || e.team_id;
         setOrgNodeStatus(targetId, 'error');
         updateActivityTicker(targetId, {
@@ -430,13 +532,19 @@ export function initTelemetryBridge() {
       }
     });
 
+    ipcBridge.team.runCancelled?.on((e) => {
+      if (e?.team_id) void recordNetworkWork(e.team_id, undefined, 'idle', findOrgMemberBySlot(e.team_id));
+    });
+
     ipcBridge.team.slotWorkChanged?.on(async (e) => {
       if (e?.team_id && e?.slot_work) {
         const slotId = e.slot_work.slot_id;
         const state = e.slot_work.state;
         const orgStatus = toOrgNodeStatus(state);
 
-        const { member, team, project } = await findOrgMemberBySlot(e.team_id, slotId);
+        const resolved = findOrgMemberBySlot(e.team_id, slotId);
+        void recordNetworkWork(e.team_id, slotId, orgStatus, resolved);
+        const { member, team, project } = await resolved;
         const targetId = member?.id || team?.id || project?.id;
 
         if (targetId) {
@@ -456,7 +564,9 @@ export function initTelemetryBridge() {
 
     ipcBridge.team.childTurnStarted?.on(async (e) => {
       if (e?.team_id && e?.slot_id) {
-        const { member, team, project } = await findOrgMemberBySlot(e.team_id, e.slot_id);
+        const resolved = findOrgMemberBySlot(e.team_id, e.slot_id);
+        void recordNetworkWork(e.team_id, e.slot_id, 'working', resolved);
+        const { member, team, project } = await resolved;
         const targetId = member?.id || team?.id || project?.id;
         if (targetId) {
           touchNodeActivity(targetId);
@@ -473,7 +583,9 @@ export function initTelemetryBridge() {
 
     ipcBridge.team.childTurnCompleted?.on(async (e) => {
       if (e?.team_id && e?.slot_id) {
-        const { member, team, project } = await findOrgMemberBySlot(e.team_id, e.slot_id);
+        const resolved = findOrgMemberBySlot(e.team_id, e.slot_id);
+        void recordNetworkWork(e.team_id, e.slot_id, 'recently_finished', resolved);
+        const { member, team, project } = await resolved;
         const targetId = member?.id || team?.id || project?.id;
         if (targetId) {
           setOrgNodeStatus(targetId, 'recently_finished');
@@ -489,7 +601,9 @@ export function initTelemetryBridge() {
 
     ipcBridge.team.childTurnCancelled?.on(async (e) => {
       if (e?.team_id && e?.slot_id) {
-        const { member, team, project } = await findOrgMemberBySlot(e.team_id, e.slot_id);
+        const resolved = findOrgMemberBySlot(e.team_id, e.slot_id);
+        void recordNetworkWork(e.team_id, e.slot_id, 'idle', resolved);
+        const { member, team, project } = await resolved;
         const targetId = member?.id || team?.id || project?.id;
         if (targetId) {
           setOrgNodeStatus(targetId, 'idle');

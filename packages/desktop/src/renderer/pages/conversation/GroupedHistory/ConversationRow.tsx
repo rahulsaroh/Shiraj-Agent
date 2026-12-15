@@ -12,6 +12,7 @@ import { CronJobIndicator } from '@/renderer/pages/cron';
 import { resolveConversationLeadingMark } from '@/renderer/pages/conversation/utils/conversationAssistantIdentity';
 import { cleanupSiderTooltips, getSiderTooltipProps } from '@/renderer/utils/ui/siderTooltip';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
+import { canOpenSplitPane, hasSplitPane, openSplitPane } from '@/renderer/pages/conversation/splitViewStore';
 import { Checkbox, Dropdown, Menu, Spin, Tooltip } from '@arco-design/web-react';
 import {
   Attention,
@@ -22,6 +23,7 @@ import {
   FolderOpen,
   Inbox,
   MessageOne,
+  ViewGridList,
   MoreOne,
   Pushpin,
   Robot,
@@ -328,6 +330,14 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
                       onEditStart(conversation);
                       return;
                     }
+                    if (key === 'openSideBySide') {
+                      openSplitPane({
+                        conversationId: conversation.id,
+                        name: conversation.name,
+                        projectId: undefined,
+                      });
+                      return;
+                    }
                     if (key === 'createCronTask') {
                       onCreateCronTask(conversation);
                       return;
@@ -353,6 +363,12 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
                     <div className='flex items-center gap-8px'>
                       <Pushpin theme='outline' size='14' />
                       <span>{isPinned ? t('conversation.history.unpin') : t('conversation.history.pin')}</span>
+                    </div>
+                  </Menu.Item>
+                  <Menu.Item key='openSideBySide' disabled={hasSplitPane(conversation.id) || !canOpenSplitPane()}>
+                    <div className='flex items-center gap-8px'>
+                      <ViewGridList theme='outline' size='14' />
+                      <span>{t('conversation.splitView.openSideBySide')}</span>
                     </div>
                   </Menu.Item>
                   <Menu.Item key='toggleManualUnread'>

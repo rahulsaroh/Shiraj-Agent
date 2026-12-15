@@ -77,6 +77,27 @@ function parseRunDirectiveParams(params: unknown): OrgEngineContext | null {
     ...(typeof params.backendConversationId === 'string' && params.backendConversationId
       ? { backendConversationId: params.backendConversationId }
       : {}),
+    ...(typeof params.assistantId === 'string' && params.assistantId.length <= 256
+      ? { assistantId: params.assistantId }
+      : {}),
+    ...(isRecord(params.assistantModel) &&
+    typeof params.assistantModel.modelId === 'string' &&
+    params.assistantModel.modelId.trim() &&
+    params.assistantModel.modelId.length <= 512
+      ? {
+          assistantModel: {
+            modelId: params.assistantModel.modelId,
+            ...(typeof params.assistantModel.providerId === 'string' && params.assistantModel.providerId.length <= 256
+              ? { providerId: params.assistantModel.providerId }
+              : {}),
+          },
+        }
+      : {}),
+    ...(typeof params.assistantThoughtLevel === 'string' &&
+    params.assistantThoughtLevel.trim() &&
+    params.assistantThoughtLevel.length <= 128
+      ? { assistantThoughtLevel: params.assistantThoughtLevel }
+      : {}),
     ...(files?.length ? { files } : {}),
     ...(typeof params.systemPrompt === 'string' && params.systemPrompt.length <= 20000
       ? { systemPrompt: params.systemPrompt }
@@ -141,6 +162,7 @@ export function registerOrgExecutionBridge(): void {
         return { ok: false, error: 'Invalid org:runDirective arguments' };
       }
       trackRenderer(event);
+      const stopTracking = trackDirectiveRenderer(event, `run-${ctx.idempotencyKey}`);
       try {
         await startupRecovery;
         const result = await executeDirective({ ...ctx, runStep: runOrgDirectiveStep });
@@ -148,6 +170,8 @@ export function registerOrgExecutionBridge(): void {
       } catch (err) {
         logger.error('[orgExecutionBridge] org:runDirective failed:', err);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      } finally {
+        stopTracking();
       }
     }
   );
@@ -219,6 +243,7 @@ export function registerOrgExecutionBridge(): void {
         return { ok: false, error: 'Invalid org:resumeRun arguments' };
       }
       trackRenderer(event);
+      const stopTracking = trackDirectiveRenderer(event, params.runId);
       try {
         await startupRecovery;
         const executor = (await canResumeOrgDirective(params.runId)) ? runOrgDirectiveStep : undefined;
@@ -231,6 +256,8 @@ export function registerOrgExecutionBridge(): void {
       } catch (err) {
         logger.error('[orgExecutionBridge] org:resumeRun failed:', err);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      } finally {
+        stopTracking();
       }
     }
   );
@@ -310,20 +337,39 @@ export function registerOrgExecutionBridge(): void {
 
   // --- Org execution event broadcast (main -> renderer) ---------------------
   const orgRenderers = new Set<Electron.WebContents>();
+  const directiveRenderers = new Set<{ sender: Electron.WebContents; runId: string }>();
   const senderOf = (e: unknown): Electron.WebContents | undefined => (e as { sender?: Electron.WebContents })?.sender;
   const trackRenderer = (e: unknown): void => {
     const s = senderOf(e);
     if (s) orgRenderers.add(s);
   };
+  const trackDirectiveRenderer = (event: unknown, runId: string): (() => void) => {
+    const sender = senderOf(event);
+    if (!sender) return () => {};
+    const subscription = { sender, runId };
+    directiveRenderers.add(subscription);
+    return () => directiveRenderers.delete(subscription);
+  };
   const broadcastOrgEvent = (event: OrgEvent): void => {
+    // Tool frames contain commands and results for the renderer handling this directive.
+    const toolActivity =
+      event.type === 'org.directiveActivity' && isRecord(event.payload) && event.payload.phase === 'tool';
+    const recipients = toolActivity
+      ? new Set(
+          [...directiveRenderers]
+            .filter(({ runId }) => runId === (event.payload as { runId?: string }).runId)
+            .map(({ sender }) => sender)
+        )
+      : orgRenderers;
     const payload = JSON.stringify(event);
-    for (const wc of orgRenderers) {
+    for (const wc of recipients) {
       try {
         if (!wc.isDestroyed()) wc.send('org:event', payload);
       } catch {
         // Best-effort broadcast; individual renderer may be gone.
       }
     }
+    if (toolActivity) return;
     // Relay to WebUI/mobile WebSocket clients via the bridge adapter.
     try {
       bridge.emit('org:event', event);

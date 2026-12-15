@@ -466,6 +466,9 @@ export interface ElectronBridgeAPI {
     projectId: string;
     departmentId: string;
     teamId: string;
+    assistantId?: string;
+    assistantModel?: { modelId: string; providerId?: string };
+    assistantThoughtLevel?: string;
     idempotencyKey?: string;
     depth?: number;
   }) => Promise<{ runId: string; directiveId: string }>;
@@ -828,6 +831,9 @@ export interface BackendStartupFailureInfo {
     departmentId?: string;
     teamId?: string;
     priority?: 'low' | 'normal' | 'high' | 'urgent';
+    assistantId?: string;
+    assistantModel?: { modelId: string; providerId?: string };
+    assistantThoughtLevel?: string;
     idempotencyKey: string;
   }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
   orgResumeRun?: (params: { runId: string }) => Promise<{ ok: boolean; data?: unknown; error?: string }>;

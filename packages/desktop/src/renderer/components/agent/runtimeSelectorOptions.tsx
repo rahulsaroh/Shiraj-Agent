@@ -95,7 +95,8 @@ export const RuntimeSelectorModelList: React.FC<{
   currentModelId?: string | null;
   disabled?: boolean;
   onSelect: (modelId: string) => void;
-}> = ({ models, groups, currentModelId, disabled = false, onSelect }) => {
+  renderModelRow?: (model: RuntimeSelectorModel, selected: boolean) => React.ReactElement;
+}> = ({ models, groups, currentModelId, disabled = false, onSelect, renderModelRow }) => {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
 
@@ -119,29 +120,30 @@ export const RuntimeSelectorModelList: React.FC<{
       .filter((group) => group.models.length > 0);
   }, [groups, keyword]);
 
-  const renderRow = (model: RuntimeSelectorModel) => (
-    <Menu.Item
-      key={model.id}
-      className={model.id === currentModelId ? 'bg-2!' : ''}
-      onClick={() => {
-        if (!disabled) onSelect(model.id);
-      }}
-    >
-      <RuntimeSelectorCheckedItem selected={model.id === currentModelId} description={model.description}>
-        <span className='flex min-w-0 items-center gap-6px'>
-          <span className='truncate'>{model.label || model.id}</span>
-          {model.badges?.map((badge) => (
-            <span
-              key={badge}
-              className='shrink-0 rounded-4px bg-fill-3 px-4px py-1px text-10px leading-14px text-t-tertiary'
-            >
-              {badge}
-            </span>
-          ))}
-        </span>
-      </RuntimeSelectorCheckedItem>
-    </Menu.Item>
-  );
+  const renderRow = (model: RuntimeSelectorModel) =>
+    renderModelRow?.(model, model.id === currentModelId) ?? (
+      <Menu.Item
+        key={model.id}
+        className={model.id === currentModelId ? 'bg-2!' : ''}
+        onClick={() => {
+          if (!disabled) onSelect(model.id);
+        }}
+      >
+        <RuntimeSelectorCheckedItem selected={model.id === currentModelId} description={model.description}>
+          <span className='flex min-w-0 items-center gap-6px'>
+            <span className='truncate'>{model.label || model.id}</span>
+            {model.badges?.map((badge) => (
+              <span
+                key={badge}
+                className='shrink-0 rounded-4px bg-fill-3 px-4px py-1px text-10px leading-14px text-t-tertiary'
+              >
+                {badge}
+              </span>
+            ))}
+          </span>
+        </RuntimeSelectorCheckedItem>
+      </Menu.Item>
+    );
 
   const isEmpty = groups ? filteredGroups.length === 0 : filteredModels.length === 0;
 

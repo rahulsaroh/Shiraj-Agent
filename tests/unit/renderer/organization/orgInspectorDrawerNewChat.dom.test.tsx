@@ -93,6 +93,7 @@ vi.mock('@/renderer/pages/organization/utils/orgDelegationEngine', () => ({
 }));
 
 vi.mock('@/renderer/pages/organization/components/OrgModelSelector', () => ({
+  OrgCliSelector: () => null,
   OrgModelSelector: () => <div data-testid='org-model-selector' />,
 }));
 

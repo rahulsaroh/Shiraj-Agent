@@ -77,6 +77,7 @@ describe('orgServer MCP tool registration & create_team', () => {
     try {
       const { tools } = await client.listTools();
       expect(tools.some((t) => t.name === 'create_team')).toBe(false);
+      expect(tools.some((t) => t.name === 'assign_parallel_tasks')).toBe(true);
     } finally {
       await client.close();
       await server.close();

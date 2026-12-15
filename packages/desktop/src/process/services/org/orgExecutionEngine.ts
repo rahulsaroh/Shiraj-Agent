@@ -8,7 +8,7 @@
  * Tracks and runs main-process Organization directives with a supplied
  * agent-turn executor. The desktop chat cutover still needs that executor.
  */
-import { MAX_DELEGATION_DEPTH } from '@/types/organization';
+import { MAX_DELEGATION_DEPTH, type OrgAgentModelConfig } from '@/types/organization';
 import { createLogger } from '@/common/utils/logger';
 import { emitOrgEvent } from './orgEventBus';
 import { orgRunManager, type OrgRunManager, type OrgRunStatus, type OrgDirectiveStatus } from './orgRunManager';
@@ -52,6 +52,10 @@ export interface OrgEngineContext {
   targetId?: string;
   /** Existing AionCore conversation to continue (history preserved by the backend). */
   backendConversationId?: string;
+  /** Thread-level assistant/CLI override; wins over the agent default when set. */
+  assistantId?: string;
+  assistantModel?: OrgAgentModelConfig;
+  assistantThoughtLevel?: string;
   /** Attachment file refs forwarded to the backend message (paths only, renderer never reads them). */
   files?: Array<{ path: string; name?: string }>;
   /** Extra system prompt for a newly created backend conversation. */
@@ -70,6 +74,9 @@ export interface OrgEngineContext {
     targetType?: OrgEngineContext['targetType'];
     targetId?: string;
     backendConversationId?: string;
+    assistantId?: string;
+    assistantModel?: OrgAgentModelConfig;
+    assistantThoughtLevel?: string;
     files?: OrgEngineContext['files'];
     systemPrompt?: string;
     fromNodeId?: string;
@@ -120,8 +127,11 @@ function directiveIdentity(ctx: OrgEngineContext): string {
     ctx.targetType,
     ctx.targetId,
     ctx.backendConversationId,
+    ctx.assistantId,
     ctx.files?.map((f) => f.path),
     ctx.systemPrompt,
+    ...(ctx.assistantModel ? [ctx.assistantModel] : []),
+    ...(ctx.assistantThoughtLevel ? [{ thoughtLevel: ctx.assistantThoughtLevel }] : []),
   ]);
 }
 
@@ -351,6 +361,9 @@ async function executeNewDirective(
       targetType: ctx.targetType,
       targetId: ctx.targetId,
       backendConversationId: ctx.backendConversationId,
+      assistantId: ctx.assistantId,
+      assistantModel: ctx.assistantModel,
+      assistantThoughtLevel: ctx.assistantThoughtLevel,
       files: ctx.files,
       systemPrompt: ctx.systemPrompt,
       fromNodeId: ctx.fromNodeId,

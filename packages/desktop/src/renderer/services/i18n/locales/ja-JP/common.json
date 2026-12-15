@@ -331,6 +331,28 @@
     }
   },
   "orgStates": {
+    "treeMode": "ツリー",
+    "networkMode": "ネットワーク",
+    "networkSearch": "組織内を検索",
+    "reportingOff": "報告関係を非表示",
+    "reportingOn": "報告関係を表示",
+    "networkReset": "リセット",
+    "networkCollapsed": "ノードをダブルクリックして展開",
+    "networkEmpty": "一致する項目がありません",
+    "networkFilters": {
+      "all": "すべて",
+      "department": "部門",
+      "project": "プロジェクト",
+      "team": "チーム",
+      "member": "メンバー"
+    },
+    "networkKinds": {
+      "ceo": "CEO",
+      "department": "部門",
+      "project": "プロジェクト",
+      "team": "チーム",
+      "member": "メンバー"
+    },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",

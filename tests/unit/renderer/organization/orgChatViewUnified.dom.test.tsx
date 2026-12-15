@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { createAsyncEventQueue } from '@/common/utils';
+import type { IResponseMessage } from '@/common/adapter/ipcBridge';
 import type { AgentTurnEvent } from '@/renderer/pages/organization/utils/agentTurn';
 import { TASK_BREAKDOWN_MARKER } from '@/common/chat/slash/antigravityCommands';
 import type {
@@ -21,7 +22,15 @@ import type {
   OrgTeamNode,
 } from '@/types/organization';
 
-const { runAgentTurnMock } = vi.hoisted(() => ({ runAgentTurnMock: vi.fn() }));
+const { runAgentTurnMock, useRuntimeViewMock, onResponseStreamMock } = vi.hoisted(() => ({
+  runAgentTurnMock: vi.fn(),
+  useRuntimeViewMock: vi.fn(),
+  onResponseStreamMock: vi.fn(() => () => {}),
+}));
+
+vi.mock('@/renderer/pages/conversation/runtime/useConversationRuntimeView', () => ({
+  useConversationRuntimeView: useRuntimeViewMock,
+}));
 
 let storeState: Record<string, unknown>;
 
@@ -45,6 +54,17 @@ vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
 }));
 
 vi.mock('@/renderer/pages/organization/components/OrgModelSelector', () => ({
+  OrgCliSelector: ({
+    disabled,
+    onSelectAssistant,
+  }: {
+    disabled?: boolean;
+    onSelectAssistant: (id: string) => void;
+  }) => (
+    <button disabled={disabled} onClick={() => onSelectAssistant('codex')}>
+      Choose Codex
+    </button>
+  ),
   OrgModelSelector: ({
     currentModel,
     onSelectModel,
@@ -94,14 +114,17 @@ vi.mock('@/common', () => ({
       decideDirectivePermission: vi.fn(async () => true),
     },
     conversation: {
+      responseStream: { on: onResponseStreamMock },
       stop: { invoke: vi.fn(async () => undefined) },
       update: { invoke: convUpdateMock },
     },
   },
 }));
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
+    i18n: { language: 'en-US' },
     t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
   }),
 }));
@@ -242,6 +265,7 @@ const sendPrompt = async (text: string) => {
 
 describe('OrgChatView unified agent turn', () => {
   beforeEach(() => {
+    useRuntimeViewMock.mockReset().mockReturnValue({ isProcessing: false });
     runAgentTurnMock.mockReset();
     openFolderWithMock.mockClear();
     runAgentTurnMock.mockImplementation(() => ({
@@ -275,6 +299,33 @@ describe('OrgChatView unified agent turn', () => {
     };
   });
 
+  it('shows live CEO commands for a backend turn without a local turn', () => {
+    storeState.conversations = [{ ...makeCeoConversation(), backendConversationId: 'backend-ceo' }];
+    storeState.selectedConversationId = 'conv-ceo-1';
+    useRuntimeViewMock.mockImplementation((id: string) => ({ isProcessing: id === 'backend-ceo' }));
+
+    renderView();
+
+    expect(screen.getByText('Thinking...')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    const [receiveFrame] = onResponseStreamMock.mock.lastCall as unknown as [(frame: IResponseMessage) => void];
+    act(() =>
+      receiveFrame({
+        type: 'tool_call',
+        msg_id: 'tool-message',
+        conversation_id: 'backend-ceo',
+        data: {
+          call_id: 'shell-1',
+          name: 'exec_command',
+          description: 'Check workspace',
+          args: { command: 'git status --short' },
+          status: 'running',
+        },
+      })
+    );
+    expect(screen.getByText('git status --short')).toBeVisible();
+  });
+
   it('keeps the project header, chat creation and permissions available when the project has a roster', async () => {
     storeState.projects = [{ ...makeProject(), name: 'Lead', memberIds: ['agent-lead', 'agent-specialist'] }];
     storeState.members = [makeAgent('agent-specialist', 'Architect', 'specialist')];
@@ -298,6 +349,98 @@ describe('OrgChatView unified agent turn', () => {
       expect.objectContaining({ id: expect.stringMatching(/^conv-proj-proj-1-/), projectId: 'proj-1', messages: [] })
     );
     expect(storeState.setSelectedConversationId).toHaveBeenCalledWith(expect.stringMatching(/^conv-proj-proj-1-/));
+  });
+
+  it('opens the real CLI menu and clears a pinned assistant when choosing Agent default', async () => {
+    const { OrgCliSelector } = await vi.importActual<
+      typeof import('@/renderer/pages/organization/components/OrgModelSelector')
+    >('@/renderer/pages/organization/components/OrgModelSelector');
+    const onSelectAssistant = vi.fn();
+    render(<OrgCliSelector currentAssistantId='codex' onSelectAssistant={onSelectAssistant} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.switchCli' }));
+    fireEvent.click(await screen.findByText('team.organization.defaultCli'));
+
+    expect(onSelectAssistant).toHaveBeenCalledWith(undefined);
+  });
+
+  it('offers only the pinned CLI models and selects a native model without a provider', async () => {
+    const { OrgModelSelector } = await vi.importActual<
+      typeof import('@/renderer/pages/organization/components/OrgModelSelector')
+    >('@/renderer/pages/organization/components/OrgModelSelector');
+    const onSelectModel = vi.fn();
+    render(
+      <OrgModelSelector runtimeModels={[{ id: 'codex-model', label: 'Codex model' }]} onSelectModel={onSelectModel} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'common.defaultModel' }));
+    const model = await screen.findByText('Codex model');
+    expect(screen.queryByText('model-lead')).not.toBeInTheDocument();
+    fireEvent.click(model);
+    expect(onSelectModel).toHaveBeenCalledWith({ modelId: 'codex-model', modelName: 'Codex model' });
+  });
+
+  it('opens the selected model’s thinking levels and commits the model and level together', async () => {
+    const { OrgModelSelector } = await vi.importActual<
+      typeof import('@/renderer/pages/organization/components/OrgModelSelector')
+    >('@/renderer/pages/organization/components/OrgModelSelector');
+    const onSelectThoughtLevel = vi.fn();
+    const onSelectModel = vi.fn();
+    render(
+      <OrgModelSelector
+        runtimeModels={[
+          { id: 'codex-model', label: 'Codex model' },
+          { id: 'codex-alt', label: 'Codex alternative' },
+        ]}
+        currentModel={{ modelId: 'codex-model' }}
+        onSelectModel={onSelectModel}
+        thoughtLevel={{
+          id: 'reasoning_effort',
+          category: 'thought_level',
+          currentValue: 'medium',
+          options: [
+            { value: 'medium', label: 'Medium' },
+            { value: 'high', label: 'High' },
+          ],
+        }}
+        onSelectThoughtLevel={onSelectThoughtLevel}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Codex model · Medium' }));
+    expect(screen.queryByText('High')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Codex alternative'));
+    expect(onSelectModel).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByText('High'));
+    expect(onSelectThoughtLevel).toHaveBeenCalledWith('high', { modelId: 'codex-alt', modelName: 'Codex alternative' });
+  });
+
+  it('pins a CLI before sending the first project message', async () => {
+    const view = renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Codex' }));
+    const save = vi.mocked(storeState.addOrgConversation as (conversation: OrgConversation) => void);
+    const pinned = save.mock.calls.at(-1)?.[0];
+    expect(pinned).toMatchObject({ assistantId: 'codex', messages: [] });
+    storeState.conversations = [pinned];
+    view.rerender(
+      <MemoryRouter>
+        <OrgChatView />
+      </MemoryRouter>
+    );
+    await act(async () => sendPrompt('Start the project'));
+    await waitFor(() =>
+      expect(runAgentTurnMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversation: expect.objectContaining({ assistantId: 'codex' }),
+        })
+      )
+    );
+    const saved = save.mock.calls.at(-1)?.[0];
+    expect(saved?.messages.at(-1)?.content).toBe('Project reply');
+  });
+
+  it('disables CLI switching when the existing backend session is working', () => {
+    useRuntimeViewMock.mockReturnValue({ isProcessing: true });
+    renderView();
+    expect(screen.getByRole('button', { name: 'Choose Codex' })).toBeDisabled();
   });
 
   it('sends a project-head thread through runAgentTurn with the project workspace', async () => {
@@ -394,15 +537,13 @@ describe('OrgChatView unified agent turn', () => {
     renderView();
     const reply = screen.getByRole('region', { name: 'Reply' });
     expect(within(reply).getByText('Checking the workspace. Reviewing the files.')).toBeTruthy();
-    expect(screen.getByText('Delegating...')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Used tools' }));
-    expect(within(reply).getByText('Reviewing permissions')).toBeTruthy();
+    expect(screen.getByText('Reviewing permissions')).toBeVisible();
 
     await act(async () => {
       stream.push({ type: 'done', data: { finalSynthesis: 'Review complete.' } });
       stream.close();
     });
-    expect(screen.queryByText('Delegating...')).toBeNull();
+    expect(screen.queryByText('Reviewing permissions')).toBeNull();
     expect(within(screen.getByRole('region', { name: 'Reply' })).getByText('Review complete.')).toBeTruthy();
   });
 
@@ -480,6 +621,12 @@ describe('OrgChatView unified agent turn', () => {
     }
   });
 
+  it('shows live handoff activity without opening tool details', () => {
+    render(<OrgMessageContent content='' activityText='Handing off to Project Lead…' scrollable streaming />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Handing off to Project Lead…');
+  });
+
   it('keeps startup notices under Used tools in an existing reply', () => {
     render(
       <OrgMessageContent
@@ -525,6 +672,40 @@ describe('OrgChatView unified agent turn', () => {
 
     await waitFor(() => expect(runAgentTurnMock).toHaveBeenCalledTimes(2));
     expect(runAgentTurnMock.mock.calls[1][0].userText).toBe('hello again');
+  });
+
+  it('switches CLI and retries a quota failure with a fresh delivery key', async () => {
+    const conversation = {
+      ...makeConversation([
+        { id: 'u1', sender: 'User', role: 'user', content: 'Run the report', timestamp: 1, mainRunKey: 'old-run' },
+        { id: 'err', sender: 'system', role: 'system', content: 'Halted: 429 quota exceeded', timestamp: 2 },
+      ]),
+      assistantId: 'antigravity',
+      backendConversationId: 'old-session',
+    };
+    storeState.conversations = [conversation];
+    renderView();
+
+    await act(async () => {
+      const [errorPicker] = screen.getAllByRole('button', { name: 'Choose Codex' });
+      fireEvent.click(errorPicker);
+    });
+
+    expect(runAgentTurnMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userText: 'Run the report',
+        mainRun: { key: expect.not.stringMatching(/^old-run$/), resume: false },
+        conversation: expect.objectContaining({
+          assistantId: 'codex',
+          backendConversationId: undefined,
+          messages: expect.arrayContaining([
+            expect.objectContaining({
+              cliSwitch: { from: 'antigravity', to: 'codex' },
+            }),
+          ]),
+        }),
+      })
+    );
   });
 
   it('applies CEO created entities exactly once and renders the Created card with select links', async () => {

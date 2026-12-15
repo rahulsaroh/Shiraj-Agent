@@ -1014,3 +1014,21 @@ export class OrgStorageService {
 }
 
 export const orgStorageService = OrgStorageService.getInstance();
+
+export async function readAutoApproveMode(): Promise<'plan' | 'read_only' | 'yolo' | 'all' | 'none'> {
+  try {
+    const raw = await orgStorageService.loadData('aionui:org-auto-approve-permissions');
+    if (!raw) return 'none';
+    let mode: unknown = raw;
+    try {
+      mode = JSON.parse(raw);
+    } catch {
+      // Support values written before storage switched to JSON serialization.
+    }
+    if (mode === 'all' || mode === 'yolo' || mode === 'plan' || mode === 'read_only') return mode;
+    if (mode === true) return 'yolo';
+  } catch {
+    // Settings are best-effort; default is manual approval.
+  }
+  return 'none';
+}

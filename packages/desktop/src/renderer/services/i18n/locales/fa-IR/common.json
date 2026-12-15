@@ -331,6 +331,22 @@
     }
   },
   "orgStates": {
+    "treeMode": "درخت",
+    "networkMode": "شبکه",
+    "networkSearch": "جستجو در سازمان",
+    "reportingOff": "پنهان کردن روابط گزارش‌دهی",
+    "reportingOn": "نمایش روابط گزارش‌دهی",
+    "networkReset": "بازنشانی",
+    "networkCollapsed": "برای باز کردن گره، دوبار روی آن کلیک کنید",
+    "networkEmpty": "نتیجه‌ای یافت نشد",
+    "networkFilters": {
+      "all": "همه",
+      "department": "بخش‌ها",
+      "project": "پروژه‌ها",
+      "team": "تیم‌ها",
+      "member": "اعضا"
+    },
+    "networkKinds": { "ceo": "مدیرعامل", "department": "بخش", "project": "پروژه", "team": "تیم", "member": "عضو" },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",

@@ -331,6 +331,28 @@
     }
   },
   "orgStates": {
+    "treeMode": "Baum",
+    "networkMode": "Netzwerk",
+    "networkSearch": "Organisation durchsuchen",
+    "reportingOff": "Berichtslinien ausblenden",
+    "reportingOn": "Berichtslinien anzeigen",
+    "networkReset": "Zurücksetzen",
+    "networkCollapsed": "Knoten zum Erweitern doppelklicken",
+    "networkEmpty": "Keine Treffer",
+    "networkFilters": {
+      "all": "Alle",
+      "department": "Abteilungen",
+      "project": "Projekte",
+      "team": "Teams",
+      "member": "Teammitglieder"
+    },
+    "networkKinds": {
+      "ceo": "CEO",
+      "department": "Abteilung",
+      "project": "Projekt",
+      "team": "Team",
+      "member": "Teammitglied"
+    },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",

@@ -302,7 +302,8 @@ export type OrgQueuedTask = {
   createdAt: number;
 };
 
-export type AutoApprovePermissionsMode = 'off' | 'read_only' | 'all';
+/** Org/Workplace agent permission mode. `'all'` is the persisted legacy alias for `'yolo'`. */
+export type AutoApprovePermissionsMode = 'plan' | 'off' | 'read_only' | 'yolo' | 'all';
 
 type OrgStoreState = {
   activeScope: OrgScope;
@@ -590,8 +591,8 @@ function createInitialState(): OrgStoreState {
     })(),
     autoApprovePermissions: (() => {
       const loaded = loadStored<unknown>(STORAGE_KEYS.AUTO_APPROVE_PERMISSIONS, () => 'off');
-      if (loaded === true || loaded === 'all') return 'all';
-      if (loaded === 'read_only') return 'read_only';
+      if (loaded === true || loaded === 'all' || loaded === 'yolo') return 'yolo';
+      if (loaded === 'plan' || loaded === 'read_only') return loaded;
       return 'off';
     })(),
     autoResumeOnError: loadStored<boolean>(STORAGE_KEYS.AUTO_RESUME_ON_ERROR, () => false) === true,
@@ -1640,7 +1641,8 @@ async function applyPersistedSettings(): Promise<void> {
     patch.orgAgentTimeoutSeconds = Math.max(0, Math.min(3600, Math.round(timeout)));
   }
   const autoApprove = parseStored(autoApproveRaw);
-  if (autoApprove === true || autoApprove === 'all') patch.autoApprovePermissions = 'all';
+  if (autoApprove === true || autoApprove === 'all' || autoApprove === 'yolo') patch.autoApprovePermissions = 'yolo';
+  else if (autoApprove === 'plan') patch.autoApprovePermissions = 'plan';
   else if (autoApprove === 'read_only') patch.autoApprovePermissions = 'read_only';
   else if (autoApprove === 'off' || autoApprove === false) patch.autoApprovePermissions = 'off';
   const autoResume = parseStored(autoResumeRaw);
@@ -1804,6 +1806,14 @@ async function syncFromPersistentStore(): Promise<void> {
   } catch (err) {
     console.warn('[useOrgStore] Backend sync notice:', err);
   }
+}
+
+export function useYoloMode(): boolean {
+  const readYoloMode = () => {
+    const mode = getOrgStoreSnapshot().autoApprovePermissions;
+    return mode === 'yolo' || mode === 'all';
+  };
+  return useSyncExternalStore(subscribeToOrgStore, readYoloMode, readYoloMode);
 }
 
 export function useOrgStore() {
@@ -2033,6 +2043,8 @@ export function useOrgStore() {
     );
     const selected = globalState.selectedConversationId;
     const base = selected && !current.includes(selected) ? [selected] : current;
+    // At most 3 chats side by side (same cap as the conversation split view).
+    if (!base.includes(conversationId) && base.length >= 3) return;
     const next = base.includes(conversationId) ? base : [...base, conversationId];
     globalState = {
       ...globalState,
@@ -3176,7 +3188,8 @@ export function useOrgStore() {
   }, []);
 
   const setAutoApprovePermissions = useCallback((mode: boolean | AutoApprovePermissionsMode) => {
-    const finalMode: AutoApprovePermissionsMode = typeof mode === 'boolean' ? (mode ? 'all' : 'off') : mode;
+    const finalMode: AutoApprovePermissionsMode =
+      typeof mode === 'boolean' ? (mode ? 'yolo' : 'off') : mode === 'all' ? 'yolo' : mode;
     globalState = {
       ...globalState,
       autoApprovePermissions: finalMode,
@@ -3909,7 +3922,8 @@ export function setOrgAgentTimeoutSecondsInStore(seconds: number): void {
 }
 
 export function setAutoApprovePermissionsInStore(mode: boolean | AutoApprovePermissionsMode): void {
-  const finalMode: AutoApprovePermissionsMode = typeof mode === 'boolean' ? (mode ? 'all' : 'off') : mode;
+  const finalMode: AutoApprovePermissionsMode =
+    typeof mode === 'boolean' ? (mode ? 'yolo' : 'off') : mode === 'all' ? 'yolo' : mode;
   globalState = {
     ...globalState,
     autoApprovePermissions: finalMode,
