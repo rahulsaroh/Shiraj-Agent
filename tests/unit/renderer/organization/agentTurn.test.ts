@@ -7,7 +7,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import type { OrgConversation, OrgHierarchy, OrgProject } from '@/types/organization';
 import { org } from '@/common/adapter/ipcBridge';
-import { applyCliSwitch, runAgentTurn } from '@/renderer/pages/organization/utils/agentTurn';
+import { applyCliSwitch, runAgentTurn, buildHistoryFallback } from '@/renderer/pages/organization/utils/agentTurn';
 
 type RunDirectiveResult = Awaited<ReturnType<typeof org.runDirective>>;
 
@@ -281,7 +281,7 @@ describe('runAgentTurn', () => {
         assistantModel: { modelId: 'codex-model' },
         assistantThoughtLevel: 'high',
         backendConversationId: undefined,
-        directive: expect.stringMatching(/Previous conversation:[\s\S]*Plan the migration[\s\S]*Draft plan ready/),
+        historyFallback: expect.stringMatching(/Plan the migration[\s\S]*Draft plan ready/),
       })
     );
     expect(resumeSpy).not.toHaveBeenCalled();
@@ -384,5 +384,34 @@ describe('runAgentTurn', () => {
     expect(runDirectiveSpy).toHaveBeenCalledWith(
       expect.objectContaining({ targetType: 'department_head', backendConversationId: 'backend-dh-1' })
     );
+  });
+});
+
+describe('buildHistoryFallback', () => {
+  const msg = (id: string, role: 'user' | 'assistant' | 'ceo' | 'system', content: string) =>
+    ({ id, role, content, timestamp: 1 }) as never;
+
+  it('excludes the current message by id and last-index fallback', () => {
+    const messages = [msg('a', 'ceo', 'say flip 2'), msg('b', 'user', 'current'), msg('c', 'user', 'last')];
+    expect(buildHistoryFallback(messages, 'CEO', 'b')).toBe('CEO: say flip 2\n\nUser: last');
+    expect(buildHistoryFallback(messages, 'CEO')).toBe('CEO: say flip 2\n\nUser: current');
+  });
+
+  it('drops system and empty messages while retaining conversation roles', () => {
+    const messages = [
+      msg('a', 'system', 'private'),
+      msg('b', 'user', ' '),
+      msg('c', 'assistant', 'answer'),
+      msg('d', 'user', 'current'),
+    ];
+    expect(buildHistoryFallback(messages, 'CEO', 'd')).toBe('CEO: answer');
+  });
+
+  it('bounds message count and length', () => {
+    const messages = Array.from({ length: 32 }, (_, i) => msg(String(i), 'user', 'x'.repeat(2_100)));
+    const history = buildHistoryFallback(messages, 'CEO');
+    expect(history).toHaveLength(24_000);
+    expect(history).not.toContain('x'.repeat(2_001));
+    expect(messages).toHaveLength(32);
   });
 });

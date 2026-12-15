@@ -101,7 +101,7 @@ export function isResumeOrRetryPrompt(text: string): boolean {
 /**
  * Pins (or clears) a thread's CLI override. Any change to the pin invalidates
  * the backend session so the next turn starts fresh on the new CLI; local
- * history is re-sent by runAgentTurn whenever backendConversationId is empty.
+ * history fallback is always supplied by runAgentTurn; main uses it only for a fresh session.
  * A visible system divider records mid-chat switches (never injected into the
  * model prompt, since history replay only forwards user/assistant messages).
  */
@@ -269,6 +269,23 @@ export function mergeOrgToolFrame(frame: IResponseMessage, messages: ToolMessage
   return composeMessage(message, [...messages]) as ToolMessage[];
 }
 
+/** Bounded transcript used only when main must start a fresh backend conversation. */
+export function buildHistoryFallback(
+  messages: OrgConversationMessage[],
+  agentName: string,
+  currentMessageId?: string
+): string {
+  return messages
+    .filter((message, index, all) => {
+      const isCurrent = currentMessageId ? message.id === currentMessageId : index === all.length - 1;
+      return !isCurrent && ['user', 'assistant', 'ceo'].includes(message.role) && Boolean(message.content?.trim());
+    })
+    .slice(-30)
+    .map((message) => `${message.role === 'user' ? 'User' : agentName}: ${message.content.slice(0, 2_000)}`)
+    .join('\n\n')
+    .slice(-24_000);
+}
+
 export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
   const { target, userText, files, agent, systemContext, conversation, isCeo, onNodeStatusUpdate, signal } = options;
 
@@ -334,21 +351,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
       // Prior local history is only needed when there is no reused backend
       // conversation (the backend then owns continuity). Main builds the
       // directory/handbook/knowledge context itself from SQLite.
-      const priorMessages = !conversation?.backendConversationId
-        ? (conversation?.messages ?? [])
-            .filter((message, index, messages) => {
-              const isCurrent = options.userMessageId
-                ? message.id === options.userMessageId
-                : index === messages.length - 1;
-              return !isCurrent && (message.role === 'user' || message.role === 'assistant' || message.role === 'ceo');
-            })
-            .slice(-30)
-        : [];
-      const conversationHistory = priorMessages
-        .map((message) => `${message.role === 'user' ? 'User' : agent.name}: ${message.content}`)
-        .join('\n\n')
-        .slice(-24_000);
-
+      const historyFallback = buildHistoryFallback(conversation?.messages ?? [], agent.name, options.userMessageId);
       const promptBlocks = [
         systemContext,
         conversation?.mode === 'organization'
@@ -357,7 +360,6 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
         isCeo
           ? 'For department relocation use move_department, for consolidating departments use merge_departments, and for moving existing projects or teams between departments use transfer_project or transfer_team. If the user asks to resume a department move, call move_department with resume: true. The desktop resumes its saved move and any unfinished workspace updates.'
           : '',
-        conversationHistory ? `Previous conversation:\n${conversationHistory}` : '',
         effectiveUserText,
       ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
 
@@ -413,6 +415,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
                 }))
               : undefined,
             systemPrompt: buildRoleSystemPrompt(options),
+            historyFallback: historyFallback || undefined,
             idempotencyKey,
           });
 

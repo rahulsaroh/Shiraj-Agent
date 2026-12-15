@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { buildHistoryFallback } from '../utils/agentTurn';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { Drawer, Button, Tag, Tabs, Input, Message, Select, Spin } from '@arco-design/web-react';
 import {
@@ -568,6 +569,8 @@ export const OrgInspectorDrawer: React.FC<OrgInspectorDrawerProps> = ({
         targetId: agent.id,
         backendConversationId:
           activeConversation?.targetAgentId === agent.id ? activeConversation?.backendConversationId : undefined,
+        historyFallback:
+          buildHistoryFallback([...existingMessages, userMessage], agent.name, userMessage.id) || undefined,
         idempotencyKey: `inspector-${targetConvId}-${Date.now()}`,
       });
       if (!runResult.success) throw new Error(runResult.summary || 'Directive execution failed.');
