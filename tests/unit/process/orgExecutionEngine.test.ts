@@ -428,9 +428,11 @@ describe('OrgExecutionEngine', () => {
     { resumed: false, busy: false, assistantId: 'pinned-codex', thoughtLevel: 'medium' },
     { resumed: true, busy: false, assistantId: undefined },
     { resumed: true, busy: true, assistantId: undefined },
+    { resumed: false, busy: false, assistantId: undefined, probeStatus: 500 },
+    { resumed: false, busy: false, assistantId: undefined, probeStatus: 404 },
   ])(
-    'dispatches a scoped turn with a durable checkpoint ($resumed, busy: $busy, CLI: $assistantId)',
-    async ({ resumed, busy, assistantId, modelId, thoughtLevel }) => {
+    'dispatches a scoped turn with a durable checkpoint ($resumed, busy: $busy, CLI: $assistantId, probe: $probeStatus)',
+    async ({ resumed, busy, assistantId, modelId, thoughtLevel, probeStatus }) => {
       const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue(null);
       const updateRun = vi.spyOn(orgRunManager, 'updateRun').mockResolvedValue(true);
       if (resumed) {
@@ -555,7 +557,11 @@ describe('OrgExecutionEngine', () => {
           if (assistantId) expect(body.extra.current_model_id).toBe(modelId);
           return Response.json({ data: { id: 'conversation-1' } });
         }
+        if (method === 'GET' && url.endsWith('/api/conversations/conversation-1') && probeStatus) {
+          return Response.json({}, { status: probeStatus });
+        }
         if (method === 'POST' && url.includes('/messages')) {
+          expect(url).toContain('/api/conversations/conversation-1/messages');
           expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
             status: 'running',
             resultPayload: expect.stringContaining('"stage":"dispatching"'),
@@ -582,6 +588,7 @@ describe('OrgExecutionEngine', () => {
             runId: 'bound-project',
             projectId: 'project-1',
             assistantId,
+            backendConversationId: probeStatus ? 'conversation-1' : undefined,
             assistantModel: modelId ? { modelId } : undefined,
             assistantThoughtLevel: thoughtLevel,
             directive: 'Analyze',
@@ -589,9 +596,9 @@ describe('OrgExecutionEngine', () => {
             signal: new AbortController().signal,
           })
         ).resolves.toMatchObject({ success: true, summary: 'Answer' });
-        expect(createCalls).toBe(resumed ? 0 : 1);
+        expect(createCalls).toBe(resumed || probeStatus === 500 ? 0 : 1);
         // assistants + providers (+ conversation create when fresh) + message dispatch
-        expect(request).toHaveBeenCalledTimes((resumed ? 3 : 4) + Number(busy));
+        expect(request).toHaveBeenCalledTimes(3 + createCalls + Number(busy) + Number(Boolean(probeStatus)));
         expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
           status: 'running',
           resultPayload: expect.stringContaining('"turnId":"turn-1"'),
