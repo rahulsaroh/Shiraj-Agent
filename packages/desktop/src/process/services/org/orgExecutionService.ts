@@ -34,7 +34,7 @@ import { enforceModelCallBudget } from './orgBudgetGuard';
 import {
   frameText,
   frameTurnId,
-  readCoreConversation,
+  probeCoreConversation,
   reconcileAcknowledgedTurn,
   reconcileDispatchingTurn,
   type DispatchCheckpoint,
@@ -830,9 +830,15 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
     conversationId = prior.conversationId;
   }
   if (conversationId && !prior) {
-    // Reused backend conversation: verify it still exists, else recreate below.
-    const existing = await readCoreConversation(conversationId);
-    if (!existing) conversationId = undefined;
+    // Reused backend conversation: drop it ONLY when the backend definitively says it is gone.
+    // 'unknown' (timeout, 5xx, port not ready) keeps the session so history is not lost.
+    const probe = await probeCoreConversation(conversationId);
+    if (probe === 'missing') {
+      logger.warn(
+        `[orgExecution] backend conversation ${conversationId} is gone; starting a new one (history fallback will be used)`
+      );
+      conversationId = undefined;
+    }
   }
 
   const directoryBlock = await buildDirectoryBlock(resolved);

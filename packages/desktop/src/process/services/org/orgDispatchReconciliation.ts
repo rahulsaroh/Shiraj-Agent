@@ -11,7 +11,7 @@
  * Extracted from orgExecutionService (Phase R2 file-size split).
  */
 
-import { getOrgBackendPort, orgBackendJson as backendJson } from './orgBackendClient';
+import { getOrgBackendPort, orgBackendFetch, orgBackendJson as backendJson } from './orgBackendClient';
 
 const RECONCILE_POLL_TIMEOUT_MS = 120_000;
 export function frameText(frame: Record<string, unknown>): string {
@@ -23,6 +23,25 @@ export function frameText(frame: Record<string, unknown>): string {
   if (typeof data?.text === 'string' && data.text) return data.text;
   return '';
 }
+export type CoreConversationProbe = 'exists' | 'missing' | 'unknown';
+
+/**
+ * Cheap existence check for a reusable backend conversation. Only a definitive
+ * "not found" counts as missing. Timeouts, 5xx, a backend that is not ready yet,
+ * or a long history must NEVER cause the session to be dropped.
+ */
+export async function probeCoreConversation(conversationId: string): Promise<CoreConversationProbe> {
+  if (!getOrgBackendPort()) return 'unknown';
+  try {
+    const response = await orgBackendFetch(`/api/conversations/${encodeURIComponent(conversationId)}`);
+    if (response.ok) return 'exists';
+    if (response.status === 404 || response.status === 410) return 'missing';
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 export type DispatchCheckpoint = {
   stage: 'prepared' | 'dispatching' | 'acknowledged' | 'finished';
   conversationId: string;
