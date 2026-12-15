@@ -110,7 +110,8 @@ vi.mock('@/renderer/pages/organization/components/AddAssistantFromCatalogModal',
   AddAssistantFromCatalogModal: () => null,
 }));
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...((await importOriginal()) as typeof import('react-i18next')),
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => String(opts?.defaultValue || key),
   }),

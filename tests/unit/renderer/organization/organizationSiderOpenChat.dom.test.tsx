@@ -38,7 +38,8 @@ vi.mock('@/renderer/pages/organization/store/useOrgTelemetryStore', () => ({
   initTelemetryBridge: vi.fn(),
 }));
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...((await importOriginal()) as typeof import('react-i18next')),
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) =>
       String(opts?.defaultValue || key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(opts?.[name] ?? '')),

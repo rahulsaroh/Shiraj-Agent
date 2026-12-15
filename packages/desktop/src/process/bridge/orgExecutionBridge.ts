@@ -37,7 +37,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function parseRunDirectiveParams(params: unknown): OrgEngineContext | null {
+export function parseRunDirectiveParams(params: unknown): OrgEngineContext | null {
   if (!isRecord(params)) return null;
   const { directive, fromNodeId, toNodeId, idempotencyKey } = params;
   if (typeof directive !== 'string' || !directive.trim() || directive.length > 10000) return null;
