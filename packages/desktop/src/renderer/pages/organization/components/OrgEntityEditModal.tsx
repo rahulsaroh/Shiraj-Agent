@@ -17,7 +17,7 @@ import {
   type OrgTeamNode,
 } from '@/types/organization';
 import { applyMergeDepartments, flattenTeams, getTeamSubtreeHeight, isTeamDescendant } from '../utils/orgCoherence';
-import type { Assistant } from '@/common/types/agent/assistantTypes';
+import { assistantRuntimeKey, type Assistant } from '@/common/types/agent/assistantTypes';
 import { ipcBridge } from '@/common';
 import { useOrgStore } from '../store/useOrgStore';
 import { WorkspaceFolderSelect } from '@renderer/components/workspace';
@@ -82,6 +82,8 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
   const [description, setDescription] = useState('');
   const [headName, setHeadName] = useState('');
   const [headPrompt, setHeadPrompt] = useState('');
+  const [headCliBackend, setHeadCliBackend] = useState('');
+  const [headAssistantId, setHeadAssistantId] = useState('');
   const [hrName, setHrName] = useState('');
   const [memberName, setMemberName] = useState('');
   const [memberRole, setMemberRole] = useState('');
@@ -197,6 +199,30 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     [hierarchy.departments, members]
   );
 
+  const cliOptions = useMemo(() => {
+    const enabled = (assistants ?? []).filter((a) => a.enabled !== false && a.team_selectable !== false);
+    const cliOnly = enabled.filter((a) => a.source === 'generated');
+    const source = cliOnly.length > 0 ? cliOnly : enabled;
+    const seen = new Set<string>();
+    const options: Array<{ label: string; value: string; assistantId: string }> = [];
+    for (const assistant of source) {
+      const backend = assistantRuntimeKey(assistant);
+      if (seen.has(backend)) continue;
+      seen.add(backend);
+      options.push({
+        label: `${assistant.name} (${backend})`,
+        value: backend,
+        assistantId: assistant.id,
+      });
+    }
+    return options;
+  }, [assistants]);
+
+  const resolveCliAssistantId = useCallback(
+    (backend: string) => cliOptions.find((opt) => opt.value === backend)?.assistantId,
+    [cliOptions]
+  );
+
   const assistantOptions = useMemo(() => {
     const list = (assistants ?? [])
       .filter((a) => a.enabled !== false && a.team_selectable !== false)
@@ -244,6 +270,8 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setDescription(dept.description ?? '');
       setHeadName(dept.departmentCeoAgent.name);
       setHeadPrompt(dept.departmentCeoAgent.title ?? '');
+      setHeadCliBackend(dept.departmentCeoAgent.assistant_backend ?? '');
+      setHeadAssistantId(dept.departmentCeoAgent.linkedAssistantId ?? '');
       setModelId(dept.departmentCeoAgent.model?.modelId ?? '');
       setParentDeptId(dept.parentDepartmentId ?? '');
       setFolderPath(dept.workspacePath ?? '');
@@ -255,6 +283,8 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setTeamParentId(team.parentTeamId ?? '');
       setHeadName(team.teamLeadAgent.name);
       setHeadPrompt(team.teamLeadAgent.title ?? '');
+      setHeadCliBackend(team.teamLeadAgent.assistant_backend ?? '');
+      setHeadAssistantId(team.teamLeadAgent.linkedAssistantId ?? '');
       setModelId(team.teamLeadAgent.model?.modelId ?? '');
       setHrName(team.hrCoordinatorAgent?.name ?? '');
       setFolderPath(team.workspacePath ?? '');
@@ -357,6 +387,8 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           ...dept.departmentCeoAgent,
           name: headName.trim() || dept.departmentCeoAgent.name,
           title: headPrompt.trim() || dept.departmentCeoAgent.title,
+          assistant_backend: headCliBackend.trim() || undefined,
+          linkedAssistantId: headAssistantId || resolveCliAssistantId(headCliBackend.trim()) || undefined,
           model: trimmedModelId
             ? {
                 modelId: trimmedModelId,
@@ -389,6 +421,8 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           ...team.teamLeadAgent,
           name: headName.trim() || team.teamLeadAgent.name,
           title: headPrompt.trim() || team.teamLeadAgent.title,
+          assistant_backend: headCliBackend.trim() || undefined,
+          linkedAssistantId: headAssistantId || resolveCliAssistantId(headCliBackend.trim()) || undefined,
           model: modelId.trim() ? { modelId: modelId.trim() } : team.teamLeadAgent.model,
         },
         ...(team.hrCoordinatorAgent
@@ -742,6 +776,28 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 <Input.TextArea value={headPrompt} onChange={setHeadPrompt} rows={2} />
               </div>
               <div className='flex flex-col gap-4px'>
+                <span className='text-xs text-t-secondary'>
+                  {t('team.organization.assignedCli', { defaultValue: 'Assigned CLI' })}
+                </span>
+                <Select
+                  value={headCliBackend || undefined}
+                  onChange={(val) => {
+                    const nextBackend = val ?? '';
+                    setHeadCliBackend(nextBackend);
+                    setHeadAssistantId(nextBackend ? (resolveCliAssistantId(nextBackend) ?? '') : '');
+                  }}
+                  allowClear
+                  showSearch
+                  placeholder={t('team.organization.defaultCli', { defaultValue: 'Agent default' })}
+                >
+                  {cliOptions.map((opt) => (
+                    <Select.Option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </div>
+              <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>Assigned AI Bot Model</span>
                 <Select
                   value={modelId || undefined}
@@ -977,6 +1033,28 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 <Input.TextArea value={headPrompt} onChange={setHeadPrompt} rows={2} />
               </div>
               <div className='flex flex-col gap-4px'>
+                <span className='text-xs text-t-secondary'>
+                  {t('team.organization.assignedCli', { defaultValue: 'Assigned CLI' })}
+                </span>
+                <Select
+                  value={headCliBackend || undefined}
+                  onChange={(val) => {
+                    const nextBackend = val ?? '';
+                    setHeadCliBackend(nextBackend);
+                    setHeadAssistantId(nextBackend ? (resolveCliAssistantId(nextBackend) ?? '') : '');
+                  }}
+                  allowClear
+                  showSearch
+                  placeholder={t('team.organization.defaultCli', { defaultValue: 'Agent default' })}
+                >
+                  {cliOptions.map((opt) => (
+                    <Select.Option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </div>
+              <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>Assigned AI Bot Model (from App Settings)</span>
                 <Select value={modelId} onChange={setModelId} showSearch placeholder='Select AI model'>
                   {configuredModelOptions.map((opt) => (
@@ -1085,8 +1163,29 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 </Select>
               </div>
               <div className='flex flex-col gap-4px'>
-                <span className='text-xs text-t-secondary'>MCP Tools / Backend</span>
-                <Input value={memberMcp} onChange={setMemberMcp} placeholder='e.g. acp, filesystem, ...' />
+                <span className='text-xs text-t-secondary'>
+                  {t('team.organization.assignedCli', { defaultValue: 'Assigned CLI' })}
+                </span>
+                <Select
+                  value={memberMcp || undefined}
+                  onChange={(val) => {
+                    const nextBackend = val ?? '';
+                    setMemberMcp(nextBackend);
+                    if (nextBackend) {
+                      const matchedAssistantId = resolveCliAssistantId(nextBackend);
+                      if (matchedAssistantId) setMemberAssistantId(matchedAssistantId);
+                    }
+                  }}
+                  allowClear
+                  showSearch
+                  placeholder={t('team.organization.defaultCli', { defaultValue: 'Agent default' })}
+                >
+                  {cliOptions.map((opt) => (
+                    <Select.Option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
+                </Select>
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>Shared Departments</span>

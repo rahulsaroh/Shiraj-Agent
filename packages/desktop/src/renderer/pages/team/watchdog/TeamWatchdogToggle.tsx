@@ -100,11 +100,10 @@ export const TeamWatchdogToggle: React.FC<TeamWatchdogToggleProps> = ({
           status={isMonitoring ? 'success' : 'default'}
           loading={isRecovering}
           icon={<Shield theme={isEnabled ? 'filled' : 'outline'} size='14' />}
+          aria-label={buttonText}
           className={isMonitoring ? 'shadow-sm' : undefined}
           data-testid='team-watchdog-toggle'
-        >
-          {buttonText}
-        </Button>
+        />
       </Tooltip>
     </Dropdown>
   );

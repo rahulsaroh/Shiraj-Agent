@@ -1,5 +1,16 @@
 import { Button, Dropdown, Menu, Message, Modal, Spin, Tag, Tooltip } from '@arco-design/web-react';
-import { FullScreen, Left, MoreOne, NetworkTree, OffScreen, Peoples, Plus, Right, Finance } from '@icon-park/react';
+import {
+  FullScreen,
+  Left,
+  MoreOne,
+  NetworkTree,
+  OffScreen,
+  Peoples,
+  Plus,
+  Right,
+  Finance,
+  Workbench,
+} from '@icon-park/react';
 import { getSpendToday, formatCost } from '@/common/costs';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -63,6 +74,7 @@ type Props = {
   team: TTeam;
   onNewChat?: () => void;
   onChatPromptSent?: (input: string) => void;
+  headerExtra?: React.ReactNode;
 };
 
 const NON_ACP_BACKENDS = new Set(['aionrs', 'openclaw-gateway', 'nanobot', 'remote']);
@@ -76,6 +88,7 @@ type TeamPageContentProps = {
   team: TTeam;
   onNewChat?: () => void;
   onChatPromptSent?: (input: string) => void;
+  headerExtra?: React.ReactNode;
   onRenameTeam: (new_name: string) => Promise<boolean>;
   warmupPhase: TeamWarmupPhase;
   warmupRuntimeStatus: Map<string, TeamWarmupMemberState>;
@@ -532,6 +545,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   team,
   onNewChat,
   onChatPromptSent,
+  headerExtra,
   onRenameTeam,
   warmupPhase,
   warmupRuntimeStatus,
@@ -985,6 +999,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                   isRecovering={watchdog.isRecovering}
                 />
               )}
+              {headerExtra}
               <Tooltip content={t('conversation.browser.title', 'Browser')} position='bottom'>
                 <Button
                   size='small'
@@ -1000,37 +1015,40 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                 >
                   <Button
                     size='small'
+                    type='secondary'
                     icon={<NetworkTree theme='outline' size='14' />}
+                    aria-label={t('team.sider.moveToOrg', { defaultValue: 'Move to Organization' })}
                     onClick={() => setIsMoveToOrgVisible(true)}
                     data-testid='team-header-move-to-org-btn'
-                  >
-                    {t('team.sider.moveToOrgShort', { defaultValue: 'Move to Org' })}
-                  </Button>
+                  />
                 </Tooltip>
               )}
               {!isWorkplaceTeam && (
-                <Button
-                  size='small'
-                  onClick={() =>
-                    Modal.confirm({
-                      title: t('team.moveToWorkplace'),
-                      content: t('team.moveToWorkplacePrompt'),
-                      onOk: async () => {
-                        try {
-                          await moveOrganizationTeamToWorkplace(team.id, selectedProjectId ?? undefined);
-                          await Promise.all([mutateTeams(), globalMutate('team/' + team.id)]);
-                          navigate('/team/' + team.id);
-                        } catch (error) {
-                          console.error('[TeamPage] Workplace transfer failed:', error);
-                          Message.error(t('team.moveToWorkplaceFailed'));
-                          throw error;
-                        }
-                      },
-                    })
-                  }
-                >
-                  {t('team.moveToWorkplace')}
-                </Button>
+                <Tooltip content={t('team.moveToWorkplace')} position='bottom'>
+                  <Button
+                    size='small'
+                    type='secondary'
+                    icon={<Workbench theme='outline' size='14' />}
+                    aria-label={t('team.moveToWorkplace')}
+                    onClick={() =>
+                      Modal.confirm({
+                        title: t('team.moveToWorkplace'),
+                        content: t('team.moveToWorkplacePrompt'),
+                        onOk: async () => {
+                          try {
+                            await moveOrganizationTeamToWorkplace(team.id, selectedProjectId ?? undefined);
+                            await Promise.all([mutateTeams(), globalMutate('team/' + team.id)]);
+                            navigate('/team/' + team.id);
+                          } catch (error) {
+                            console.error('[TeamPage] Workplace transfer failed:', error);
+                            Message.error(t('team.moveToWorkplaceFailed'));
+                            throw error;
+                          }
+                        },
+                      })
+                    }
+                  />
+                </Tooltip>
               )}
               {onNewChat ? (
                 <Button type='text' size='small' icon={<Plus />} onClick={onNewChat}>
@@ -1265,7 +1283,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     </TeamPermissionProvider>
   );
 };
-const TeamPage: React.FC<Props> = ({ team, onNewChat, onChatPromptSent }) => {
+const TeamPage: React.FC<Props> = ({ team, onNewChat, onChatPromptSent, headerExtra }) => {
   const { t } = useTranslation();
   const { phase: warmupPhase, runtimeStatus: warmupRuntimeStatus, retry: retryWarmup } = useTeamWarmup(team.id);
   const { statusMap, membershipMutationBusy, addAssistant, renameAssistant, removeAssistant, mutateTeam } =
@@ -1335,6 +1353,7 @@ const TeamPage: React.FC<Props> = ({ team, onNewChat, onChatPromptSent }) => {
         team={team}
         onNewChat={onNewChat}
         onChatPromptSent={onChatPromptSent}
+        headerExtra={headerExtra}
         onRenameTeam={handleRenameTeam}
         warmupPhase={warmupPhase}
         warmupRuntimeStatus={warmupRuntimeStatus}

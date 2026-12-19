@@ -6,8 +6,8 @@
 
 import React, { useMemo, useState } from 'react';
 import useSWR from 'swr';
-import { Button, Message } from '@arco-design/web-react';
-import { CloseSmall, Github, Plus } from '@icon-park/react';
+import { Button, Message, Tooltip } from '@arco-design/web-react';
+import { CloseSmall, Github, Plus, Robot } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import { ipcBridge } from '@/common';
@@ -22,6 +22,7 @@ import {
 } from '@/renderer/components/chat/chatError';
 import { OrgCommandCenter } from './commandCenter';
 import { OrgMasterFolderModal } from './components/OrgMasterFolderModal';
+import { OrgParallelTeamModal, type ParallelTeamRosterMember } from './components/teamChat/OrgParallelTeamModal';
 import { OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states';
 import { useOrgStore } from './store/useOrgStore';
 import { initTelemetryBridge } from './store/useOrgTelemetryStore';
@@ -70,7 +71,13 @@ export const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ co
     );
   }
   if (teamError) {
-    return <OrgErrorState message={t('team.organization.openChatFailed')} onRetry={() => void retryTeam()} />;
+    const errorMessage = teamError instanceof Error ? teamError.message : String(teamError);
+    return (
+      <OrgErrorState
+        message={t('team.organization.openChatFailed', { error: errorMessage })}
+        onRetry={() => void retryTeam()}
+      />
+    );
   }
   return <OrgLoadingState />;
 };
@@ -93,12 +100,18 @@ export const OrganizationPage: React.FC = () => {
     setSelectedConversationId,
     closeOpenConversation,
     recordTeamChatPrompt,
+    openProjectTeamChat,
+    openDepartmentTeamChat,
+    updateMember = () => {},
+    updateTeamMember = () => {},
+    updateDepartment = async () => {},
     consultRepoTeamInProject,
     openChatError,
     clearOpenChatError,
   } = useOrgStore();
   const { t } = useTranslation();
   const [consultingRepoTeamId, setConsultingRepoTeamId] = useState<string | null>(null);
+  const [assignClisVisible, setAssignClisVisible] = useState(false);
   const selectedChat = conversations.find((chat) => chat.id === selectedConversationId);
   const orgTeam = hierarchy.departments
     .flatMap((department) => flattenTeams(department.teams))
@@ -369,14 +382,139 @@ export const OrganizationPage: React.FC = () => {
                   <TeamPage
                     key={backendTeam.id}
                     team={backendTeam}
+                    headerExtra={
+                      activeProject || orgDepartment ? (
+                        <Tooltip
+                          content={t('team.organization.assignClisButton', { defaultValue: 'Assign CLIs' })}
+                          position='bottom'
+                        >
+                          <Button
+                            size='small'
+                            type='secondary'
+                            icon={<Robot size={14} theme='outline' />}
+                            aria-label={t('team.organization.assignClisButton', { defaultValue: 'Assign CLIs' })}
+                            onClick={() => setAssignClisVisible(true)}
+                          />
+                        </Tooltip>
+                      ) : undefined
+                    }
                     onChatPromptSent={
                       selectedChat ? (input) => recordTeamChatPrompt(selectedChat.id, input) : undefined
                     }
                   />
                 </div>
+                {(activeProject || orgDepartment) && (
+                  <OrgParallelTeamModal
+                    visible={assignClisVisible}
+                    title={activeProject?.name || orgDepartment?.name || backendTeam.name}
+                    roster={backendTeam.assistants.map((slot): ParallelTeamRosterMember => {
+                      const normName = slot.assistant_name.trim().toLowerCase();
+                      const dept = activeProject
+                        ? hierarchy.departments.find((d) => d.id === activeProject.departmentId)
+                        : orgDepartment;
+                      const deptTeams = dept ? flattenTeams(dept.teams) : [];
+                      let matchedMember = members.find((m) => m.name.trim().toLowerCase() === normName);
+                      let matchedTeamId = matchedMember?.assignedTeamIds?.[0];
+                      if (!matchedMember) {
+                        for (const team of deptTeams) {
+                          const spec = (team.specialistMembers ?? []).find(
+                            (m) => m.name.trim().toLowerCase() === normName
+                          );
+                          if (spec) {
+                            matchedMember = spec;
+                            matchedTeamId = team.id;
+                            break;
+                          }
+                          if (team.teamLeadAgent?.name.trim().toLowerCase() === normName) {
+                            matchedMember = team.teamLeadAgent;
+                            matchedTeamId = team.id;
+                            break;
+                          }
+                        }
+                      }
+                      if (!matchedMember && dept?.departmentCeoAgent?.name.trim().toLowerCase() === normName) {
+                        matchedMember = dept.departmentCeoAgent;
+                      }
+                      return {
+                        id: matchedMember?.id || slot.slot_id,
+                        name: slot.assistant_name,
+                        roleLabel:
+                          slot.role === 'leader' ? 'Leader' : matchedMember?.title || matchedMember?.role || 'Teammate',
+                        isLeader: slot.role === 'leader',
+                        teamId: matchedTeamId,
+                        member: matchedMember,
+                        defaultAssistantId: matchedMember?.linkedAssistantId || slot.assistant_id,
+                        defaultBackend: matchedMember?.assistant_backend || slot.assistant_backend,
+                      };
+                    })}
+                    hasExistingBackendTeam
+                    onCancel={() => setAssignClisVisible(false)}
+                    onConfirm={async ({ cliOverrides, startFresh, assignments }) => {
+                      try {
+                        const dept = activeProject
+                          ? hierarchy.departments.find((d) => d.id === activeProject.departmentId)
+                          : orgDepartment;
+                        for (const item of assignments) {
+                          if (item.teamId) {
+                            updateTeamMember(item.teamId, item.id, {
+                              linkedAssistantId: item.assistantId,
+                              assistant_backend: item.backend,
+                            });
+                          }
+                          updateMember(item.id, {
+                            linkedAssistantId: item.assistantId,
+                            assistant_backend: item.backend,
+                          });
+                          if (item.isLeader && dept && dept.departmentCeoAgent.id === item.id) {
+                            await updateDepartment(dept.id, {
+                              departmentCeoAgent: {
+                                ...dept.departmentCeoAgent,
+                                linkedAssistantId: item.assistantId,
+                                assistant_backend: item.backend,
+                              },
+                            });
+                          }
+                        }
+                        if (activeProject) {
+                          await openProjectTeamChat(activeProject.id, startFresh, cliOverrides);
+                        } else if (orgDepartment) {
+                          await openDepartmentTeamChat(orgDepartment.id, startFresh, cliOverrides);
+                        }
+                        setAssignClisVisible(false);
+                        await retryTeam();
+                      } catch (err: unknown) {
+                        Message.error(
+                          t('team.organization.openChatFailed', {
+                            defaultValue: 'Failed to open team chat: {{error}}',
+                            error: err instanceof Error ? err.message : String(err),
+                          })
+                        );
+                      }
+                    }}
+                  />
+                )}
               </div>
             ) : activeBackendTeamId && teamError ? (
-              <OrgErrorState message={t('team.organization.openChatFailed')} onRetry={() => void retryTeam()} />
+              <OrgErrorState
+                message={t('team.organization.openChatFailed', {
+                  error: teamError instanceof Error ? teamError.message : String(teamError),
+                })}
+                onRetry={() => {
+                  if (activeProject) {
+                    void openProjectTeamChat(activeProject.id)
+                      .then(() => retryTeam())
+                      .catch((err: unknown) => {
+                        Message.error(
+                          t('team.organization.openChatFailed', {
+                            error: err instanceof Error ? err.message : String(err),
+                          })
+                        );
+                      });
+                    return;
+                  }
+                  void retryTeam();
+                }}
+              />
             ) : activeBackendTeamId ? (
               <OrgLoadingState />
             ) : (

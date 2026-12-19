@@ -76,6 +76,8 @@ import { OrgProposalCard, type StructureProposalData } from './OrgProposalCard';
 import { OrgTeamChatHeader } from './teamChat/OrgTeamChatHeader';
 import { OrgTeamChatSlot } from './teamChat/OrgTeamChatSlot';
 import { OrgChatHistoryPopover } from './teamChat/OrgChatHistoryPopover';
+import { OrgParallelTeamModal, type ParallelTeamRosterMember } from './teamChat/OrgParallelTeamModal';
+import { flattenTeams } from '../utils/orgCoherence';
 import OrgDirectReportRoster from './OrgDirectReportRoster';
 import teamChatStyles from './teamChat/TeamChat.module.css';
 import type { OrgTeamChatViewMode } from './teamChat/types';
@@ -193,6 +195,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     activeScope,
     selectedConversationId,
     selectedTeamId,
+    members = [],
     openConversationIds = [],
     orgViewMode,
     setSelectedConversationId,
@@ -210,6 +213,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     updateNodeStatus,
     touchNodeActivity,
     updateAgentModel,
+    updateMember = () => {},
+    updateTeamMember = () => {},
+    updateDepartment = async () => {},
     updateRootCeo,
     openDirectReportPane = () => ({ ok: false }),
     openProjectTeamChat,
@@ -231,6 +237,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const [permissionQueue, setPermissionQueue] = useState<OrgPermissionRequest[]>([]);
   const [editingMember, setEditingMember] = useState<OrgAgentMember | null>(null);
   const [editingDepartment, setEditingDepartment] = useState<OrgDepartmentNode | null>(null);
+  const [parallelLaunchTarget, setParallelLaunchTarget] = useState<'project' | 'department' | null>(null);
   const [knowledgeMember, setKnowledgeMember] = useState<OrgAgentMember | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -2638,16 +2645,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                   size='small'
                   type='primary'
                   icon={<Peoples size={13} theme='outline' />}
-                  onClick={() => {
-                    void openProjectTeamChat(activeProject.id).catch((err: unknown) => {
-                      Message.error(
-                        t('team.organization.openChatFailed', {
-                          defaultValue: 'Failed to open team chat: {{error}}',
-                          error: err instanceof Error ? err.message : String(err),
-                        })
-                      );
-                    });
-                  }}
+                  onClick={() => setParallelLaunchTarget('project')}
                   className='!rounded-8px !text-xs'
                 >
                   {t('team.organization.parallelTeamMode', { defaultValue: 'Parallel Team Mode' })}
@@ -2669,16 +2667,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     size='small'
                     type='primary'
                     icon={<Peoples size={13} theme='outline' />}
-                    onClick={() => {
-                      void openDepartmentTeamChat(activeDept.id).catch((err: unknown) => {
-                        Message.error(
-                          t('team.organization.openChatFailed', {
-                            defaultValue: 'Failed to open team chat: {{error}}',
-                            error: err instanceof Error ? err.message : String(err),
-                          })
-                        );
-                      });
-                    }}
+                    onClick={() => setParallelLaunchTarget('department')}
                     className='!rounded-8px !text-xs'
                   >
                     {t('team.organization.parallelTeamMode', { defaultValue: 'Parallel Team Mode' })}
@@ -3622,6 +3611,175 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
             memberName={knowledgeMember.name}
             visible={Boolean(knowledgeMember)}
             onClose={() => setKnowledgeMember(null)}
+          />
+        )}
+
+        {parallelLaunchTarget && (activeProject || activeDept) && (
+          <OrgParallelTeamModal
+            visible={Boolean(parallelLaunchTarget)}
+            title={
+              parallelLaunchTarget === 'project'
+                ? activeProject?.name || t('team.organization.parallelTeamMode', { defaultValue: 'Parallel Team Mode' })
+                : activeDept?.name || t('team.organization.parallelTeamMode', { defaultValue: 'Parallel Team Mode' })
+            }
+            roster={(() => {
+              const items: ParallelTeamRosterMember[] = [];
+              const seen = new Set<string>();
+              const dept = activeDept;
+              const deptTeams = dept ? flattenTeams(dept.teams) : [];
+
+              if (parallelLaunchTarget === 'project' && activeProject) {
+                const projectHead =
+                  (activeProject.memberIds?.[0]
+                    ? (members ?? []).find((m) => m.id === activeProject.memberIds?.[0])
+                    : undefined) || dept?.departmentCeoAgent;
+                const leaderId = projectHead?.id || `leader-${activeProject.id}`;
+                const leaderName =
+                  projectHead && projectHead.id !== dept?.departmentCeoAgent?.id
+                    ? projectHead.name
+                    : activeProject.name;
+                seen.add(leaderId);
+                items.push({
+                  id: leaderId,
+                  name: leaderName,
+                  roleLabel: projectHead?.title || 'Project Head',
+                  isLeader: true,
+                  member: projectHead,
+                  defaultAssistantId: projectHead?.linkedAssistantId,
+                  defaultBackend: projectHead?.assistant_backend || projectHead?.executionEngine,
+                });
+
+                for (const teamId of activeProject.teamIds ?? []) {
+                  const team = deptTeams.find((tItem) => tItem.id === teamId);
+                  if (!team) continue;
+                  for (const spec of team.specialistMembers ?? []) {
+                    if (!spec || seen.has(spec.id)) continue;
+                    seen.add(spec.id);
+                    items.push({
+                      id: spec.id,
+                      name: spec.name,
+                      roleLabel: spec.title || spec.role || 'Specialist',
+                      isLeader: false,
+                      teamId: team.id,
+                      member: spec,
+                      defaultAssistantId: spec.linkedAssistantId,
+                      defaultBackend: spec.assistant_backend || spec.executionEngine,
+                    });
+                  }
+                  if (team.teamLeadAgent && !seen.has(team.teamLeadAgent.id)) {
+                    const isGeneric = team.teamLeadAgent.name.trim().toLowerCase() === 'team lead';
+                    if (!isGeneric || team.repoUrl || (team.specialistMembers?.length ?? 0) === 0) {
+                      seen.add(team.teamLeadAgent.id);
+                      items.push({
+                        id: team.teamLeadAgent.id,
+                        name: isGeneric ? `${team.name} Lead` : team.teamLeadAgent.name,
+                        roleLabel: team.teamLeadAgent.title || 'Team Lead',
+                        isLeader: false,
+                        teamId: team.id,
+                        member: team.teamLeadAgent,
+                        defaultAssistantId: team.teamLeadAgent.linkedAssistantId,
+                        defaultBackend: team.teamLeadAgent.assistant_backend || team.teamLeadAgent.executionEngine,
+                      });
+                    }
+                  }
+                }
+
+                for (const memberId of activeProject.memberIds ?? []) {
+                  if (seen.has(memberId)) continue;
+                  const fromTeams = deptTeams
+                    .flatMap((tItem) => [tItem.teamLeadAgent, ...(tItem.specialistMembers ?? [])])
+                    .find((m) => m && (m.id === memberId || m.canonicalAgentId === memberId));
+                  const fromPool = (members ?? []).find((m) => m.id === memberId || m.canonicalAgentId === memberId);
+                  const m = fromTeams || fromPool;
+                  if (m && !seen.has(m.id)) {
+                    seen.add(m.id);
+                    items.push({
+                      id: m.id,
+                      name: m.name,
+                      roleLabel: m.title || m.role || 'Teammate',
+                      isLeader: false,
+                      teamId: m.assignedTeamIds?.[0],
+                      member: m,
+                      defaultAssistantId: m.linkedAssistantId,
+                      defaultBackend: m.assistant_backend || m.executionEngine,
+                    });
+                  }
+                }
+              } else if (parallelLaunchTarget === 'department' && dept) {
+                const deptHead = dept.departmentCeoAgent;
+                seen.add(deptHead.id);
+                items.push({
+                  id: deptHead.id,
+                  name: deptHead.name || `${dept.name} Head`,
+                  roleLabel: deptHead.title || 'Department Head',
+                  isLeader: true,
+                  member: deptHead,
+                  defaultAssistantId: deptHead.linkedAssistantId,
+                  defaultBackend: deptHead.assistant_backend || deptHead.executionEngine,
+                });
+                for (const team of deptTeams) {
+                  for (const spec of team.specialistMembers ?? []) {
+                    if (!spec || seen.has(spec.id)) continue;
+                    seen.add(spec.id);
+                    items.push({
+                      id: spec.id,
+                      name: spec.name,
+                      roleLabel: spec.title || spec.role || 'Specialist',
+                      isLeader: false,
+                      teamId: team.id,
+                      member: spec,
+                      defaultAssistantId: spec.linkedAssistantId,
+                      defaultBackend: spec.assistant_backend || spec.executionEngine,
+                    });
+                  }
+                }
+              }
+              return items;
+            })()}
+            initialCliAssistantId={selectedAssistantId}
+            hasExistingBackendTeam={Boolean(
+              parallelLaunchTarget === 'project' ? activeProject?.backendTeamId : activeDept?.backendTeamId
+            )}
+            onCancel={() => setParallelLaunchTarget(null)}
+            onConfirm={async ({ cliOverrides, startFresh, assignments }) => {
+              try {
+                for (const item of assignments) {
+                  if (item.teamId) {
+                    updateTeamMember(item.teamId, item.id, {
+                      linkedAssistantId: item.assistantId,
+                      assistant_backend: item.backend,
+                    });
+                  }
+                  updateMember(item.id, {
+                    linkedAssistantId: item.assistantId,
+                    assistant_backend: item.backend,
+                  });
+                  if (item.isLeader && activeDept && activeDept.departmentCeoAgent.id === item.id) {
+                    await updateDepartment(activeDept.id, {
+                      departmentCeoAgent: {
+                        ...activeDept.departmentCeoAgent,
+                        linkedAssistantId: item.assistantId,
+                        assistant_backend: item.backend,
+                      },
+                    });
+                  }
+                }
+
+                if (parallelLaunchTarget === 'project' && activeProject) {
+                  await openProjectTeamChat(activeProject.id, startFresh, cliOverrides);
+                } else if (parallelLaunchTarget === 'department' && activeDept) {
+                  await openDepartmentTeamChat(activeDept.id, startFresh, cliOverrides);
+                }
+                setParallelLaunchTarget(null);
+              } catch (err: unknown) {
+                Message.error(
+                  t('team.organization.openChatFailed', {
+                    defaultValue: 'Failed to open team chat: {{error}}',
+                    error: err instanceof Error ? err.message : String(err),
+                  })
+                );
+              }
+            }}
           />
         )}
       </div>

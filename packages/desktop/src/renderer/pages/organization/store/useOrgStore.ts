@@ -60,6 +60,7 @@ import {
   attachRepoTeamHeadToBackendTeam,
   createProjectBackendTeam,
   createTeamChatBackend,
+  type OrgTeamCliOverrides,
   syncDepartmentRoster,
   syncProjectRoster,
 } from './orgBackendTeam';
@@ -2917,262 +2918,288 @@ export function useOrgStore() {
     [setSelectedConversationId]
   );
 
-  const openProjectTeamChat = useCallback(async (projectId: string, createNew = false): Promise<string> => {
-    const pendingKey = `project:${projectId}:${createNew ? 'new' : 'open'}`;
-    const existingPending = pendingTeamChats.get(pendingKey);
-    if (existingPending) {
-      await existingPending;
-      const proj = globalState.projects.find((item) => item.id === projectId);
-      return proj?.backendTeamId ?? '';
-    }
-    let resolvedBackendTeamId = '';
-    const operation = enqueueOrgMutation(async () => {
-      const project = globalState.projects.find((item) => item.id === projectId);
-      if (!project) throw new Error('Project is unavailable.');
-      const department = globalState.hierarchy.departments.find((item) => item.id === project.departmentId);
-      const getChats = () =>
-        globalState.activeScope === 'organization'
-          ? globalState.conversations
-          : conversationsByScope.organization || [];
-      const saveChat = (chat: OrgConversation) => {
-        const chats = [chat, ...getChats().filter((item) => item.id !== chat.id)];
-        conversationsByScope.organization = chats;
-        if (globalState.activeScope === 'organization') globalState = { ...globalState, conversations: chats };
-        saveScopedConversations(chats, 'organization');
-      };
-      const makeChat = (backendTeamId: string, title: string): OrgConversation => ({
-        id: `project-team-chat-${backendTeamId}`,
-        title,
-        backendTeamId,
-        projectId,
-        departmentId: project.departmentId,
-        type: 'team_execution',
-        sourceNodeId: projectId,
-        targetNodeId: projectId,
-        timestamp: Date.now(),
-        messages: [],
-        mode: 'organization',
-      });
-
-      const allProjectChats = getChats()
-        .filter((item) => item.projectId === projectId)
-        .toSorted((a, b) => b.timestamp - a.timestamp);
-      const activeExistingChat =
-        (!createNew &&
-          globalState.selectedConversationId &&
-          allProjectChats.find((item) => item.id === globalState.selectedConversationId)) ||
-        allProjectChats.find((item) => Boolean(item.backendTeamId)) ||
-        (!createNew ? allProjectChats[0] : undefined);
-      let chat = activeExistingChat?.backendTeamId ? activeExistingChat : undefined;
-      if (!chat && project.backendTeamId) {
-        chat = activeExistingChat
-          ? {
-              ...activeExistingChat,
-              backendTeamId: project.backendTeamId,
-              type: 'team_execution',
-              timestamp: Date.now(),
-            }
-          : makeChat(project.backendTeamId, project.name);
-        saveChat(chat);
-        notify();
+  const openProjectTeamChat = useCallback(
+    async (projectId: string, createNew = false, cliOverrides?: OrgTeamCliOverrides): Promise<string> => {
+      const pendingKey = `project:${projectId}:${createNew ? 'new' : 'open'}`;
+      const existingPending = pendingTeamChats.get(pendingKey);
+      if (existingPending) {
+        await existingPending;
+        const proj = globalState.projects.find((item) => item.id === projectId);
+        return proj?.backendTeamId ?? '';
       }
-      if (!chat || createNew) {
-        const projectHead =
-          (project.memberIds?.[0] ? globalState.members.find((m) => m.id === project.memberIds?.[0]) : undefined) ||
-          department?.departmentCeoAgent;
-        const projectLeaderName =
-          projectHead && projectHead.id !== department?.departmentCeoAgent?.id ? projectHead.name : project.name;
-        const backendTeamId =
-          chat?.backendTeamId && createNew
-            ? await createTeamChatBackend(project.backendTeamId || chat.backendTeamId)
-            : await createProjectBackendTeam({
-                name: project.name,
-                leaderName: projectLeaderName,
-                workspacePath:
-                  project.workspacePath ||
-                  project.path ||
-                  department?.workspacePath ||
-                  globalState.hierarchy.rootCeo.workspacePath ||
-                  '',
-                description: project.description,
-                preferredAssistantId: projectHead?.linkedAssistantId,
-                preferredBackend: projectHead?.assistant_backend || projectHead?.executionEngine,
-                preferredModel: project.model || projectHead?.model,
-                masterRoot: department?.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
-              });
-        // Upgrade the currently active project chat in place so switching to
-        // Parallel Team Mode doesn't create a duplicate chat entry in the sidebar.
-        chat =
-          !createNew && activeExistingChat
-            ? {
-                ...activeExistingChat,
-                backendTeamId,
-                type: 'team_execution',
-                timestamp: Date.now(),
-              }
-            : makeChat(backendTeamId, project.name);
-        saveChat(chat);
-        if (!project.backendTeamId) {
-          const nextProjects = globalState.projects.map((item) =>
-            item.id === projectId ? { ...item, backendTeamId } : item
-          );
-          projectsByScope.organization = nextProjects;
-          if (globalState.activeScope === 'organization') {
-            globalState = { ...globalState, projects: nextProjects };
-          }
-          saveStored(STORAGE_KEYS.PROJECTS, nextProjects);
-          void ipcBridge.org.saveProjects({ projects: nextProjects, mode: 'organization' }).catch(() => {});
-        }
-        try {
-          const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
-          if (createdTeam?.id) {
-            await syncProjectRoster(createdTeam, project, department, globalState.members);
-          }
-        } catch (syncErr) {
-          console.warn('[useOrgStore] Initial project roster sync warning:', syncErr);
-        }
-      }
-      resolvedBackendTeamId = chat.backendTeamId || project.backendTeamId || '';
-      if (globalState.activeScope === 'organization') {
-        globalState = {
-          ...globalState,
-          selectedDepartmentId: project.departmentId,
-          selectedProjectId: projectId,
-          selectedTeamId: null,
-          selectedConversationId: chat.id,
-          openConversationIds: [chat.id],
-          orgViewMode: 'chat',
+      let resolvedBackendTeamId = '';
+      const operation = enqueueOrgMutation(async () => {
+        const project = globalState.projects.find((item) => item.id === projectId);
+        if (!project) throw new Error('Project is unavailable.');
+        const department = globalState.hierarchy.departments.find((item) => item.id === project.departmentId);
+        const getChats = () =>
+          globalState.activeScope === 'organization'
+            ? globalState.conversations
+            : conversationsByScope.organization || [];
+        const saveChat = (chat: OrgConversation) => {
+          const chats = [chat, ...getChats().filter((item) => item.id !== chat.id)];
+          conversationsByScope.organization = chats;
+          if (globalState.activeScope === 'organization') globalState = { ...globalState, conversations: chats };
+          saveScopedConversations(chats, 'organization');
         };
-        saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, chat.id);
-        saveOpenConversations('organization', [chat.id]);
-      }
-      notify();
-    });
-    pendingTeamChats.set(pendingKey, operation);
-    void operation.finally(() => pendingTeamChats.delete(pendingKey)).catch(() => {});
-    await operation;
-    return resolvedBackendTeamId;
-  }, []);
+        const makeChat = (backendTeamId: string, title: string): OrgConversation => ({
+          id: `project-team-chat-${backendTeamId}`,
+          title,
+          backendTeamId,
+          projectId,
+          departmentId: project.departmentId,
+          type: 'team_execution',
+          sourceNodeId: projectId,
+          targetNodeId: projectId,
+          timestamp: Date.now(),
+          messages: [],
+          mode: 'organization',
+        });
 
-  const openDepartmentTeamChat = useCallback(async (departmentId: string, createNew = false): Promise<string> => {
-    const pendingKey = `department:${departmentId}:${createNew ? 'new' : 'open'}`;
-    const existingPending = pendingTeamChats.get(pendingKey);
-    if (existingPending) {
-      await existingPending;
-      const dept = globalState.hierarchy.departments.find((item) => item.id === departmentId);
-      return dept?.backendTeamId ?? '';
-    }
-    let resolvedBackendTeamId = '';
-    const operation = enqueueOrgMutation(async () => {
-      const department = globalState.hierarchy.departments.find((item) => item.id === departmentId);
-      if (!department) throw new Error('Department is unavailable.');
-      const getChats = () =>
-        globalState.activeScope === 'organization'
-          ? globalState.conversations
-          : conversationsByScope.organization || [];
-      const saveChat = (chat: OrgConversation) => {
-        const chats = [chat, ...getChats().filter((item) => item.id !== chat.id)];
-        conversationsByScope.organization = chats;
-        if (globalState.activeScope === 'organization') globalState = { ...globalState, conversations: chats };
-        saveScopedConversations(chats, 'organization');
-      };
-      const makeChat = (backendTeamId: string, title: string): OrgConversation => ({
-        id: `dept-team-chat-${backendTeamId}`,
-        title,
-        backendTeamId,
-        departmentId,
-        type: 'team_execution',
-        sourceNodeId: departmentId,
-        targetNodeId: departmentId,
-        timestamp: Date.now(),
-        messages: [],
-        mode: 'organization',
-      });
-
-      const allDeptChats = getChats()
-        .filter((item) => item.departmentId === departmentId && !item.projectId && !item.teamId)
-        .toSorted((a, b) => b.timestamp - a.timestamp);
-      const activeExistingChat =
-        (!createNew &&
-          globalState.selectedConversationId &&
-          allDeptChats.find((item) => item.id === globalState.selectedConversationId)) ||
-        allDeptChats.find((item) => Boolean(item.backendTeamId)) ||
-        (!createNew ? allDeptChats[0] : undefined);
-      let chat = activeExistingChat?.backendTeamId ? activeExistingChat : undefined;
-      if (!chat && department.backendTeamId) {
-        chat = activeExistingChat
-          ? {
-              ...activeExistingChat,
-              backendTeamId: department.backendTeamId,
-              type: 'team_execution',
-              timestamp: Date.now(),
+        const allProjectChats = getChats()
+          .filter((item) => item.projectId === projectId)
+          .toSorted((a, b) => b.timestamp - a.timestamp);
+        const activeExistingChat =
+          (!createNew &&
+            globalState.selectedConversationId &&
+            allProjectChats.find((item) => item.id === globalState.selectedConversationId)) ||
+          allProjectChats.find((item) => Boolean(item.backendTeamId)) ||
+          (!createNew ? allProjectChats[0] : undefined);
+        const candidateBackendTeamId = activeExistingChat?.backendTeamId || project.backendTeamId;
+        let verifiedBackendTeamId: string | undefined;
+        if (candidateBackendTeamId && !createNew) {
+          try {
+            const existingTeam = await ipcBridge.team.get.invoke({ id: candidateBackendTeamId });
+            if (existingTeam?.id) {
+              verifiedBackendTeamId = existingTeam.id;
             }
-          : makeChat(department.backendTeamId, department.name);
-        saveChat(chat);
-        notify();
-      }
-      if (!chat || createNew) {
-        const deptHead = department.departmentCeoAgent;
-        const backendTeamId =
-          chat?.backendTeamId && createNew
-            ? await createTeamChatBackend(department.backendTeamId || chat.backendTeamId)
-            : await createProjectBackendTeam({
-                name: department.name,
-                leaderName: deptHead?.name || `${department.name} Head`,
-                workspacePath: department.workspacePath || globalState.hierarchy.rootCeo.workspacePath || '',
-                description: department.description,
-                preferredAssistantId: deptHead?.linkedAssistantId,
-                preferredBackend: deptHead?.assistant_backend || deptHead?.executionEngine,
-                preferredModel: deptHead?.model,
-                masterRoot: department.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
-              });
-        chat =
-          !createNew && activeExistingChat
+          } catch {
+            console.warn(
+              `[useOrgStore] Stale project backendTeamId '${candidateBackendTeamId}' for project '${projectId}'; recreating.`
+            );
+          }
+        }
+
+        let chat =
+          verifiedBackendTeamId && activeExistingChat?.backendTeamId === verifiedBackendTeamId
+            ? activeExistingChat
+            : undefined;
+        if (!chat && verifiedBackendTeamId) {
+          chat = activeExistingChat
             ? {
                 ...activeExistingChat,
-                backendTeamId,
+                backendTeamId: verifiedBackendTeamId,
                 type: 'team_execution',
                 timestamp: Date.now(),
               }
-            : makeChat(backendTeamId, department.name);
-        saveChat(chat);
-        if (!department.backendTeamId) {
+            : makeChat(verifiedBackendTeamId, project.name);
+          saveChat(chat);
+          notify();
+        }
+        if (!chat || createNew) {
+          const projectHead =
+            (project.memberIds?.[0] ? globalState.members.find((m) => m.id === project.memberIds?.[0]) : undefined) ||
+            department?.departmentCeoAgent;
+          const projectLeaderName =
+            projectHead && projectHead.id !== department?.departmentCeoAgent?.id ? projectHead.name : project.name;
+          const backendTeamId =
+            verifiedBackendTeamId && createNew && !cliOverrides
+              ? await createTeamChatBackend(verifiedBackendTeamId)
+              : await createProjectBackendTeam({
+                  name: project.name,
+                  leaderName: projectLeaderName,
+                  workspacePath:
+                    project.workspacePath ||
+                    project.path ||
+                    department?.workspacePath ||
+                    globalState.hierarchy.rootCeo.workspacePath ||
+                    '',
+                  description: project.description,
+                  preferredAssistantId: cliOverrides?.leaderAssistantId || projectHead?.linkedAssistantId,
+                  preferredBackend:
+                    cliOverrides?.leaderBackend || projectHead?.assistant_backend || projectHead?.executionEngine,
+                  preferredModel: project.model || projectHead?.model,
+                  masterRoot: department?.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
+                });
+          // Upgrade the currently active project chat in place so switching to
+          // Parallel Team Mode doesn't create a duplicate chat entry in the sidebar.
+          chat =
+            !createNew && activeExistingChat
+              ? {
+                  ...activeExistingChat,
+                  backendTeamId,
+                  type: 'team_execution',
+                  timestamp: Date.now(),
+                }
+              : makeChat(backendTeamId, project.name);
+          saveChat(chat);
+          if (project.backendTeamId !== backendTeamId) {
+            const nextProjects = globalState.projects.map((item) =>
+              item.id === projectId ? { ...item, backendTeamId } : item
+            );
+            projectsByScope.organization = nextProjects;
+            if (globalState.activeScope === 'organization') {
+              globalState = { ...globalState, projects: nextProjects };
+            }
+            saveStored(STORAGE_KEYS.PROJECTS, nextProjects);
+            void ipcBridge.org.saveProjects({ projects: nextProjects, mode: 'organization' }).catch(() => {});
+          }
+          try {
+            const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
+            if (createdTeam?.id) {
+              await syncProjectRoster(createdTeam, project, department, globalState.members, cliOverrides);
+            }
+          } catch (syncErr) {
+            console.warn('[useOrgStore] Initial project roster sync warning:', syncErr);
+          }
+        }
+        resolvedBackendTeamId = chat.backendTeamId || project.backendTeamId || '';
+        if (globalState.activeScope === 'organization') {
           globalState = {
             ...globalState,
-            hierarchy: updateDepartmentInHierarchy(globalState.hierarchy, departmentId, { backendTeamId }),
+            selectedDepartmentId: project.departmentId,
+            selectedProjectId: projectId,
+            selectedTeamId: null,
+            selectedConversationId: chat.id,
+            openConversationIds: [chat.id],
+            orgViewMode: 'chat',
           };
-          saveStored(STORAGE_KEYS.HIERARCHY, globalState.hierarchy);
+          saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, chat.id);
+          saveOpenConversations('organization', [chat.id]);
         }
-        try {
-          const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
-          if (createdTeam?.id) {
-            await syncDepartmentRoster(createdTeam, department);
-          }
-        } catch (syncErr) {
-          console.warn('[useOrgStore] Initial department roster sync warning:', syncErr);
-        }
+        notify();
+      });
+      pendingTeamChats.set(pendingKey, operation);
+      void operation.finally(() => pendingTeamChats.delete(pendingKey)).catch(() => {});
+      await operation;
+      return resolvedBackendTeamId;
+    },
+    []
+  );
+
+  const openDepartmentTeamChat = useCallback(
+    async (departmentId: string, createNew = false, cliOverrides?: OrgTeamCliOverrides): Promise<string> => {
+      const pendingKey = `department:${departmentId}:${createNew ? 'new' : 'open'}`;
+      const existingPending = pendingTeamChats.get(pendingKey);
+      if (existingPending) {
+        await existingPending;
+        const dept = globalState.hierarchy.departments.find((item) => item.id === departmentId);
+        return dept?.backendTeamId ?? '';
       }
-      resolvedBackendTeamId = chat.backendTeamId || department.backendTeamId || '';
-      if (globalState.activeScope === 'organization') {
-        globalState = {
-          ...globalState,
-          selectedDepartmentId: departmentId,
-          selectedProjectId: null,
-          selectedTeamId: null,
-          selectedConversationId: chat.id,
-          openConversationIds: [chat.id],
-          orgViewMode: 'chat',
+      let resolvedBackendTeamId = '';
+      const operation = enqueueOrgMutation(async () => {
+        const department = globalState.hierarchy.departments.find((item) => item.id === departmentId);
+        if (!department) throw new Error('Department is unavailable.');
+        const getChats = () =>
+          globalState.activeScope === 'organization'
+            ? globalState.conversations
+            : conversationsByScope.organization || [];
+        const saveChat = (chat: OrgConversation) => {
+          const chats = [chat, ...getChats().filter((item) => item.id !== chat.id)];
+          conversationsByScope.organization = chats;
+          if (globalState.activeScope === 'organization') globalState = { ...globalState, conversations: chats };
+          saveScopedConversations(chats, 'organization');
         };
-        saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, chat.id);
-        saveOpenConversations('organization', [chat.id]);
-      }
-      notify();
-    });
-    pendingTeamChats.set(pendingKey, operation);
-    void operation.finally(() => pendingTeamChats.delete(pendingKey)).catch(() => {});
-    await operation;
-    return resolvedBackendTeamId;
-  }, []);
+        const makeChat = (backendTeamId: string, title: string): OrgConversation => ({
+          id: `dept-team-chat-${backendTeamId}`,
+          title,
+          backendTeamId,
+          departmentId,
+          type: 'team_execution',
+          sourceNodeId: departmentId,
+          targetNodeId: departmentId,
+          timestamp: Date.now(),
+          messages: [],
+          mode: 'organization',
+        });
+
+        const allDeptChats = getChats()
+          .filter((item) => item.departmentId === departmentId && !item.projectId && !item.teamId)
+          .toSorted((a, b) => b.timestamp - a.timestamp);
+        const activeExistingChat =
+          (!createNew &&
+            globalState.selectedConversationId &&
+            allDeptChats.find((item) => item.id === globalState.selectedConversationId)) ||
+          allDeptChats.find((item) => Boolean(item.backendTeamId)) ||
+          (!createNew ? allDeptChats[0] : undefined);
+        let chat = activeExistingChat?.backendTeamId ? activeExistingChat : undefined;
+        if (!chat && department.backendTeamId) {
+          chat = activeExistingChat
+            ? {
+                ...activeExistingChat,
+                backendTeamId: department.backendTeamId,
+                type: 'team_execution',
+                timestamp: Date.now(),
+              }
+            : makeChat(department.backendTeamId, department.name);
+          saveChat(chat);
+          notify();
+        }
+        if (!chat || createNew) {
+          const deptHead = department.departmentCeoAgent;
+          const backendTeamId =
+            chat?.backendTeamId && createNew && !cliOverrides
+              ? await createTeamChatBackend(department.backendTeamId || chat.backendTeamId)
+              : await createProjectBackendTeam({
+                  name: department.name,
+                  leaderName: deptHead?.name || `${department.name} Head`,
+                  workspacePath: department.workspacePath || globalState.hierarchy.rootCeo.workspacePath || '',
+                  description: department.description,
+                  preferredAssistantId: cliOverrides?.leaderAssistantId || deptHead?.linkedAssistantId,
+                  preferredBackend:
+                    cliOverrides?.leaderBackend || deptHead?.assistant_backend || deptHead?.executionEngine,
+                  preferredModel: deptHead?.model,
+                  masterRoot: department.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
+                });
+          chat =
+            !createNew && activeExistingChat
+              ? {
+                  ...activeExistingChat,
+                  backendTeamId,
+                  type: 'team_execution',
+                  timestamp: Date.now(),
+                }
+              : makeChat(backendTeamId, department.name);
+          saveChat(chat);
+          if (department.backendTeamId !== backendTeamId) {
+            globalState = {
+              ...globalState,
+              hierarchy: updateDepartmentInHierarchy(globalState.hierarchy, departmentId, { backendTeamId }),
+            };
+            saveStored(STORAGE_KEYS.HIERARCHY, globalState.hierarchy);
+          }
+          try {
+            const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
+            if (createdTeam?.id) {
+              await syncDepartmentRoster(createdTeam, department, cliOverrides);
+            }
+          } catch (syncErr) {
+            console.warn('[useOrgStore] Initial department roster sync warning:', syncErr);
+          }
+        }
+        resolvedBackendTeamId = chat.backendTeamId || department.backendTeamId || '';
+        if (globalState.activeScope === 'organization') {
+          globalState = {
+            ...globalState,
+            selectedDepartmentId: departmentId,
+            selectedProjectId: null,
+            selectedTeamId: null,
+            selectedConversationId: chat.id,
+            openConversationIds: [chat.id],
+            orgViewMode: 'chat',
+          };
+          saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, chat.id);
+          saveOpenConversations('organization', [chat.id]);
+        }
+        notify();
+      });
+      pendingTeamChats.set(pendingKey, operation);
+      void operation.finally(() => pendingTeamChats.delete(pendingKey)).catch(() => {});
+      await operation;
+      return resolvedBackendTeamId;
+    },
+    []
+  );
 
   const consultRepoTeamInProject = useCallback(
     async (projectId: string, repoTeamId: string): Promise<{ backendTeamId: string; headName: string }> => {

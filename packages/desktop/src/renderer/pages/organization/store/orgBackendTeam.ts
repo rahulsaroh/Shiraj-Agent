@@ -16,6 +16,17 @@ import { resolveDefaultTeamAgentModel } from '@renderer/pages/team/components/te
 import { resolveCurrentUserId } from '@renderer/hooks/system/currentUserId';
 import { authorizeOrgWorkspaceFolder } from '../utils/orgPathUtils';
 
+export type OrgMemberCliOverride = {
+  assistantId?: string;
+  backend?: string;
+};
+
+export type OrgTeamCliOverrides = {
+  leaderAssistantId?: string;
+  leaderBackend?: string;
+  byMemberId?: Record<string, OrgMemberCliOverride>;
+};
+
 export type CreateProjectBackendTeamParams = {
   name: string;
   workspacePath: string;
@@ -104,13 +115,14 @@ export async function createProjectBackendTeam(params: CreateProjectBackendTeamP
   const authorizedPath = check.resolvedPath || trimmedPath;
 
   const lead = await pickLeadAssistant(params.preferredAssistantId, params.preferredBackend);
+  const leadBackend = assistantRuntimeKey(lead);
   let model: string;
-  if (params.preferredModel) {
+  if (leadBackend === 'aionrs' && params.preferredModel) {
     model = typeof params.preferredModel === 'string' ? params.preferredModel : params.preferredModel.modelId;
   } else {
     model = await resolveDefaultTeamAgentModel({
       assistant_id: lead.id,
-      assistant_backend: assistantRuntimeKey(lead),
+      assistant_backend: leadBackend,
     });
   }
 
@@ -305,7 +317,11 @@ export async function attachRepoTeamHeadToBackendTeam(backendTeamId: string, rep
  * into its Parallel Team Mode backend team (`TeamPage`). Idempotent and serialized
  * per backend team id so concurrent refreshes never add duplicate slots.
  */
-export function syncDepartmentRoster(assignment: TTeam, department: OrgDepartmentNode): Promise<TTeam> {
+export function syncDepartmentRoster(
+  assignment: TTeam,
+  department: OrgDepartmentNode,
+  cliOverrides?: OrgTeamCliOverrides
+): Promise<TTeam> {
   const pending = rosterUpdates.get(assignment.id);
   if (pending) return pending;
   const operation = (async () => {
@@ -344,21 +360,22 @@ export function syncDepartmentRoster(assignment: TTeam, department: OrgDepartmen
     for (const { member } of candidates) {
       const normName = member.name.trim().toLowerCase();
       if (!normName || seenNames.has(normName)) continue;
+      const override = cliOverrides?.byMemberId?.[member.id];
       let resolvedAssistant: Assistant;
       try {
         resolvedAssistant = await pickLeadAssistant(
-          member.linkedAssistantId,
-          member.assistant_backend || member.executionEngine
+          override?.assistantId || member.linkedAssistantId,
+          override?.backend || member.assistant_backend || member.executionEngine
         );
       } catch {
         resolvedAssistant = await pickLeadAssistant();
       }
+      const resolvedBackend = assistantRuntimeKey(resolvedAssistant);
       const resolvedModel =
-        member.model?.modelId ||
-        deptDefaultModel ||
+        (resolvedBackend === 'aionrs' ? member.model?.modelId || deptDefaultModel : undefined) ||
         (await resolveDefaultTeamAgentModel({
           assistant_id: resolvedAssistant.id,
-          assistant_backend: assistantRuntimeKey(resolvedAssistant),
+          assistant_backend: resolvedBackend,
         }));
       const created = await ipcBridge.team.addAgent.invoke({
         team_id: result.id,
@@ -389,7 +406,8 @@ export function syncProjectRoster(
   assignment: TTeam,
   project: OrgProject,
   department: OrgDepartmentNode | undefined,
-  allMembers: OrgAgentMember[]
+  allMembers: OrgAgentMember[],
+  cliOverrides?: OrgTeamCliOverrides
 ): Promise<TTeam> {
   const pending = rosterUpdates.get(assignment.id);
   if (pending) return pending;
@@ -440,21 +458,22 @@ export function syncProjectRoster(
     for (const member of candidates) {
       const normName = member.name.trim().toLowerCase();
       if (!normName || seenNames.has(normName)) continue;
+      const override = cliOverrides?.byMemberId?.[member.id];
       let resolvedAssistant: Assistant;
       try {
         resolvedAssistant = await pickLeadAssistant(
-          member.linkedAssistantId,
-          member.assistant_backend || member.executionEngine
+          override?.assistantId || member.linkedAssistantId,
+          override?.backend || member.assistant_backend || member.executionEngine
         );
       } catch {
         resolvedAssistant = await pickLeadAssistant();
       }
+      const resolvedBackend = assistantRuntimeKey(resolvedAssistant);
       const resolvedModel =
-        member.model?.modelId ||
-        fallbackModel ||
+        (resolvedBackend === 'aionrs' ? member.model?.modelId || fallbackModel : undefined) ||
         (await resolveDefaultTeamAgentModel({
           assistant_id: resolvedAssistant.id,
-          assistant_backend: assistantRuntimeKey(resolvedAssistant),
+          assistant_backend: resolvedBackend,
         }));
       const created = await ipcBridge.team.addAgent.invoke({
         team_id: result.id,
