@@ -8,6 +8,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { OrgFolderTools } from './folderTools';
 import { evaluateApproval, type OrgApprovalPolicy } from './orgApprovalPolicy';
+import { orgFolderGrantService } from './orgFolderGrantService';
 import { appendAuditEntry, type OrgAuditEntry } from './orgAuditLog';
 import { issueCommandApprovalToken, issueFileApprovalToken } from './orgApproval';
 import { assertWithinScope } from './pathGuard';
@@ -172,12 +173,14 @@ export async function executeListDir(
     const { target, inFolder } = await resolveTarget(args.path ?? ctx.projectFolder, ctx, {
       allowReadOnlyKnowledge: true,
     });
-    if (!inFolder) {
+    const grantRoot = inFolder ? null : await orgFolderGrantService.findActiveGrantRoot(ctx.projectId, target, 'read');
+    if (!inFolder && !grantRoot) {
       return { success: false, error: `Access denied: "${target}" is outside the project folder` };
     }
     try {
       const entries = await OrgFolderTools.listDir(target, ctx.projectFolder, {
         allowReadOnlyKnowledge: true,
+        grantRoot,
       });
       return { success: true, content: JSON.stringify(entries) };
     } catch (err) {
@@ -195,7 +198,8 @@ export async function executeReadFile(
     const { target, inFolder } = await resolveTarget(args.path, ctx, {
       allowReadOnlyKnowledge: true,
     });
-    if (!inFolder) {
+    const grantRoot = inFolder ? null : await orgFolderGrantService.findActiveGrantRoot(ctx.projectId, target, 'read');
+    if (!inFolder && !grantRoot) {
       audit(opts.masterRoot ?? null, {
         kind: 'approval',
         summary: 'Blocked read outside project folder',
@@ -210,6 +214,7 @@ export async function executeReadFile(
       const res = await OrgFolderTools.readFile(target, ctx.projectFolder, opts.maxBytes, {
         approvalToken: opts.approvalToken,
         allowReadOnlyKnowledge: true,
+        grantRoot,
       });
       return { success: true, content: res.content, size: res.size, truncated: res.truncated, filePath: target };
     } catch (err) {
@@ -266,7 +271,9 @@ export async function executeWriteFile(
 ): Promise<ExecResult> {
   return withProject(ctx.projectId, async () => {
     const { target, inFolder } = await resolveTarget(args.path, ctx);
-    if (!inFolder) {
+    const grantRoot = inFolder ? null : await orgFolderGrantService.findActiveGrantRoot(ctx.projectId, target, 'write');
+    const granted = inFolder || grantRoot !== null;
+    if (!granted) {
       audit(opts.masterRoot ?? null, {
         kind: 'approval',
         summary: 'Blocked write outside project folder',
@@ -277,7 +284,7 @@ export async function executeWriteFile(
       return { success: false, error: `Access denied: "${target}" is outside the project folder` };
     }
 
-    const decision = evaluateApproval({ policy: ctx.policy, toolKind: 'write', inFolder });
+    const decision = evaluateApproval({ policy: ctx.policy, toolKind: 'write', inFolder: granted });
     if (decision.decision === 'ask') {
       const broker = opts.broker ?? globalBroker ?? defaultBroker;
       const appr = await requestApprovalWithRemember(
@@ -313,7 +320,7 @@ export async function executeWriteFile(
     }
 
     try {
-      await OrgFolderTools.writeFile(target, args.content, ctx.projectFolder);
+      await OrgFolderTools.writeFile(target, args.content, ctx.projectFolder, { grantRoot });
       const diff = buildSimpleDiff(oldContent, args.content);
       audit(opts.masterRoot ?? null, {
         kind: 'file_change',
@@ -344,7 +351,8 @@ export async function executeRunShell(
       return { success: false, error: 'Missing command' };
     }
     const { cwd, inFolder: cwdInFolder } = await resolveCwd(args.cwd, ctx);
-    if (!cwdInFolder) {
+    const cwdGranted = cwdInFolder || (await orgFolderGrantService.hasActiveGrant(ctx.projectId, cwd, 'write'));
+    if (!cwdGranted) {
       audit(opts.masterRoot ?? null, {
         kind: 'approval',
         summary: 'Blocked shell: working directory outside project folder',
@@ -360,7 +368,7 @@ export async function executeRunShell(
     const risk = (await import('./folderTools')).checkRiskyCommand(args.command, cwd);
     const outsideRisk = isOutsideRiskReason(risk.reason);
     const alwaysAsk = risk.isRisky && !outsideRisk ? risk.reason : undefined;
-    const inFolder = !outsideRisk;
+    const inFolder = !outsideRisk && cwdGranted;
 
     const decision = evaluateApproval({ policy: ctx.policy, toolKind: 'shell', inFolder, alwaysAskReason: alwaysAsk });
 

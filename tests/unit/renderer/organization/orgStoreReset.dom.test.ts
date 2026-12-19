@@ -55,11 +55,15 @@ vi.mock('i18next', () => ({
 }));
 
 vi.mock('@/renderer/pages/organization/store/orgBackendTeam', () => ({
+  attachRepoTeamHeadToBackendTeam: vi.fn().mockResolvedValue(undefined),
   createProjectBackendTeam: vi.fn().mockResolvedValue(undefined),
   createTeamChatBackend: vi.fn().mockResolvedValue(undefined),
+  syncDepartmentRoster: vi.fn(async (team: unknown) => team),
+  syncProjectRoster: vi.fn(async (team: unknown) => team),
 }));
 
 vi.mock('@/renderer/pages/organization/utils/openOrgChat', () => ({
+  isRootCeoConversation: vi.fn().mockReturnValue(false),
   resolveOrgChatTarget: vi.fn().mockReturnValue({}),
 }));
 
@@ -119,7 +123,7 @@ describe('Organization chat retention', () => {
     { id: 'old', timestamp: day, messages: [] },
     { id: 'active', timestamp: day, messages: [] },
     { id: 'recent', timestamp: 39 * day, messages: [] },
-  ].map((chat) => ({ ...chat, title: '', type: 'ceo_directive', sourceNodeId: '', targetNodeId: '' }));
+  ].map((chat) => Object.assign(chat, { title: ``, type: `ceo_directive`, sourceNodeId: ``, targetNodeId: `` }));
 
   it('keeps every chat when automatic deletion is off', () => {
     expect(retainOrgChats(chats, 0, [], now)).toEqual(chats);

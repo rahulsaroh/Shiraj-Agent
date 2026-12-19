@@ -378,4 +378,23 @@ describe('useGuidSend', () => {
     expect(setItemSpy).not.toHaveBeenCalledWith('aionrs_initial_message_conv-1', expect.anything());
     setItemSpy.mockRestore();
   });
+  it('applies project instructions to the initial prompt', async () => {
+    const deps = createDeps();
+    deps.workProject = { backend: 'claude', instructions: 'Project rule', model: null, permissionMode: null };
+    const { result } = renderHook(() => useGuidSend(deps));
+    await act(async () => {
+      await result.current.handleSend();
+    });
+    expect(JSON.parse(sessionStorage.getItem('acp_initial_message_conv-1')!).input).toBe('Project rule\n\nhello');
+  });
+
+  it('refuses to create a conversation when project pins do not match the live selection', async () => {
+    const deps = createDeps();
+    deps.workProject = { backend: 'codex', instructions: 'Rule', model: null, permissionMode: null };
+    const { result } = renderHook(() => useGuidSend(deps));
+    await act(async () => {
+      await result.current.handleSend();
+    });
+    expect(createConversationInvokeMock).not.toHaveBeenCalled();
+  });
 });

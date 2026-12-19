@@ -40,6 +40,7 @@
   "progressText": "{{completed}} of {{total}} completed",
   "queued": "Queued",
   "recurringTasks": "Recurring Tasks",
+  "runHistory": "Histórico de execuções",
   "running": "Running",
   "runNow": "Run Now",
   "schedules": "Schedules",
@@ -65,5 +66,14 @@
   "todayAtAGlance": "Today at a Glance",
   "totalScheduled": "Total Scheduled",
   "upcoming": "Upcoming",
-  "viewTask": "View Task"
+  "viewTask": "View Task",
+  "runsDesktopOnly": "As execuções da organização estão disponíveis apenas no aplicativo desktop. A WebUI mostra apenas execuções de conversas comuns.",
+  "checkpoint": "Ponto de verificação",
+  "delegationDepth": "Profundidade de delegação",
+  "automation.openInVscode": "Abrir no VS Code",
+  "automation.openInVscodeAtLine": "Abrir no VS Code na linha {{line}}",
+  "automation.openExternally": "Abrir externamente",
+  "pendingPermission": "Permissão pendente",
+  "planSummary": "Plano aprovado",
+  "openInVscodeAtLine": "Open in VS Code at line {{line}}"
 }

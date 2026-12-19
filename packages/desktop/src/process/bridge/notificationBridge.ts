@@ -13,9 +13,9 @@
 
 import { getPlatformServices } from '@/common/platform';
 import { ipcBridge } from '@/common';
-import { electronNotification } from '@/common/electronSafe';
+import { electronApp, electronBrowserWindow, electronNotification } from '@/common/electronSafe';
 import { ProcessConfig } from '@process/utils/initStorage';
-import type { BrowserWindow } from 'electron';
+import type { BrowserWindow, Notification as ElectronNotificationInstance } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { createLogger } from '@/common/utils/logger';
@@ -23,9 +23,86 @@ const logger = createLogger('notificationBridge');
 
 // Main window reference, used to gate on focus and to focus + navigate on click.
 let mainWindowRef: BrowserWindow | null = null;
+let windowCreatorRef: (() => void) | null = null;
+
+// Retain strong references to active Electron Notification instances so V8
+// garbage collection cannot collect them before the user clicks the toast
+// (a well-known Electron/Windows issue where click listeners silently stop firing).
+const MAX_ACTIVE_NOTIFICATIONS = 50;
+const activeNotifications = new Set<ElectronNotificationInstance>();
 
 export const setNotificationMainWindow = (win: BrowserWindow): void => {
   mainWindowRef = win;
+};
+
+export const setNotificationWindowCreator = (creator: (() => void) | null): void => {
+  windowCreatorRef = creator;
+};
+
+/** @internal Exposed for unit tests to inspect retained notifications. */
+export const getActiveNotificationCount = (): number => activeNotifications.size;
+
+/** @internal Exposed for unit tests to clear retained notifications. */
+export const clearActiveNotifications = (): void => {
+  activeNotifications.clear();
+};
+
+const retainNotification = (notification: ElectronNotificationInstance): void => {
+  if (activeNotifications.size >= MAX_ACTIVE_NOTIFICATIONS) {
+    const oldest = activeNotifications.values().next().value;
+    if (oldest) {
+      activeNotifications.delete(oldest);
+    }
+  }
+  activeNotifications.add(notification);
+};
+
+const bringWindowToForeground = (win: BrowserWindow): void => {
+  if (win.isMinimized()) {
+    win.restore();
+  }
+  win.show();
+  if (process.platform === 'win32') {
+    const wasAlwaysOnTop = typeof win.isAlwaysOnTop === 'function' ? win.isAlwaysOnTop() : false;
+    if (!wasAlwaysOnTop && typeof win.setAlwaysOnTop === 'function') {
+      win.setAlwaysOnTop(true);
+    }
+    if (typeof win.moveTop === 'function') {
+      win.moveTop();
+    }
+    win.focus();
+    if (!wasAlwaysOnTop && typeof win.setAlwaysOnTop === 'function') {
+      win.setAlwaysOnTop(false);
+    }
+    return;
+  }
+  if (process.platform === 'darwin') {
+    if (electronApp?.dock) {
+      void electronApp.dock.show();
+    }
+    if (typeof electronApp?.focus === 'function') {
+      electronApp.focus({ steal: true });
+    }
+  }
+  win.focus();
+};
+
+const resolveOrCreateMainWindow = (): { win: BrowserWindow | null; created: boolean } => {
+  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+    return { win: mainWindowRef, created: false };
+  }
+  const existing = electronBrowserWindow?.getAllWindows?.().find((w) => !w.isDestroyed()) ?? null;
+  if (existing) {
+    mainWindowRef = existing;
+    return { win: existing, created: false };
+  }
+  if (windowCreatorRef) {
+    windowCreatorRef();
+    if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+      return { win: mainWindowRef, created: true };
+    }
+  }
+  return { win: null, created: false };
 };
 
 /**
@@ -61,10 +138,14 @@ export async function showNotification({
   title,
   body,
   conversation_id,
+  run_id,
+  route,
 }: {
   title: string;
   body: string;
   conversation_id?: string;
+  run_id?: string;
+  route?: string;
 }): Promise<void> {
   // Check if notification is enabled
   const notificationEnabled = await ProcessConfig.get('system.notificationEnabled');
@@ -85,14 +166,39 @@ export async function showNotification({
   if (electronNotification) {
     try {
       const notification = new electronNotification({ title, body, ...(iconPath ? { icon: iconPath } : {}) });
+      const release = () => {
+        activeNotifications.delete(notification);
+      };
+      retainNotification(notification);
       notification.on('click', () => {
-        const win = mainWindowRef;
+        release();
+        const clickPayload = {
+          ...(conversation_id !== undefined ? { conversation_id } : {}),
+          ...(run_id !== undefined ? { run_id } : {}),
+          ...(route !== undefined ? { route } : {}),
+        };
+        logger.info('[Notification] Clicked:', clickPayload);
+        const { win, created } = resolveOrCreateMainWindow();
         if (win && !win.isDestroyed()) {
-          if (win.isMinimized()) win.restore();
-          win.show();
-          win.focus();
+          bringWindowToForeground(win);
+          if (
+            created &&
+            win.webContents &&
+            typeof win.webContents.isLoading === 'function' &&
+            win.webContents.isLoading()
+          ) {
+            win.webContents.once('did-finish-load', () => {
+              ipcBridge.notification.clicked.emit(clickPayload);
+            });
+            return;
+          }
         }
-        ipcBridge.notification.clicked.emit({ conversation_id });
+        ipcBridge.notification.clicked.emit(clickPayload);
+      });
+      notification.on('close', release);
+      notification.on('failed', (_event, error) => {
+        release();
+        logger.error('[Notification] Native notification failed:', error);
       });
       notification.show();
       logger.info(`[Notification] show() called (isSupported=${electronNotification.isSupported()})`);

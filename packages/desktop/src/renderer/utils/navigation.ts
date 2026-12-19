@@ -67,6 +67,8 @@ export const routeLoaders = {
   conversation: () => import('@renderer/pages/conversation'),
   team: () => import('@renderer/pages/team'),
   organization: () => import('@renderer/pages/organization'),
+  workProjects: () => import('@renderer/pages/workProject/WorkProjectsPage'),
+  runs: () => import('@renderer/pages/organization/RunsInbox'),
   approvals: () => import('@renderer/pages/approvals/ApprovalsInboxPage'),
   pipeline: () => import('@renderer/pages/pipeline/PipelineTimelinePage'),
   costs: () => import('@renderer/pages/costs/CostsPage'),
@@ -89,6 +91,7 @@ export const routeLoaders = {
   settingsArchived: () => import('@renderer/pages/settings/ArchivedSettings'),
   settingsSystem: () => import('@renderer/pages/settings/SystemSettings'),
   settingsExt: () => import('@renderer/pages/settings/ExtensionSettingsPage'),
+  settingsExtensions: () => import('@renderer/pages/settings/ExtensionsSettings'),
 } as const;
 
 export type RouteLoaderKey = keyof typeof routeLoaders;
@@ -137,6 +140,7 @@ export const preloadRouteForPath = (path: string): void => {
     else if (path.startsWith('/settings/gateway')) preloadRoute('settingsGateway');
     else if (path.startsWith('/settings/skills')) preloadRoute('settingsSkills');
     else if (path.startsWith('/settings/tools')) preloadRoute('settingsTools');
+    else if (path.startsWith('/settings/extensions')) preloadRoute('settingsExtensions');
     else if (path.startsWith('/settings/appearance')) preloadRoute('settingsAppearance');
     else if (path.startsWith('/settings/system') || path.startsWith('/settings/about')) preloadRoute('settingsSystem');
     else preloadRoute('settingsAgent');

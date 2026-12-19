@@ -21,11 +21,17 @@ export type VoiceMemoryEntry = {
 
 export type VoiceSttEngine = 'local' | 'gemini';
 
+export type VoiceComputePreference = 'auto' | 'gpu' | 'cpu';
+
 export type DictateShortcut = 'Ctrl+Shift+Space' | 'Alt+Space' | 'Ctrl+Shift+D';
+
+export const VOICE_TURN_PAUSES_MS = [1500, 2500, 4000, 6000] as const;
 
 export type VoiceSettings = {
   enabled: boolean;
   handsFree: boolean;
+  turnPauseMs: (typeof VOICE_TURN_PAUSES_MS)[number];
+  waitForOver: boolean;
   autoSpeak: boolean;
   bargeIn: boolean;
   sttEngine: VoiceSttEngine;
@@ -33,6 +39,7 @@ export type VoiceSettings = {
   whisperModel: string;
   kokoroVoice: string;
   kokoroDtype: 'q8' | 'q4' | 'fp32';
+  localComputePreference: VoiceComputePreference;
   language: string;
   adaptiveMemoryEnabled: boolean;
   dictateShortcut: DictateShortcut;
@@ -44,12 +51,15 @@ export type VoiceSettings = {
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   enabled: false,
   handsFree: true,
+  turnPauseMs: 2500,
+  waitForOver: false,
   autoSpeak: true,
   bargeIn: true,
   sttEngine: 'local',
   whisperModel: 'onnx-community/whisper-small',
   kokoroVoice: 'bm_george',
   kokoroDtype: 'q8',
+  localComputePreference: 'cpu',
   language: 'auto',
   adaptiveMemoryEnabled: true,
   dictateShortcut: 'Ctrl+Shift+Space',

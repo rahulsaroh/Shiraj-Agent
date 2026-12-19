@@ -248,6 +248,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
   it.each([
     { messages: [{ role: 'user', content: 'Plan the project.' }] },
     { messages: [], backendTeamId: 'native-team', summary: 'Plan the project.' },
+    { backendTeamId: 'native-team', summary: 'Plan the project.' },
   ])('shows only projects with a sent prompt under Active', (chat) => {
     storeState.activeFilter = 'active';
     storeState.projects = [makeProject(), { ...makeProject(), id: 'proj-2', name: 'Untouched Project' }];
@@ -260,6 +261,22 @@ describe('OrganizationSiderContent openChat wiring', () => {
     expect(screen.getByRole('button', { name: 'Active 1' })).toHaveTextContent('Active 1');
     expect(screen.getByLabelText('Open chat with Project One')).toBeInTheDocument();
     expect(screen.queryByText('Untouched Project')).toBeNull();
+  });
+
+  it.each([
+    { messages: [{ role: 'user', content: 'hi' }] },
+    { messages: [], backendTeamId: 'dept-native-team', summary: 'hi', type: 'team_execution' },
+  ])('counts department-level chats with a sent prompt under Active', (chat) => {
+    storeState.activeFilter = 'active';
+    storeState.conversations = [
+      { ...chat, id: 'dept-head-chat', title: 'Department sync', departmentId: 'dept-1', timestamp: 1 },
+    ];
+
+    renderSider();
+
+    expect(screen.getByRole('button', { name: 'Active 1' })).toHaveTextContent('Active 1');
+    expect(screen.getByLabelText('Open chat with Engineering')).toBeInTheDocument();
+    expect(screen.getByText('Department sync')).toBeInTheDocument();
   });
 
   it('opens the department head chat from the department row', () => {

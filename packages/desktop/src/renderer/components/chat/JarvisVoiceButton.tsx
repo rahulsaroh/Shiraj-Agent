@@ -4,13 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { VoiceModeState } from '@/common/voice/types';
+import type { VoiceComputePreference, VoiceModeState } from '@/common/voice/types';
+import { DEFAULT_VOICE_SETTINGS, VOICE_TURN_PAUSES_MS } from '@/common/voice/types';
 import { useJarvisVoice } from '@/renderer/hooks/system/useJarvisVoice';
-import { KOKORO_VOICE_OPTIONS } from '@/renderer/services/voice/KokoroTtsService';
+import { KOKORO_VOICE_OPTIONS, kokoroTtsService } from '@/renderer/services/voice/KokoroTtsService';
 import { isElectronDesktop } from '@/renderer/utils/platform';
 import { Button, Drawer, Empty, Input, Message, Popover, Select, Switch, Tag, Tooltip } from '@arco-design/web-react';
 import { Delete, PauseOne, SettingTwo, Voice, VolumeNotice } from '@icon-park/react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type JarvisVoiceButtonProps = {
@@ -33,7 +34,9 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
   latestAssistantMessage,
   onSendPrompt,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const seconds = new Intl.NumberFormat(i18n?.language, { style: 'unit', unit: 'second' });
+  const backend = useSyncExternalStore(kokoroTtsService.subscribeBackend, kokoroTtsService.getBackend);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [memoryDrawerOpen, setMemoryDrawerOpen] = useState(false);
 
@@ -101,6 +104,29 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
       </div>
 
       <div className='flex items-center justify-between'>
+        <span className='text-xs text-t-primary'>{t('conversation.chat.jarvis.waitForOver')}</span>
+        <Switch
+          size='small'
+          aria-label={t('conversation.chat.jarvis.waitForOver')}
+          checked={settings.waitForOver === true}
+          disabled={!settings.handsFree}
+          onChange={(waitForOver) => void updateSettings({ waitForOver })}
+        />
+      </div>
+
+      <div className='flex items-center justify-between'>
+        <span className='text-xs text-t-primary'>{t('conversation.chat.jarvis.turnPause')}</span>
+        <Select
+          size='small'
+          aria-label={t('conversation.chat.jarvis.turnPause')}
+          value={settings.turnPauseMs ?? DEFAULT_VOICE_SETTINGS.turnPauseMs}
+          disabled={!settings.handsFree || settings.waitForOver}
+          onChange={(turnPauseMs) => void updateSettings({ turnPauseMs })}
+          options={VOICE_TURN_PAUSES_MS.map((value) => ({ value, label: seconds.format(value / 1000) }))}
+        />
+      </div>
+
+      <div className='flex items-center justify-between'>
         <span className='text-xs text-t-primary'>
           {t('conversation.chat.jarvis.autoSpeak', { defaultValue: 'Speak Replies (Kokoro)' })}
         </span>
@@ -112,9 +138,7 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
       </div>
 
       <div className='flex items-center justify-between'>
-        <span className='text-xs text-t-primary'>
-          {t('conversation.chat.jarvis.bargeIn', { defaultValue: 'Interrupt on Speak' })}
-        </span>
+        <span className='text-xs text-t-primary'>{t('conversation.chat.jarvis.bargeIn')}</span>
         <Switch
           size='small'
           checked={settings.bargeIn}
@@ -203,6 +227,24 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
           onChange={(val) => void updateSettings({ kokoroVoice: String(val) })}
           options={KOKORO_VOICE_OPTIONS}
         />
+      </div>
+
+      <div className='flex flex-col gap-1'>
+        <span className='text-xs text-t-secondary'>{t('conversation.chat.jarvis.compute.label')}</span>
+        <Select
+          size='small'
+          aria-label={t('conversation.chat.jarvis.compute.label')}
+          value={settings.localComputePreference}
+          onChange={(value: VoiceComputePreference) => void updateSettings({ localComputePreference: value })}
+          options={[
+            { value: 'cpu', label: t('conversation.chat.jarvis.compute.cpu') },
+            { value: 'auto', label: t('conversation.chat.jarvis.compute.auto') },
+            { value: 'gpu', label: t('conversation.chat.jarvis.compute.gpu') },
+          ]}
+        />
+        {backend !== 'idle' && (
+          <span className='text-xs text-t-secondary'>{t(`conversation.chat.jarvis.compute.${backend}`)}</span>
+        )}
       </div>
 
       <div className='flex items-center justify-between pt-1 border-t border-border-1'>

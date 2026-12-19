@@ -12,7 +12,7 @@ import { resolveEffectiveScope } from './orgScope';
 import { consumeCommandApprovalToken, consumeFileApprovalToken } from './orgApproval';
 import { recordShellExecution } from './orgTelemetry';
 import { scanFolderCompact, type ScanFolderResult, type ScanFolderOptions } from './scanFolder';
-import { trackCommand, untrackCommand, type RunningCommand } from './orgRunningCommands';
+import { trackCommand, untrackCommand } from './orgRunningCommands';
 
 export interface FolderScanEntry {
   name: string;
@@ -333,11 +333,11 @@ export class OrgFolderTools {
   public static async scanFolder(
     targetDir: string,
     allowedWorkspace: string,
-    options?: { depth?: number; maxEntries?: number; allowReadOnlyKnowledge?: boolean }
+    options?: { depth?: number; maxEntries?: number; allowReadOnlyKnowledge?: boolean; grantRoot?: string | null }
   ): Promise<FolderScanResult> {
     // Enforce main-process master root. The allowedWorkspace parameter is kept for
     // backward compatibility, but cannot widen scope; if valid, it may only narrow it.
-    const effectiveScope = await resolveEffectiveScope(allowedWorkspace);
+    const effectiveScope = await resolveEffectiveScope(allowedWorkspace, options?.grantRoot);
     const scopeCheck = await assertWithinScope(targetDir, effectiveScope, {
       allowReadOnlyKnowledge: options?.allowReadOnlyKnowledge,
     });
@@ -447,10 +447,10 @@ export class OrgFolderTools {
     targetFilePath: string,
     allowedWorkspace: string,
     maxBytes = 256 * 1024,
-    options?: { approvalToken?: string; allowReadOnlyKnowledge?: boolean }
+    options?: { approvalToken?: string; allowReadOnlyKnowledge?: boolean; grantRoot?: string | null }
   ): Promise<FileReadResult> {
     // Enforce main-process master root. allowedWorkspace can only narrow, never widen.
-    const effectiveScope = await resolveEffectiveScope(allowedWorkspace);
+    const effectiveScope = await resolveEffectiveScope(allowedWorkspace, options?.grantRoot);
     const scopeCheck = await assertWithinScope(targetFilePath, effectiveScope, {
       allowReadOnlyKnowledge: options?.allowReadOnlyKnowledge,
     });
@@ -511,7 +511,12 @@ export class OrgFolderTools {
    * Writes content to a file with boundary validation, symlink checks, size limits,
    * TOCTOU parent realpath verification, and sensitive path restrictions.
    */
-  public static async writeFile(targetFilePath: string, content: string, allowedWorkspace: string): Promise<boolean> {
+  public static async writeFile(
+    targetFilePath: string,
+    content: string,
+    allowedWorkspace: string,
+    options?: { grantRoot?: string | null }
+  ): Promise<boolean> {
     // Max content size 5 MB
     const MAX_WRITE_BYTES = 5 * 1024 * 1024;
     if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > MAX_WRITE_BYTES) {
@@ -525,7 +530,7 @@ export class OrgFolderTools {
     }
 
     // Enforce main-process master root. allowedWorkspace can only narrow, never widen.
-    const effectiveScope = await resolveEffectiveScope(allowedWorkspace);
+    const effectiveScope = await resolveEffectiveScope(allowedWorkspace, options?.grantRoot);
     const scopeCheck = await assertWithinScope(targetFilePath, effectiveScope);
     if (!scopeCheck.allowed) {
       throw new Error(`Access denied: Target file "${targetFilePath}" is outside workspace "${effectiveScope}"`);
@@ -563,12 +568,13 @@ export class OrgFolderTools {
   public static async listDir(
     targetDir: string,
     allowedWorkspace: string,
-    options?: { allowReadOnlyKnowledge?: boolean }
+    options?: { allowReadOnlyKnowledge?: boolean; grantRoot?: string | null }
   ): Promise<FolderScanEntry[]> {
     const res = await OrgFolderTools.scanFolder(targetDir, allowedWorkspace, {
       depth: 1,
       maxEntries: 500,
       allowReadOnlyKnowledge: options?.allowReadOnlyKnowledge,
+      grantRoot: options?.grantRoot,
     });
     return res.entries;
   }

@@ -11,24 +11,21 @@ import i18n, { i18nReady } from '../services/i18n';
 import type { OrgDepartmentFolderRequest, OrgDepartmentFolderResult } from '@/common/types/platform/electron';
 import { createReadStream, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { createLogger } from '@/common/utils/logger';
-const logger = createLogger('orgBridge');
 import { assertWithinScope, type ScopeCheckResult } from '../services/org/pathGuard';
 import { orgStorageService } from '../services/org/orgStorageService';
 import { registerOrgTaskBridge } from './orgTaskBridge';
 import { registerOrgTelegramBridge } from './orgTelegramBridge';
 import { registerOrgStorageBridge } from './orgStorageBridge';
+import { orgFolderGrantService } from '../services/org/orgFolderGrantService';
 import { registerOrgExecutionBridge } from './orgExecutionBridge';
 import { discoverProjectsInFolder, type DiscoveredProject } from '../services/org/projectDiscovery';
 import { OrgFolderTools, checkRiskyCommand } from '../services/org/folderTools';
 import { issueCommandApprovalToken, issueFileApprovalToken } from '../services/org/orgApproval';
-import { createCheckpoint, undoCheckpoint, listCheckpoints, clearCheckpoints } from '../services/org/orgCheckpoint';
+import { createCheckpoint, undoCheckpoint } from '../services/org/orgCheckpoint';
 import {
-  trackCommand,
   getRunningCommand,
   listRunningCommands,
   killCommand,
-  untrackCommand,
   mapAutoApproveToPolicy,
 } from '../services/org/orgRunningCommands';
 import { getOrgDirectoryFilePath, readOrgDirectory, writeOrgDirectory } from '../services/org/orgDirectory';
@@ -47,6 +44,7 @@ import {
   authorizeWorkspaceFolder,
   grantDepartmentFolder,
   isForbiddenSystemOrRootPath,
+  revokeDepartmentFolderGrant,
   validateCandidateMasterRoot,
   setMasterRoot,
   getMasterRoot,
@@ -111,7 +109,7 @@ type DepartmentMoveReceipt = {
 
 let departmentFolderBusy = false;
 
-async function changeDepartmentFolder(params: OrgDepartmentFolderRequest): Promise<OrgDepartmentFolderResult> {
+export async function changeDepartmentFolder(params: OrgDepartmentFolderRequest): Promise<OrgDepartmentFolderResult> {
   if (departmentFolderBusy) return { success: false, error: 'Another department folder change is in progress.' };
   departmentFolderBusy = true;
   try {
@@ -278,6 +276,32 @@ async function changeDepartmentFolder(params: OrgDepartmentFolderRequest): Promi
 export function registerOrgBridge(): void {
   ipcMain.handle('org:departmentFolder', (_event, params: OrgDepartmentFolderRequest) =>
     changeDepartmentFolder(params)
+  );
+
+  ipcMain.handle(
+    'org:revokeFolderGrant',
+    async (_event, params: string | { folderPath: string }): Promise<boolean | { revoked: boolean }> => {
+      if (typeof params === 'string') {
+        if (!params) throw new Error('Folder grant id is required');
+        return orgFolderGrantService.revoke(params);
+      }
+      try {
+        if (
+          !params ||
+          typeof params.folderPath !== 'string' ||
+          !params.folderPath.trim() ||
+          params.folderPath.length > 4096
+        ) {
+          return { revoked: false };
+        }
+        const check = validateCandidateMasterRoot(params.folderPath);
+        const target = check.canonical ?? params.folderPath;
+        const revoked = await revokeDepartmentFolderGrant(target);
+        return { revoked };
+      } catch {
+        return { revoked: false };
+      }
+    }
   );
   registerOrgTaskBridge();
   registerOrgTelegramBridge();
@@ -857,6 +881,56 @@ export function registerOrgBridge(): void {
       return result;
     }
   );
+
+  // Team Permanence + Project Migration (Phase 6/8)
+  ipcMain.handle('org:teamMigration:preview', async (_event, params: { projectId: string; teamId: string }) => {
+    if (!params || typeof params.projectId !== 'string' || typeof params.teamId !== 'string') {
+      throw new Error('Invalid arguments for org:teamMigration:preview');
+    }
+    const { OrgMigrationOrchestrator } = await import('../services/org/orgTeamPermanenceService');
+    const orchestrator = new OrgMigrationOrchestrator();
+    return orchestrator.previewMigration(params.projectId, params.teamId);
+  });
+
+  ipcMain.handle(
+    'org:teamMigration:migrate',
+    async (
+      _event,
+      params: {
+        projectId: string;
+        teamId: string;
+        options?: {
+          preserveFolder?: boolean;
+          preserveChats?: boolean;
+          preserveTasks?: boolean;
+          preserveBackendLinks?: boolean;
+          folderReview?: { useProjectFolder?: boolean; acceptExistingTeamRoot?: boolean };
+        };
+      }
+    ) => {
+      if (!params || typeof params.projectId !== 'string' || typeof params.teamId !== 'string') {
+        throw new Error('Invalid arguments for org:teamMigration:migrate');
+      }
+      const { OrgMigrationOrchestrator } = await import('../services/org/orgTeamPermanenceService');
+      const orchestrator = new OrgMigrationOrchestrator();
+      return orchestrator.migrateProjectToTeam(params.projectId, params.teamId, params.options ?? {});
+    }
+  );
+
+  ipcMain.handle('org:teamMigration:verify', async (_event, params: { migrationId: string }) => {
+    if (!params || typeof params.migrationId !== 'string') {
+      throw new Error('Invalid arguments for org:teamMigration:verify');
+    }
+    const { OrgMigrationOrchestrator } = await import('../services/org/orgTeamPermanenceService');
+    const orchestrator = new OrgMigrationOrchestrator();
+    return orchestrator.verifyMigration(params.migrationId);
+  });
+
+  ipcMain.handle('org:teamMigration:list', async () => {
+    const { OrgMigrationOrchestrator } = await import('../services/org/orgTeamPermanenceService');
+    const orchestrator = new OrgMigrationOrchestrator();
+    return orchestrator.getAllMigrationStatuses();
+  });
 
   // Delegate execution + storage + event broadcast to sub-bridges.
   registerOrgExecutionBridge();

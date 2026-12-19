@@ -2,5 +2,46 @@
   "health": {
     "noData": "No health data available yet.",
     "remediation": "Remediation"
+  },
+  "folderGrants": {
+    "title": "Ordnerfreigaben",
+    "empty": "Keine Ordnerfreigaben konfiguriert.",
+    "grant": "Ordner freigeben",
+    "scopeLabel": "Berechtigung",
+    "scopeRead": "Lesen",
+    "scopeWrite": "Lesen & Schreiben",
+    "expiryLabel": "Ablauf",
+    "noExpiry": "Kein Ablauf",
+    "expiry15m": "15 Minuten",
+    "expiry1h": "1 Stunde",
+    "expiry24h": "24 Stunden",
+    "statusActive": "Aktiv",
+    "statusExpired": "Abgelaufen",
+    "statusRevoked": "Widerrufen",
+    "expiresAt": "Läuft ab: {{time}}"
+  },
+  "migration": {
+    "action": "Migrate to team",
+    "title": "Migrate project to team",
+    "selectTeam": "Select destination team",
+    "previewCounts": "{{conversations}} conversations, {{directives}} directives will be migrated",
+    "conflictTitle": "Folder review required before migrating.",
+    "useProjectFolder": "Keep the project folder as the team folder",
+    "acceptExistingRoot": "Accept the existing team folder without changing it",
+    "cancel": "Cancel",
+    "confirm": "Migrate",
+    "success": "Migration completed.",
+    "failed": "Migration could not be completed."
+  },
+  "commandCenter": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "goals": "Goals",
+      "projects": "Projects",
+      "tasks": "Tasks",
+      "teams": "Teams",
+      "access": "Team Access",
+      "routing": "Routing"
+    }
   }
 }

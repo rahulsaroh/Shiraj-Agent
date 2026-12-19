@@ -7,6 +7,8 @@
  * The backend port is published by the desktop bootstrap on `globalThis`.
  */
 
+import { confinedRun, requestRun } from './confined/pipeClient';
+
 type BackendPortProvider = () => number | undefined;
 
 function defaultBackendPortProvider(): number | undefined {
@@ -26,12 +28,15 @@ export function getOrgBackendPort(): number | undefined {
 }
 
 export function orgBackendUrl(path: string): string {
+  if (confinedRun.getStore()) throw new Error('No desktop backend URL in a confined run');
   const port = backendPortProvider();
   if (!port) throw new Error('Organization backend port is unavailable in the main process');
   return `http://127.0.0.1:${port}${path}`;
 }
 
 export async function orgBackendFetch(path: string, init?: RequestInit): Promise<Response> {
+  const run = confinedRun.getStore();
+  if (run) return requestRun(run, path, init);
   return fetch(orgBackendUrl(path), init);
 }
 

@@ -26,6 +26,7 @@ import type {
   OrgTaskRecurrence,
   OrgTaskStatus,
 } from '@/types/orgTasks';
+import type { OrgRoutingContract } from '@/common/types/routing/routingContract';
 import type { ITeamTaskItem } from '@/common/types/team/teamTypes';
 import {
   PRIORITY_WEIGHT,
@@ -70,6 +71,7 @@ export type CreateOrgTaskInput = {
   actorId?: string | null;
   actorName?: string | null;
   actorKind?: OrgTaskActorKind;
+  routingContract?: OrgRoutingContract;
 };
 
 export type UpdateOrgTaskInput = {
@@ -102,6 +104,7 @@ export type UpdateOrgTaskInput = {
   actorId?: string | null;
   actorName?: string | null;
   actorKind?: OrgTaskActorKind;
+  routingContract?: OrgRoutingContract | null;
 };
 
 export type SyncBackendTasksInput = {
@@ -201,6 +204,7 @@ type TaskRow = {
   completion_history_known: number;
   created_by: string | null;
   updated_by: string | null;
+  routing_contract: string | null;
 };
 
 type EventRow = {
@@ -297,6 +301,7 @@ function rowToTask(r: TaskRow): OrgTask {
     completionHistoryKnown: Boolean(r.completion_history_known),
     createdBy: r.created_by,
     updatedBy: r.updated_by,
+    routingContract: safeJsonParse<OrgRoutingContract | undefined>(r.routing_contract, undefined),
   };
 }
 
@@ -563,8 +568,8 @@ export class OrgTaskService {
         priority, status, blocker_reason, cancel_reason, due_date, due_at, recurrence, recurrence_parent_id,
         scheduled_start_at, scheduled_for_today, depends_on_task_ids, deliverables, acceptance_criteria,
         created_at, updated_at, started_at, review_requested_at, completed_at, completion_history_known,
-        created_by, updated_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        created_by, updated_by, routing_contract
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
       title,
@@ -600,7 +605,8 @@ export class OrgTaskService {
       completedAt,
       1,
       input.actorId ?? null,
-      input.actorId ?? null
+      input.actorId ?? null,
+      input.routingContract ? JSON.stringify(input.routingContract) : null
     );
 
     this.insertEvent(db, {
@@ -649,6 +655,7 @@ export class OrgTaskService {
       }
     }
 
+    const nextRoutingContract = input.routingContract === undefined ? existing.routingContract : input.routingContract;
     const nextStatus = input.status ?? existing.status;
     const statusChanged = nextStatus !== existing.status;
     const nextDueDate = input.dueDate !== undefined ? input.dueDate : existing.dueDate;
@@ -678,7 +685,8 @@ export class OrgTaskService {
         owner_member_id = ?, owner_name = ?, conversation_id = ?, backend_team_id = ?, backend_task_id = ?, backend_slot_id = ?, backend_status = ?,
         priority = ?, status = ?, blocker_reason = ?, cancel_reason = ?, due_date = ?, due_at = ?, recurrence = ?,
         scheduled_start_at = ?, scheduled_for_today = ?, depends_on_task_ids = ?, deliverables = ?, acceptance_criteria = ?,
-        updated_at = ?, started_at = ?, review_requested_at = ?, completed_at = ?, completion_history_known = ?, updated_by = ?
+        updated_at = ?, started_at = ?, review_requested_at = ?, completed_at = ?, completion_history_known = ?, updated_by = ?,
+        routing_contract = ?
       WHERE id = ?`
     ).run(
       input.title !== undefined ? input.title.trim() || existing.title : existing.title,
@@ -713,6 +721,7 @@ export class OrgTaskService {
       completedAt,
       completionHistoryKnown ? 1 : 0,
       input.actorId ?? existing.updatedBy ?? null,
+      nextRoutingContract ? JSON.stringify(nextRoutingContract) : null,
       existing.id
     );
 
@@ -1029,10 +1038,7 @@ export class OrgTaskService {
       list.push(m);
       milestonesByGoal.set(m.goalId, list);
     }
-    return goalRows.map((gr) => ({
-      ...rowToGoal(gr),
-      milestones: milestonesByGoal.get(gr.id) || [],
-    }));
+    return goalRows.map((gr) => Object.assign(rowToGoal(gr), { milestones: milestonesByGoal.get(gr.id) || [] }));
   }
 
   public async createGoal(input: CreateOrgGoalInput): Promise<OrgGoal> {

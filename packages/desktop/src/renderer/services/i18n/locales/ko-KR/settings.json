@@ -1628,5 +1628,17 @@
     "tabLabel": "Rules",
     "title": "Remembered Approval Rules",
     "tool": "Tool"
-  }
+  },
+  "extensionsTitle": "확장",
+  "extensionsEmpty": "로드된 확장이 없습니다.",
+  "extensionPermissionNotGranted": "허가되지 않음",
+  "extensionPermission": {
+    "safe": "안전",
+    "moderate": "보통",
+    "dangerous": "위험"
+  },
+  "extensionPermissionChanges": "Permission changes since last refresh",
+  "extensionPermissionGranted": "granted",
+  "extensionPermissionRevoked": "revoked",
+  "extensionPermissionRemoved": "removed"
 }

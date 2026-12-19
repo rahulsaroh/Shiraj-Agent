@@ -8,10 +8,17 @@ import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import classNames from 'classnames';
 import { Tooltip, Modal, Input, Message, Button } from '@arco-design/web-react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { ipcBridge } from '@/common';
 import { useTranslation } from 'react-i18next';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
 import { formatNumber } from '@/renderer/services/i18n/format';
-import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
+import { getOrgStoreSnapshot, useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
+import {
+  fillBlankSplitPane,
+  getPinnedPrimaryPane,
+  hasBlankSplitPane,
+  openSplitPane,
+} from '@/renderer/pages/conversation/splitViewStore';
 import { computeLifecycleStatus } from '@/renderer/pages/organization/utils/orgTheme';
 import { computeOrgStatusPropagation } from '@/renderer/pages/organization/utils/orgStatusPropagation';
 import {
@@ -52,7 +59,7 @@ import SiderEmptyState from './SiderEmptyState';
 import OrgCronJobManager from '@/renderer/pages/organization/components/OrgCronJobManager';
 import type { DepartmentRowAction } from './SiderDepartmentHeader';
 
-import { NetworkTree, AlarmClock, SunOne, Wallet, Checklist, Plus, Lightning, FoldUpOne } from '@icon-park/react';
+import { NetworkTree, SunOne, Wallet, Checklist, Plus, Lightning, FoldUpOne } from '@icon-park/react';
 
 const RECENT_CEO_CHAT_COUNT = 2;
 
@@ -74,17 +81,11 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     hierarchy,
     projects,
     members: storeMembers = [],
-    conversations,
-    cronJobs,
+    conversations: storedConversations,
     nodeStatuses,
-    updateNodeStatus,
     addOrgConversation,
     addDepartment,
-    updateDepartment,
     addSubTeam,
-    addOrgProject,
-    addTeamMember,
-    updateRootCeo,
     selectedDepartmentId,
     selectedTeamId,
     selectedProjectId,
@@ -94,7 +95,6 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     clearOrgSelection,
     orgViewMode,
     setOrgViewMode,
-    commandCenterTab,
     setCommandCenterTab,
     selectedConversationId,
     setSelectedConversationId,
@@ -104,11 +104,19 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     renameOrgConversation,
     openChat,
     openTeamChat,
+    refreshFromDurableStore,
     reorderDepartments,
     reorderProjects,
     activeFilter: storeActiveFilter,
     setActiveFilter: storeSetActiveFilter,
   } = useOrgStore();
+
+  // A backend chat can arrive as metadata before its messages are loaded.
+  // Keep this fallback local so it cannot overwrite stored history.
+  const conversations = useMemo(
+    () => storedConversations.map((chat) => (Array.isArray(chat.messages) ? chat : { ...chat, messages: [] })),
+    [storedConversations]
+  );
 
   const activeFilter = storeActiveFilter || 'all';
   const setActiveFilter = storeSetActiveFilter || (() => {});
@@ -132,6 +140,10 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const [targetDeptIdForTeam, setTargetDeptIdForTeam] = useState<string | null>(null);
   const [targetParentTeamIdForTeam, setTargetParentTeamIdForTeam] = useState<string | null>(null);
   const [newSubTeamName, setNewSubTeamName] = useState('');
+  const [repoTeamDeptId, setRepoTeamDeptId] = useState<string | null>(null);
+  const [repoUrlInput, setRepoUrlInput] = useState('');
+  const [repoTeamNameInput, setRepoTeamNameInput] = useState('');
+  const [addingRepoTeam, setAddingRepoTeam] = useState(false);
   const [createDeptModalVisible, setCreateDeptModalVisible] = useState(false);
   const [newDeptName, setNewDeptName] = useState('');
   const [allMembersVisible, setAllMembersVisible] = useState(false);
@@ -421,16 +433,40 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     return projects.filter((project) => chattedProjectIds.has(project.id));
   }, [conversations, projects, linkedWorkingContexts]);
 
+  // Department-level work (Department Head chats and department Parallel Team Mode)
+  // has no projectId, so it must be tracked separately from active projects.
+  const activeDepartmentChatIds = useMemo(() => {
+    const runningChats = new Set(workingConversationIds);
+    const byDepartment = new Map<string, Set<string>>();
+    for (const conv of conversations) {
+      if (!conv.departmentId || conv.projectId) continue;
+      const hasUserPrompt = conv.messages.some((message) => message.role === 'user');
+      const hasNativePrompt = Boolean(conv.backendTeamId && conv.summary);
+      if (!hasUserPrompt && !hasNativePrompt && !runningChats.has(conv.id)) continue;
+      const ids = byDepartment.get(conv.departmentId) ?? new Set<string>();
+      ids.add(conv.id);
+      byDepartment.set(conv.departmentId, ids);
+    }
+    for (const context of linkedWorkingContexts) {
+      if (context.departmentId && !context.projectId && !byDepartment.has(context.departmentId)) {
+        byDepartment.set(context.departmentId, new Set());
+      }
+    }
+    return byDepartment;
+  }, [conversations, workingConversationIds, linkedWorkingContexts]);
+
   const query = searchQuery.trim().toLowerCase();
   const filteredDepartments = useMemo(() => {
     let list = hierarchy.departments;
     if (activeFilter === 'active') {
-      return list.filter((dept) =>
-        activeProjects.some(
-          (project) =>
-            project.departmentId === dept.id &&
-            (dept.name.toLowerCase().includes(query) || project.name.toLowerCase().includes(query))
-        )
+      return list.filter(
+        (dept) =>
+          (activeDepartmentChatIds.has(dept.id) && dept.name.toLowerCase().includes(query)) ||
+          activeProjects.some(
+            (project) =>
+              project.departmentId === dept.id &&
+              (dept.name.toLowerCase().includes(query) || project.name.toLowerCase().includes(query))
+          )
       );
     } else if (activeFilter === 'dormant') {
       list = list.filter((dept) => {
@@ -465,7 +501,17 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       const deptProjects = projects.filter((p) => p.departmentId === dept.id);
       return deptProjects.some((p) => p.name.toLowerCase().includes(query));
     });
-  }, [hierarchy.departments, allTeams, projects, activeProjects, activeFilter, deptStatus, teamStatus, query]);
+  }, [
+    hierarchy.departments,
+    allTeams,
+    projects,
+    activeProjects,
+    activeDepartmentChatIds,
+    activeFilter,
+    deptStatus,
+    teamStatus,
+    query,
+  ]);
 
   const teamsInSelectedDept = useMemo(() => {
     if (selectedDepartmentId) {
@@ -530,6 +576,23 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   };
 
   const handleOpenDepartmentChat = (deptId: string, createNew?: boolean) => {
+    if (hasBlankSplitPane()) {
+      const prevId = selectedConversationId;
+      openChat(
+        createNew ? { type: 'department_head', id: deptId, createNew: true } : { type: 'department_head', id: deptId }
+      );
+      const snap = getOrgStoreSnapshot();
+      const newId = snap.selectedConversationId;
+      if (newId) {
+        const newChat = snap.conversations.find((c) => c.id === newId);
+        fillBlankSplitPane({ scope: 'organization', conversationId: newId, name: newChat?.title });
+        if (!getPinnedPrimaryPane() && prevId && prevId !== newId) {
+          setSelectedConversationId(prevId);
+        }
+      }
+      onSessionClick?.();
+      return;
+    }
     setSelectedDepartment(deptId);
     setSelectedTeam(null);
     setSelectedProject(null);
@@ -541,6 +604,21 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   };
 
   const handleOpenProjectChat = (projectId: string) => {
+    if (hasBlankSplitPane()) {
+      const prevId = selectedConversationId;
+      openChat({ type: 'project_head', id: projectId });
+      const snap = getOrgStoreSnapshot();
+      const newId = snap.selectedConversationId;
+      if (newId) {
+        const newChat = snap.conversations.find((c) => c.id === newId);
+        fillBlankSplitPane({ scope: 'organization', conversationId: newId, name: newChat?.title });
+        if (!getPinnedPrimaryPane() && prevId && prevId !== newId) {
+          setSelectedConversationId(prevId);
+        }
+      }
+      onSessionClick?.();
+      return;
+    }
     setSelectedProject(projectId);
     openChat({ type: 'project_head', id: projectId });
     onSessionClick?.();
@@ -548,6 +626,21 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   };
 
   const handleOpenMemberChat = (memberId: string) => {
+    if (hasBlankSplitPane()) {
+      const prevId = selectedConversationId;
+      openChat({ type: 'member', id: memberId, createNew: true });
+      const snap = getOrgStoreSnapshot();
+      const newId = snap.selectedConversationId;
+      if (newId) {
+        const newChat = snap.conversations.find((c) => c.id === newId);
+        fillBlankSplitPane({ scope: 'organization', conversationId: newId, name: newChat?.title });
+        if (!getPinnedPrimaryPane() && prevId && prevId !== newId) {
+          setSelectedConversationId(prevId);
+        }
+      }
+      onSessionClick?.();
+      return;
+    }
     openChat({ type: 'member', id: memberId, createNew: true });
     onSessionClick?.();
     void navigate('/organization');
@@ -555,6 +648,18 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
 
   const handleSelectConversation = (conversationId: string) => {
     const chat = conversations.find((item) => item.id === conversationId);
+    if (hasBlankSplitPane()) {
+      const isActivePrimary = selectedConversationId === conversationId && !getPinnedPrimaryPane();
+      if (!isActivePrimary) {
+        fillBlankSplitPane({
+          scope: 'organization',
+          conversationId,
+          name: chat?.title,
+        });
+      }
+      onSessionClick?.();
+      return;
+    }
     if (chat) {
       setSelectedTeam(chat.teamId || null);
       setSelectedProject(chat.projectId || null);
@@ -570,6 +675,15 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     isWorking: workingConversationIds.includes(conv.id),
     onOpenSideBySide: openConversationSideBySide
       ? () => {
+          if (hasBlankSplitPane() || getPinnedPrimaryPane()) {
+            openSplitPane({
+              scope: 'organization',
+              conversationId: conv.id,
+              name: conv.title,
+            });
+            onSessionClick?.();
+            return;
+          }
           openConversationSideBySide(conv.id);
           onSessionClick?.();
           void navigate('/organization');
@@ -646,9 +760,24 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     if (openingTeamId) return;
     setOpeningTeamId(teamId);
     onSessionClick?.();
-    void navigate('/organization');
+    const fillBlank = hasBlankSplitPane();
+    const prevId = selectedConversationId;
+    if (!fillBlank) {
+      void navigate('/organization');
+    }
     try {
       await openTeamChat(teamId, createNew);
+      if (fillBlank) {
+        const snap = getOrgStoreSnapshot();
+        const newId = snap.selectedConversationId;
+        if (newId) {
+          const newChat = snap.conversations.find((c) => c.id === newId);
+          fillBlankSplitPane({ scope: 'organization', conversationId: newId, name: newChat?.title });
+          if (!getPinnedPrimaryPane() && prevId && prevId !== newId) {
+            setSelectedConversationId(prevId);
+          }
+        }
+      }
     } catch (error) {
       Message.error(String(error));
     } finally {
@@ -826,7 +955,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       {
         key: 'active' as const,
         label: t('team.organization.filterActive', { defaultValue: 'Active' }),
-        count: activeProjects.length,
+        count: activeProjects.length + activeDepartmentChatIds.size,
       },
       {
         key: 'dormant' as const,
@@ -839,7 +968,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         count: sharedCount,
       },
     ];
-  }, [hierarchy.departments, allTeams, projects, t, teamStatus, activeProjects.length]);
+  }, [hierarchy.departments, allTeams, projects, t, teamStatus, activeProjects.length, activeDepartmentChatIds.size]);
 
   // Case-insensitive duplicate department names → "Possible duplicate" badge
   const duplicateDeptNames = useMemo(
@@ -1204,10 +1333,19 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 const isDeptExpanded = !collapsedDepts.has(dept.id);
                 const deptTeams = allTeams.filter((teamItem) => teamItem.departmentId === dept.id);
                 const deptProjects = projects.filter((p) => p.departmentId === dept.id);
-                const subTab = activeFilter === 'active' ? 'projects' : (deptSubTabs[dept.id] ?? 'chats');
+                const activeDeptChatIds = activeDepartmentChatIds.get(dept.id);
+                const hasActiveDeptProjects = activeProjects.some((project) => project.departmentId === dept.id);
+                const subTab =
+                  activeFilter === 'active'
+                    ? hasActiveDeptProjects
+                      ? 'projects'
+                      : 'chats'
+                    : (deptSubTabs[dept.id] ?? 'chats');
+                const deptChatsExpanded = activeFilter === 'active' || expandedDeptChats.has(dept.id);
                 const deptChats = conversations
                   .filter((c) => {
                     if (c.departmentId !== dept.id) return false;
+                    if (activeFilter === 'active' && !activeDeptChatIds?.has(c.id)) return false;
                     const hasContent =
                       c.messages.length > 0 || c.id === selectedConversationId || c.type === 'team_execution';
                     if (!hasContent) return false;
@@ -1325,6 +1463,12 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                           openProjectModal(dept.id);
                           return;
                         }
+                        if (action === 'add-repo-team') {
+                          setRepoTeamDeptId(dept.id);
+                          setRepoUrlInput('');
+                          setRepoTeamNameInput('');
+                          return;
+                        }
                         setTargetDeptIdForTeam(dept.id);
                       }}
                       siderTooltipProps={siderTooltipProps}
@@ -1343,7 +1487,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                             <SiderSubSectionLabel
                               label={t('team.organization.chatsTab', { defaultValue: 'Chats' })}
                               count={deptChats.length}
-                              collapsed={!expandedDeptChats.has(dept.id)}
+                              collapsed={!deptChatsExpanded}
                               onToggle={() =>
                                 setExpandedDeptChats((previous) => {
                                   const next = new Set(previous);
@@ -1352,12 +1496,48 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                                   return next;
                                 })
                               }
+                              action={
+                                <Tooltip
+                                  {...siderTooltipProps}
+                                  content={t('team.organization.newDepartmentHeadChat', {
+                                    defaultValue: 'New Chat with Department Head',
+                                  })}
+                                  position='top'
+                                >
+                                  <Button
+                                    type='text'
+                                    size='mini'
+                                    className='!size-18px !p-0 !min-w-18px flex items-center justify-center !text-t-tertiary hover:!text-t-primary'
+                                    aria-label={t('team.organization.newDepartmentHeadChat', {
+                                      defaultValue: 'New Chat with Department Head',
+                                    })}
+                                    icon={<Plus size={12} theme='outline' />}
+                                    onClick={() => {
+                                      setExpandedDeptChats((previous) => {
+                                        const next = new Set(previous);
+                                        next.add(dept.id);
+                                        return next;
+                                      });
+                                      handleOpenDepartmentChat(dept.id, true);
+                                    }}
+                                  />
+                                </Tooltip>
+                              }
                             />
-                            {expandedDeptChats.has(dept.id) && (
+                            {deptChatsExpanded && (
                               <div className='flex flex-col gap-1px'>
                                 {deptChats.length === 0 ? (
-                                  <div className='px-6px py-4px text-xs text-t-tertiary'>
-                                    {t('team.organization.noChatsYet', { defaultValue: 'No chats yet' })}
+                                  <div className='flex items-center justify-between gap-6px px-6px py-4px text-xs text-t-tertiary'>
+                                    <span>{t('team.organization.noChatsYet', { defaultValue: 'No chats yet' })}</span>
+                                    <Button
+                                      type='text'
+                                      size='mini'
+                                      className='!h-20px !px-6px !text-xs !text-primary'
+                                      icon={<Plus size={11} theme='outline' />}
+                                      onClick={() => handleOpenDepartmentChat(dept.id, true)}
+                                    >
+                                      {t('team.organization.newChat', { defaultValue: 'New chat' })}
+                                    </Button>
                                   </div>
                                 ) : (
                                   deptChats.map((conv) => {
@@ -1389,6 +1569,32 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                             <SiderSubSectionLabel
                               label={t('team.organization.teams', { defaultValue: 'Teams' })}
                               count={filteredTeams.length}
+                              action={
+                                <Tooltip
+                                  {...siderTooltipProps}
+                                  content={t('team.organization.addRepoTeam', {
+                                    defaultValue: 'Add GitHub Repo Team',
+                                  })}
+                                  position='top'
+                                >
+                                  <Button
+                                    type='text'
+                                    size='mini'
+                                    className='!h-18px !px-4px !text-[11px] flex items-center gap-2px !text-primary'
+                                    aria-label={t('team.organization.addRepoTeam', {
+                                      defaultValue: 'Add GitHub Repo Team',
+                                    })}
+                                    icon={<Plus size={11} theme='outline' />}
+                                    onClick={() => {
+                                      setRepoTeamDeptId(dept.id);
+                                      setRepoUrlInput('');
+                                      setRepoTeamNameInput('');
+                                    }}
+                                  >
+                                    {t('team.organization.departmentRepoTeams', { defaultValue: 'Repo Teams' })}
+                                  </Button>
+                                </Tooltip>
+                              }
                             />
                             <div className='flex flex-col gap-1px'>
                               {filteredTeams.length === 0 ? (
@@ -1691,6 +1897,104 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         okButtonProps={{ disabled: !newSubTeamName.trim() }}
       >
         <Input value={newSubTeamName} onChange={setNewSubTeamName} onPressEnter={handleConfirmAddTeam} autoFocus />
+      </Modal>
+      <Modal
+        title={t('team.organization.addRepoTeamTitle', {
+          defaultValue: 'Add GitHub Repo Team to {{name}}',
+          name: hierarchy.departments.find((d) => d.id === repoTeamDeptId)?.name || '',
+        })}
+        visible={Boolean(repoTeamDeptId)}
+        confirmLoading={addingRepoTeam}
+        onOk={async () => {
+          const trimmedUrl = repoUrlInput.trim();
+          if (!repoTeamDeptId || !trimmedUrl) return;
+          const dept = hierarchy.departments.find((d) => d.id === repoTeamDeptId);
+          setAddingRepoTeam(true);
+          try {
+            const res = await ipcBridge.org.executeTool({
+              tool: 'attach_repo_team',
+              args: {
+                repo_url: trimmedUrl,
+                department_id: repoTeamDeptId,
+                ...(repoTeamNameInput.trim() ? { name: repoTeamNameInput.trim() } : {}),
+              },
+              role: 'department_head',
+              deptId: repoTeamDeptId,
+              deptWorkspacePath: dept?.workspacePath ?? undefined,
+            });
+            if (!res.success) {
+              Message.error(
+                t('team.organization.repoTeamFailed', {
+                  defaultValue: 'Failed to add repo team: {{error}}',
+                  error: res.error || 'Unknown error',
+                })
+              );
+              return;
+            }
+            await refreshFromDurableStore();
+            setDeptSubTab(repoTeamDeptId, 'teams');
+            setCollapsedDepts((prev) => {
+              const next = new Set(prev);
+              next.delete(repoTeamDeptId);
+              return next;
+            });
+            const createdName =
+              (res.result as { name?: string } | undefined)?.name || repoTeamNameInput.trim() || trimmedUrl;
+            Message.success(
+              t('team.organization.repoTeamAdded', {
+                defaultValue: 'GitHub Repo Team "{{name}}" added',
+                name: createdName,
+              })
+            );
+            setRepoTeamDeptId(null);
+            setRepoUrlInput('');
+            setRepoTeamNameInput('');
+          } catch (err) {
+            Message.error(
+              t('team.organization.repoTeamFailed', {
+                defaultValue: 'Failed to add repo team: {{error}}',
+                error: err instanceof Error ? err.message : String(err),
+              })
+            );
+          } finally {
+            setAddingRepoTeam(false);
+          }
+        }}
+        onCancel={() => {
+          setRepoTeamDeptId(null);
+          setRepoUrlInput('');
+          setRepoTeamNameInput('');
+        }}
+        okText={t('team.organization.save', { defaultValue: 'Save' })}
+        okButtonProps={{ disabled: !repoUrlInput.trim() }}
+      >
+        <div className='flex flex-col gap-12px'>
+          <div className='flex flex-col gap-4px'>
+            <span className='text-xs text-t-secondary'>
+              {t('team.organization.repoUrlLabel', { defaultValue: 'GitHub Repository URL' })}
+            </span>
+            <Input
+              value={repoUrlInput}
+              onChange={setRepoUrlInput}
+              placeholder={t('team.organization.repoUrlPlaceholder', {
+                defaultValue: 'https://github.com/owner/repository',
+              })}
+              autoFocus
+            />
+          </div>
+          <div className='flex flex-col gap-4px'>
+            <span className='text-xs text-t-secondary'>
+              {t('team.organization.repoTeamNameOptional', { defaultValue: 'Team Name (optional)' })}
+            </span>
+            <Input
+              value={repoTeamNameInput}
+              onChange={setRepoTeamNameInput}
+              placeholder={t('team.organization.repoTeamNamePlaceholder', {
+                defaultValue: 'Defaults to repository name',
+              })}
+            />
+          </div>
+        </div>
       </Modal>
       <OrgProjectModal
         visible={projectModal.visible}

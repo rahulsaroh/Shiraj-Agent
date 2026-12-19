@@ -14,6 +14,7 @@ import {
   setOrgToolExecutor,
   handleOrgToolRequest,
 } from '@/process/resources/builtinMcp/orgBridgeServer';
+import { callBridgeTool } from '@/process/resources/builtinMcp/orgServerBridge';
 import { setMasterRootForTesting, resetMasterRoot } from '@/process/services/org/orgScope';
 import { setOrgBashApprovalBroker } from '@/process/services/org/orgExecution';
 import { orgStorageService } from '@/process/services/org/orgStorageService';
@@ -146,6 +147,51 @@ describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
     });
     expect(resCreate.success).toBe(false);
     expect(resCreate.error).toMatch(/Project Head role is not permitted/);
+  });
+
+  it('denies further delegation for background workers at the bridge', async () => {
+    for (const tool of ['assign_task', 'assign_parallel_tasks']) {
+      const res = await handleOrgToolRequest({
+        tool,
+        args: { projectId: 'p1', text: 'Nested subteam' },
+        role: 'member',
+        agentId: 'worker-1',
+        workerProfile: 'worker',
+      });
+      expect(res).toEqual({
+        success: false,
+        error: 'A background worker cannot delegate further: subteams are the last level of delegation.',
+      });
+    }
+
+    // The same request without the worker identity is not rejected by the worker gate.
+    const coordinator = await handleOrgToolRequest({
+      tool: 'assign_task',
+      args: { projectId: 'p1', text: 'Coordinator spawn' },
+      role: 'member',
+      agentId: 'coordinator-1',
+    });
+    expect(coordinator.error ?? '').not.toMatch(/cannot delegate further/);
+  });
+
+  it('forwards the worker identity from the session env and denies redelegation end-to-end', async () => {
+    const { port, token } = await startOrgBridgeServer();
+    process.env.AIONUI_ORG_BRIDGE_PORT = port;
+    process.env.AIONUI_ORG_BRIDGE_TOKEN = token;
+    process.env.AIONUI_ORG_WORKER_PROFILE = 'worker';
+    try {
+      const res = await callBridgeTool('assign_task', { projectId: 'p1', text: 'Nested subteam' });
+      expect(res).toEqual({
+        success: false,
+        error: 'A background worker cannot delegate further: subteams are the last level of delegation.',
+      });
+    } finally {
+      delete process.env.AIONUI_ORG_WORKER_PROFILE;
+    }
+
+    // Without the worker identity the same call is not rejected by the worker gate.
+    const coordinator = await callBridgeTool('assign_task', { projectId: 'p1', text: 'Coordinator spawn' });
+    expect(coordinator.error ?? '').not.toMatch(/cannot delegate further/);
   });
 
   it('enforces role boundaries: Team Lead has recruiting powers within own department', async () => {
@@ -420,7 +466,7 @@ describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
     const origFn = knowledgeRepoService.attachGitHubRepo;
     knowledgeRepoService.attachGitHubRepo = attachSpy;
 
-    setOrgToolExecutor(async (tool, args) => {
+    setOrgToolExecutor(async (tool, _args) => {
       if (tool === 'resolve_knowledge_targets') {
         return {
           members: [{ id: 'm-x', name: 'x', memberKey: 'org:m-x' }],

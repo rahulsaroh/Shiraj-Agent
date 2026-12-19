@@ -429,5 +429,11 @@
     "sidebarNav": "Боковая навигация",
     "mainContent": "Основное содержимое",
     "runCompleted": "Выполнение завершено: {{status}}"
-  }
+  },
+  "createWorktree": "Создать рабочее дерево",
+  "removeWorktree": "Удалить рабочее дерево",
+  "restoreAll": "Восстановить все",
+  "selectAll": "Select all",
+  "deselectAll": "Deselect all",
+  "conflict": "Конфликт"
 }

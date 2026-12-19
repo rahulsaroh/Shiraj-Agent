@@ -39,8 +39,6 @@ const AssistantEditorSections: React.FC<AssistantEditorSectionsProps> = ({ edito
   const [newPromptDraft, setNewPromptDraft] = useState('');
   const [editingPromptIndex, setEditingPromptIndex] = useState<number | null>(null);
   const [editingPromptDraft, setEditingPromptDraft] = useState('');
-  const [skillsPopupVisible, setSkillsPopupVisible] = useState(false);
-  const [mcpPopupVisible, setMcpPopupVisible] = useState(false);
 
   const { isCreating, profile, agent, prompts, defaults, rules, skills, actions } = editor;
   const editName = profile.name;
@@ -187,10 +185,9 @@ const AssistantEditorSections: React.FC<AssistantEditorSectionsProps> = ({ edito
   }, [currentAgentRuntimeModelInfo, currentBackend, editAgent, editAgentRuntimeKey, providerModelOptions]);
   const permissionOptions = useMemo<AgentModeOption[]>(
     () =>
-      buildAgentRuntimeModeState(currentAgentRuntimeCatalog).options.map((option) => ({
-        ...option,
-        label: t(`agentMode.${option.value}`, { defaultValue: option.label }),
-      })),
+      buildAgentRuntimeModeState(currentAgentRuntimeCatalog).options.map((option) =>
+        Object.assign(option, { label: t(`agentMode.${option.value}`, { defaultValue: option.label }) })
+      ),
     [currentAgentRuntimeCatalog, localeKey, t]
   );
   const thoughtLevelOption = useMemo(

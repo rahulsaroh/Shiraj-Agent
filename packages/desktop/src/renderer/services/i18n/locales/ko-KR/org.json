@@ -2,5 +2,46 @@
   "health": {
     "noData": "No health data available yet.",
     "remediation": "Remediation"
+  },
+  "folderGrants": {
+    "title": "폴더 권한",
+    "empty": "설정된 폴더 권한이 없습니다.",
+    "grant": "폴더 허용",
+    "scopeLabel": "범위",
+    "scopeRead": "읽기",
+    "scopeWrite": "읽기 및 쓰기",
+    "expiryLabel": "만료",
+    "noExpiry": "만료 없음",
+    "expiry15m": "15분",
+    "expiry1h": "1시간",
+    "expiry24h": "24시간",
+    "statusActive": "활성",
+    "statusExpired": "만료됨",
+    "statusRevoked": "취소됨",
+    "expiresAt": "만료: {{time}}"
+  },
+  "migration": {
+    "action": "Migrate to team",
+    "title": "Migrate project to team",
+    "selectTeam": "Select destination team",
+    "previewCounts": "{{conversations}} conversations, {{directives}} directives will be migrated",
+    "conflictTitle": "Folder review required before migrating.",
+    "useProjectFolder": "Keep the project folder as the team folder",
+    "acceptExistingRoot": "Accept the existing team folder without changing it",
+    "cancel": "Cancel",
+    "confirm": "Migrate",
+    "success": "Migration completed.",
+    "failed": "Migration could not be completed."
+  },
+  "commandCenter": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "goals": "Goals",
+      "projects": "Projects",
+      "tasks": "Tasks",
+      "teams": "Teams",
+      "access": "Team Access",
+      "routing": "Routing"
+    }
   }
 }

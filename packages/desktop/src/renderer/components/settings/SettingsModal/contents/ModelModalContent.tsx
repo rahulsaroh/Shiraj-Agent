@@ -136,7 +136,7 @@ const ModelModalContent: React.FC = () => {
   const updatePlatform = (platform: IProvider, success: () => void) => {
     const existing = (data || []).find((item) => item.id === platform.id);
     const nextArray = existing
-      ? (data || []).map((item) => (item.id === platform.id ? { ...item, ...platform } : item))
+      ? (data || []).map((item) => (item.id === platform.id ? Object.assign(item, platform) : item))
       : [...(data || []), platform];
 
     // Optimistic update

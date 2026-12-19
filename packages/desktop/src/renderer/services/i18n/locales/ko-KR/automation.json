@@ -40,6 +40,7 @@
   "progressText": "{{completed}} of {{total}} completed",
   "queued": "Queued",
   "recurringTasks": "Recurring Tasks",
+  "runHistory": "실행 기록",
   "running": "Running",
   "runNow": "Run Now",
   "schedules": "Schedules",
@@ -65,5 +66,14 @@
   "todayAtAGlance": "Today at a Glance",
   "totalScheduled": "Total Scheduled",
   "upcoming": "Upcoming",
-  "viewTask": "View Task"
+  "viewTask": "View Task",
+  "runsDesktopOnly": "조직 실행은 데스크톱 앱에서만 사용할 수 있습니다. WebUI에는 일반 대화 실행만 표시됩니다.",
+  "checkpoint": "체크포인트",
+  "delegationDepth": "위임 깊이",
+  "automation.openInVscode": "VS Code에서 열기",
+  "automation.openInVscodeAtLine": "VS Code에서 {{line}}행 열기",
+  "automation.openExternally": "외부에서 열기",
+  "pendingPermission": "승인 대기 권한",
+  "planSummary": "승인된 계획",
+  "openInVscodeAtLine": "Open in VS Code at line {{line}}"
 }

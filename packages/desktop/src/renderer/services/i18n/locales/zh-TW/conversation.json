@@ -511,10 +511,22 @@
       "genericError": "語音輸入失敗，請再試一次"
     },
     "jarvis": {
+      "compute": {
+        "label": "語音合成運算",
+        "cpu": "CPU",
+        "auto": "自動（優先 GPU）",
+        "gpu": "優先 GPU（實驗性）",
+        "webgpu": "上次使用：WebGPU",
+        "wasm": "上次使用：CPU（WASM）",
+        "fallback": "上次使用：CPU 備援（WASM）",
+        "system": "上次使用：系統語音"
+      },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
       "autoSpeak": "Speak Replies (Kokoro)",
       "bargeIn": "Interrupt on Speak",
+      "waitForOver": "單獨說「Over」後傳送",
+      "turnPause": "回覆前等待",
       "adaptiveMemory": "Learn & Adapt",
       "voiceLabel": "Voice",
       "languageLabel": "Speech Language",
@@ -954,6 +966,10 @@
   "splitView": {
     "openSideBySide": "並排開啟",
     "closePane": "關閉窗格",
-    "maxPanesReached": "最多可並排查看 3 個聊天"
+    "maxPanesReached": "最多可並排查看 3 個聊天",
+    "blankCanvasHeader": "並排聊天",
+    "blankCanvasTitle": "選擇要在此處開啟的聊天",
+    "blankCanvasHint": "在側邊欄中點擊任意工作區或組織聊天，即可與目前聊天並排開啟。",
+    "addBlankPane": "新增並排面板"
   }
 }

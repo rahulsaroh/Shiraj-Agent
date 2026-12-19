@@ -71,7 +71,7 @@ const AionrsModelSelector: React.FC<{
 
   const { providers, getAvailableModels, handleSelectModel, formatModelLabel } = selection;
 
-  const label = getModelDisplayLabel({
+  const modelLabel = getModelDisplayLabel({
     selected_value: current_model?.use_model,
     selectedLabel: current_model?.use_model
       ? formatModelLabel
@@ -81,6 +81,13 @@ const AionrsModelSelector: React.FC<{
     defaultModelLabel,
     fallbackLabel: t('conversation.welcome.selectModel'),
   });
+  const providerPrefix =
+    current_model?.name &&
+    current_model.use_model &&
+    !modelLabel.toLowerCase().includes(current_model.name.toLowerCase())
+      ? `${current_model.name} · `
+      : '';
+  const label = `${providerPrefix}${modelLabel}`;
   const combinedLabel = composeRuntimeSelectorLabel({ modelLabel: label, thoughtLevel });
   const handleThoughtLevelSelect = (value: string) => {
     if (!thoughtLevel || value === thoughtLevel.currentValue || !onSetThoughtLevel) return;

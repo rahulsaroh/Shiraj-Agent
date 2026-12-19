@@ -6,13 +6,14 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, Input, Message, Modal, Tag } from '@arco-design/web-react';
-import { MessageOne, Peoples, Plus } from '@icon-park/react';
+import { MessageOne, Peoples, Plus, ShareTwo } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { MAX_TEAM_DEPTH, type OrgTeamNode } from '@/types/organization';
 import { useOrgStore } from '../store/useOrgStore';
 import { useOrgTasksStore } from '../store/useOrgTasksStore';
 import { useOrgTelemetryStore } from '../store/useOrgTelemetryStore';
 import { createTeamShell } from '../utils/orgCoherence';
+import OrgSelectiveShareModal, { type OrgSelectiveShareTarget } from '../selectiveShare/OrgSelectiveShareModal';
 import styles from './CommandCenter.module.css';
 
 type OrgTeamsViewProps = {
@@ -37,6 +38,7 @@ export const OrgTeamsView: React.FC<OrgTeamsViewProps> = ({ onOpenTeamChat }) =>
   const telemetry = useOrgTelemetryStore();
   const [subTeamModal, setSubTeamModal] = useState<{ deptId: string; parentTeam: OrgTeamNode } | null>(null);
   const [subTeamName, setSubTeamName] = useState('');
+  const [shareTarget, setShareTarget] = useState<OrgSelectiveShareTarget | null>(null);
 
   useEffect(() => {
     void refreshAllTasks();
@@ -160,6 +162,18 @@ export const OrgTeamsView: React.FC<OrgTeamsViewProps> = ({ onOpenTeamChat }) =>
                                 <span className='text-xs text-t-tertiary'>({member.role})</span>
                               </div>
                               <div className='flex items-center gap-6px shrink-0'>
+                                {member.hiredFrom ? (
+                                  <Button
+                                    size='mini'
+                                    type='text'
+                                    icon={<ShareTwo size={12} />}
+                                    onClick={() => setShareTarget({ id: member.id, name: member.name })}
+                                  >
+                                    {t('team.organization.selectiveShare.openAction', {
+                                      defaultValue: 'Selective share',
+                                    })}
+                                  </Button>
+                                ) : null}
                                 <Tag size='small'>{activeTasks.length} active</Tag>
                                 <Tag size='small' color={liveStatus === 'working' ? 'arcoblue' : 'gray'}>
                                   {liveStatus || 'idle'}
@@ -203,6 +217,7 @@ export const OrgTeamsView: React.FC<OrgTeamsViewProps> = ({ onOpenTeamChat }) =>
           />
         </div>
       </Modal>
+      <OrgSelectiveShareModal member={shareTarget} onClose={() => setShareTarget(null)} />
     </div>
   );
 };

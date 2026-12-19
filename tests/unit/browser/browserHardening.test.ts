@@ -5,8 +5,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { WebContents } from 'electron';
-import { BrowserAutomationEngine } from '@process/services/browser/BrowserAutomationEngine';
 import { BrowserProfileService } from '@process/services/browser/BrowserProfileService';
 import { BrowserSafetyPolicyService } from '@process/services/browser/BrowserSafetyPolicyService';
 import { BrowserSensitiveActionService } from '@process/services/browser/BrowserSensitiveActionService';
@@ -18,10 +16,16 @@ import {
   UNTRUSTED_CONTENT_START,
   UNTRUSTED_CONTENT_END,
 } from '@process/services/browser/BrowserContentSanitizer';
+import {
+  buildChromeUserAgent,
+  extractChromeMajorVersion,
+  handleBrowserWindowOpen,
+  isBrowserPartition,
+  isOAuthPopupUrl,
+  sanitizeSecChUaHeader,
+} from '@process/services/browser/browserLauncherHelper';
 
 describe('Hardened Browser Automation Test Suite', () => {
-  let mockWc: WebContents;
-  let engine: BrowserAutomationEngine;
   let profileService: BrowserProfileService;
   let policyService: BrowserSafetyPolicyService;
   let sensitiveService: BrowserSensitiveActionService;
@@ -29,22 +33,6 @@ describe('Hardened Browser Automation Test Suite', () => {
   let sessionHealthService: BrowserSessionHealthService;
 
   beforeEach(() => {
-    mockWc = {
-      getURL: vi.fn().mockReturnValue('https://allowed.example.com/feed'),
-      getTitle: vi.fn().mockReturnValue('Safe Feed'),
-      loadURL: vi.fn().mockResolvedValue(undefined),
-      executeJavaScript: vi.fn().mockResolvedValue({ success: true }),
-      capturePage: vi.fn().mockResolvedValue({
-        toDataURL: () => 'data:image/png;base64,mockScreenshot123',
-      }),
-      isDestroyed: () => false,
-      getType: () => 'webview',
-    } as unknown as WebContents;
-
-    engine = new BrowserAutomationEngine({
-      webContentsResolver: () => mockWc,
-    });
-
     profileService = new BrowserProfileService();
     policyService = new BrowserSafetyPolicyService();
     sensitiveService = new BrowserSensitiveActionService();
@@ -284,5 +272,78 @@ describe('Hardened Browser Automation Test Suite', () => {
       policyService.assertModePermitsAction('getSnapshot', 'research', 'read-only-profile');
       policyService.assertModePermitsAction('scroll', 'research', 'read-only-profile');
     }).not.toThrow();
+  });
+});
+
+describe('Chrome User-Agent Override & OAuth Popup Handling', () => {
+  it('strips Electron and app tokens from User-Agent strings', () => {
+    const electronUa =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) AionUi/2.3.0-beta.1 Chrome/134.0.6998.88 Electron/35.0.0 Safari/537.36';
+    const cleaned = buildChromeUserAgent(electronUa);
+
+    expect(cleaned).toBe(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.6998.88 Safari/537.36'
+    );
+    expect(cleaned).not.toContain('Electron/');
+    expect(cleaned).not.toContain('AionUi/');
+    expect(extractChromeMajorVersion(cleaned)).toBe('134');
+  });
+
+  it('replaces Electron brand in Sec-CH-UA header with Google Chrome', () => {
+    const rawHeader = '"Not/A)Brand";v="8", "Chromium";v="134", "Electron";v="35"';
+    expect(sanitizeSecChUaHeader(rawHeader, '134')).toBe(
+      '"Not/A)Brand";v="8", "Chromium";v="134", "Google Chrome";v="134"'
+    );
+
+    const standardHeader = '"Chromium";v="134", "Google Chrome";v="134"';
+    expect(sanitizeSecChUaHeader(standardHeader, '134')).toBe(standardHeader);
+  });
+
+  it('identifies persistent in-app browser partitions accurately', () => {
+    expect(isBrowserPartition('persist:aionui-browser')).toBe(true);
+    expect(isBrowserPartition('persist:aionui-browser-work-123')).toBe(true);
+    expect(isBrowserPartition('persist:ext-settings-feishu')).toBe(false);
+    expect(isBrowserPartition(undefined)).toBe(false);
+  });
+
+  it('classifies OAuth and identity provider popup URLs correctly', () => {
+    expect(isOAuthPopupUrl('https://accounts.google.com/o/oauth2/v2/auth?client_id=abc')).toBe(true);
+    expect(isOAuthPopupUrl('https://www.facebook.com/v19.0/dialog/oauth?client_id=123')).toBe(true);
+    expect(isOAuthPopupUrl('https://www.instagram.com/accounts/login/')).toBe(true);
+    expect(isOAuthPopupUrl('https://login.microsoftonline.com/common/oauth2/v2.0/authorize')).toBe(true);
+    expect(isOAuthPopupUrl('https://tenant.auth0.com/authorize')).toBe(true);
+    expect(isOAuthPopupUrl('https://example.org/auth?client_id=foo&redirect_uri=https://app.example.com/cb')).toBe(
+      true
+    );
+    expect(isOAuthPopupUrl('about:blank')).toBe(true);
+
+    expect(isOAuthPopupUrl('https://mail.google.com/mail/u/0/#inbox')).toBe(false);
+    expect(isOAuthPopupUrl('https://www.instagram.com/explore/')).toBe(false);
+    expect(isOAuthPopupUrl('https://example.com/docs/getting-started')).toBe(false);
+    expect(isOAuthPopupUrl('javascript:alert(1)')).toBe(false);
+  });
+
+  it('allows OAuth popups with shared session and loads normal links in-place', () => {
+    const fakeSession = { id: 'persist-session' } as unknown as Electron.Session;
+    const loadURL = vi.fn().mockResolvedValue(undefined);
+    const fakeContents = { session: fakeSession, loadURL };
+
+    const oauthDecision = handleBrowserWindowOpen(fakeContents, {
+      url: 'https://accounts.google.com/v3/signin/identifier',
+    });
+    expect(oauthDecision.action).toBe('allow');
+    if (oauthDecision.action === 'allow') {
+      expect(oauthDecision.overrideBrowserWindowOptions.webPreferences?.session).toBe(fakeSession);
+      expect(oauthDecision.overrideBrowserWindowOptions.webPreferences?.contextIsolation).toBe(true);
+      expect(oauthDecision.overrideBrowserWindowOptions.webPreferences?.nodeIntegration).toBe(false);
+      expect(oauthDecision.overrideBrowserWindowOptions.webPreferences?.sandbox).toBe(true);
+    }
+    expect(loadURL).not.toHaveBeenCalled();
+
+    const normalDecision = handleBrowserWindowOpen(fakeContents, {
+      url: 'https://example.com/article',
+    });
+    expect(normalDecision.action).toBe('deny');
+    expect(loadURL).toHaveBeenCalledWith('https://example.com/article');
   });
 });

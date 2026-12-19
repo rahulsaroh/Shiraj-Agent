@@ -2,5 +2,46 @@
   "health": {
     "noData": "No health data available yet.",
     "remediation": "Remediation"
+  },
+  "folderGrants": {
+    "title": "文件夹授权",
+    "empty": "暂未配置文件夹授权。",
+    "grant": "授权文件夹",
+    "scopeLabel": "权限范围",
+    "scopeRead": "只读",
+    "scopeWrite": "读写",
+    "expiryLabel": "有效期",
+    "noExpiry": "永不过期",
+    "expiry15m": "15 分钟",
+    "expiry1h": "1 小时",
+    "expiry24h": "24 小时",
+    "statusActive": "有效",
+    "statusExpired": "已过期",
+    "statusRevoked": "已撤销",
+    "expiresAt": "到期时间：{{time}}"
+  },
+  "migration": {
+    "action": "Migrate to team",
+    "title": "Migrate project to team",
+    "selectTeam": "Select destination team",
+    "previewCounts": "{{conversations}} conversations, {{directives}} directives will be migrated",
+    "conflictTitle": "Folder review required before migrating.",
+    "useProjectFolder": "Keep the project folder as the team folder",
+    "acceptExistingRoot": "Accept the existing team folder without changing it",
+    "cancel": "Cancel",
+    "confirm": "Migrate",
+    "success": "Migration completed.",
+    "failed": "Migration could not be completed."
+  },
+  "commandCenter": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "goals": "Goals",
+      "projects": "Projects",
+      "tasks": "Tasks",
+      "teams": "Teams",
+      "access": "Team Access",
+      "routing": "Routing"
+    }
   }
 }

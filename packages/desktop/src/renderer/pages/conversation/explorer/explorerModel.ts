@@ -182,7 +182,7 @@ export function applyDelta(cache: FactCache, key: PeKey, changes: Change[]): Fac
         if (hasFrom) {
           entries = entries
             .filter((e) => e.name !== change.to || e.name === change.from)
-            .map((e) => (e.name === change.from ? { ...e, name: change.to } : e));
+            .map((e) => (e.name === change.from ? Object.assign(e, { name: change.to }) : e));
         }
         break;
       }

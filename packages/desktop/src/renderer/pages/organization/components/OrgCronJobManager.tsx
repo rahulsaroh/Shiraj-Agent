@@ -26,12 +26,13 @@ import { useTranslation } from 'react-i18next';
 import {
   buildOrgCronExpression,
   computeNextCronRunAt,
+  getPendingMissedCronRun,
   ORG_CRON_WEEKDAYS,
   parseOrgCronPreset,
   type OrgCronPreset,
 } from '@/common/org/orgCronRules';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
-import type { OrgCronJob } from '@/types/organization';
+import type { OrgCronJob, OrgMissedRunPolicy } from '@/types/organization';
 
 const { Option } = Select;
 
@@ -74,6 +75,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
   const [formCron, setFormCron] = useState('0 9 * * MON');
   const [formDirective, setFormDirective] = useState('');
   const [formFreshSession, setFormFreshSession] = useState(true);
+  const [formMissedRunPolicy, setFormMissedRunPolicy] = useState<OrgMissedRunPolicy>('run-once-on-resume');
 
   const departments = hierarchy.departments;
   const effectiveDeptId = formDeptId || departments[0]?.id || '';
@@ -112,6 +114,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
     setFormCron('0 9 * * MON');
     setFormDirective('');
     setFormFreshSession(true);
+    setFormMissedRunPolicy('run-once-on-resume');
   }, [departments]);
 
   const openEdit = useCallback((job: OrgCronJob) => {
@@ -128,6 +131,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
     setFormCron(job.cronExpression);
     setFormDirective(job.taskDirective);
     setFormFreshSession(job.freshSession !== false);
+    setFormMissedRunPolicy(job.missedRunPolicy ?? 'run-once-on-resume');
   }, []);
 
   const toggleWeekday = useCallback((day: string) => {
@@ -167,6 +171,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
       teamId: formTeamId,
       backendJobId: editing?.backendJobId,
       freshSession: formFreshSession,
+      missedRunPolicy: formMissedRunPolicy,
       name: formName.trim(),
       cronExpression: effectiveCronExpr,
       taskDirective: formDirective.trim(),
@@ -191,6 +196,7 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
     formTeamId,
     formDirective,
     formFreshSession,
+    formMissedRunPolicy,
     effectiveCronExpr,
     departments,
     addOrgCronJob,
@@ -299,12 +305,25 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
       {
         title: t('team.organization.colNextRun', { defaultValue: 'Next Run' }),
         dataIndex: 'nextRunAt',
-        width: 135,
-        render: (ts?: number, record?: OrgCronJob) => (
-          <span className='text-xs text-t-secondary'>
-            {record?.enabled ? formatTimestamp(ts) : t('team.organization.cronPaused', { defaultValue: 'Paused' })}
-          </span>
-        ),
+        width: 170,
+        render: (ts?: number, record?: OrgCronJob) => {
+          const pendingMissed = record ? getPendingMissedCronRun(record) : undefined;
+          return (
+            <span className='flex flex-col gap-1 text-xs text-t-secondary'>
+              <span>
+                {record?.enabled ? formatTimestamp(ts) : t('team.organization.cronPaused', { defaultValue: 'Paused' })}
+              </span>
+              {pendingMissed ? (
+                <Tag color='orangered' size='small'>
+                  {t('team.organization.cronPendingMissedLabel', {
+                    defaultValue: 'Missed run {{date}}',
+                    date: formatTimestamp(pendingMissed.missedAt),
+                  })}
+                </Tag>
+              ) : null}
+            </span>
+          );
+        },
       },
       {
         title: t('team.organization.colActions', { defaultValue: 'Actions' }),
@@ -328,6 +347,13 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
             />
             <Popconfirm
               title={t('team.organization.cronDeleteConfirm', { defaultValue: 'Delete this cron job?' })}
+              content={
+                getPendingMissedCronRun(record)
+                  ? t('team.organization.cronDeleteMissedRunWarn', {
+                      defaultValue: 'A missed run is pending — deleting will discard it.',
+                    })
+                  : undefined
+              }
               onOk={() => deleteJob(record.id)}
             >
               <Button
@@ -549,6 +575,28 @@ export const OrgCronJobManager: React.FC<OrgCronJobManagerProps> = ({ open, onCl
               </span>
             </div>
             <Tag size='small'>{effectiveCronExpr}</Tag>
+          </div>
+
+          <div>
+            <label className='block text-xs text-t-secondary mb-6px'>
+              {t('team.organization.cronMissedRunLabel', {
+                defaultValue: 'If a run is missed while the app is closed',
+              })}
+            </label>
+            <Select
+              value={formMissedRunPolicy}
+              onChange={(value) => setFormMissedRunPolicy(value as OrgMissedRunPolicy)}
+              className='w-full'
+            >
+              <Option value='run-once-on-resume'>
+                {t('team.organization.cronMissedRunOnce', {
+                  defaultValue: 'Run once when the app reopens',
+                })}
+              </Option>
+              <Option value='skip'>
+                {t('team.organization.cronMissedRunSkip', { defaultValue: 'Skip missed runs' })}
+              </Option>
+            </Select>
           </div>
 
           <Button type='primary' onClick={saveJob} className='w-full mt-4px' disabled={departments.length === 0}>

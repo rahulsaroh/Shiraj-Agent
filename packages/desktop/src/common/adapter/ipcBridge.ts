@@ -98,6 +98,7 @@ import type { AgentMetadata } from '@/renderer/utils/model/agentTypes';
 import type { Theme } from '@/common/theme/types';
 import type { AttachFolderRequest, ProjectDetailDto, ProjectEntryDto } from '@/common/types/project';
 import type { ChatFileRef, ContentEncoding } from '@/common/types/chatFile';
+import type { OrgRoutingContract } from '@/common/types/routing/routingContract';
 import type { ProtocolDetectionRequest, ProtocolDetectionResponse } from '../utils/protocolDetector';
 import {
   buildCreateConversationBody,
@@ -1596,11 +1597,19 @@ export type INotificationOptions = {
   body: string;
   icon?: string;
   conversation_id?: string;
+  run_id?: string;
+  route?: string;
+};
+
+export type INotificationClickPayload = {
+  conversation_id?: string;
+  run_id?: string;
+  route?: string;
 };
 
 export const notification = {
   show: bridge.buildProvider<void, INotificationOptions>('notification.show'),
-  clicked: bridge.buildEmitter<{ conversation_id?: string }>('notification.clicked'),
+  clicked: bridge.buildEmitter<INotificationClickPayload>('notification.clicked'),
 };
 
 // ---------------------------------------------------------------------------
@@ -2341,24 +2350,51 @@ const createBackendTeam = withResponseMap(
 );
 
 type TeamMetadata = Pick<TTeam, 'mode' | 'parentId' | 'departmentRole' | 'description'>;
-const getTeamMetadata = bridge.buildProvider<Record<string, TeamMetadata>, { ids: string[] }>('team.get-metadata');
+type UpdateTeamBridgeParams = {
+  id: string;
+  name?: string;
+  workspace?: string;
+  leader_assistant_id?: string;
+  parent_id?: string | null;
+  department_role?: string;
+  description?: string;
+  sub_team_ids?: string[];
+  mode?: 'workplace' | 'organization';
+};
+const getTeamMetadataBridge = bridge.buildProvider<Record<string, TeamMetadata>, { ids: string[] }>(
+  'team.get-metadata'
+);
+const updateTeamBridge = bridge.buildProvider<void, UpdateTeamBridgeParams>('team.update-team');
 const pendingTeamOwnership = new Set<Promise<TTeam>>();
 
 async function mergeTeamMetadata(teams: TTeam[]): Promise<TTeam[]> {
-  if (!teams.length || typeof window === 'undefined' || !window.electronAPI) return teams;
-  const metadata = await getTeamMetadata.invoke({ ids: teams.map(({ id }) => id) });
+  if (!teams.length || typeof window === 'undefined') return teams;
+  const metadata = await team.getMetadata
+    .invoke({ ids: teams.map(({ id }) => id) })
+    .catch(() => ({}) as Record<string, TeamMetadata>);
   return teams.map((value) => ({ ...value, ...metadata[value.id] }));
 }
 
 export const team = {
-  getMetadata: getTeamMetadata,
+  getMetadata: {
+    ...getTeamMetadataBridge,
+    invoke: async ({ ids }: { ids: string[] }): Promise<Record<string, TeamMetadata>> => {
+      if (typeof window !== 'undefined' && !window.electronAPI) {
+        const res = await orgWebUiRequest<{ metadata?: Record<string, TeamMetadata> }>('/team-metadata', {
+          method: 'POST',
+          body: JSON.stringify({ ids }),
+        });
+        return res?.metadata ?? {};
+      }
+      return getTeamMetadataBridge.invoke({ ids });
+    },
+  },
   create: {
     ...createBackendTeam,
     invoke: (params: ICreateTeamParams): Promise<TTeam> => {
       const creation = async () => {
         const created = await createBackendTeam.invoke(params);
         if (!params.mode && !params.parentId && !params.departmentRole && !params.description) return created;
-        if (typeof window !== 'undefined' && !window.electronAPI && params.mode !== 'organization') return created;
         try {
           await team.updateTeam.invoke({
             id: created.id,
@@ -2473,20 +2509,19 @@ export const team = {
     (p) => `/api/teams/${p.id}/name`,
     (p) => ({ name: p.name })
   ),
-  updateTeam: bridge.buildProvider<
-    void,
-    {
-      id: string;
-      name?: string;
-      workspace?: string;
-      leader_assistant_id?: string;
-      parent_id?: string | null;
-      department_role?: string;
-      description?: string;
-      sub_team_ids?: string[];
-      mode?: 'workplace' | 'organization';
-    }
-  >('team.update-team'),
+  updateTeam: {
+    ...updateTeamBridge,
+    invoke: async (params: UpdateTeamBridgeParams): Promise<void> => {
+      if (typeof window !== 'undefined' && !window.electronAPI) {
+        await orgWebUiRequest<{ success: boolean }>('/team-update', {
+          method: 'POST',
+          body: JSON.stringify(params),
+        });
+        return;
+      }
+      return updateTeamBridge.invoke(params);
+    },
+  },
   setSessionMode: httpPost<void, { team_id: string; session_mode: string }>(
     (p) => `/api/teams/${p.team_id}/session-mode`,
     (p) => ({ mode: p.session_mode })
@@ -3023,6 +3058,7 @@ type OrgElectronApi = {
     requestId: string;
     allowed: boolean;
     optionId?: string;
+    channel?: string;
   }) => Promise<{ ok: boolean }>;
   orgTriggerReadyDependentTasks?: (params: {
     completedTaskId: string;
@@ -3039,12 +3075,66 @@ function getOrgElectronApi(): OrgElectronApi | null {
   return window.electronAPI as unknown as OrgElectronApi;
 }
 
+function isWebUiOrgBrowserMode(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof document !== 'undefined' &&
+    typeof fetch === 'function' &&
+    !window.electronAPI
+  );
+}
+
+async function orgWebUiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  if (init?.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const response = await fetch(`/api/org-remote/webui${path}`, {
+    ...init,
+    credentials: 'include',
+    headers,
+  });
+  if (!response.ok) {
+    let message = `Organization WebUI request failed (${response.status})`;
+    try {
+      const errBody = (await response.json()) as { message?: string; error?: string };
+      if (errBody?.message) message = errBody.message;
+      else if (errBody?.error) message = errBody.error;
+    } catch {
+      // Ignore JSON parse error on non-JSON responses
+    }
+    throw new Error(message);
+  }
+  return (await response.json()) as T;
+}
+
 export const org = {
   departmentFolder: async (
     params: import('../types/platform/electron').OrgDepartmentFolderRequest
   ): Promise<import('../types/platform/electron').OrgDepartmentFolderResult> => {
     if (typeof window === 'undefined') return { success: false };
-    return (await window.electronAPI?.orgDepartmentFolder?.(params)) ?? { success: false };
+    if (window.electronAPI?.orgDepartmentFolder) {
+      return window.electronAPI.orgDepartmentFolder(params);
+    }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        return await orgWebUiRequest<import('../types/platform/electron').OrgDepartmentFolderResult>(
+          '/department-folder',
+          {
+            method: 'POST',
+            body: JSON.stringify(params),
+          }
+        );
+      } catch (err) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to update department folder.',
+        };
+      }
+    }
+    return { success: false };
   },
 
   pickMasterRoot: async (
@@ -3071,6 +3161,14 @@ export const org = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGetMasterRoot) {
       return window.electronAPI.orgGetMasterRoot();
     }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        const res = await orgWebUiRequest<{ masterRoot: string | null }>('/master-root');
+        return res.masterRoot ?? null;
+      } catch {
+        return null;
+      }
+    }
     return null;
   },
   grantWorkspaceFolder: async (folderPath: string): Promise<{ valid: boolean; resolved?: string; error?: string }> => {
@@ -3087,6 +3185,16 @@ export const org = {
       return window.electronAPI.orgAssertWithinScope({ targetPath, allowedRoot });
     }
     if (!targetPath) return { allowed: false, reason: 'empty target path', resolved: targetPath };
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        return await orgWebUiRequest<{ allowed: boolean; reason?: string; resolved: string }>('/assert-within-scope', {
+          method: 'POST',
+          body: JSON.stringify({ targetPath, allowedRoot }),
+        });
+      } catch {
+        // Fall through to fail closed when host verification is unavailable.
+      }
+    }
     // Renderer fallback has no filesystem/realpath access, so scope cannot be
     // verified properly (no symlink resolution, no canonicalization). Fail closed.
     return {
@@ -3106,11 +3214,30 @@ export const org = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgSaveData) {
       return window.electronAPI.orgSaveData({ key, value });
     }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        const res = await orgWebUiRequest<{ success: boolean }>('/data', {
+          method: 'POST',
+          body: JSON.stringify({ key, value }),
+        });
+        return Boolean(res.success);
+      } catch {
+        return false;
+      }
+    }
     return false;
   },
   loadData: async (key: string): Promise<string | null> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgLoadData) {
       return window.electronAPI.orgLoadData({ key });
+    }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        const res = await orgWebUiRequest<{ value: string | null }>(`/data?key=${encodeURIComponent(key)}`);
+        return res.value ?? null;
+      } catch {
+        return null;
+      }
     }
     return null;
   },
@@ -3118,11 +3245,30 @@ export const org = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGetFullBundle) {
       return window.electronAPI.orgGetFullBundle();
     }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        const res = await orgWebUiRequest<{ bundle: unknown }>('/bundle');
+        return res.bundle ?? null;
+      } catch {
+        return null;
+      }
+    }
     return null;
   },
   saveFullBundle: async (bundle: unknown): Promise<boolean> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgSaveFullBundle) {
       return window.electronAPI.orgSaveFullBundle(bundle);
+    }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        const res = await orgWebUiRequest<{ success: boolean }>('/bundle', {
+          method: 'POST',
+          body: JSON.stringify({ bundle }),
+        });
+        return Boolean(res.success);
+      } catch {
+        return false;
+      }
     }
     return false;
   },
@@ -3130,17 +3276,45 @@ export const org = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGetMembers) {
       return window.electronAPI.orgGetMembers();
     }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        const res = await orgWebUiRequest<{ members: unknown[] }>('/members');
+        return Array.isArray(res.members) ? res.members : [];
+      } catch {
+        return [];
+      }
+    }
     return [];
   },
   saveMembers: async (members: unknown[]): Promise<boolean> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgSaveMembers) {
       return window.electronAPI.orgSaveMembers(members);
     }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        const res = await orgWebUiRequest<{ success: boolean }>('/members', {
+          method: 'POST',
+          body: JSON.stringify({ members }),
+        });
+        return Boolean(res.success);
+      } catch {
+        return false;
+      }
+    }
     return false;
   },
   getProjects: async (params?: { mode?: 'workplace' | 'organization' }): Promise<unknown[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGetProjects) {
       return window.electronAPI.orgGetProjects(params);
+    }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        const query = params?.mode ? `?mode=${encodeURIComponent(params.mode)}` : '';
+        const res = await orgWebUiRequest<{ projects: unknown[] }>(`/projects${query}`);
+        return Array.isArray(res.projects) ? res.projects : [];
+      } catch {
+        return [];
+      }
     }
     return [];
   },
@@ -3151,6 +3325,17 @@ export const org = {
   }): Promise<boolean> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgSaveProjects) {
       return window.electronAPI.orgSaveProjects(params);
+    }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        const res = await orgWebUiRequest<{ success: boolean }>('/projects', {
+          method: 'POST',
+          body: JSON.stringify(params),
+        });
+        return Boolean(res.success);
+      } catch {
+        return false;
+      }
     }
     return false;
   },
@@ -3216,6 +3401,87 @@ export const org = {
       }>;
     }
     throw new Error('analyzeDepartmentFolder is only supported in desktop mode');
+  },
+  teamMigrationPreview: async (params: {
+    projectId: string;
+    teamId: string;
+  }): Promise<{
+    conversationsToMigrate: number;
+    directivesToMigrate: number;
+    folderConflict: string | null;
+    projectFolderPath: string | null;
+    existingTeamRootPath: string | null;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTeamMigrationPreview) {
+      return window.electronAPI.orgTeamMigrationPreview(params) as Promise<{
+        conversationsToMigrate: number;
+        directivesToMigrate: number;
+        folderConflict: string | null;
+        projectFolderPath: string | null;
+        existingTeamRootPath: string | null;
+      }>;
+    }
+    throw new Error('teamMigrationPreview is only supported in desktop mode');
+  },
+  teamMigrationMigrate: async (params: {
+    projectId: string;
+    teamId: string;
+    options?: {
+      preserveFolder?: boolean;
+      preserveChats?: boolean;
+      preserveTasks?: boolean;
+      preserveBackendLinks?: boolean;
+      folderReview?: { useProjectFolder?: boolean; acceptExistingTeamRoot?: boolean };
+    };
+  }): Promise<{
+    success: boolean;
+    migrationId: string;
+    error?: string;
+    migratedConversations?: number;
+    migratedDirectives?: number;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTeamMigrationMigrate) {
+      return window.electronAPI.orgTeamMigrationMigrate(params) as Promise<{
+        success: boolean;
+        migrationId: string;
+        error?: string;
+        migratedConversations?: number;
+        migratedDirectives?: number;
+      }>;
+    }
+    throw new Error('teamMigrationMigrate is only supported in desktop mode');
+  },
+  teamMigrationVerify: async (params: { migrationId: string }): Promise<{ verified: boolean; issues: string[] }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTeamMigrationVerify) {
+      return window.electronAPI.orgTeamMigrationVerify(params) as Promise<{ verified: boolean; issues: string[] }>;
+    }
+    throw new Error('teamMigrationVerify is only supported in desktop mode');
+  },
+  teamMigrationList: async (): Promise<
+    Array<{
+      id: string;
+      projectId: string;
+      teamId: string;
+      status: string;
+      createdAt: number;
+      migratedConversations?: number;
+      migratedDirectives?: number;
+    }>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTeamMigrationList) {
+      return window.electronAPI.orgTeamMigrationList() as Promise<
+        Array<{
+          id: string;
+          projectId: string;
+          teamId: string;
+          status: string;
+          createdAt: number;
+          migratedConversations?: number;
+          migratedDirectives?: number;
+        }>
+      >;
+    }
+    throw new Error('teamMigrationList is only supported in desktop mode');
   },
   readFile: async (
     targetFilePath: string,
@@ -3329,6 +3595,19 @@ export const org = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgExecuteTool) {
       return window.electronAPI.orgExecuteTool(params);
     }
+    if (isWebUiOrgBrowserMode()) {
+      try {
+        return await orgWebUiRequest<{ success: boolean; result?: unknown; error?: string }>('/execute-tool', {
+          method: 'POST',
+          body: JSON.stringify(params),
+        });
+      } catch (err) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to execute organization tool in WebUI.',
+        };
+      }
+    }
     return { success: false, error: 'orgExecuteTool is only supported in desktop mode' };
   },
   onExecuteToolCall: (
@@ -3439,6 +3718,7 @@ export const org = {
     requestId: string;
     allowed: boolean;
     optionId?: string;
+    channel?: string;
   }): Promise<{ ok: boolean }> => {
     const reply = await getOrgElectronApi()?.orgDecideDirectivePermission?.(params);
     return reply ?? { ok: false };
@@ -3644,11 +3924,24 @@ export const orgTasks = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksList) {
       return window.electronAPI.orgTasksList(filter) as Promise<import('@/types/orgTasks').OrgTaskListResult>;
     }
+    if (isWebUiOrgBrowserMode()) {
+      return orgWebUiRequest<import('@/types/orgTasks').OrgTaskListResult>('/tasks/list', {
+        method: 'POST',
+        body: JSON.stringify(filter ?? {}),
+      });
+    }
     throw new Error('orgTasks.list is only supported in desktop mode');
   },
   get: async (id: string): Promise<import('@/types/orgTasks').OrgTask | null> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksGet) {
       return window.electronAPI.orgTasksGet(id) as Promise<import('@/types/orgTasks').OrgTask | null>;
+    }
+    if (isWebUiOrgBrowserMode()) {
+      const res = await orgWebUiRequest<{ task: import('@/types/orgTasks').OrgTask | null }>('/tasks/get', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      });
+      return res.task ?? null;
     }
     throw new Error('orgTasks.get is only supported in desktop mode');
   },
@@ -3656,11 +3949,24 @@ export const orgTasks = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksGetEvents) {
       return window.electronAPI.orgTasksGetEvents(taskId) as Promise<import('@/types/orgTasks').OrgTaskEvent[]>;
     }
+    if (isWebUiOrgBrowserMode()) {
+      const res = await orgWebUiRequest<{ events: import('@/types/orgTasks').OrgTaskEvent[] }>('/tasks/events', {
+        method: 'POST',
+        body: JSON.stringify({ taskId }),
+      });
+      return res.events ?? [];
+    }
     throw new Error('orgTasks.getEvents is only supported in desktop mode');
   },
   create: async (input: Record<string, unknown>): Promise<import('@/types/orgTasks').OrgTask> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksCreate) {
       return window.electronAPI.orgTasksCreate(input) as Promise<import('@/types/orgTasks').OrgTask>;
+    }
+    if (isWebUiOrgBrowserMode()) {
+      return orgWebUiRequest<import('@/types/orgTasks').OrgTask>('/tasks/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
     }
     throw new Error('orgTasks.create is only supported in desktop mode');
   },
@@ -3668,11 +3974,24 @@ export const orgTasks = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksUpdate) {
       return window.electronAPI.orgTasksUpdate(input) as Promise<import('@/types/orgTasks').OrgTask>;
     }
+    if (isWebUiOrgBrowserMode()) {
+      return orgWebUiRequest<import('@/types/orgTasks').OrgTask>('/tasks/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    }
     throw new Error('orgTasks.update is only supported in desktop mode');
   },
   remove: async (id: string): Promise<boolean> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksDelete) {
       return window.electronAPI.orgTasksDelete(id);
+    }
+    if (isWebUiOrgBrowserMode()) {
+      const res = await orgWebUiRequest<{ success: boolean }>('/tasks/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      });
+      return Boolean(res.success);
     }
     throw new Error('orgTasks.remove is only supported in desktop mode');
   },
@@ -3688,6 +4007,13 @@ export const orgTasks = {
   }): Promise<import('@/types/orgTasks').OrgTask[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksSyncBackend) {
       return window.electronAPI.orgTasksSyncBackend(input) as Promise<import('@/types/orgTasks').OrgTask[]>;
+    }
+    if (isWebUiOrgBrowserMode()) {
+      const res = await orgWebUiRequest<{ tasks: import('@/types/orgTasks').OrgTask[] }>('/tasks/sync-backend', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      return res.tasks ?? [];
     }
     throw new Error('orgTasks.syncBackend is only supported in desktop mode');
   },
@@ -3716,11 +4042,21 @@ export const orgTasks = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgTasksGetReport) {
       return window.electronAPI.orgTasksGetReport(params) as Promise<import('@/types/orgTasks').OrgDashboardReport>;
     }
+    if (isWebUiOrgBrowserMode()) {
+      return orgWebUiRequest<import('@/types/orgTasks').OrgDashboardReport>('/tasks/report', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      });
+    }
     throw new Error('orgTasks.getReport is only supported in desktop mode');
   },
   listGoals: async (): Promise<import('@/types/orgTasks').OrgGoal[]> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGoalsList) {
       return window.electronAPI.orgGoalsList() as Promise<import('@/types/orgTasks').OrgGoal[]>;
+    }
+    if (isWebUiOrgBrowserMode()) {
+      const res = await orgWebUiRequest<{ goals: import('@/types/orgTasks').OrgGoal[] }>('/goals');
+      return res.goals ?? [];
     }
     throw new Error('orgTasks.listGoals is only supported in desktop mode');
   },
@@ -3728,11 +4064,23 @@ export const orgTasks = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGoalsCreate) {
       return window.electronAPI.orgGoalsCreate(input) as Promise<import('@/types/orgTasks').OrgGoal>;
     }
+    if (isWebUiOrgBrowserMode()) {
+      return orgWebUiRequest<import('@/types/orgTasks').OrgGoal>('/goals/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    }
     throw new Error('orgTasks.createGoal is only supported in desktop mode');
   },
   updateGoal: async (input: Record<string, unknown>): Promise<import('@/types/orgTasks').OrgGoal> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGoalsUpdate) {
       return window.electronAPI.orgGoalsUpdate(input) as Promise<import('@/types/orgTasks').OrgGoal>;
+    }
+    if (isWebUiOrgBrowserMode()) {
+      return orgWebUiRequest<import('@/types/orgTasks').OrgGoal>('/goals/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
     }
     throw new Error('orgTasks.updateGoal is only supported in desktop mode');
   },
@@ -3740,11 +4088,24 @@ export const orgTasks = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgGoalsDelete) {
       return window.electronAPI.orgGoalsDelete(id);
     }
+    if (isWebUiOrgBrowserMode()) {
+      const res = await orgWebUiRequest<{ success: boolean }>('/goals/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      });
+      return Boolean(res.success);
+    }
     throw new Error('orgTasks.deleteGoal is only supported in desktop mode');
   },
   createMilestone: async (input: Record<string, unknown>): Promise<import('@/types/orgTasks').OrgMilestone> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgMilestonesCreate) {
       return window.electronAPI.orgMilestonesCreate(input) as Promise<import('@/types/orgTasks').OrgMilestone>;
+    }
+    if (isWebUiOrgBrowserMode()) {
+      return orgWebUiRequest<import('@/types/orgTasks').OrgMilestone>('/milestones/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
     }
     throw new Error('orgTasks.createMilestone is only supported in desktop mode');
   },
@@ -3752,13 +4113,257 @@ export const orgTasks = {
     if (typeof window !== 'undefined' && window.electronAPI?.orgMilestonesUpdate) {
       return window.electronAPI.orgMilestonesUpdate(input) as Promise<import('@/types/orgTasks').OrgMilestone>;
     }
+    if (isWebUiOrgBrowserMode()) {
+      return orgWebUiRequest<import('@/types/orgTasks').OrgMilestone>('/milestones/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    }
     throw new Error('orgTasks.updateMilestone is only supported in desktop mode');
   },
   deleteMilestone: async (id: string): Promise<boolean> => {
     if (typeof window !== 'undefined' && window.electronAPI?.orgMilestonesDelete) {
       return window.electronAPI.orgMilestonesDelete(id);
     }
+    if (isWebUiOrgBrowserMode()) {
+      const res = await orgWebUiRequest<{ success: boolean }>('/milestones/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      });
+      return Boolean(res.success);
+    }
     throw new Error('orgTasks.deleteMilestone is only supported in desktop mode');
+  },
+
+  // Task Execution (Phase 3)
+  executePrepare: async (params: {
+    taskId: string;
+    teamId: string;
+    folderPath?: string;
+    routingContract?: OrgRoutingContract;
+    actorId?: string;
+  }): Promise<{
+    success: boolean;
+    state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+    concurrencySlot?: number;
+    error?: string;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecutePrepare) {
+      return window.electronAPI.orgTasksExecutePrepare(params) as Promise<{
+        success: boolean;
+        state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+        concurrencySlot?: number;
+        error?: string;
+      }>;
+    }
+    throw new Error('orgTasks.executePrepare is only supported in desktop mode');
+  },
+
+  executeComplete: async (params: {
+    taskId: string;
+    teamId: string;
+    actorId?: string;
+  }): Promise<{
+    success: boolean;
+    state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+    error?: string;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteComplete) {
+      return window.electronAPI.orgTasksExecuteComplete(params) as Promise<{
+        success: boolean;
+        state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+        error?: string;
+      }>;
+    }
+    throw new Error('orgTasks.executeComplete is only supported in desktop mode');
+  },
+
+  executeFail: async (params: {
+    taskId: string;
+    teamId: string;
+    error: string;
+    actorId?: string;
+  }): Promise<{
+    success: boolean;
+    state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+    error?: string;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteFail) {
+      return window.electronAPI.orgTasksExecuteFail(params) as Promise<{
+        success: boolean;
+        state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+        error?: string;
+      }>;
+    }
+    throw new Error('orgTasks.executeFail is only supported in desktop mode');
+  },
+
+  executeCancel: async (params: {
+    taskId: string;
+    teamId: string;
+    reason: string;
+    actorId?: string;
+  }): Promise<{
+    success: boolean;
+    state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+    error?: string;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteCancel) {
+      return window.electronAPI.orgTasksExecuteCancel(params) as Promise<{
+        success: boolean;
+        state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+        error?: string;
+      }>;
+    }
+    throw new Error('orgTasks.executeCancel is only supported in desktop mode');
+  },
+
+  executeBlock: async (params: {
+    taskId: string;
+    teamId: string;
+    reason: string;
+    actorId?: string;
+  }): Promise<{
+    success: boolean;
+    state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+    error?: string;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteBlock) {
+      return window.electronAPI.orgTasksExecuteBlock(params) as Promise<{
+        success: boolean;
+        state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+        error?: string;
+      }>;
+    }
+    throw new Error('orgTasks.executeBlock is only supported in desktop mode');
+  },
+
+  executeUnblock: async (params: {
+    taskId: string;
+    teamId: string;
+    actorId?: string;
+  }): Promise<{
+    success: boolean;
+    state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+    error?: string;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteUnblock) {
+      return window.electronAPI.orgTasksExecuteUnblock(params) as Promise<{
+        success: boolean;
+        state?: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+        error?: string;
+      }>;
+    }
+    throw new Error('orgTasks.executeUnblock is only supported in desktop mode');
+  },
+
+  executeStatus: async (
+    taskId: string
+  ): Promise<{
+    state: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed' | null;
+    concurrencySlot: number | null;
+    folderPath: string | null;
+    teamId: string | null;
+    cancellationPending: boolean;
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteStatus) {
+      return window.electronAPI.orgTasksExecuteStatus(taskId) as Promise<{
+        state: 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed' | null;
+        concurrencySlot: number | null;
+        folderPath: string | null;
+        teamId: string | null;
+        cancellationPending: boolean;
+      }>;
+    }
+    throw new Error('orgTasks.executeStatus is only supported in desktop mode');
+  },
+
+  executeBoundaryStatus: async (params: {
+    teamId: string;
+    backendId: string;
+  }): Promise<{
+    canEnforce: boolean;
+    reason?: string;
+    boundaries: { path: string; allowed: boolean }[];
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteBoundaryStatus) {
+      return window.electronAPI.orgTasksExecuteBoundaryStatus(params) as Promise<{
+        canEnforce: boolean;
+        reason?: string;
+        boundaries: { path: string; allowed: boolean }[];
+      }>;
+    }
+    throw new Error('orgTasks.executeBoundaryStatus is only supported in desktop mode');
+  },
+
+  executeSetBoundary: async (params: {
+    teamId: string;
+    path: string;
+    allowed: boolean;
+  }): Promise<{ success: boolean }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteSetBoundary) {
+      return window.electronAPI.orgTasksExecuteSetBoundary(params) as Promise<{ success: boolean }>;
+    }
+    throw new Error('orgTasks.executeSetBoundary is only supported in desktop mode');
+  },
+
+  executeSetConcurrency: async (params: { teamId: string; maxConcurrency: number }): Promise<{ success: boolean }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteSetConcurrency) {
+      return window.electronAPI.orgTasksExecuteSetConcurrency(params) as Promise<{ success: boolean }>;
+    }
+    throw new Error('orgTasks.executeSetConcurrency is only supported in desktop mode');
+  },
+
+  executeConcurrencyStatus: async (
+    teamId: string
+  ): Promise<{
+    teamId: string;
+    maxConcurrency: number;
+    activeCount: number;
+    availableSlots: number[];
+    occupiedSlots: { slotNumber: number; taskId: string; acquiredAt: number }[];
+  }> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteConcurrencyStatus) {
+      return window.electronAPI.orgTasksExecuteConcurrencyStatus(teamId) as Promise<{
+        teamId: string;
+        maxConcurrency: number;
+        activeCount: number;
+        availableSlots: number[];
+        occupiedSlots: { slotNumber: number; taskId: string; acquiredAt: number }[];
+      }>;
+    }
+    throw new Error('orgTasks.executeConcurrencyStatus is only supported in desktop mode');
+  },
+
+  executeCancellationHistory: async (
+    taskId: string
+  ): Promise<
+    Array<{
+      id: string;
+      taskId: string;
+      requestedBy: string;
+      reason: string | null;
+      status: 'pending' | 'processing' | 'completed' | 'failed';
+      requestedAt: number;
+      processedAt: number | null;
+      result: string | null;
+    }>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgTasksExecuteCancellationHistory) {
+      return window.electronAPI.orgTasksExecuteCancellationHistory(taskId) as Promise<
+        Array<{
+          id: string;
+          taskId: string;
+          requestedBy: string;
+          reason: string | null;
+          status: 'pending' | 'processing' | 'completed' | 'failed';
+          requestedAt: number;
+          processedAt: number | null;
+          result: string | null;
+        }>
+      >;
+    }
+    throw new Error('orgTasks.executeCancellationHistory is only supported in desktop mode');
   },
 };
 

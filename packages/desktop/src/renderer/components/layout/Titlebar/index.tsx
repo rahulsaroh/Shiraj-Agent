@@ -11,8 +11,9 @@ import {
   Peoples,
   Remind,
   Search,
+  ViewGridList,
 } from '@icon-park/react';
-import { Button, Tooltip } from '@arco-design/web-react';
+import { Button, Message, Tooltip } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -30,6 +31,18 @@ import { resolveFeedbackModule } from '@/renderer/services/feedback/resolveFeedb
 import { isElectronDesktop, isMacOS } from '@/renderer/utils/platform';
 import { IS_DISCONTINUED_BUILD } from '@/renderer/utils/discontinuedBuild';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
+import {
+  canOpenSplitPane,
+  clearSplitPanes,
+  hasBlankSplitPane,
+  openBlankSplitPane,
+  setPinnedPrimaryPane,
+  setSplitSiderScopeOverride,
+  useHasBlankSplitPane,
+  useSplitPanes,
+  useSplitSiderScopeOverride,
+} from '@/renderer/pages/conversation/splitViewStore';
+import { getSnapshotConversation } from '@/renderer/pages/conversation/GroupedHistory/hooks/useConversationListSync';
 import { getStaticRouteMode, getWorkplaceReturnRoute, preloadRouteForPath } from '@/renderer/utils/navigation';
 import MigrationInviteCapsule from './MigrationInviteCapsule';
 import './titlebar.css';
@@ -128,7 +141,11 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
 
   const { pendingCount } = useApprovalsInbox();
   const { activeScope } = useOrgStore();
-  const isOrgActive = (getStaticRouteMode(location.pathname) ?? activeScope) === 'organization';
+  const splitPanes = useSplitPanes();
+  const hasBlankPane = useHasBlankSplitPane();
+  const splitSiderScopeOverride = useSplitSiderScopeOverride();
+  const isOrgActive =
+    (splitSiderScopeOverride ?? getStaticRouteMode(location.pathname) ?? activeScope) === 'organization';
   const isApprovalsRoute = location.pathname.startsWith('/approvals');
 
   useEffect(() => {
@@ -156,12 +173,62 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
 
   const handleSelectScope = useCallback(
     (scope: 'workplace' | 'organization') => {
+      if (hasBlankSplitPane()) {
+        // When a blank split canvas is waiting for a chat selection, keep the
+        // user's current chat visible on the left while switching the sidebar
+        // to the chosen board so they can click any chat into the blank pane.
+        if (scope === 'organization') {
+          if (location.pathname.startsWith('/conversation/')) {
+            const match = location.pathname.match(/^\/conversation\/([^/]+)/);
+            const currentId = match?.[1];
+            if (currentId) {
+              const snapshot = getSnapshotConversation(currentId);
+              setPinnedPrimaryPane({
+                scope: 'workplace',
+                conversationId: currentId,
+                name: snapshot?.name,
+              });
+            }
+            setSplitSiderScopeOverride(null);
+            void navigate('/organization', { state: { requestedMode: 'organization' } });
+            return;
+          }
+          setSplitSiderScopeOverride(null);
+          if (!location.pathname.startsWith('/organization')) {
+            void navigate('/organization', { state: { requestedMode: 'organization' } });
+          }
+          return;
+        }
+        // Switching to Workplace while a blank pane is open: if we're currently
+        // on /organization, swap only the sidebar to Workplace so the active
+        // Organization chat stays mounted on the left.
+        if (location.pathname.startsWith('/organization')) {
+          setSplitSiderScopeOverride('workplace');
+          return;
+        }
+        setSplitSiderScopeOverride(null);
+        return;
+      }
+
       const target = scope === 'organization' ? '/organization' : getWorkplaceReturnRoute();
       const current = `${location.pathname}${location.search}${location.hash}`;
       if (target !== current) void navigate(target, { state: { requestedMode: scope } });
     },
     [location.pathname, location.search, location.hash, navigate]
   );
+
+  const handleToggleSplitView = useCallback(() => {
+    const hasOnlyBlankPane = splitPanes.length > 0 && splitPanes.every((pane) => pane.status === 'empty');
+    if (hasOnlyBlankPane) {
+      clearSplitPanes();
+      return;
+    }
+    if (!canOpenSplitPane()) {
+      Message.info(t('conversation.splitView.maxPanesReached'));
+      return;
+    }
+    openBlankSplitPane();
+  }, [splitPanes, t]);
 
   const isDesktopRuntime = isElectronDesktop();
   const isMacRuntime = isDesktopRuntime && isMacOS();
@@ -434,6 +501,24 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
             icon={<NetworkTree theme={isOrgActive ? 'filled' : 'outline'} size={14} />}
           />
         </div>
+
+        {!layout?.isMobile && !isSettingsRoute && (
+          <Tooltip content={t('conversation.splitView.openSideBySide')}>
+            <Button
+              type='text'
+              size='small'
+              onClick={handleToggleSplitView}
+              aria-label={t('conversation.splitView.openSideBySide')}
+              aria-pressed={splitPanes.length > 0 || hasBlankPane}
+              data-testid='titlebar-split-view-btn'
+              className={classNames(
+                'app-titlebar__scope mr-4px',
+                (splitPanes.length > 0 || hasBlankPane) && '!text-primary !bg-fill-3'
+              )}
+              icon={<ViewGridList theme={splitPanes.length > 0 ? 'filled' : 'outline'} size={14} />}
+            />
+          </Tooltip>
+        )}
 
         {showBackToChatButton && (
           <button

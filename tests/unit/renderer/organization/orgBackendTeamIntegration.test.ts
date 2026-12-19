@@ -5,16 +5,13 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import {
-  getOrgStoreSnapshot,
-  setOrgStoreSnapshot,
-  recordApprovedLineupInStore,
-} from '@/renderer/pages/organization/store/useOrgStore';
+import { setOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
 import {
   createProjectBackendTeam,
   createTeamChatBackend,
   assignmentSlotForMember,
   syncAssignmentRoster,
+  syncDepartmentRoster,
   pickLeadAssistant,
 } from '@/renderer/pages/organization/store/orgBackendTeam';
 import type { TTeam } from '@/common/types/team/teamTypes';
@@ -290,6 +287,100 @@ describe('Organization Backend Teams Integration (Real AionCore Team Engine)', (
 
       const result = migrateOrgStorageV2(hierarchy, projects, [], 1);
       expect(result.projects[0].backendTeamId).toBe('team-existing-123');
+    });
+  });
+
+  describe('5. Department Parallel Team Mode roster sync', () => {
+    it('provisions department specialists inheriting the department head model without unknown fields', async () => {
+      vi.spyOn(ipcBridge.assistants.list, 'invoke').mockResolvedValueOnce([
+        { id: 'bare:aionrs', name: 'Aion CLI', enabled: true, team_selectable: true } as never,
+      ]);
+      const addSpy = vi.spyOn(ipcBridge.team.addAgent, 'invoke').mockResolvedValueOnce({
+        slot_id: 'qa-slot',
+        conversation_id: 'conv-qa',
+        assistant_id: 'bare:aionrs',
+        assistant_name: 'QA Test Engineer',
+        role: 'teammate',
+        model: 'Kilo',
+      } as TTeam['assistants'][number]);
+
+      const assignment = {
+        id: 'dept-team-1',
+        assistants: [
+          {
+            slot_id: 'lead-slot',
+            conversation_id: 'conv-lead',
+            assistant_id: 'bare:aionrs',
+            assistant_name: 'Testing Head',
+            role: 'leader',
+            model: 'Kilo',
+          },
+        ],
+      } as unknown as TTeam;
+
+      const dept = {
+        id: 'dept-testing',
+        name: 'Testing',
+        parentDepartmentId: 'root-ceo',
+        departmentCeoAgent: {
+          id: 'head-testing',
+          canonicalAgentId: '',
+          name: 'Testing Head',
+          role: 'department_head',
+          assignedTeamIds: [],
+          lastActiveAt: null,
+          status: 'idle',
+          model: { modelId: 'Kilo', providerId: 'p1', modelName: 'Kilo' },
+        },
+        teams: [
+          {
+            id: 'team-qa',
+            departmentId: 'dept-testing',
+            parentTeamId: null,
+            name: 'QA & Testing Team',
+            subTeams: [],
+            lastActiveAt: null,
+            status: 'idle',
+            teamLeadAgent: {
+              id: 'lead-qa',
+              canonicalAgentId: 'c-lead-qa',
+              name: 'Team Lead',
+              role: 'team_lead',
+              assignedTeamIds: ['team-qa'],
+              lastActiveAt: null,
+              status: 'idle',
+            },
+            specialistMembers: [
+              {
+                id: 'm-qa-1',
+                canonicalAgentId: 'c-qa-1',
+                name: 'QA Test Engineer',
+                role: 'Test Engineer',
+                title: 'QA & Test Automation Specialist',
+                assignedTeamIds: ['team-qa'],
+                lastActiveAt: null,
+                status: 'idle',
+              },
+            ],
+          },
+        ],
+        linkedProjects: [],
+        lastActiveAt: null,
+        status: 'idle',
+      };
+
+      const synced = await syncDepartmentRoster(assignment, dept);
+      expect(addSpy).toHaveBeenCalledTimes(1);
+      expect(addSpy).toHaveBeenCalledWith({
+        team_id: 'dept-team-1',
+        assistant: {
+          role: 'teammate',
+          assistant_id: 'bare:aionrs',
+          assistant_name: 'QA Test Engineer',
+          model: 'Kilo',
+        },
+      });
+      expect(synced.assistants.map((a) => a.assistant_name)).toEqual(['Testing Head', 'QA Test Engineer']);
     });
   });
 });

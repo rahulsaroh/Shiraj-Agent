@@ -229,17 +229,13 @@ export function toBackendAssistant(a: TeamAssistantInput): Record<string, unknow
     throw new Error('assistant_id is required');
   }
 
-  const result: Record<string, unknown> = {
+  // Note: AionCore's TeamAgentInputCompat uses #[serde(deny_unknown_fields)] and
+  // accepts only { assistant_id, name, role, model, conversation_id }. Do not
+  // attach client-only metadata (whenToUseHint / knowledgeRepoIds) here.
+  return {
     name: a.assistant_name,
     role: a.role === 'leader' ? 'lead' : a.role,
     model: a.model || 'default',
     assistant_id: a.assistant_id,
   };
-  if (a.knowledgeRepoIds) {
-    result.knowledgeRepoIds = a.knowledgeRepoIds;
-  }
-  if (a.whenToUseHint) {
-    result.whenToUseHint = a.whenToUseHint;
-  }
-  return result;
 }

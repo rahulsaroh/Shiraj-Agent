@@ -40,6 +40,7 @@
   "progressText": "{{completed}} of {{total}} completed",
   "queued": "Queued",
   "recurringTasks": "Recurring Tasks",
+  "runHistory": "実行履歴",
   "running": "Running",
   "runNow": "Run Now",
   "schedules": "Schedules",
@@ -65,5 +66,14 @@
   "todayAtAGlance": "Today at a Glance",
   "totalScheduled": "Total Scheduled",
   "upcoming": "Upcoming",
-  "viewTask": "View Task"
+  "viewTask": "View Task",
+  "runsDesktopOnly": "組織の実行はデスクトップアプリでのみ利用できます。WebUI には通常の会話の実行のみ表示されます。",
+  "checkpoint": "チェックポイント",
+  "delegationDepth": "委任の深さ",
+  "automation.openInVscode": "VS Code で開く",
+  "automation.openInVscodeAtLine": "VS Code で {{line}} 行目を開く",
+  "automation.openExternally": "外部で開く",
+  "pendingPermission": "承認待ちの権限",
+  "planSummary": "承認済みプラン",
+  "openInVscodeAtLine": "Open in VS Code at line {{line}}"
 }

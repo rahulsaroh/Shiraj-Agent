@@ -43,6 +43,7 @@ export async function probeCoreConversation(conversationId: string): Promise<Cor
 }
 
 export type DispatchCheckpoint = {
+  confined?: boolean;
   stage: 'prepared' | 'dispatching' | 'acknowledged' | 'finished';
   conversationId: string;
   workspace: string;
@@ -87,6 +88,62 @@ export async function readCoreConversation(conversationId: string): Promise<Core
     return { ...conversation, messages: page.items, is_processing: processing, isProcessing: processing };
   } catch {
     return undefined;
+  }
+}
+
+export type TurnStopEvidence = 'terminated' | 'still_processing' | 'unverifiable';
+
+const STOP_POLL_INTERVAL_MS = 2000;
+/** Reads with no backend answer tolerated before a stop counts as unverifiable. */
+const MAX_UNKNOWN_STOP_READS = 3;
+
+/**
+ * Cheap read of a conversation's runtime activity. The message page is
+ * deliberately not fetched: confirming that a turn stopped only needs the
+ * conversation's processing flag, and a long history must not make that
+ * unavailable.
+ */
+async function readConversationActivity(
+  conversationId: string
+): Promise<{ id: string; processing: boolean } | undefined> {
+  if (!getOrgBackendPort()) return undefined;
+  try {
+    const conversation = await backendJson<CoreConversation>(
+      `/api/conversations/${encodeURIComponent(conversationId)}`
+    );
+    if (!conversation || typeof conversation !== 'object') return undefined;
+    const processing = conversation.runtime?.is_processing ?? conversation.is_processing ?? conversation.isProcessing;
+    return { id: conversation.id, processing: processing === true };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Evidence that a backend turn has actually stopped, polled from the backend
+ * itself. Aborting the in-process run is not proof — the core turn can outlive
+ * it, and the cancel call is fire-and-forget. Only a conversation the backend
+ * reports as no longer processing counts as `terminated`; an unreachable or
+ * missing backend is `unverifiable`, and a conversation still processing at the
+ * end of the window is `still_processing`. Callers must treat anything but
+ * `terminated` as "the work may still be running" and keep its capacity.
+ */
+export async function verifyTurnTerminated(conversationId: string | null, windowMs: number): Promise<TurnStopEvidence> {
+  if (!conversationId) return 'unverifiable';
+  const deadline = Date.now() + windowMs;
+  let unknownReads = 0;
+  for (;;) {
+    const activity = await readConversationActivity(conversationId);
+    if (activity) {
+      unknownReads = 0;
+      if (!activity.processing) return 'terminated';
+    } else if (++unknownReads >= MAX_UNKNOWN_STOP_READS) {
+      // A backend that answers nothing across several attempts is not evidence
+      // that its turn ended, and waiting the whole window would prove no more.
+      return 'unverifiable';
+    }
+    if (Date.now() >= deadline) return unknownReads === 0 ? 'still_processing' : 'unverifiable';
+    await new Promise((resolve) => setTimeout(resolve, STOP_POLL_INTERVAL_MS));
   }
 }
 

@@ -339,8 +339,20 @@
     "networkReset": "重置",
     "networkCollapsed": "双击节点展开",
     "networkEmpty": "未找到匹配项",
-    "networkFilters": { "all": "全部", "department": "部门", "project": "项目", "team": "团队", "member": "成员" },
-    "networkKinds": { "ceo": "CEO", "department": "部门", "project": "项目", "team": "团队", "member": "成员" },
+    "networkFilters": {
+      "all": "全部",
+      "department": "部门",
+      "project": "项目",
+      "team": "团队",
+      "member": "成员"
+    },
+    "networkKinds": {
+      "ceo": "CEO",
+      "department": "部门",
+      "project": "项目",
+      "team": "团队",
+      "member": "成员"
+    },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",
@@ -415,5 +427,11 @@
     "sidebarNav": "侧边栏导航",
     "mainContent": "主要内容",
     "runCompleted": "运行已完成：{{status}}"
-  }
+  },
+  "createWorktree": "创建工作树",
+  "removeWorktree": "移除工作树",
+  "restoreAll": "恢复全部",
+  "selectAll": "Select all",
+  "deselectAll": "Deselect all",
+  "conflict": "冲突"
 }

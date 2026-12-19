@@ -20,6 +20,7 @@ import type {
   UpdateProfileInput,
 } from '@/common/browser/types';
 import { getBrowserAssignmentService } from '@process/services/browser/BrowserAssignmentService';
+import { configureBrowserSession } from '@process/services/browser/browserLauncherHelper';
 
 export { getBrowserAssignmentService };
 
@@ -211,6 +212,7 @@ export class BrowserProfileService {
     }
     this.activeProfileId = id;
     this.saveProfiles();
+    this.ensureSessionConfigured(target.partition);
     return target;
   }
 
@@ -261,7 +263,29 @@ export class BrowserProfileService {
     this.profiles.set(id, newProfile);
     this.syncProfileAssignments(newProfile);
     this.saveProfiles();
+    this.ensureSessionConfigured(newProfile.partition);
     return newProfile;
+  }
+
+  /**
+   * Configures Chrome User-Agent and session hooks for all registered browser
+   * profiles once Electron's app lifecycle is ready.
+   */
+  public configureAllProfileSessions(): void {
+    for (const profile of this.profiles.values()) {
+      this.ensureSessionConfigured(profile.partition);
+    }
+  }
+
+  private ensureSessionConfigured(partition: string): void {
+    try {
+      if (app && typeof app.isReady === 'function' && !app.isReady()) {
+        return;
+      }
+      configureBrowserSession(partition);
+    } catch {
+      // Ignore in unit test environments without Electron session lifecycle
+    }
   }
 
   private syncProfileAssignments(profile: BrowserProfile): void {

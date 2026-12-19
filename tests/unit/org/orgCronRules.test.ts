@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildOrgCronExpression,
   computeNextCronRunAt,
+  getPendingMissedCronRun,
   isCronJobDue,
+  ORG_CRON_TICK_MS,
   parseCronExpression,
   parseCronField,
   parseOrgCronPreset,
@@ -96,6 +98,31 @@ describe('orgCronRules', () => {
     it('falls back to custom preset for step expressions', () => {
       const parsed = parseOrgCronPreset('*/10 * * * *');
       expect(parsed.preset).toBe('custom');
+    });
+  });
+
+  describe('getPendingMissedCronRun', () => {
+    const base = { enabled: true, nextRunAt: 1_000_000, lastRunAt: undefined as number | undefined };
+
+    it('derives pending missed run only after two ticks overdue, honouring policy', () => {
+      expect(getPendingMissedCronRun(base, 1_000_000 + ORG_CRON_TICK_MS * 2)).toBeUndefined();
+      expect(getPendingMissedCronRun(base, 1_000_000 + ORG_CRON_TICK_MS * 2 + 1)).toEqual({
+        missedAt: 1_000_000,
+        policy: 'run-once-on-resume',
+        action: 'run',
+      });
+      expect(
+        getPendingMissedCronRun({ ...base, missedRunPolicy: 'skip' }, 1_000_000 + ORG_CRON_TICK_MS * 2 + 1)
+      ).toEqual({ missedAt: 1_000_000, policy: 'skip', action: 'skip' });
+    });
+
+    it('returns undefined for disabled, missing nextRunAt, or already-consumed runs', () => {
+      const now = 1_000_000 + ORG_CRON_TICK_MS * 3;
+      expect(getPendingMissedCronRun({ ...base, enabled: false }, now)).toBeUndefined();
+      expect(
+        getPendingMissedCronRun({ enabled: true, nextRunAt: undefined, lastRunAt: undefined }, now)
+      ).toBeUndefined();
+      expect(getPendingMissedCronRun({ ...base, lastRunAt: 1_000_000 }, now)).toBeUndefined();
     });
   });
 });

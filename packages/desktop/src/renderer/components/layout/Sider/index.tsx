@@ -8,11 +8,12 @@ import { useAuth } from '@renderer/hooks/context/AuthContext';
 import { useLayoutContext } from '@renderer/hooks/context/LayoutContext';
 import { blurActiveElement } from '@renderer/utils/ui/focus';
 import { useThemeContext } from '@renderer/hooks/context/ThemeContext';
-import { SiderToolbar, SiderSearchEntry, SiderScheduledEntry, SiderAssistantEntry, SiderPrimaryNav } from './SiderNav';
+import { SiderToolbar, SiderSearchEntry, SiderScheduledEntry, SiderAssistantEntry } from './SiderNav';
 import SiderFooter from './SiderFooter';
 import TeamSiderSection from './TeamSiderSection';
 import OrganizationSiderContent from './OrganizationSiderContent';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
+import { useSplitSiderScopeOverride } from '@/renderer/pages/conversation/splitViewStore';
 import siderStyles from './Sider.module.css';
 
 const WorkspaceGroupedHistory = React.lazy(() => import('@renderer/pages/conversation/GroupedHistory'));
@@ -34,10 +35,11 @@ const Sider: React.FC<SiderProps> = ({ onSessionClick, collapsed = false }) => {
   const { logout, status } = useAuth();
   const { theme, setTheme } = useThemeContext();
   const { activeScope, setActiveScope } = useOrgStore();
+  const splitSiderScopeOverride = useSplitSiderScopeOverride();
   const [isBatchMode, setIsBatchMode] = useState(false);
   const isSettings = pathname.startsWith('/settings');
   const routeScope = getStaticRouteMode(pathname);
-  const isOrganizationRoute = (routeScope ?? activeScope) === 'organization';
+  const isOrganizationRoute = (splitSiderScopeOverride ?? routeScope ?? activeScope) === 'organization';
   const lastNonSettingsPathRef = useRef(activeScope === 'organization' ? '/organization' : '/guid');
   const showLogout =
     typeof window !== 'undefined' && !(window as { electronAPI?: unknown }).electronAPI && status === 'authenticated';

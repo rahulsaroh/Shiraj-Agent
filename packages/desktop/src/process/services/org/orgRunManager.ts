@@ -260,6 +260,31 @@ export class OrgRunManager {
     }
   }
 
+  /** List recent runs, prioritizing interrupted and failed runs. */
+  public async listRuns(): Promise<OrgRunRow[]> {
+    const db = await this.getDriver();
+    const rows = db
+      .prepare(`SELECT * FROM org_run_state
+      ORDER BY CASE WHEN status IN ('interrupted', 'failed') THEN 0 ELSE 1 END,
+      updated_at DESC, run_id LIMIT 100`)
+      .all() as Record<string, unknown>[];
+    return rows.map((row) => this.toOrgRunRow(row));
+  }
+
+  /** Parent directive id per directive (delegation tree links for the read model). */
+  public async listDirectiveParents(): Promise<Map<string, string>> {
+    const db = await this.getDriver();
+    try {
+      const rows = db
+        .prepare('SELECT directive_id, parent_directive_id FROM org_directives WHERE parent_directive_id IS NOT NULL')
+        .all() as Array<Record<string, unknown>>;
+      return new Map(rows.map((row) => [row.directive_id as string, row.parent_directive_id as string]));
+    } catch (err) {
+      logger.error('[orgRunManager] listDirectiveParents failed:', err);
+      return new Map();
+    }
+  }
+
   public async listRunningRuns(): Promise<OrgRunRow[]> {
     const db = await this.getDriver();
     try {

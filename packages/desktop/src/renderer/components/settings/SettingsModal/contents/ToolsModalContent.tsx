@@ -9,8 +9,8 @@ import { removeImageGenerationEnvKeys, resolveImageGenerationMcpEnv } from '@/co
 import { mcpService } from '@/common/adapter/ipcBridge';
 import { type IMcpServer, BUILTIN_IMAGE_GEN_ID, BUILTIN_IMAGE_GEN_NAME } from '@/common/config/storage';
 import { isImageGenSupported } from '@/common/utils/imageModelAllowlist';
-import { Divider, Form, Tooltip, Message, Modal, Switch } from '@arco-design/web-react';
-import { Help } from '@icon-park/react';
+import { Button, Divider, Form, Tooltip, Message, Modal, Switch } from '@arco-design/web-react';
+import { Help, LinkCloud } from '@icon-park/react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useConfigModelListWithImage from '@/renderer/hooks/agent/useConfigModelListWithImage';
@@ -18,6 +18,7 @@ import AionScrollArea from '@/renderer/components/base/AionScrollArea';
 import AionSelect from '@/renderer/components/base/AionSelect';
 import TalkToButlerButton from '@/renderer/components/base/TalkToButlerButton';
 import AddMcpServerModal from '@/renderer/pages/settings/components/AddMcpServerModal';
+import McpRegistryModal from '@/renderer/pages/settings/ToolsSettings/McpRegistryModal';
 import McpServerItem from '@/renderer/pages/settings/ToolsSettings/McpServerItem';
 import {
   useMcpServers,
@@ -140,6 +141,7 @@ const ModalMcpManagementSection: React.FC<{
   );
 
   const [importMode, setImportMode] = useState<'json' | 'oneclick'>('json');
+  const [registryVisible, setRegistryVisible] = useState(false);
 
   useEffect(() => {
     const httpServers = mcpServers.filter(
@@ -160,29 +162,39 @@ const ModalMcpManagementSection: React.FC<{
 
   const renderAddButton = () => {
     return (
-      <TalkToButlerButton
-        label={t('settings.mcpAddServer')}
-        chatLabel={t('settings.talkToButler.addViaChat', { defaultValue: 'Add via chat' })}
-        prompt={t('settings.talkToButler.prompt.addMcp', { defaultValue: 'Help me set up an MCP server.' })}
-        extraActions={[
-          {
-            key: 'json',
-            label: t('settings.mcpImportFromJSON'),
-            onClick: () => {
-              setImportMode('json');
-              showAddMcpModal();
+      <div className='flex items-center gap-8px'>
+        <Button type='secondary' size='small' icon={<LinkCloud size='14' />} onClick={() => setRegistryVisible(true)}>
+          {t('settings.mcpBrowseRegistry', { defaultValue: 'Browse Registry' })}
+        </Button>
+        <TalkToButlerButton
+          label={t('settings.mcpAddServer')}
+          chatLabel={t('settings.talkToButler.addViaChat', { defaultValue: 'Add via chat' })}
+          prompt={t('settings.talkToButler.prompt.addMcp', { defaultValue: 'Help me set up an MCP server.' })}
+          extraActions={[
+            {
+              key: 'registry',
+              label: t('settings.mcpBrowseRegistry', { defaultValue: 'Browse Registry' }),
+              onClick: () => setRegistryVisible(true),
             },
-          },
-          {
-            key: 'oneclick',
-            label: t('settings.mcpOneKeyImport'),
-            onClick: () => {
-              setImportMode('oneclick');
-              showAddMcpModal();
+            {
+              key: 'json',
+              label: t('settings.mcpImportFromJSON'),
+              onClick: () => {
+                setImportMode('json');
+                showAddMcpModal();
+              },
             },
-          },
-        ]}
-      />
+            {
+              key: 'oneclick',
+              label: t('settings.mcpOneKeyImport'),
+              onClick: () => {
+                setImportMode('oneclick');
+                showAddMcpModal();
+              },
+            },
+          ]}
+        />
+      </div>
     );
   };
 
@@ -251,6 +263,13 @@ const ModalMcpManagementSection: React.FC<{
         importMode={importMode}
       />
 
+      <McpRegistryModal
+        visible={registryVisible}
+        existingServerNames={mcpServers.map((server) => server.name)}
+        onCancel={() => setRegistryVisible(false)}
+        onInstall={wrappedHandleAddMcpServer}
+      />
+
       <Modal
         title={t('settings.mcpDeleteServer')}
         visible={deleteConfirmVisible}
@@ -282,10 +301,11 @@ const ToolsModalContent: React.FC = () => {
   const imageGenerationModelList = useMemo(() => {
     if (!data) return [];
     return (data || [])
-      .map((provider) => ({
-        ...provider,
-        models: provider.models.filter((modelName) => isImageGenSupported(provider, modelName)),
-      }))
+      .map((provider) =>
+        Object.assign(provider, {
+          models: provider.models.filter((modelName) => isImageGenSupported(provider, modelName)),
+        })
+      )
       .filter((provider) => provider.models.length > 0);
   }, [data]);
 

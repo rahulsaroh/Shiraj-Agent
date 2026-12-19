@@ -358,9 +358,15 @@ export const OrgCliSelector: React.FC<OrgCliSelectorProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const { presetAssistants } = useConversationAssistants();
+  const cliAssistants = useMemo(() => {
+    const cliOnly = presetAssistants.filter(
+      (assistant) => assistant.source === 'generated' || assistant.id === currentAssistantId
+    );
+    return cliOnly.length > 0 ? cliOnly : presetAssistants;
+  }, [presetAssistants, currentAssistantId]);
   const activeAssistant = useMemo(
-    () => presetAssistants.find((assistant) => assistant.id === currentAssistantId),
-    [presetAssistants, currentAssistantId]
+    () => cliAssistants.find((assistant) => assistant.id === currentAssistantId),
+    [cliAssistants, currentAssistantId]
   );
   const defaultLabel = t('team.organization.defaultCli');
   const activeLabel = activeAssistant
@@ -423,7 +429,7 @@ export const OrgCliSelector: React.FC<OrgCliSelectorProps> = ({
         selectedKeys={[currentAssistantId ?? ORG_CLI_DEFAULT_KEY]}
       >
         {allowDefault && renderAssistantRow()}
-        {presetAssistants.map((assistant) => renderAssistantRow(assistant))}
+        {cliAssistants.map((assistant) => renderAssistantRow(assistant))}
       </Menu>
       {presetAssistants.length === 0 && (
         <div className='px-9px py-8px text-xs text-t-tertiary'>{t('team.organization.cliNoneAvailable')}</div>

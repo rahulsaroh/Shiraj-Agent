@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { buildAcpCapabilitiesSnapshot, getCapability } from '@/common/types/platform/acpCapabilities';
 import { ipcBridge } from '@/common';
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
@@ -67,16 +68,21 @@ export function deriveSelectOption(
   fallbackIds: string[] = []
 ): AcpDerivedOption | null {
   const option = findConfigOption(options, category, fallbackIds);
-  if (!option || (option.option_type ?? option.type) !== 'select') return null;
+  if (!option) return null;
+  const snapshot = buildAcpCapabilitiesSnapshot([{ ...option, category }]);
+  const capability = getCapability(snapshot, category);
+  if (capability.support === 'unavailable') return null;
   return {
     id: option.id,
     category,
-    currentValue: getOptionCurrentValue(option),
-    options: option.options.map((choice) => ({
-      value: choice.value,
-      label: optionLabel(choice),
-      description: choice.description,
-    })),
+    currentValue: capability.values.some((value) => value === capability.currentValue) ? capability.currentValue : null,
+    options: option.options
+      .filter((choice) => choice && capability.values.includes(choice.value))
+      .map((choice) => ({
+        value: choice.value,
+        label: optionLabel(choice),
+        description: choice.description,
+      })),
   };
 }
 

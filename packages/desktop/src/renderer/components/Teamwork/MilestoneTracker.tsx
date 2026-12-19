@@ -6,19 +6,8 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Card, Collapse, Space, Steps, Tag, Typography } from '@arco-design/web-react';
-import {
-  Check,
-  CheckOne,
-  Close,
-  CloseOne,
-  CloseSmall,
-  FileCode,
-  LoadingFour,
-  Plan,
-  PlayOne,
-  Time,
-} from '@icon-park/react';
+import { Alert, Button, Card, Tag, Typography } from '@arco-design/web-react';
+import { Check, CheckOne, Close, CloseOne, CloseSmall, LoadingFour, Plan, PlayOne, Time } from '@icon-park/react';
 import type { MilestoneStatus, TeamworkMilestone, TeamworkSessionState } from '@/common/types/teamwork';
 import { AgentStatusBadge } from './AgentStatusBadge';
 

@@ -6,10 +6,7 @@ const useConfigModelListWithImage = () => {
 
   const modelListWithImage = useMemo(() => {
     return (data || []).map((platform) => {
-      const nextPlatform = {
-        ...platform,
-        models: [...platform.models],
-      };
+      const nextPlatform = Object.assign(platform, { models: [...platform.models] });
       const platformLower = platform.platform?.toLowerCase() || '';
       const hasImageModel = nextPlatform.models.some((m) => {
         const name = m.toLowerCase();

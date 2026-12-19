@@ -8,7 +8,7 @@ import Database from 'better-sqlite3';
 import { randomUUID } from 'crypto';
 import path from 'path';
 import type { VoiceMemoryCategory, VoiceMemoryEntry, VoiceSettings } from '@/common/voice/types';
-import { DEFAULT_VOICE_SETTINGS } from '@/common/voice/types';
+import { DEFAULT_VOICE_SETTINGS, VOICE_TURN_PAUSES_MS } from '@/common/voice/types';
 import { ensureDirectory, getDataPath } from '@process/utils';
 
 type MemoryRow = {
@@ -231,6 +231,14 @@ export class VoiceMemoryService {
     try {
       const parsed = JSON.parse(row.payload) as Partial<VoiceSettings>;
       const merged = { ...DEFAULT_VOICE_SETTINGS, ...parsed };
+      merged.waitForOver = merged.waitForOver === true;
+      if (!VOICE_TURN_PAUSES_MS.includes(merged.turnPauseMs)) {
+        merged.turnPauseMs = DEFAULT_VOICE_SETTINGS.turnPauseMs;
+      }
+
+      if (!['auto', 'gpu', 'cpu'].includes(merged.localComputePreference)) {
+        merged.localComputePreference = DEFAULT_VOICE_SETTINGS.localComputePreference;
+      }
       // Upgrade legacy English-only or small-base default so Hindi + English works accurately
       if (
         (merged.whisperModel === 'onnx-community/whisper-tiny.en' ||
@@ -248,6 +256,14 @@ export class VoiceMemoryService {
 
   updateSettings(patch: Partial<VoiceSettings>): VoiceSettings {
     const next: VoiceSettings = { ...this.getSettings(), ...patch };
+    next.waitForOver = next.waitForOver === true;
+    if (!VOICE_TURN_PAUSES_MS.includes(next.turnPauseMs)) {
+      next.turnPauseMs = DEFAULT_VOICE_SETTINGS.turnPauseMs;
+    }
+
+    if (!['auto', 'gpu', 'cpu'].includes(next.localComputePreference)) {
+      next.localComputePreference = DEFAULT_VOICE_SETTINGS.localComputePreference;
+    }
     const now = Date.now();
     this.db
       .prepare(

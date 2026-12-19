@@ -47,7 +47,7 @@ import { emitter, useAddEventListener } from '@/renderer/utils/emitter';
 import { localSelectionItems, mergeFileSelectionItems } from '@/renderer/utils/file/fileSelection';
 import { collectChatFileRefs, splitChatFileRefs } from '@/renderer/utils/file/messageFiles';
 import type { ChatFileRef } from '@/common/types/chatFile';
-import { Button, Message, Modal, Tag, Tooltip } from '@arco-design/web-react';
+import { Button, Message, Modal, Tag } from '@arco-design/web-react';
 import { Brain, Lightning, MagicHat, Shield } from '@icon-park/react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -137,6 +137,7 @@ const AcpSendBox: React.FC<{
   const layout = useLayoutContext();
   const isMobile = Boolean(layout?.isMobile);
   const conversationContext = useConversationContextSafe();
+  const workProjectInstructions = conversationContext?.workProjectInstructions;
   const loadedSkills = conversationContext?.loadedSkills ?? [];
   const loadedMcpStatuses =
     conversationContext?.loadedMcpStatuses ??
@@ -291,7 +292,14 @@ const AcpSendBox: React.FC<{
       try {
         if (teamPermission) await teamPermission.warmupSession();
         void checkAndUpdateTitle(conversation_id, input);
-        const finalInput = enforceTaskBreakdownPrompt(input);
+        // Work-project instructions ride on every user turn. The Guid
+        // initial message bypasses executeCommand and already carries them,
+        // so this only affects subsequent user turns.
+        const withInstructions =
+          workProjectInstructions && !input.startsWith(workProjectInstructions)
+            ? `${workProjectInstructions}\n\n${input}`
+            : input;
+        const finalInput = enforceTaskBreakdownPrompt(withInstructions);
 
         if (teamSendMessage) {
           await teamSendMessage({ input: finalInput, files });
@@ -416,7 +424,6 @@ Please check your local CLI tool authentication status`,
     enqueue,
     remove,
     prioritize,
-    sendNow,
     clear,
     reorder,
     toggleMode,

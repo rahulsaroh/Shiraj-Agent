@@ -512,10 +512,22 @@
       "genericError": "Error en la entrada de voz. Por favor intenta de nuevo"
     },
     "jarvis": {
+      "compute": {
+        "label": "Procesamiento de síntesis de voz",
+        "cpu": "CPU",
+        "auto": "Automático (priorizar GPU)",
+        "gpu": "Priorizar GPU (experimental)",
+        "webgpu": "Último uso: WebGPU",
+        "wasm": "Último uso: CPU (WASM)",
+        "fallback": "Último uso: alternativa CPU (WASM)",
+        "system": "Último uso: voz del sistema"
+      },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
       "autoSpeak": "Speak Replies (Kokoro)",
       "bargeIn": "Interrupt on Speak",
+      "waitForOver": "Esperar a que digas «Over»",
+      "turnPause": "Pausa antes de responder",
       "adaptiveMemory": "Learn & Adapt",
       "voiceLabel": "Voice",
       "languageLabel": "Speech Language",
@@ -955,6 +967,10 @@
   "splitView": {
     "openSideBySide": "Abrir lado a lado",
     "closePane": "Cerrar panel",
-    "maxPanesReached": "Puedes ver como máximo 3 chats lado a lado"
+    "maxPanesReached": "Puedes ver como máximo 3 chats lado a lado",
+    "blankCanvasHeader": "Side-by-side chat",
+    "blankCanvasTitle": "Select a chat to open here",
+    "blankCanvasHint": "Click any chat from Workplace or Organization in the sidebar to open it side by side with your current chat.",
+    "addBlankPane": "Add side-by-side pane"
   }
 }

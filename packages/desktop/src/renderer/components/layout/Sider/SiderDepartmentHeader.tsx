@@ -82,7 +82,7 @@ function DepartmentIcon({ department }: { department: OrgDepartmentNode }) {
   );
 }
 
-export type DepartmentRowAction = 'edit' | 'set-folder' | 'add-project' | 'add-team' | 'merge';
+export type DepartmentRowAction = 'edit' | 'set-folder' | 'add-project' | 'add-team' | 'add-repo-team' | 'merge';
 
 type SiderDepartmentHeaderProps = {
   department: OrgDepartmentNode;
@@ -127,7 +127,7 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
   });
 
   const menu = (
-    <Menu>
+    <Menu className='!max-h-none'>
       <Menu.Item key='chat' onClick={() => onOpenChat()}>
         {talkToHeadLabel}
       </Menu.Item>
@@ -152,6 +152,9 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
       </Menu.Item>
       <Menu.Item key='add-team' onClick={() => onAction('add-team')}>
         {t('team.organization.addTeammate')}
+      </Menu.Item>
+      <Menu.Item key='add-repo-team' onClick={() => onAction('add-repo-team')}>
+        {t('team.organization.addRepoTeam', { defaultValue: 'Add GitHub Repo Team' })}
       </Menu.Item>
     </Menu>
   );

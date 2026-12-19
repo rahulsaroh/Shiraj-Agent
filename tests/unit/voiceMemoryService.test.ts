@@ -76,7 +76,10 @@ describe('VoiceMemoryService', () => {
       const defaults = svc.getSettings();
       expect(defaults.kokoroVoice).toBe('bm_george');
 
-      const updated = svc.updateSettings({ enabled: true, kokoroVoice: 'af_heart' });
+      expect(defaults.turnPauseMs).toBe(2500);
+
+      const updated = svc.updateSettings({ enabled: true, kokoroVoice: 'af_heart', turnPauseMs: 4000 });
+      expect(svc.getSettings().turnPauseMs).toBe(4000);
       expect(updated.enabled).toBe(true);
       expect(updated.kokoroVoice).toBe('af_heart');
       expect(svc.getSettings().kokoroVoice).toBe('af_heart');

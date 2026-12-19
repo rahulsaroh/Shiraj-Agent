@@ -67,10 +67,10 @@ describe('usePlanRecovery', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('does not fetch when no turn is running', () => {
+  it('fetches the persisted plan when no turn is running', async () => {
     runtimeView.mockReturnValue({ hydrated: true, isProcessing: false });
     renderHook(() => usePlanRecovery('conv-1'));
-    expect(invoke).not.toHaveBeenCalled();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith({ conversation_id: 'conv-1', type: 'plan' }));
   });
 
   it('fetches the latest plan while a turn is running', async () => {

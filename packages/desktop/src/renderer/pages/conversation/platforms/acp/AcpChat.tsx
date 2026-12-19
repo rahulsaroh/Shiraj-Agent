@@ -40,6 +40,7 @@ const AcpChat: React.FC<{
   loadedSkills?: string[];
   loadedMcpServers?: string[];
   loadedMcpStatuses?: IConversationMcpStatus[];
+  workProjectInstructions?: string;
   teamSendMessage?: (payload: { input: string; files: ChatFileRef[] }) => Promise<void>;
   teamRuntime?: TeamSendBoxRuntime;
   assistantId?: string;
@@ -57,6 +58,7 @@ const AcpChat: React.FC<{
   loadedSkills,
   loadedMcpServers,
   loadedMcpStatuses,
+  workProjectInstructions,
   teamSendMessage,
   teamRuntime,
   assistantId,
@@ -83,6 +85,7 @@ const AcpChat: React.FC<{
         loadedSkills,
         loadedMcpServers,
         loadedMcpStatuses,
+        workProjectInstructions,
         assistantId,
         forkCapability,
         promptCapability,

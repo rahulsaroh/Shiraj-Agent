@@ -83,6 +83,18 @@ export interface OrgAgentMember {
   executionEngine?: OrgExecutionEngine;
   /** Department ID this member was hired into (for scope tracking). */
   departmentId?: string | null;
+  /**
+   * Provenance record for a hire copied from another teammate: which source member
+   * and rule version the copy was taken from. The source's later edits never flow
+   * back through this field — it is a record, not a link.
+   */
+  hiredFrom?: {
+    memberId: string;
+    name: string;
+    teamId: string | null;
+    ruleVersion: number | null;
+    copiedAt: number;
+  };
 }
 
 export interface OrgTeamNode {
@@ -109,6 +121,10 @@ export interface OrgTeamNode {
   workspacePaths?: string[];
   /** Underlying AionCore backend team ID (if backed by a real team) */
   backendTeamId?: string;
+  /** Canonical GitHub/Git repository URL when this team is backed by a repository. */
+  repoUrl?: string;
+  /** Authorized local working checkout path for repository-backed teams. */
+  checkoutPath?: string;
 }
 
 export interface OrgDepartmentNode {
@@ -133,6 +149,8 @@ export interface OrgDepartmentNode {
   workspacePath?: string | null;
   /** Former department folders kept for existing projects after an assignment-only change. */
   retainedWorkspacePaths?: string[];
+  /** Underlying AionCore backend team ID when this department is opened in Parallel Team Mode. */
+  backendTeamId?: string;
   createdAt?: number;
   updatedAt?: number;
 }
@@ -202,6 +220,7 @@ export interface OrgStorageBundle {
   hierarchy: OrgHierarchy;
   projects: OrgProject[];
   members: OrgAgentMember[];
+  teams: OrgTeamNode[];
   cronJobs: OrgCronJob[];
   conversations?: OrgConversation[];
   activeScope?: OrgScope;
@@ -278,6 +297,192 @@ export interface OrgConversation {
   updatedAt?: number;
 }
 
+export type OrgMissedRunPolicy = 'run-once-on-resume' | 'skip';
+
+/**
+ * Phase 2: Durable team-scoped data model types
+ * Stable team identity, contracts, and run/dispatch tracking
+ */
+
+/** Persistent team record with stable team_id. */
+export interface OrgTeam {
+  id: string;
+  name: string;
+  departmentId: string;
+  folder: string;
+  headAgentId: string | null;
+  memberIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Phase 7: Repository-backed team with attach-or-open semantics.
+ * One persistent team per repository (URL only).
+ * Branch/subpath not part of identity - tracked per-repo.
+ * Checkout path is the designated authorized workspace for execution.
+ * Roster/head/folder/checkout preserved on reattach.
+ */
+export interface OrgRepoTeam extends OrgTeam {
+  repoUrl: string;
+  branch: string; // stored but not part of identity
+  subpath: string | null; // stored but not part of identity
+  checkoutPath: string;
+  lastSyncSha: string | null;
+  lastSyncAt: number | null;
+}
+
+/** Team contract defining capabilities and terms. */
+export interface OrgContract {
+  id: string;
+  teamId: string;
+  capabilities: string[];
+  terms: string;
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Task routing and execution tracking record. */
+export type OrgRoutedRunStatus = 'pending' | 'running' | 'completed' | 'failed' | 'paused' | 'waiting';
+
+export interface OrgRoutedRun {
+  id: string;
+  taskId: string;
+  teamId: string;
+  fromNodeId: string | null;
+  toNodeId: string;
+  status: OrgRoutedRunStatus;
+  startedAt: number | null;
+  endedAt: number | null;
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Individual dispatch record for a routed run. */
+export type OrgRunDispatchStatus = 'queued' | 'started' | 'completed' | 'failed' | 'cancelled';
+
+export interface OrgRunDispatch {
+  id: string;
+  runId: string;
+  agentId: string;
+  status: OrgRunDispatchStatus;
+  dispatchedAt: number;
+  startedAt: number | null;
+  completedAt: number | null;
+  error: string | null;
+}
+
+/**
+ * Phase 3: Durable task/run tracking + cancellation + folder boundary
+ * State machine, concurrency limits, cancellation, folder boundary enforcement
+ */
+
+/** Durable task run state machine. */
+export type OrgTaskRunState = 'queued' | 'running' | 'blocked' | 'failed' | 'cancelled' | 'completed';
+
+/** Concurrency slot assignment for team-level parallelism control. */
+export interface OrgTaskConcurrencySlot {
+  teamId: string;
+  slot: number;
+  taskId: string;
+  assignedAt: number;
+  releasedAt: number | null;
+}
+
+/** Task cancellation request. */
+export interface OrgTaskCancellation {
+  id: string;
+  taskId: string;
+  requestedBy: string;
+  requestedAt: number;
+  reason: string | null;
+  processedAt: number | null;
+}
+
+/** Team folder boundary configuration. */
+export interface OrgFolderBoundary {
+  teamId: string;
+  rootPath: string;
+  allowSubfolders: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Team concurrency configuration. */
+export interface OrgTeamConcurrency {
+  teamId: string;
+  maxConcurrent: number;
+  activeSlots: number;
+  updatedAt: number;
+}
+
+/**
+ * Phase 6/8: Team permanence + standalone Organization Projects migration
+ * Teams as permanent home for folder/head/teammates/chats
+ */
+
+/** Project migration tracking. */
+export type OrgProjectMigrationStatus = 'pending' | 'migrated' | 'verified' | 'failed';
+
+export interface OrgProjectMigration {
+  id: string;
+  projectId: string;
+  teamId: string | null;
+  status: OrgProjectMigrationStatus;
+  migratedAt: number | null;
+  verifiedAt: number | null;
+  error: string | null;
+  migratedConversations: number;
+  migratedDirectives: number;
+}
+
+/** Explicit reviewed decision for a conflicting/ambiguous project folder situation. */
+export type OrgFolderReviewChoice = {
+  /** Keep the project's own authorized folder as the team root (default behavior). */
+  useProjectFolder?: boolean;
+  /** Accept the team's existing boundary root as destination, without changing grants. */
+  acceptExistingTeamRoot?: boolean;
+};
+
+/** Explicit project-to-team migration mapping. */
+export interface OrgProjectMigrationMapping {
+  id: string;
+  projectId: string;
+  teamId: string;
+  preserveFolder: boolean;
+  preserveChats: boolean;
+  preserveTasks: boolean;
+  preserveBackendLinks: boolean;
+  createdAt: number;
+  /** Source record id in project scope (durable traceability). */
+  sourceRecordId?: string;
+  /** Target record id in team scope (durable traceability). */
+  targetRecordId?: string;
+  /** Which record type this mapping row describes. */
+  recordKind?: 'conversation' | 'directive' | 'folder';
+}
+
+/** Team-scoped conversation (team becomes chat home). */
+export interface OrgTeamConversation {
+  id: string;
+  teamId: string;
+  title: string;
+  backendConversationId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Team-scoped directive. */
+export interface OrgTeamDirective {
+  id: string;
+  teamId: string;
+  content: string;
+  backendConversationId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface OrgCronJob {
   id: string;
   departmentId: string;
@@ -291,6 +496,8 @@ export interface OrgCronJob {
   enabled: boolean;
   lastRunAt?: number;
   nextRunAt?: number;
+  /** What to do when a run was missed while the app was closed. Default: run once on resume. */
+  missedRunPolicy?: OrgMissedRunPolicy;
 }
 
 /**

@@ -492,10 +492,7 @@ export function reconcileProjectsWithHierarchy(
       }
     }
 
-    return {
-      ...dept,
-      teams: uniqueTeams,
-    };
+    return Object.assign(dept, { teams: uniqueTeams });
   });
 
   const updatedHierarchy: OrgHierarchy = {
@@ -509,7 +506,9 @@ export function reconcileProjectsWithHierarchy(
     const department = findDepartment(updatedHierarchy, project.departmentId);
     const allDeptTeamIds = new Set(department ? flattenTeams(department.teams).map((team) => team.id) : []);
     const validTeamIds = updatedTeamIds.filter((teamId) => allDeptTeamIds.has(teamId));
-    return validTeamIds.length > 0 ? { ...project, teamIds: validTeamIds } : { ...project, teamIds: updatedTeamIds };
+    return validTeamIds.length > 0
+      ? Object.assign(project, { teamIds: validTeamIds })
+      : Object.assign(project, { teamIds: updatedTeamIds });
   });
 
   return {
@@ -989,19 +988,18 @@ export function applyMergeDepartments(params: {
     .filter((d) => d.id !== sourceDepartmentId)
     .map((d) => {
       if (d.id === targetDepartmentId) {
-        return {
-          ...d,
+        return Object.assign(d, {
           parentDepartmentId:
             d.parentDepartmentId === sourceDepartmentId
               ? (sourceDept.parentDepartmentId ?? null)
               : d.parentDepartmentId,
           teams: [...d.teams, ...transferredTeams],
           retainedWorkspacePaths: retainedPaths.length > 0 ? retainedPaths : d.retainedWorkspacePaths,
-        };
+        });
       }
       if (d.parentDepartmentId === sourceDepartmentId) {
         reparentedDepartmentsCount += 1;
-        return { ...d, parentDepartmentId: targetDepartmentId };
+        return Object.assign(d, { parentDepartmentId: targetDepartmentId });
       }
       return d;
     });

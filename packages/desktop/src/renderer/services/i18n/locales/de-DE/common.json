@@ -427,5 +427,11 @@
     "sidebarNav": "Seitennavigation",
     "mainContent": "Hauptinhalt",
     "runCompleted": "Lauf beendet: {{status}}"
-  }
+  },
+  "createWorktree": "Worktree erstellen",
+  "removeWorktree": "Worktree entfernen",
+  "restoreAll": "Alle wiederherstellen",
+  "selectAll": "Select all",
+  "deselectAll": "Deselect all",
+  "conflict": "Konflikt"
 }

@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import useSWR from 'swr';
 import ChatConversation from './components/ChatConversation';
-import SplitViewLayout from './components/SplitViewLayout';
 import { hasSplitPane } from './splitViewStore';
 import { usePreviewContext } from '@/renderer/pages/conversation/Preview';
 import { previewScopeKey } from '@/renderer/pages/conversation/Preview/context/previewScope';
@@ -160,13 +159,9 @@ const ChatConversationIndex: React.FC = () => {
   if (record && !data) return <SkeletonRows rows={5} />;
   if (isLoading && !data) return <SkeletonRows rows={5} />;
   // The primary (route) chat is pane 1 of MAX_SPLIT_PANES; side panes render
-  // beside it inside SplitViewLayout. Never let the route id duplicate a pane.
+  // beside it inside Layout-level SplitViewLayout. Never let the route id duplicate a pane.
   const primaryOpenAsPane = Boolean(id && hasSplitPane(id));
-  return (
-    <SplitViewLayout>
-      <ChatConversation conversation={data ?? undefined} hideSendBox={primaryOpenAsPane} />
-    </SplitViewLayout>
-  );
+  return <ChatConversation conversation={data ?? undefined} hideSendBox={primaryOpenAsPane} />;
 };
 
 export default ChatConversationIndex;

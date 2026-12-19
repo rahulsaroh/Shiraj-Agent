@@ -1626,5 +1626,17 @@
     "tabLabel": "Rules",
     "title": "Remembered Approval Rules",
     "tool": "Tool"
-  }
+  },
+  "extensionsTitle": "Uzantılar",
+  "extensionsEmpty": "Yüklü uzantı yok.",
+  "extensionPermissionNotGranted": "Verilmedi",
+  "extensionPermission": {
+    "safe": "Güvenli",
+    "moderate": "Orta",
+    "dangerous": "Tehlikeli"
+  },
+  "extensionPermissionChanges": "Permission changes since last refresh",
+  "extensionPermissionGranted": "granted",
+  "extensionPermissionRevoked": "revoked",
+  "extensionPermissionRemoved": "removed"
 }

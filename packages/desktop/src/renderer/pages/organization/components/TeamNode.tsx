@@ -12,7 +12,6 @@ import { useTranslation } from 'react-i18next';
 import type { OrgTeamNode, OrgNodeStatus } from '@/types/organization';
 import { ORG_THEME_PALETTE, computeLifecycleStatus } from '../utils/orgTheme';
 import { useOrgStore } from '../store/useOrgStore';
-import AgentMemberPill from './AgentMemberPill';
 
 export interface TeamNodeData {
   team: OrgTeamNode;
@@ -34,16 +33,14 @@ export const TeamNode: React.FC<{ data: TeamNodeData; selected?: boolean }> = ({
   const { t } = useTranslation();
   const {
     team,
-    departmentName = '',
     orientation = 'TB',
-    sharedCountsMap = {},
     isDescendantWorking,
     isCollapsed = false,
     onToggleCollapse,
     onSelectNode,
     onSelectMember,
   } = data;
-  const { nodeStatuses, setHoveredCanonicalAgentId, setSelectedCanonicalAgentId } = useOrgStore();
+  const { nodeStatuses, setSelectedCanonicalAgentId } = useOrgStore();
 
   const currentStatus: OrgNodeStatus = nodeStatuses[team.id] || team.status || 'idle';
   const effectiveStatus = computeLifecycleStatus(team.lastActiveAt, currentStatus);

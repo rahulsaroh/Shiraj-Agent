@@ -12,7 +12,14 @@ import { CronJobIndicator } from '@/renderer/pages/cron';
 import { resolveConversationLeadingMark } from '@/renderer/pages/conversation/utils/conversationAssistantIdentity';
 import { cleanupSiderTooltips, getSiderTooltipProps } from '@/renderer/utils/ui/siderTooltip';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
-import { canOpenSplitPane, hasSplitPane, openSplitPane } from '@/renderer/pages/conversation/splitViewStore';
+import {
+  canOpenSplitPane,
+  fillBlankSplitPane,
+  getPinnedPrimaryPane,
+  hasBlankSplitPane,
+  hasSplitPane,
+  openSplitPane,
+} from '@/renderer/pages/conversation/splitViewStore';
 import { Checkbox, Dropdown, Menu, Spin, Tooltip } from '@arco-design/web-react';
 import {
   Attention,
@@ -165,6 +172,18 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
     cleanupSiderTooltips();
     if (batchMode) {
       onToggleChecked(conversation);
+      return;
+    }
+    if (hasBlankSplitPane()) {
+      const isActivePrimary = selected && !getPinnedPrimaryPane();
+      if (!isActivePrimary) {
+        fillBlankSplitPane({
+          scope: 'workplace',
+          conversationId: conversation.id,
+          name: conversation.name,
+          projectId: undefined,
+        });
+      }
       return;
     }
     onConversationClick(conversation);

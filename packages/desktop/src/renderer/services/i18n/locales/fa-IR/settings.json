@@ -1626,5 +1626,17 @@
     "tabLabel": "Rules",
     "title": "Remembered Approval Rules",
     "tool": "Tool"
-  }
+  },
+  "extensionsTitle": "افزونه‌ها",
+  "extensionsEmpty": "هیچ افزونه‌ای بارگذاری نشده است.",
+  "extensionPermissionNotGranted": "اعطا نشده است",
+  "extensionPermission": {
+    "safe": "امن",
+    "moderate": "متوسط",
+    "dangerous": "خطرناک"
+  },
+  "extensionPermissionChanges": "Permission changes since last refresh",
+  "extensionPermissionGranted": "granted",
+  "extensionPermissionRevoked": "revoked",
+  "extensionPermissionRemoved": "removed"
 }

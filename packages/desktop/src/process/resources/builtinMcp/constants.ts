@@ -38,6 +38,10 @@ export const BUILTIN_DESKTOP_CONTROL_ID = 'builtin-desktop-control';
 export const BUILTIN_DESKTOP_CONTROL_NAME = 'aionui-desktop-control';
 export const BUILTIN_DESKTOP_CONTROL_SCRIPT = 'builtin-mcp-desktop-control';
 
+export const BUILTIN_EXCEL_AUTOMATION_ID = 'builtin-excel-automation';
+export const BUILTIN_EXCEL_AUTOMATION_NAME = 'aionui-excel-automation';
+export const BUILTIN_EXCEL_AUTOMATION_SCRIPT = 'builtin-mcp-excel-automation';
+
 export function isBuiltinOrgName(name?: string | null): boolean {
   if (!name) return false;
   return name === BUILTIN_ORG_MCP_NAME || name === BUILTIN_ORG_MCP_ID;

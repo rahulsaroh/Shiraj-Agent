@@ -122,6 +122,18 @@ export const CURATED_MCP_REGISTRY: McpRegistryEntry[] = [
       args: ['mcp-server-sqlite', '--db-path', './data.db'],
     },
   },
+  {
+    id: 'colab-mcp',
+    name: 'colab-mcp',
+    title: 'Google Colab',
+    description: 'Connect agents to Google Colab notebooks and cloud runtimes to run Python code.',
+    category: 'data',
+    transport: {
+      type: 'stdio',
+      command: 'uvx',
+      args: ['git+https://github.com/googlecolab/colab-mcp'],
+    },
+  },
 ];
 
 type McpRegistryModalProps = {

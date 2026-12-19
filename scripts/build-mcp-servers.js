@@ -47,6 +47,11 @@ async function main() {
       entryPoints: [path.join(ROOT, 'packages/desktop/src/process/resources/builtinMcp/desktopControlServer.ts')],
       outfile: path.join(ROOT, 'out/main/builtin-mcp-desktop-control.js'),
     }),
+    esbuild.build({
+      ...SHARED_OPTIONS,
+      entryPoints: [path.join(ROOT, 'packages/desktop/src/process/resources/builtinMcp/excelAutomationServer.ts')],
+      outfile: path.join(ROOT, 'out/main/builtin-mcp-excel-automation.js'),
+    }),
   ]);
 }
 

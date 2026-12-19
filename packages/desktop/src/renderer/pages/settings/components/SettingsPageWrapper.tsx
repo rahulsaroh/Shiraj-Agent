@@ -72,6 +72,12 @@ export function getBuiltinSettingsNavItems(isDesktop: boolean, t: TranslateFn): 
       icon: <Toolkit theme='outline' size='16' />,
       path: 'tools',
     },
+    extensions: {
+      id: 'extensions',
+      label: t('settings.extensionsTitle'),
+      icon: <Puzzle theme='outline' size='16' />,
+      path: 'extensions',
+    },
     appearance: {
       id: 'appearance',
       label: t('settings.appearancePanel'),

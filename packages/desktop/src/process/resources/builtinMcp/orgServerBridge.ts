@@ -6,9 +6,16 @@
  * Authenticated HTTP forwarding from the builtin Organization MCP server to
  * the main-process bridge, with one discovery-based retry for stale
  * persisted bridge coordinates.
+ *
+ * When the agent tree runs inside an AppContainer, loopback and the shared
+ * discovery file are both unreachable, so the bridge is reached over a
+ * DACL-scoped named pipe instead (AIONUI_ORG_BRIDGE_PIPE). That path is
+ * fail-closed: it has no discovery read, no loopback retry and no local-tool
+ * fallback, because a silent downgrade would defeat the confinement.
  */
 
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { getDataPath } from '@process/utils';
@@ -68,6 +75,69 @@ async function postToOrgBridge(
   return { status: res.status, json };
 }
 
+type BridgeToolResponse = { success: boolean; result?: unknown; error?: string };
+
+function postToOrgBridgeOverPipe(
+  pipeName: string,
+  token: string,
+  payload: Record<string, unknown>
+): Promise<{ status: number; json?: BridgeToolResponse; errorText?: string }> {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify(payload);
+    const req = http.request(
+      {
+        socketPath: pipeName,
+        path: '/api/org-tool',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'Content-Length': Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf-8');
+          const status = res.statusCode ?? 0;
+          if (status < 200 || status >= 300) {
+            resolve({ status, errorText: text });
+            return;
+          }
+          try {
+            resolve({ status, json: JSON.parse(text) as BridgeToolResponse });
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+async function callBridgeToolOverPipe(
+  pipeName: string,
+  token: string | undefined,
+  payload: Record<string, unknown>
+): Promise<BridgeToolResponse> {
+  if (!token) {
+    return { success: false, error: 'Organization bridge is unavailable (missing AIONUI_ORG_BRIDGE_TOKEN).' };
+  }
+  try {
+    const res = await postToOrgBridgeOverPipe(pipeName, token, payload);
+    if (res.json) return res.json;
+    return { success: false, error: `Bridge HTTP ${res.status}: ${res.errorText ?? ''}` };
+  } catch (err) {
+    return {
+      success: false,
+      error: `Bridge communication failed: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
 export async function callBridgeTool(
   tool: string,
   args: Record<string, unknown>
@@ -83,9 +153,13 @@ export async function callBridgeTool(
   const approvalPolicy = process.env.AIONUI_ORG_APPROVAL_POLICY;
   const teamId = process.env.AIONUI_ORG_TEAM_ID;
   const runId = process.env.AIONUI_ORG_RUN_ID;
+  const directiveId = runId?.startsWith('run-') ? runId.slice('run-'.length) : undefined;
   const depth = process.env.AIONUI_ORG_DEPTH ? Number(process.env.AIONUI_ORG_DEPTH) : undefined;
+  const workerProfile = process.env.AIONUI_ORG_WORKER_PROFILE === 'worker' ? ('worker' as const) : undefined;
 
-  if (!port || !token) {
+  const bridgePipe = process.env.AIONUI_ORG_BRIDGE_PIPE?.trim();
+
+  if (!bridgePipe && (!port || !token)) {
     const discovered = readOrgBridgeDiscovery();
     if (discovered) {
       port = discovered.port;
@@ -93,7 +167,7 @@ export async function callBridgeTool(
     }
   }
 
-  if (!port || !token) {
+  if (!bridgePipe && (!port || !token)) {
     const local = execLocalOrgTool(tool, args, role, deptId, projectId);
     if (local) return local;
     return {
@@ -114,8 +188,14 @@ export async function callBridgeTool(
     projectFolder,
     approvalPolicy,
     runId,
+    directiveId,
     depth,
+    workerProfile,
   };
+
+  if (bridgePipe) {
+    return callBridgeToolOverPipe(bridgePipe, token, payload);
+  }
 
   let primaryError: unknown = null;
   try {

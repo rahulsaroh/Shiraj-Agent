@@ -292,8 +292,8 @@ export class GatewayServer {
 
       this.server.on('error', (err: NodeJS.ErrnoException) => {
         if (err.code === 'EADDRINUSE') {
-          console.warn(`[GatewayServer] Port ${preferredPort} in use, trying next port...`);
-          this.port = preferredPort + 1;
+          console.warn(`[GatewayServer] Port ${this.port} in use, trying next port...`);
+          this.port += 1;
           this.server?.listen(this.port, '127.0.0.1');
         } else {
           reject(err);

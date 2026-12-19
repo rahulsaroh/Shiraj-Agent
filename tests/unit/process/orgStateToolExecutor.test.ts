@@ -313,7 +313,7 @@ describe('executeOrgStateTool (main-process SQLite executor)', () => {
     ).rejects.toThrow(/Runaway limit/);
   });
 
-  it('hire_member persists a new member and is idempotent per name+role', async () => {
+  it('hire_member persists a new member — no reuse by name+role', async () => {
     seed();
     const res = (await executeOrgStateTool(
       'hire_member',
@@ -325,9 +325,11 @@ describe('executeOrgStateTool (main-process SQLite executor)', () => {
     expect(harness.stored!.members.some((m) => m.id === res.id)).toBe(true);
 
     const again = (await executeOrgStateTool('hire_member', { name: 'New Dev', role: 'engineer' })) as {
+      id: string;
       created: boolean;
     };
-    expect(again.created).toBe(false);
+    expect(again.created).toBe(true);
+    expect(again.id).not.toBe(res.id);
   });
 
   it('update_member patches skills and title across members and hierarchy', async () => {
@@ -611,6 +613,36 @@ describe('executeOrgStateTool (main-process SQLite executor)', () => {
       )
     ).rejects.toThrow('distinct teammate ID');
     expect(harness.runDirective).not.toHaveBeenCalled();
+  });
+
+  it('denies further delegation for background workers', async () => {
+    seed();
+    harness.stored!.projects = [{ id: 'proj-1', departmentId: 'dept-eng', memberIds: ['spec-1'] }];
+
+    for (const tool of ['assign_task', 'assign_parallel_tasks'] as const) {
+      await expect(
+        executeOrgStateTool(
+          tool,
+          { member_id: 'spec-1', text: 'Nested subteam' },
+          { role: 'ceo', agentId: 'worker-1', runId: 'run-worker', projectId: 'proj-1', workerProfile: 'worker' }
+        )
+      ).rejects.toThrow('A background worker cannot delegate further: subteams are the last level of delegation.');
+    }
+    expect(harness.runDirective).not.toHaveBeenCalled();
+
+    // A coordinator identity without the worker profile still passes the gate.
+    const coordinatorError = await executeOrgStateTool(
+      'assign_task',
+      { member_id: 'spec-1', text: 'Delegate from coordinator' },
+      { role: 'ceo', agentId: 'ceo-1', runId: 'run-outer', projectId: 'proj-1' }
+    ).then(
+      () => null,
+      (error: Error) => error.message
+    );
+    expect(coordinatorError ?? '').not.toContain('cannot delegate further');
+
+    // Non-delegation tools stay available to workers.
+    await expect(executeOrgStateTool('list_org', {}, { role: 'ceo', workerProfile: 'worker' })).resolves.toBeDefined();
   });
 
   it('assign_task does not deadlock when the nested turn issues org-state tools', async () => {

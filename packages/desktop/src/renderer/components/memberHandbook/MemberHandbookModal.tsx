@@ -5,21 +5,8 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Input, Message, Modal, Popconfirm, Radio, Spin, Tag, Tooltip } from '@arco-design/web-react';
-import {
-  BookOpen,
-  Copy,
-  Edit,
-  FolderOpen,
-  History,
-  PreviewClose,
-  PreviewOpen,
-  Refresh,
-  Robot,
-  Save,
-  Time,
-  Undo,
-} from '@icon-park/react';
+import { Alert, Button, Input, Message, Modal, Popconfirm, Radio, Spin, Tag } from '@arco-design/web-react';
+import { BookOpen, Copy, Edit, FolderOpen, History, PreviewOpen, Robot, Save, Time, Undo } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { memberHandbook } from '@/common/adapter/ipcBridge';
 import type { HandbookDetail, HandbookHistoryItem, HandbookStatus } from '@/common/types/team/handbookTypes';

@@ -60,6 +60,7 @@ import {
   showAndFocusMainWindow,
   showOrCreateMainWindow,
 } from './process/utils/mainWindowLifecycle';
+import { setNotificationWindowCreator } from './process/bridge/notificationBridge';
 import {
   loadUserWebUIConfig,
   resolveRemoteAccess,
@@ -887,6 +888,23 @@ const handleAppReady = async (): Promise<void> => {
     console.error('[DesktopControl] Failed to start bridge:', error);
   }
 
+  // Start authenticated localhost bridge for Live Excel Automation MCP before backend startup
+  // so aioncore and spawned CLI agents inherit the ephemeral port and bearer token.
+  try {
+    const { startExcelAutomationBridgeServer, stopExcelAutomationBridgeServer } =
+      await import('./process/resources/builtinMcp/excelAutomationBridgeServer');
+    const excelBridge = await startExcelAutomationBridgeServer();
+    process.env.AIONUI_EXCEL_AUTOMATION_PORT = String(excelBridge.port);
+    process.env.AIONUI_EXCEL_AUTOMATION_TOKEN = excelBridge.token;
+    logger.info(`[ExcelAutomation] Bridge listening on 127.0.0.1:${excelBridge.port} (token required)`);
+    app.once('will-quit', () => {
+      void stopExcelAutomationBridgeServer();
+    });
+    mark('excelAutomationBridge');
+  } catch (error) {
+    console.error('[ExcelAutomation] Failed to start bridge:', error);
+  }
+
   // Start authenticated localhost bridge for Organization MCP before backend startup
   // so aioncore and spawned CLI agents inherit the live port and bearer token.
   try {
@@ -1106,6 +1124,19 @@ const handleAppReady = async (): Promise<void> => {
 
     const showMainWindowOnReady = !(wasLaunchedAtLogin() && getCloseToTrayEnabled());
 
+    // Configure Chrome User-Agent override and OAuth popup handling for all
+    // persistent in-app browser partitions before the main window mounts any webview.
+    try {
+      const { installBrowserWebviewHandlers, getBrowserProfileService } = await import('./process/services/browser');
+      installBrowserWebviewHandlers(app);
+      getBrowserProfileService().configureAllProfileSessions();
+    } catch (err) {
+      console.warn('[Browser] Failed to initialize in-app browser session handlers:', err);
+    }
+
+    setNotificationWindowCreator(() => {
+      createWindow({ showOnReady: true });
+    });
     createWindow({ showOnReady: showMainWindowOnReady });
     appReadyDone = true;
     mark('createWindow');

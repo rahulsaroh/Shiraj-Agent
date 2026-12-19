@@ -346,7 +346,13 @@
       "team": "تیم‌ها",
       "member": "اعضا"
     },
-    "networkKinds": { "ceo": "مدیرعامل", "department": "بخش", "project": "پروژه", "team": "تیم", "member": "عضو" },
+    "networkKinds": {
+      "ceo": "مدیرعامل",
+      "department": "بخش",
+      "project": "پروژه",
+      "team": "تیم",
+      "member": "عضو"
+    },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",
@@ -421,5 +427,11 @@
     "sidebarNav": "ناوبری کناری",
     "mainContent": "محتوای اصلی",
     "runCompleted": "اجرا به پایان رسید: {{status}}"
-  }
+  },
+  "createWorktree": "ایجاد درخت کاری",
+  "removeWorktree": "حذف درخت کاری",
+  "restoreAll": "بازیابی همه",
+  "selectAll": "Select all",
+  "deselectAll": "Deselect all",
+  "conflict": "تعارض"
 }

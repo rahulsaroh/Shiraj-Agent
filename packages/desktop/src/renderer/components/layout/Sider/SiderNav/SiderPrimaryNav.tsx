@@ -7,7 +7,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Tooltip } from '@arco-design/web-react';
-import { FolderClose, MessageOne, NetworkTree, Peoples, CheckOne } from '@icon-park/react';
+import { FolderClose, MessageOne, NetworkTree, Peoples, CheckOne, Time } from '@icon-park/react';
 import classNames from 'classnames';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
@@ -24,7 +24,7 @@ interface SiderPrimaryNavProps {
 }
 
 export const SiderPrimaryNav: React.FC<SiderPrimaryNavProps> = ({
-  isMobile,
+  isMobile: _isMobile,
   collapsed,
   siderTooltipProps,
   onSessionClick,
@@ -104,6 +104,38 @@ export const SiderPrimaryNav: React.FC<SiderPrimaryNavProps> = ({
         void navigate('/organization');
       },
     },
+    ...(window.electronAPI?.workProject
+      ? [
+          {
+            id: 'work-projects',
+            label: t('team.organization.projects'),
+            icon: FolderClose,
+            isActive: location.pathname === '/work-projects',
+            shortcut: '',
+            badge: undefined,
+            onClick: () => {
+              onSessionClick?.();
+              void navigate('/work-projects');
+            },
+          },
+        ]
+      : []),
+    ...(window.electronAPI?.orgListRuns
+      ? [
+          {
+            id: 'runs',
+            label: t('automation.runHistory'),
+            icon: Time,
+            isActive: location.pathname === '/runs',
+            shortcut: '',
+            badge: undefined,
+            onClick: () => {
+              onSessionClick?.();
+              void navigate('/runs');
+            },
+          },
+        ]
+      : []),
     {
       id: 'approvals',
       label: t('approvals.title', { defaultValue: 'Approvals' }),

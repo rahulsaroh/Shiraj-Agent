@@ -416,6 +416,7 @@ export interface ElectronBridgeAPI {
   orgGrantWorkspaceFolder?: (params: {
     folderPath: string;
   }) => Promise<{ valid: boolean; resolved?: string; error?: string }>;
+  orgRevokeFolderGrant?: (params: { folderPath: string }) => Promise<{ revoked: boolean }>;
   orgAssertWithinScope?: (params: {
     targetPath: string;
     allowedRoot?: string;
@@ -458,7 +459,51 @@ export interface ElectronBridgeAPI {
     cwd: string;
     allowedWorkspace: string;
     options?: { timeoutMs?: number; requiresApproval?: boolean; approvalToken?: string };
-  }) => Promise<unknown>;
+  }) => Promise<{
+    exitCode: number;
+    stdout: string;
+    stderr: string;
+    timedOut: boolean;
+    needsApproval?: boolean;
+    command?: string;
+    reason?: string;
+  }>;
+  orgTeamMigrationPreview?: (params: { projectId: string; teamId: string }) => Promise<{
+    conversationsToMigrate: number;
+    directivesToMigrate: number;
+    folderConflict: string | null;
+    projectFolderPath: string | null;
+    existingTeamRootPath: string | null;
+  }>;
+  orgTeamMigrationMigrate?: (params: {
+    projectId: string;
+    teamId: string;
+    options?: {
+      preserveFolder?: boolean;
+      preserveChats?: boolean;
+      preserveTasks?: boolean;
+      preserveBackendLinks?: boolean;
+      folderReview?: { useProjectFolder?: boolean; acceptExistingTeamRoot?: boolean };
+    };
+  }) => Promise<{
+    success: boolean;
+    migrationId: string;
+    error?: string;
+    migratedConversations?: number;
+    migratedDirectives?: number;
+  }>;
+  orgTeamMigrationVerify?: (params: { migrationId: string }) => Promise<{ verified: boolean; issues: string[] }>;
+  orgTeamMigrationList?: () => Promise<
+    Array<{
+      id: string;
+      projectId: string;
+      teamId: string;
+      status: string;
+      createdAt: number;
+      migratedConversations?: number;
+      migratedDirectives?: number;
+    }>
+  >;
   orgRunDirective?: (params: {
     directive: string;
     fromNodeId: string;
@@ -477,6 +522,51 @@ export interface ElectronBridgeAPI {
     decision: 'allow' | 'allow_always' | 'deny';
     alwaysAllow?: boolean;
   }) => Promise<void>;
+  workProject?: {
+    list(): Promise<import('@/common/types/workProject/workProject').WorkProject[]>;
+    get(id: string): Promise<import('@/common/types/workProject/workProject').WorkProject | null>;
+    create(
+      input: import('@/common/types/workProject/workProject').WorkProjectInput
+    ): Promise<import('@/common/types/workProject/workProject').WorkProject>;
+    update(
+      id: string,
+      input: Partial<import('@/common/types/workProject/workProject').WorkProjectInput>
+    ): Promise<import('@/common/types/workProject/workProject').WorkProject>;
+    delete(id: string): Promise<boolean>;
+    composeInstructions(
+      id: string,
+      layers?: import('@/common/types/workProject/workProject').WorkProjectInstructionLayers
+    ): Promise<string>;
+  };
+  orgRecovery?: {
+    list(
+      scope: import('@/common/types/run/recovery').OrgRecoveryScope
+    ): Promise<import('@/common/types/run/recovery').OrgRecoveryInfo>;
+    create(input: import('@/common/types/run/recovery').OrgRecoveryCreate): Promise<{ success: boolean }>;
+    restore(input: import('@/common/types/run/recovery').OrgRecoveryRestore): Promise<{ success: boolean }>;
+    planRestore(
+      input: import('@/common/types/run/recovery').OrgRecoveryRestore
+    ): Promise<import('@/common/types/run/recovery').OrgRecoveryRestorePlanEntry[]>;
+    createWorktree(
+      input: import('@/common/types/run/recovery').OrgWorktreeCreate
+    ): Promise<import('@/common/types/run/recovery').OrgWorktreeInfo>;
+    removeWorktree(input: import('@/common/types/run/recovery').OrgWorktreeRemove): Promise<{ success: boolean }>;
+  };
+  orgArtifacts?: {
+    listArtifacts(scope: {
+      projectId: string;
+      runId: string;
+    }): Promise<import('@/common/types/run/artifact').WorkArtifact[]>;
+    registerArtifact(input: {
+      projectId: string;
+      runId: string;
+      kind: 'file';
+      path: string;
+    }): Promise<import('@/common/types/run/artifact').WorkArtifact>;
+    readArtifactPreview(input: { projectId: string; runId: string; artifactId: string }): Promise<string>;
+  };
+  orgListRuns?: () => Promise<import('@/common/types/run/durableRun').DurableRun[]>;
+  orgFolderGrants?: import('@/common/types/run/folderGrant').FolderGrantBridgeAPI;
   orgCancel?: (params: { runId: string }) => Promise<void>;
   orgResume?: (params: { runId: string }) => Promise<void>;
   orgOnRunProgress?: (
@@ -595,6 +685,40 @@ export interface ElectronBridgeAPI {
   orgMilestonesCreate?: (input: unknown) => Promise<unknown>;
   orgMilestonesUpdate?: (input: unknown) => Promise<unknown>;
   orgMilestonesDelete?: (id: string) => Promise<boolean>;
+  // Task Execution APIs (Phase 3)
+  orgTasksExecutePrepare?: (params: {
+    taskId: string;
+    teamId: string;
+    folderPath?: string;
+    routingContract?: unknown;
+    actorId?: string;
+  }) => Promise<unknown>;
+  orgTasksExecuteComplete?: (params: { taskId: string; teamId: string; actorId?: string }) => Promise<unknown>;
+  orgTasksExecuteFail?: (params: {
+    taskId: string;
+    teamId: string;
+    error: string;
+    actorId?: string;
+  }) => Promise<unknown>;
+  orgTasksExecuteCancel?: (params: {
+    taskId: string;
+    teamId: string;
+    reason: string;
+    actorId?: string;
+  }) => Promise<unknown>;
+  orgTasksExecuteBlock?: (params: {
+    taskId: string;
+    teamId: string;
+    reason: string;
+    actorId?: string;
+  }) => Promise<unknown>;
+  orgTasksExecuteUnblock?: (params: { taskId: string; teamId: string; actorId?: string }) => Promise<unknown>;
+  orgTasksExecuteStatus?: (taskId: string) => Promise<unknown>;
+  orgTasksExecuteBoundaryStatus?: (params: { teamId: string; backendId: string }) => Promise<unknown>;
+  orgTasksExecuteSetBoundary?: (params: { teamId: string; path: string; allowed: boolean }) => Promise<unknown>;
+  orgTasksExecuteSetConcurrency?: (params: { teamId: string; maxConcurrency: number }) => Promise<unknown>;
+  orgTasksExecuteConcurrencyStatus?: (teamId: string) => Promise<unknown>;
+  orgTasksExecuteCancellationHistory?: (taskId: string) => Promise<unknown[]>;
   onOrgLiveStep?: (callback: (payload: { step: string; tool?: string; args?: unknown }) => void) => () => void;
   onOrgApprovalRequest?: (
     callback: (payload: {
@@ -729,6 +853,24 @@ export interface ElectronBridgeAPI {
   onDesktopControlApprovalRequested?: (
     callback: (request: import('../../desktopControl').DesktopApprovalRequest) => void
   ) => () => void;
+  // Live Interactive Excel Workspace APIs
+  excelWorkspaceLoad?: (payload: { filePath: string; workspace?: string }) => Promise<{
+    success: boolean;
+    data?: import('../../excelWorkspace').ExcelWorkbookData;
+    error?: string;
+  }>;
+  excelWorkspaceSave?: (payload: { workbook: import('../../excelWorkspace').ExcelWorkbookData }) => Promise<{
+    success: boolean;
+    data?: { filePath: string };
+    error?: string;
+  }>;
+  excelWorkspaceSendCommandResult?: (
+    result: import('../../excelWorkspace').ExcelAutomationResult
+  ) => Promise<{ success: boolean; error?: string }>;
+  onExcelWorkspaceCommand?: (
+    callback: (cmd: import('../../excelWorkspace').ExcelAutomationCommand) => void
+  ) => () => void;
+  onExcelWorkspaceOpenFile?: (callback: (evt: import('../../excelWorkspace').ExcelOpenFileEvent) => void) => () => void;
   // Local Jarvis Voice & Adaptive Memory APIs
   voiceGetStatus?: () => Promise<
     import('../../voice/types').VoiceIpcResult<{

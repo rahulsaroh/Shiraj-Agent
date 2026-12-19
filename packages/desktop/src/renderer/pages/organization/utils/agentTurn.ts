@@ -51,6 +51,8 @@ export interface AgentTurnEvent {
   type: AgentTurnEventType;
   data: {
     text?: string;
+    thought?: string;
+    replace?: boolean;
     step?: { from: string; to: string; message: string };
     toolMessages?: ToolMessage[];
     durationMs?: number;
@@ -269,6 +271,22 @@ export function mergeOrgToolFrame(frame: IResponseMessage, messages: ToolMessage
   return composeMessage(message, [...messages]) as ToolMessage[];
 }
 
+/**
+ * Bounded excerpt of a single message.
+ *
+ * A long agent reply usually ends with the actionable offer ("say `flip 2` if
+ * you want ..."), so keeping only the head would drop the very line the user's
+ * short reply refers to. Keep the head and the tail.
+ */
+const HISTORY_MESSAGE_LIMIT = 2_000;
+
+export function excerptHistoryMessage(content: string, limit = HISTORY_MESSAGE_LIMIT): string {
+  if (content.length <= limit) return content;
+  const head = Math.floor(limit * 0.6);
+  const tail = limit - head;
+  return `${content.slice(0, head)}\n...[truncated]...\n${content.slice(-tail)}`;
+}
+
 /** Bounded transcript used only when main must start a fresh backend conversation. */
 export function buildHistoryFallback(
   messages: OrgConversationMessage[],
@@ -281,7 +299,7 @@ export function buildHistoryFallback(
       return !isCurrent && ['user', 'assistant', 'ceo'].includes(message.role) && Boolean(message.content?.trim());
     })
     .slice(-30)
-    .map((message) => `${message.role === 'user' ? 'User' : agentName}: ${message.content.slice(0, 2_000)}`)
+    .map((message) => `${message.role === 'user' ? 'User' : agentName}: ${excerptHistoryMessage(message.content)}`)
     .join('\n\n')
     .slice(-24_000);
 }
@@ -296,6 +314,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
   const idempotencyKey = options.mainRun?.key ?? crypto.randomUUID();
   const runId = `run-${idempotencyKey}`;
   let toolMessages: ToolMessage[] = [];
+  let streamedLiveText = false;
   const publishActivity = (text: string) => queue.push({ type: 'step', data: { text } });
   const unsubscribeActivity = org.onOrgEvent((event) => {
     const activity = event.payload;
@@ -304,8 +323,24 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
       case 'waitingForModel':
         publishActivity(i18n.t('conversation.thinking.label'));
         break;
+      case 'thought':
+        queue.push({
+          type: 'step',
+          data: {
+            text: i18n.t('conversation.thinking.label'),
+            thought: typeof activity.text === 'string' ? activity.text : undefined,
+          },
+        });
+        break;
       case 'responding':
         publishActivity(i18n.t('team.organization.responding'));
+        if (typeof activity.text === 'string' && activity.text) {
+          streamedLiveText = true;
+          queue.push({
+            type: 'text-delta',
+            data: { text: activity.text, replace: Boolean(activity.replace) },
+          });
+        }
         break;
       case 'tool': {
         const frame = activity.toolFrame as IResponseMessage | undefined;
@@ -438,7 +473,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
       }
 
       if (runResult.summary) {
-        queue.push({ type: 'text-delta', data: { text: runResult.summary } });
+        queue.push({ type: 'text-delta', data: { text: runResult.summary, replace: streamedLiveText } });
       }
       queue.push({
         type: 'done',

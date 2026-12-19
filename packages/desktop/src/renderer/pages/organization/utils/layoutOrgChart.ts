@@ -304,12 +304,13 @@ export function layoutOrgChart(
       });
     }
   }
-  const layoutedCoreNodes = coreNodes.map((node) => ({
-    ...node,
-    targetPosition: direction === 'LR' ? Position.Left : Position.Top,
-    sourcePosition: direction === 'LR' ? Position.Right : Position.Bottom,
-    position: positions.get(node.id) ?? node.position,
-  }));
+  const layoutedCoreNodes = coreNodes.map((node) =>
+    Object.assign(node, {
+      targetPosition: direction === `LR` ? Position.Left : Position.Top,
+      sourcePosition: direction === `LR` ? Position.Right : Position.Bottom,
+      position: positions.get(node.id) ?? node.position,
+    })
+  );
 
   // Tier 5: Place the bottom strip manually below the lowest team rank
   const finalNodes: Node[] = [...layoutedCoreNodes];

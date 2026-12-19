@@ -273,6 +273,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   orgSetMasterRoot: (params: { masterRoot: string }) => ipcRenderer.invoke('org:setMasterRoot', params),
   orgGetMasterRoot: () => ipcRenderer.invoke('org:getMasterRoot'),
   orgGrantWorkspaceFolder: (params: { folderPath: string }) => ipcRenderer.invoke('org:grantWorkspaceFolder', params),
+  orgRevokeFolderGrant: (params: { folderPath: string }) => ipcRenderer.invoke('org:revokeFolderGrant', params),
   orgAssertWithinScope: (params: { targetPath: string; allowedRoot?: string }) =>
     ipcRenderer.invoke('org:assertWithinScope', params),
   orgDiscoverProjects: (params: { folderPath: string; allowedRoot?: string }) =>
@@ -308,6 +309,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
     allowedWorkspace: string;
     options?: { timeoutMs?: number; requiresApproval?: boolean; approvalToken?: string };
   }) => ipcRenderer.invoke('org:runShell', params),
+  orgTeamMigrationPreview: (params: { projectId: string; teamId: string }) =>
+    ipcRenderer.invoke('org:teamMigration:preview', params),
+  orgTeamMigrationMigrate: (params: {
+    projectId: string;
+    teamId: string;
+    options?: {
+      preserveFolder?: boolean;
+      preserveChats?: boolean;
+      preserveTasks?: boolean;
+      preserveBackendLinks?: boolean;
+      folderReview?: { useProjectFolder?: boolean; acceptExistingTeamRoot?: boolean };
+    };
+  }) => ipcRenderer.invoke('org:teamMigration:migrate', params),
+  orgTeamMigrationVerify: (params: { migrationId: string }) => ipcRenderer.invoke('org:teamMigration:verify', params),
+  orgTeamMigrationList: () => ipcRenderer.invoke('org:teamMigration:list'),
   orgApproveCommand: (params: { command: string; cwd: string }) => ipcRenderer.invoke('org:approveCommand', params),
   orgApproveFileRead: (params: { targetFilePath: string }) => ipcRenderer.invoke('org:approveFileRead', params),
   orgCheckRiskyCommand: (params: { command: string }) => ipcRenderer.invoke('org:checkRiskyCommand', params),
@@ -456,8 +472,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     deptId?: string;
     projectId?: string;
   }) => ipcRenderer.invoke('org:executeStateTool', params),
-  orgDecideDirectivePermission: (params: { requestId: string; allowed: boolean; optionId?: string }) =>
-    ipcRenderer.invoke('org:decideDirectivePermission', params),
+  orgDecideDirectivePermission: (params: {
+    requestId: string;
+    allowed: boolean;
+    optionId?: string;
+    channel?: string;
+  }) => ipcRenderer.invoke('org:decideDirectivePermission', params),
   orgTriggerReadyDependentTasks: (params: { completedTaskId: string }) =>
     ipcRenderer.invoke('org:triggerReadyDependentTasks', params),
   orgApprove: (params: { requestId: string; decision: 'allow' | 'allow_always' | 'deny'; alwaysAllow?: boolean }) =>
@@ -560,6 +580,35 @@ contextBridge.exposeInMainWorld('electronAPI', {
   orgTasksSyncBackend: (input: unknown) => ipcRenderer.invoke('orgTasks:syncBackend', input),
   orgTasksValidateDeliverables: (params: unknown) => ipcRenderer.invoke('orgTasks:validateDeliverables', params),
   orgTasksGetReport: (params: unknown) => ipcRenderer.invoke('orgTasks:getReport', params),
+  // Task Execution APIs (Phase 3)
+  orgTasksExecutePrepare: (params: {
+    taskId: string;
+    teamId: string;
+    folderPath?: string;
+    routingContract?: unknown;
+    actorId?: string;
+  }) => ipcRenderer.invoke('orgTasks:execute:prepare', params),
+  orgTasksExecuteComplete: (params: { taskId: string; teamId: string; actorId?: string }) =>
+    ipcRenderer.invoke('orgTasks:execute:complete', params),
+  orgTasksExecuteFail: (params: { taskId: string; teamId: string; error: string; actorId?: string }) =>
+    ipcRenderer.invoke('orgTasks:execute:fail', params),
+  orgTasksExecuteCancel: (params: { taskId: string; teamId: string; reason: string; actorId?: string }) =>
+    ipcRenderer.invoke('orgTasks:execute:cancel', params),
+  orgTasksExecuteBlock: (params: { taskId: string; teamId: string; reason: string; actorId?: string }) =>
+    ipcRenderer.invoke('orgTasks:execute:block', params),
+  orgTasksExecuteUnblock: (params: { taskId: string; teamId: string; actorId?: string }) =>
+    ipcRenderer.invoke('orgTasks:execute:unblock', params),
+  orgTasksExecuteStatus: (taskId: string) => ipcRenderer.invoke('orgTasks:execute:status', taskId),
+  orgTasksExecuteBoundaryStatus: (params: { teamId: string; backendId: string }) =>
+    ipcRenderer.invoke('orgTasks:execute:boundaryStatus', params),
+  orgTasksExecuteSetBoundary: (params: { teamId: string; path: string; allowed: boolean }) =>
+    ipcRenderer.invoke('orgTasks:execute:setBoundary', params),
+  orgTasksExecuteSetConcurrency: (params: { teamId: string; maxConcurrency: number }) =>
+    ipcRenderer.invoke('orgTasks:execute:setConcurrency', params),
+  orgTasksExecuteConcurrencyStatus: (teamId: string) =>
+    ipcRenderer.invoke('orgTasks:execute:concurrencyStatus', teamId),
+  orgTasksExecuteCancellationHistory: (taskId: string) =>
+    ipcRenderer.invoke('orgTasks:execute:cancellationHistory', taskId),
   orgGoalsList: () => ipcRenderer.invoke('orgGoals:list'),
   orgGoalsCreate: (input: unknown) => ipcRenderer.invoke('orgGoals:create', input),
   orgGoalsUpdate: (input: unknown) => ipcRenderer.invoke('orgGoals:update', input),
@@ -609,6 +658,66 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => {
       ipcRenderer.off('desktopControl:approvalRequested', handler);
     };
+  },
+  // Live Interactive Excel Workspace APIs
+  excelWorkspaceLoad: (payload: { filePath: string; workspace?: string }) =>
+    ipcRenderer.invoke('excelWorkspace:load', payload),
+  excelWorkspaceSave: (payload: { workbook: unknown }) => ipcRenderer.invoke('excelWorkspace:save', payload),
+  excelWorkspaceSendCommandResult: (result: unknown) => ipcRenderer.invoke('excelWorkspace:commandResult', result),
+  onExcelWorkspaceCommand: (callback: (cmd: unknown) => void) => {
+    const handler = (_event: unknown, data: unknown) => callback(data);
+    ipcRenderer.on('excelWorkspace:command', handler);
+    return () => {
+      ipcRenderer.off('excelWorkspace:command', handler);
+    };
+  },
+  onExcelWorkspaceOpenFile: (callback: (evt: unknown) => void) => {
+    const handler = (_event: unknown, data: unknown) => callback(data);
+    ipcRenderer.on('excelWorkspace:openFile', handler);
+    return () => {
+      ipcRenderer.off('excelWorkspace:openFile', handler);
+    };
+  },
+  workProject: {
+    list: () => ipcRenderer.invoke('work-project:list'),
+    get: (id: string) => ipcRenderer.invoke('work-project:get', id),
+    create: (input: import('@/common/types/workProject/workProject').WorkProjectInput) =>
+      ipcRenderer.invoke('work-project:create', input),
+    update: (id: string, input: Partial<import('@/common/types/workProject/workProject').WorkProjectInput>) =>
+      ipcRenderer.invoke('work-project:update', id, input),
+    delete: (id: string) => ipcRenderer.invoke('work-project:delete', id),
+    composeInstructions: (
+      id: string,
+      layers?: import('@/common/types/workProject/workProject').WorkProjectInstructionLayers
+    ) => ipcRenderer.invoke('work-project:compose', id, layers),
+  },
+  orgRecovery: {
+    list: (input: import('@/common/types/run/recovery').OrgRecoveryScope) =>
+      ipcRenderer.invoke('org:listRecovery', input),
+    create: (input: import('@/common/types/run/recovery').OrgRecoveryCreate) =>
+      ipcRenderer.invoke('org:createRecovery', input),
+    restore: (input: import('@/common/types/run/recovery').OrgRecoveryRestore) =>
+      ipcRenderer.invoke('org:restoreRecovery', input),
+    planRestore: (input: import('@/common/types/run/recovery').OrgRecoveryRestore) =>
+      ipcRenderer.invoke('org:planRecoveryRestore', input),
+    createWorktree: (input: import('@/common/types/run/recovery').OrgWorktreeCreate) =>
+      ipcRenderer.invoke('org:createWorktree', input),
+    removeWorktree: (input: import('@/common/types/run/recovery').OrgWorktreeRemove) =>
+      ipcRenderer.invoke('org:removeWorktree', input),
+  },
+  orgArtifacts: {
+    listArtifacts: (scope: { projectId: string; runId: string }) => ipcRenderer.invoke('org:listArtifacts', scope),
+    registerArtifact: (input: { projectId: string; runId: string; kind: 'file'; path: string }) =>
+      ipcRenderer.invoke('org:registerArtifact', input),
+    readArtifactPreview: (input: { projectId: string; runId: string; artifactId: string }) =>
+      ipcRenderer.invoke('org:readArtifactPreview', input),
+  },
+  orgListRuns: () => ipcRenderer.invoke('org:listRuns'),
+  orgFolderGrants: {
+    list: (projectId: string) => ipcRenderer.invoke('org:listFolderGrants', projectId),
+    create: (input: import('@/common/types/run/folderGrant').FolderGrantInput) =>
+      ipcRenderer.invoke('org:createFolderGrant', input),
+    revoke: (id: string) => ipcRenderer.invoke('org:revokeFolderGrant', id),
   },
   orgExportLocalStorage: (params: { bundle: unknown }) => ipcRenderer.invoke('org:exportLocalStorage', params),
   // Local Jarvis Voice & Adaptive Memory APIs

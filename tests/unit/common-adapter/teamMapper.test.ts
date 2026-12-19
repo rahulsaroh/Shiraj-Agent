@@ -232,7 +232,7 @@ describe('teamMapper', () => {
     ).toThrow('assistant_id is required');
   });
 
-  it('preserves knowledgeRepoIds and whenToUseHint across mapping', () => {
+  it('reads knowledgeRepoIds and whenToUseHint from backend while omitting unknown fields on write', () => {
     const raw = {
       ...contextResetReady,
       slot_id: 'slot-k',
@@ -256,7 +256,11 @@ describe('teamMapper', () => {
       knowledgeRepoIds: mapped.knowledgeRepoIds,
       whenToUseHint: mapped.whenToUseHint,
     });
-    expect(back.knowledgeRepoIds).toEqual(['repo-1', 'repo-2']);
-    expect(back.whenToUseHint).toBe('video editing');
+    expect(back).toEqual({
+      assistant_id: 'ast-1',
+      name: 'KnowledgeWorker',
+      role: 'teammate',
+      model: 'gpt-4',
+    });
   });
 });

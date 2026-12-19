@@ -2,5 +2,46 @@
   "health": {
     "noData": "No health data available yet.",
     "remediation": "Remediation"
+  },
+  "folderGrants": {
+    "title": "資料夾授權",
+    "empty": "尚未設定資料夾授權。",
+    "grant": "授權資料夾",
+    "scopeLabel": "權限範圍",
+    "scopeRead": "唯讀",
+    "scopeWrite": "讀寫",
+    "expiryLabel": "有效期限",
+    "noExpiry": "永不過期",
+    "expiry15m": "15 分鐘",
+    "expiry1h": "1 小時",
+    "expiry24h": "24 小時",
+    "statusActive": "有效",
+    "statusExpired": "已過期",
+    "statusRevoked": "已撤銷",
+    "expiresAt": "到期時間：{{time}}"
+  },
+  "migration": {
+    "action": "Migrate to team",
+    "title": "Migrate project to team",
+    "selectTeam": "Select destination team",
+    "previewCounts": "{{conversations}} conversations, {{directives}} directives will be migrated",
+    "conflictTitle": "Folder review required before migrating.",
+    "useProjectFolder": "Keep the project folder as the team folder",
+    "acceptExistingRoot": "Accept the existing team folder without changing it",
+    "cancel": "Cancel",
+    "confirm": "Migrate",
+    "success": "Migration completed.",
+    "failed": "Migration could not be completed."
+  },
+  "commandCenter": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "goals": "Goals",
+      "projects": "Projects",
+      "tasks": "Tasks",
+      "teams": "Teams",
+      "access": "Team Access",
+      "routing": "Routing"
+    }
   }
 }

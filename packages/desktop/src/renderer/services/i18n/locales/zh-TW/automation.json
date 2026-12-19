@@ -40,6 +40,7 @@
   "progressText": "{{completed}} of {{total}} completed",
   "queued": "Queued",
   "recurringTasks": "Recurring Tasks",
+  "runHistory": "執行歷史",
   "running": "Running",
   "runNow": "Run Now",
   "schedules": "Schedules",
@@ -65,5 +66,14 @@
   "todayAtAGlance": "Today at a Glance",
   "totalScheduled": "Total Scheduled",
   "upcoming": "Upcoming",
-  "viewTask": "View Task"
+  "viewTask": "View Task",
+  "runsDesktopOnly": "組織執行僅在桌面應用程式中提供。WebUI 僅顯示一般對話執行。",
+  "checkpoint": "檢查點",
+  "delegationDepth": "委派深度",
+  "automation.openInVscode": "在 VS Code 中開啟",
+  "automation.openInVscodeAtLine": "在 VS Code 中開啟第 {{line}} 行",
+  "automation.openExternally": "在外部開啟",
+  "pendingPermission": "待核准權限",
+  "planSummary": "已核准計畫",
+  "openInVscodeAtLine": "Open in VS Code at line {{line}}"
 }

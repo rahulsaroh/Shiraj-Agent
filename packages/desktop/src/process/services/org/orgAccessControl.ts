@@ -335,7 +335,7 @@ export async function revokeSessionsForGrant(grantId: string): Promise<void> {
   const updated = sessions.map((s) => {
     if (s.grantId === grantId && !s.revokedAt) {
       changed = true;
-      return { ...s, revokedAt: now };
+      return Object.assign(s, { revokedAt: now });
     }
     return s;
   });
@@ -462,10 +462,7 @@ export function filterBundleForGrant(bundle: OrgStorageBundle, grant: OrgAccessG
       if (grant.allowedDepartmentIds.includes(d.id)) {
         return d;
       }
-      return {
-        ...d,
-        teams: filterVisibleTeams(d.teams || []),
-      };
+      return Object.assign(d, { teams: filterVisibleTeams(d.teams || []) });
     });
   const visibleDepartmentIds = new Set(visibleDepartments.map((d) => d.id));
   const visibleTeamIds = new Set(visibleDepartments.flatMap((d) => collectTeamIds(d.teams || [])));

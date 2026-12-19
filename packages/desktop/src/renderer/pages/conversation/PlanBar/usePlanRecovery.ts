@@ -7,28 +7,23 @@
 import { ipcBridge } from '@/common';
 import { normalizeDbMessage, useUpdateMessageList } from '@renderer/pages/conversation/Messages/hooks';
 import { useConversationRuntimeView } from '@renderer/pages/conversation/runtime/useConversationRuntimeView';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 
 /**
- * Restore the running turn's plan when a conversation is reopened mid-turn.
+ * Restore the latest plan when a conversation is reopened.
  *
  * The paginated message load is not enough: `upsert_message` does not refresh
  * `created_at`, so a plan row stays anchored at the START of its turn and a turn
  * with many tool calls buries it outside the default page.
  *
- * Gated on `hydrated`, NOT on the first `isProcessing` snapshot — the runtime
- * view resolves that flag asynchronously, so firing early reads a false `false`
- * and the bar silently stays empty in exactly the case this hook exists for.
+ * Gated on `hydrated` only. The latest snapshot also remains available after
+ * the turn ends; a new running turn still requires its own matching plan.
  */
 export const usePlanRecovery = (conversation_id: string): void => {
   const update = useUpdateMessageList();
-  const { hydrated, isProcessing } = useConversationRuntimeView(conversation_id);
-  const requestedRef = useRef<string | null>(null);
-
+  const { hydrated } = useConversationRuntimeView(conversation_id);
   useEffect(() => {
-    if (!conversation_id || !hydrated || !isProcessing) return;
-    if (requestedRef.current === conversation_id) return;
-    requestedRef.current = conversation_id;
+    if (!conversation_id || !hydrated) return;
 
     let cancelled = false;
     void ipcBridge.database.getLatestConversationMessageOfType
@@ -39,13 +34,11 @@ export const usePlanRecovery = (conversation_id: string): void => {
         update((list) => (list.some((item) => item.id === normalized.id) ? list : list.concat(normalized)));
       })
       .catch(() => {
-        // Best-effort: the bar still fills in from the next live plan frame, and
-        // clearing the latch lets a later mount retry.
-        requestedRef.current = null;
+        // Best-effort: live plan frames still update the bar; a remount retries.
       });
 
     return () => {
       cancelled = true;
     };
-  }, [conversation_id, hydrated, isProcessing, update]);
+  }, [conversation_id, hydrated, update]);
 };

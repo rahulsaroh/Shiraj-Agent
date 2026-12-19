@@ -199,6 +199,45 @@ export function isCronJobDue(job: OrgCronJob, nowMs = Date.now()): boolean {
   return false;
 }
 
+/**
+ * Decide what a due cron job should do this tick, honouring its missed-run
+ * policy. A job is "missed" when its scheduled time passed while the app was
+ * closed/offline — only identifiable on the first tick after resume, when
+ * `nextRunAt` is older than the previous tick window. Callers pass
+ * `missed` explicitly; this helper only resolves the policy.
+ *
+ * - `skip` + missed → do not dispatch; caller advances `nextRunAt`.
+ * - everything else → dispatch once (never a catch-up burst).
+ */
+export function resolveMissedRunAction(job: Pick<OrgCronJob, 'missedRunPolicy'>, missed: boolean): 'run' | 'skip' {
+  if (missed && job.missedRunPolicy === 'skip') return 'skip';
+  return 'run';
+}
+
+/** Scheduler tick cadence; a run is only "missed" after two ticks overdue. */
+export const ORG_CRON_TICK_MS = 30_000;
+
+/**
+ * Derive a pending missed run from persisted fields only (no `lastMissedAt`
+ * is stored). Mirrors the org scheduler tick: enabled job whose
+ * `nextRunAt` is older than two ticks and not yet consumed by a later
+ * `lastRunAt`. The would-be tick action follows `missedRunPolicy`.
+ */
+export function getPendingMissedCronRun(
+  job: Pick<OrgCronJob, 'enabled' | 'missedRunPolicy' | 'nextRunAt' | 'lastRunAt'>,
+  nowMs = Date.now()
+): { missedAt: number; policy: NonNullable<OrgCronJob['missedRunPolicy']>; action: 'run' | 'skip' } | undefined {
+  if (!job.enabled) return undefined;
+  const nextRunAt = job.nextRunAt;
+  if (typeof nextRunAt !== 'number' || !Number.isFinite(nextRunAt)) return undefined;
+  if (nowMs - nextRunAt <= ORG_CRON_TICK_MS * 2) return undefined;
+  if (typeof job.lastRunAt === 'number' && Number.isFinite(job.lastRunAt) && job.lastRunAt >= nextRunAt) {
+    return undefined;
+  }
+  const policy = job.missedRunPolicy ?? 'run-once-on-resume';
+  return { missedAt: nextRunAt, policy, action: resolveMissedRunAction({ missedRunPolicy: policy }, true) };
+}
+
 export type OrgCronPreset = 'daily' | 'weekly' | 'monthly' | 'custom';
 
 export const ORG_CRON_WEEKDAYS = [

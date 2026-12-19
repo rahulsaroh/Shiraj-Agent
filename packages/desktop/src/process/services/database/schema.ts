@@ -476,7 +476,8 @@ export function initSchema(db: ISqliteDriver): void {
     completed_at INTEGER,
     completion_history_known INTEGER NOT NULL DEFAULT 1,
     created_by TEXT,
-    updated_by TEXT
+    updated_by TEXT,
+    routing_contract TEXT
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS idx_org_tasks_status ON org_tasks(status)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_org_tasks_project ON org_tasks(project_id)');
@@ -576,6 +577,8 @@ export function setDatabaseVersion(db: ISqliteDriver, version: number): void {
 
 /**
  * Current database schema version
- * Update this when adding new migrations in migrations.ts
+ * Update this when adding new migrations in migrations.ts.
+ * Must equal the highest version in ALL_MIGRATIONS, otherwise
+ * runLegacyDatabaseMigrations() stops short and silently skips the tail.
  */
-export const CURRENT_DB_VERSION = 41;
+export const CURRENT_DB_VERSION = 49;

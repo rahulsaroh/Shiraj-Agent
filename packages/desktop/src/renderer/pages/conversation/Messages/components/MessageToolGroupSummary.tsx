@@ -411,7 +411,8 @@ const MessageToolGroupSummary: React.FC<{
   messages: ToolMessage[];
   durationMs?: number;
   workspacePath?: string | null;
-}> = ({ messages, durationMs, workspacePath }) => {
+  manualExpansion?: boolean;
+}> = ({ messages, durationMs, workspacePath, manualExpansion = false }) => {
   const { t } = useTranslation();
   const hasRunning = hasRunningToolMessages(messages);
   const tools = useMemo(() => normalizeToolMessages(messages), [messages]);
@@ -419,12 +420,12 @@ const MessageToolGroupSummary: React.FC<{
 
   const [outerExpanded, setOuterExpanded] = useState(true);
   const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
-  const showMore = userExpanded ?? (hasRunning || hasFileChanges);
+  const showMore = userExpanded ?? (manualExpansion || hasRunning || hasFileChanges);
 
   const [liveElapsedMs, setLiveElapsedMs] = useState(0);
 
   useEffect(() => {
-    if (!hasRunning) {
+    if (!hasRunning || manualExpansion) {
       setLiveElapsedMs(0);
       return;
     }
@@ -436,9 +437,9 @@ const MessageToolGroupSummary: React.FC<{
     update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
-  }, [hasRunning, messages]);
+  }, [hasRunning, manualExpansion, messages]);
 
-  const showWorkedHeader = hasRunning || (typeof durationMs === 'number' && durationMs > 0);
+  const showWorkedHeader = !manualExpansion && (hasRunning || (typeof durationMs === 'number' && durationMs > 0));
   const workedLabel = hasRunning
     ? `${t('messages.activity.working', { defaultValue: 'Working...' })} · ${formatWorkedDuration(liveElapsedMs, t)}`
     : t('messages.activity.workedFor', {

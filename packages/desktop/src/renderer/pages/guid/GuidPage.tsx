@@ -47,6 +47,7 @@ import styles from './index.module.css';
 type GuidNavigationState = {
   resetAssistant?: boolean;
   selectedAssistantId?: string;
+  workProject?: { backend: string; instructions: string; model: string | null; permissionMode: string | null };
   prefillPrompt?: string;
   prefillFiles?: string[];
   preservePrefillDraft?: boolean;
@@ -263,6 +264,7 @@ const GuidPage: React.FC = () => {
     selectedAssistantId: agentSelection.selectedAssistantId,
     selectedAssistantBackend: agentSelection.selectedAssistantBackend,
     selectedMode: agentSelection.selectedMode,
+    workProject: navState?.workProject,
     selectedAcpModel: agentSelection.selectedAcpModel,
     selectedThoughtLevelValue: agentSelection.selectedThoughtLevelValue,
     current_model: modelSelection.current_model,

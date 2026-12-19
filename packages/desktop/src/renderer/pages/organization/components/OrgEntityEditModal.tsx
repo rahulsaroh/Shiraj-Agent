@@ -6,8 +6,8 @@
 
 import { belongsToProjectRoster, listOrganizationTeammates, listProjectTeamMembers } from '../utils/orgRoster';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Input, Modal, Select, Tag, InputNumber, Message, Notification } from '@arco-design/web-react';
-import { Edit, FolderOpen, Setting, Terminal, LinkOne } from '@icon-park/react';
+import { Button, Input, Modal, Select, Tag, Message, Notification } from '@arco-design/web-react';
+import { Setting } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import {
   MAX_TEAM_DEPTH,
@@ -208,8 +208,6 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     }
     return list;
   }, [assistants, data]);
-
-  const isEdit = Boolean(data);
 
   useEffect(() => {
     if (!visible) return;

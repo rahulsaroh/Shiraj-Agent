@@ -40,6 +40,7 @@
   "progressText": "{{completed}} of {{total}} completed",
   "queued": "Queued",
   "recurringTasks": "Recurring Tasks",
+  "runHistory": "История запусков",
   "running": "Running",
   "runNow": "Run Now",
   "schedules": "Schedules",
@@ -65,5 +66,14 @@
   "todayAtAGlance": "Today at a Glance",
   "totalScheduled": "Total Scheduled",
   "upcoming": "Upcoming",
-  "viewTask": "View Task"
+  "viewTask": "View Task",
+  "runsDesktopOnly": "Запуски организации доступны только в настольном приложении. WebUI показывает только запуски обычных бесед.",
+  "checkpoint": "Точка восстановления",
+  "delegationDepth": "Глубина делегирования",
+  "automation.openInVscode": "Открыть в VS Code",
+  "automation.openInVscodeAtLine": "Открыть в VS Code на строке {{line}}",
+  "automation.openExternally": "Открыть во внешнем приложении",
+  "pendingPermission": "Ожидающее разрешение",
+  "planSummary": "Утверждённый план",
+  "openInVscodeAtLine": "Open in VS Code at line {{line}}"
 }

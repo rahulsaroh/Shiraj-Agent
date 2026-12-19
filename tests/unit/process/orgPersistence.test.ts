@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createInMemoryTestDb, createTestDatabase } from '../pipeline/testDbHelper';
 import type { ISqliteDriver } from '@/process/services/database/drivers/ISqliteDriver';
-import { ALL_MIGRATIONS, runMigrations } from '@/process/services/database/migrations';
+import { ALL_MIGRATIONS } from '@/process/services/database/migrations';
 import { migration_v41 } from '@/process/services/database/migrations/migrationsV41';
 import { OrgStorageService } from '@/process/services/org/orgStorageService';
 import type { OrgStorageBundle, OrgAgentMember, OrgProject, OrgDepartmentNode } from '@/types/organization';
@@ -34,6 +34,7 @@ describe('Organization SQLite Persistence & Migration v33', () => {
       hierarchy: { rootCeo: { id: 'root-ceo', name: 'Legacy CEO' }, departments: [] },
       projects: [],
       members: [],
+      teams: [],
       cronJobs: [],
     };
     try {
@@ -154,6 +155,7 @@ describe('Organization SQLite Persistence & Migration v33', () => {
       hierarchy: { rootCeo: { id: 'root-ceo', name: 'Legacy CEO' }, departments: [] },
       projects: [],
       members: [],
+      teams: [],
       cronJobs: [],
     };
     db.exec(`CREATE TRIGGER block_import_marker BEFORE INSERT ON org_state
@@ -455,6 +457,6 @@ describe('Organization SQLite Persistence & Migration v33', () => {
     // Re-running is a no-op (guarded by pragma_table_info).
     expect(() => migration_v41.up(db)).not.toThrow();
     expect(columnNames()).toEqual(expect.arrayContaining(added));
-    expect(ALL_MIGRATIONS.at(-1)?.version).toBe(41);
+    expect(ALL_MIGRATIONS.find((m) => m.version === 41)).toBeDefined();
   });
 });

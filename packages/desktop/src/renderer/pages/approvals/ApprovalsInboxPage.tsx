@@ -442,7 +442,7 @@ export const ApprovalsInboxPage: React.FC = () => {
                         size='small'
                         type='secondary'
                         icon={<Thunderbolt />}
-                        disabled={processing}
+                        disabled={processing || Boolean(item.orgRunId)}
                         onClick={() => handleSingleApproveAlways(item)}
                         data-testid={`btn-approve-always-${item.id}`}
                       >

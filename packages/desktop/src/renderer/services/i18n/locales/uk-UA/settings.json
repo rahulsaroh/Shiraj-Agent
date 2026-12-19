@@ -1641,5 +1641,17 @@
     "tabLabel": "Rules",
     "title": "Remembered Approval Rules",
     "tool": "Tool"
-  }
+  },
+  "extensionsTitle": "Розширення",
+  "extensionsEmpty": "Розширення не завантажено.",
+  "extensionPermissionNotGranted": "Не надано",
+  "extensionPermission": {
+    "safe": "Безпечно",
+    "moderate": "Помірно",
+    "dangerous": "Небезпечно"
+  },
+  "extensionPermissionChanges": "Permission changes since last refresh",
+  "extensionPermissionGranted": "granted",
+  "extensionPermissionRevoked": "revoked",
+  "extensionPermissionRemoved": "removed"
 }

@@ -14,7 +14,7 @@ import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import { usePresetAssistantInfo } from '@/renderer/hooks/agent/usePresetAssistantInfo';
 import { iconColors } from '@/renderer/styles/colors';
 import { Button, Dropdown, Menu, Message, Tooltip, Typography } from '@arco-design/web-react';
-import { Browser, History } from '@icon-park/react';
+import { History } from '@icon-park/react';
 import BrowserPanel from './BrowserPanel';
 import { useResizableSplit } from '@/renderer/hooks/ui/useResizableSplit';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -179,8 +179,6 @@ const AionrsConversationPanel: React.FC<{
   // Project conversations get the Layout-level Explorer column (stage3 FULL);
   // ChatLayout's own right sider is only for no-project (legacy tree), so it does
   // not double up or reserve an empty column.
-  const isAntigravityMode =
-    conversation.extra?.session_mode === 'antigravity' || conversation.extra?.session_mode === 'plan';
   const workspaceEnabled = !conversation.project_id;
   const cronJobId = resolveCronJobId(conversation.extra);
   const { info: presetAssistantInfo } = usePresetAssistantInfo(conversation);
@@ -275,6 +273,7 @@ const AionrsConversationPanel: React.FC<{
           session_mode={conversation.extra?.session_mode}
           cron_job_id={cronJobId}
           loadedSkills={(conversation.extra as { skills?: string[] } | undefined)?.skills}
+          workProjectInstructions={(conversation.extra as { context?: string } | undefined)?.context}
           loadedMcpServers={(conversation.extra as { mcp_servers?: string[] } | undefined)?.mcp_servers}
           loadedMcpStatuses={
             (conversation.extra as { mcp_statuses?: IConversationMcpStatus[] } | undefined)?.mcp_statuses
@@ -349,7 +348,6 @@ const ChatConversation: React.FC<{
   const isAionrsConversation = conversation?.type === 'aionrs';
   const isLegacyReadOnlyConversation = isLegacyReadOnlyConversationType(conversation?.type);
   const resolvedHideSendBox = hideSendBox || isLegacyReadOnlyConversationType(conversation?.type);
-  const isAntigravityOrAcp = conversation?.type === 'antigravity' || conversation?.type === 'acp';
   const workspaceEnabled = !conversation?.project_id && !isLegacyReadOnlyConversation;
   const cronJobId = resolveCronJobId(conversation?.extra);
   const layout = useLayoutContext();
@@ -399,6 +397,7 @@ const ChatConversation: React.FC<{
             hideSendBox={resolvedHideSendBox}
             emptySlot={emptySlot}
             loadedSkills={(conversation.extra as { skills?: string[] } | undefined)?.skills}
+            workProjectInstructions={(conversation.extra as { context?: string } | undefined)?.context}
             loadedMcpServers={(conversation.extra as { mcp_servers?: string[] } | undefined)?.mcp_servers}
             loadedMcpStatuses={
               (conversation.extra as { mcp_statuses?: IConversationMcpStatus[] } | undefined)?.mcp_statuses

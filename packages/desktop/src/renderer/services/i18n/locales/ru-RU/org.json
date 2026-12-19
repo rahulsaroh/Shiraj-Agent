@@ -2,5 +2,46 @@
   "health": {
     "noData": "No health data available yet.",
     "remediation": "Remediation"
+  },
+  "folderGrants": {
+    "title": "Доступ к папкам",
+    "empty": "Разрешения для папок не настроены.",
+    "grant": "Разрешить папку",
+    "scopeLabel": "Права",
+    "scopeRead": "Чтение",
+    "scopeWrite": "Чтение и запись",
+    "expiryLabel": "Срок действия",
+    "noExpiry": "Бессрочно",
+    "expiry15m": "15 минут",
+    "expiry1h": "1 час",
+    "expiry24h": "24 часа",
+    "statusActive": "Активно",
+    "statusExpired": "Истекло",
+    "statusRevoked": "Отозвано",
+    "expiresAt": "Истекает: {{time}}"
+  },
+  "migration": {
+    "action": "Migrate to team",
+    "title": "Migrate project to team",
+    "selectTeam": "Select destination team",
+    "previewCounts": "{{conversations}} conversations, {{directives}} directives will be migrated",
+    "conflictTitle": "Folder review required before migrating.",
+    "useProjectFolder": "Keep the project folder as the team folder",
+    "acceptExistingRoot": "Accept the existing team folder without changing it",
+    "cancel": "Cancel",
+    "confirm": "Migrate",
+    "success": "Migration completed.",
+    "failed": "Migration could not be completed."
+  },
+  "commandCenter": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "goals": "Goals",
+      "projects": "Projects",
+      "tasks": "Tasks",
+      "teams": "Teams",
+      "access": "Team Access",
+      "routing": "Routing"
+    }
   }
 }

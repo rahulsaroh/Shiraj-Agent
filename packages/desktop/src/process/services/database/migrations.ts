@@ -10,17 +10,44 @@ import { MIGRATIONS_V1_TO_13 } from './migrations/migrationsV1To13';
 import { MIGRATIONS_V14_TO_27 } from './migrations/migrationsV14To27';
 import { MIGRATIONS_V28_TO_40 } from './migrations/migrationsV28To40';
 import { MIGRATIONS_V41 } from './migrations/migrationsV41';
+import { MIGRATIONS_V42 } from './migrations/migrationsV42';
+import { MIGRATIONS_V43 } from './migrations/migrationsV43';
+import { MIGRATIONS_V44 } from './migrations/migrationsV44';
+import { MIGRATIONS_V45 } from './migrations/migrationsV45';
+import { MIGRATIONS_V46 } from './migrations/migrationsV46';
+import { MIGRATIONS_V47 } from './migrations/migrationsV47';
+import { MIGRATIONS_V48 } from './migrations/migrationsV48';
+import { MIGRATIONS_V49 } from './migrations/migrationsV49';
 
 const logger = createLogger('migrations');
 
 /**
  * Migration script definition
+ *
+ * `up` must be synchronous. It runs inside the transaction opened below, and a
+ * synchronous transaction cannot wait for a promise: an `async` body would be
+ * abandoned mid-flight, committing the transaction on the strength of a body
+ * that may still throw and stamping the version past it. The upgrade runner
+ * refuses that shape rather than failing open.
  */
 export interface IMigration {
   version: number; // Target version after this migration
   name: string; // Migration name for logging
   up: (db: ISqliteDriver) => void; // Upgrade script
   down: (db: ISqliteDriver) => void; // Downgrade script (for rollback)
+}
+
+/** Run a migration body and refuse a promise, which would escape the transaction. */
+function runSynchronousMigrationBody(stage: string, body: () => unknown): void {
+  const result = body();
+  if (result && typeof (result as { then?: unknown }).then === 'function') {
+    // The body has been abandoned; the failure below is the one to report, so
+    // swallow whatever it settles with rather than raising a second report.
+    void Promise.resolve(result as PromiseLike<unknown>).catch((): undefined => undefined);
+    throw new Error(
+      `[Migrations] ${stage} returned a promise; migration bodies must be synchronous so a failure rolls the transaction back.`
+    );
+  }
 }
 
 /**
@@ -31,6 +58,14 @@ export const ALL_MIGRATIONS: IMigration[] = [
   ...MIGRATIONS_V14_TO_27,
   ...MIGRATIONS_V28_TO_40,
   ...MIGRATIONS_V41,
+  ...MIGRATIONS_V42,
+  ...MIGRATIONS_V43,
+  ...MIGRATIONS_V44,
+  ...MIGRATIONS_V45,
+  ...MIGRATIONS_V46,
+  ...MIGRATIONS_V47,
+  ...MIGRATIONS_V48,
+  ...MIGRATIONS_V49,
 ];
 
 /**
@@ -84,7 +119,7 @@ export function runMigrations(db: ISqliteDriver, fromVersion: number, toVersion:
     for (const migration of migrations) {
       try {
         logger.info(`[Migrations] Running migration v${migration.version}: ${migration.name}`);
-        migration.up(db);
+        runSynchronousMigrationBody(`Migration v${migration.version} (${migration.name}) up()`, () => migration.up(db));
 
         logger.info(`[Migrations] ✓ Migration v${migration.version} completed`);
       } catch (error) {

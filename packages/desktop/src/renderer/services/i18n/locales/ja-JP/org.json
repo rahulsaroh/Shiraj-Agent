@@ -2,5 +2,46 @@
   "health": {
     "noData": "No health data available yet.",
     "remediation": "Remediation"
+  },
+  "folderGrants": {
+    "title": "フォルダ権限",
+    "empty": "フォルダ権限は設定されていません。",
+    "grant": "フォルダを許可",
+    "scopeLabel": "スコープ",
+    "scopeRead": "読み取り",
+    "scopeWrite": "読み書き",
+    "expiryLabel": "有効期限",
+    "noExpiry": "無期限",
+    "expiry15m": "15分",
+    "expiry1h": "1時間",
+    "expiry24h": "24時間",
+    "statusActive": "有効",
+    "statusExpired": "期限切れ",
+    "statusRevoked": "取り消し済み",
+    "expiresAt": "有効期限: {{time}}"
+  },
+  "migration": {
+    "action": "Migrate to team",
+    "title": "Migrate project to team",
+    "selectTeam": "Select destination team",
+    "previewCounts": "{{conversations}} conversations, {{directives}} directives will be migrated",
+    "conflictTitle": "Folder review required before migrating.",
+    "useProjectFolder": "Keep the project folder as the team folder",
+    "acceptExistingRoot": "Accept the existing team folder without changing it",
+    "cancel": "Cancel",
+    "confirm": "Migrate",
+    "success": "Migration completed.",
+    "failed": "Migration could not be completed."
+  },
+  "commandCenter": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "goals": "Goals",
+      "projects": "Projects",
+      "tasks": "Tasks",
+      "teams": "Teams",
+      "access": "Team Access",
+      "routing": "Routing"
+    }
   }
 }

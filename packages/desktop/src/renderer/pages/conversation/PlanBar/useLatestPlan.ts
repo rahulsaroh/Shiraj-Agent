@@ -19,7 +19,7 @@ export const selectLatestPlan = (list: TMessage[]): IMessagePlan | undefined => 
   let latest: IMessagePlan | undefined;
   for (const message of list) {
     if (message.type !== 'plan') continue;
-    if (!latest || (message.created_at ?? 0) > (latest.created_at ?? 0)) {
+    if (!latest || (message.created_at ?? 0) >= (latest.created_at ?? 0)) {
       latest = message;
     }
   }

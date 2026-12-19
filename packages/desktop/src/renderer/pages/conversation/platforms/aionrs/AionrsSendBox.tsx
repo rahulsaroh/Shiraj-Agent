@@ -49,9 +49,9 @@ import { type ChatFileRef, isChatFileRef, uploadFileRef } from '@/common/types/c
 import { localSelectionItems, mergeFileSelectionItems } from '@/renderer/utils/file/fileSelection';
 import { collectChatFileRefs, splitChatFileRefs } from '@/renderer/utils/file/messageFiles';
 import type { AgentModeOption } from '@/renderer/utils/model/agentTypes';
-import { Button, Message, Modal, Tag, Tooltip } from '@arco-design/web-react';
+import { Button, Message, Modal, Tag } from '@arco-design/web-react';
 import { Brain, Lightning, MagicHat, Shield } from '@icon-park/react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { classifyConversationBusyError } from '../conversationBusyError';
 import { enforceTaskBreakdownPrompt } from '@/common/chat/slash/antigravityCommands';
@@ -138,7 +138,7 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
   teamRuntime,
   messageState,
 }) => {
-  const [internalDynamicModes, setInternalDynamicModes] = useState<AgentModeOption[]>([]);
+  const [internalDynamicModes] = useState<AgentModeOption[]>([]);
   const dynamicModes =
     messageState.dynamicModes && messageState.dynamicModes.length > 0
       ? messageState.dynamicModes
@@ -148,6 +148,10 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
   const layout = useLayoutContext();
   const isMobile = Boolean(layout?.isMobile);
   const conversationContext = useConversationContextSafe();
+  const workProjectInstructions = conversationContext?.workProjectInstructions;
+  /** True while the Guid-page initial message (which already carries the
+   * instructions) is being delivered, so executeCommand must not re-prepend. */
+  const isDeliveringInitialMessageRef = useRef(false);
   const loadedSkills = conversationContext?.loadedSkills ?? [];
   const loadedMcpStatuses =
     conversationContext?.loadedMcpStatuses ??
@@ -294,7 +298,15 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
       // the send edge — the front-end no longer builds paths nor the marker.
       try {
         void checkAndUpdateTitle(conversation_id, input);
-        const finalInput = enforceTaskBreakdownPrompt(input);
+        // Work-project instructions ride on every user turn after the first;
+        // the Guid initial message already includes them.
+        const withInstructions =
+          workProjectInstructions &&
+          !isDeliveringInitialMessageRef.current &&
+          !input.startsWith(workProjectInstructions)
+            ? `${workProjectInstructions}\n\n${input}`
+            : input;
+        const finalInput = enforceTaskBreakdownPrompt(withInstructions);
 
         if (teamSendMessage) {
           await teamSendMessage({ input: finalInput, files });
@@ -354,6 +366,7 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
       t,
       teamPermission,
       teamSendMessage,
+      workProjectInstructions,
     ]
   );
 
@@ -364,7 +377,6 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
     enqueue,
     remove,
     prioritize,
-    sendNow,
     clear,
     reorder,
     toggleMode,
@@ -402,7 +414,12 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
         const initialRefs: ChatFileRef[] = Array.isArray(initialFiles)
           ? initialFiles.map((f: unknown) => (typeof f === 'string' ? uploadFileRef(f) : f)).filter(isChatFileRef)
           : [];
-        await executeCommand({ input, files: initialRefs });
+        isDeliveringInitialMessageRef.current = true;
+        try {
+          await executeCommand({ input, files: initialRefs });
+        } finally {
+          isDeliveringInitialMessageRef.current = false;
+        }
       } catch (error) {
         console.error('[AionrsSendBox] Failed to send initial message:', error);
         sessionStorage.removeItem(processedKey);

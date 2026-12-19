@@ -136,12 +136,12 @@ export const OrgMessageContent: React.FC<{
   const liveActivity = streaming ? activityText : undefined;
   const activityDetails = [activity, streaming ? undefined : activityText].filter(Boolean).join('\n');
   const hasActivity = Boolean(activityDetails || toolMessages?.length);
-  const hasVisibleContent = Boolean(reply || (expanded && hasActivity));
+  const hasViewport = streaming || (scrollable && Boolean(reply || (expanded && hasActivity)));
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const body = bodyRef.current;
-    if (!scrollable || !streaming || !hasVisibleContent || !viewport || !body) return;
+    if (!streaming || !viewport || !body) return;
 
     const scrollToLatest = () => {
       if (followScroll.current) viewport.scrollTop = viewport.scrollHeight;
@@ -151,48 +151,58 @@ export const OrgMessageContent: React.FC<{
     const observer = new ResizeObserver(scrollToLatest);
     observer.observe(body);
     return () => observer.disconnect();
-  }, [scrollable, streaming, hasVisibleContent]);
+  }, [streaming, content, activityText, toolMessages?.length]);
 
   return (
     <>
-      {liveActivity && (
-        <div role='status' className='text-xs text-t-secondary break-words'>
-          {liveActivity}
-        </div>
-      )}
-      {hasActivity && (
-        <div className='w-full whitespace-normal'>
-          <Button
-            type='text'
-            size='mini'
-            className='!text-xs !font-medium !text-t-secondary hover:!text-t-primary !px-6px !py-2px !h-24px rounded-6px hover:!bg-fill-2'
-            icon={expanded ? <Down size={12} aria-hidden /> : <Right size={12} aria-hidden />}
-            aria-expanded={expanded}
-            aria-controls={detailsId}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {t('messages.activity.usedTools', { defaultValue: 'Used tools' })}
-          </Button>
-        </div>
-      )}
       <div
         ref={viewportRef}
-        className={scrollable && hasVisibleContent ? styles.replyViewport : undefined}
-        tabIndex={scrollable && hasVisibleContent ? 0 : undefined}
-        role={scrollable && hasVisibleContent ? 'region' : undefined}
-        aria-label={scrollable && hasVisibleContent ? t('common.reply', { defaultValue: 'Reply' }) : undefined}
+        className={streaming ? styles.liveReplyViewport : hasViewport ? styles.replyViewport : undefined}
+        tabIndex={hasViewport ? 0 : undefined}
+        role={hasViewport ? 'region' : undefined}
+        aria-label={hasViewport ? t('common.reply', { defaultValue: 'Reply' }) : undefined}
         onScroll={(event) => {
           const viewport = event.currentTarget;
           followScroll.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 24;
         }}
       >
         <div ref={bodyRef}>
+          {liveActivity && (
+            <div
+              role='status'
+              className='mb-8px whitespace-pre-wrap break-words font-mono text-xs text-t-secondary leading-relaxed'
+            >
+              {liveActivity}
+            </div>
+          )}
+          {hasActivity && (
+            <div className='w-full whitespace-normal'>
+              <Button
+                type='text'
+                size='mini'
+                className='!text-xs !font-medium !text-t-secondary hover:!text-t-primary !px-6px !py-2px !h-24px rounded-6px hover:!bg-fill-2'
+                icon={expanded ? <Down size={12} aria-hidden /> : <Right size={12} aria-hidden />}
+                aria-expanded={expanded}
+                aria-controls={detailsId}
+                onClick={() => setExpanded((value) => !value)}
+              >
+                {t('messages.activity.usedTools', { defaultValue: 'Used tools' })}
+              </Button>
+            </div>
+          )}
           {hasActivity && (
             <div id={detailsId} hidden={!expanded}>
               {expanded && (
-                <div className='mt-6px mb-10px p-10px rounded-8px bg-[var(--bg-1)] border border-[var(--color-border-2)]/70 text-xs flex flex-col gap-6px'>
+                <div
+                  className={
+                    streaming
+                      ? styles.activityDetails
+                      : 'mt-6px mb-10px p-10px rounded-8px bg-[var(--bg-1)] border border-[var(--color-border-2)]/70 text-xs flex flex-col gap-6px'
+                  }
+                >
                   {toolMessages && toolMessages.length > 0 && (
                     <MessageToolGroupSummary
+                      manualExpansion={streaming}
                       messages={toolMessages}
                       durationMs={durationMs}
                       workspacePath={workspacePath}

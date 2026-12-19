@@ -339,8 +339,20 @@
     "networkReset": "초기화",
     "networkCollapsed": "노드를 더블 클릭하여 펼치기",
     "networkEmpty": "일치하는 항목 없음",
-    "networkFilters": { "all": "전체", "department": "부서", "project": "프로젝트", "team": "팀", "member": "팀원" },
-    "networkKinds": { "ceo": "CEO", "department": "부서", "project": "프로젝트", "team": "팀", "member": "팀원" },
+    "networkFilters": {
+      "all": "전체",
+      "department": "부서",
+      "project": "프로젝트",
+      "team": "팀",
+      "member": "팀원"
+    },
+    "networkKinds": {
+      "ceo": "CEO",
+      "department": "부서",
+      "project": "프로젝트",
+      "team": "팀",
+      "member": "팀원"
+    },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",
@@ -415,5 +427,11 @@
     "sidebarNav": "사이드바 탐색",
     "mainContent": "메인 콘텐츠",
     "runCompleted": "실행 완료: {{status}}"
-  }
+  },
+  "createWorktree": "워크트리 만들기",
+  "removeWorktree": "워크트리 제거",
+  "restoreAll": "모두 복원",
+  "selectAll": "Select all",
+  "deselectAll": "Deselect all",
+  "conflict": "충돌"
 }

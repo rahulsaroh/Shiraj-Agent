@@ -5,7 +5,11 @@
  */
 
 import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { OrgProject, OrgStorageBundle } from '@/types/organization';
+import type { OrgDepartmentFolderRequest } from '@/common/types/platform/electron';
+import type { OrgAgentMember, OrgProject, OrgStorageBundle } from '@/types/organization';
+import type { OrgReportPeriod, OrgTaskFilter } from '@/types/orgTasks';
+import { changeDepartmentFolder } from '../../bridge/orgBridge';
+import { handleOrgToolRequest, type OrgRole } from '../../resources/builtinMcp/orgBridgeServer';
 import { OrgFolderTools } from './folderTools';
 import {
   authenticateSessionToken,
@@ -19,11 +23,29 @@ import {
   type OrgAccessGrant,
 } from './orgAccessControl';
 import { getMasterRoot } from './orgScope';
-import { orgStorageService } from './orgStorageService';
+import { assertWithinScope } from './pathGuard';
+import {
+  readBackendTeamMetadata,
+  updateBackendTeamMetadata,
+  type UpdateBackendTeamMetadataParams,
+} from './confined/teamMetadata';
+import { isOrgStorageValueTooLarge, isValidOrgStorageKey, orgStorageService } from './orgStorageService';
+import {
+  orgTaskService,
+  type CreateOrgGoalInput,
+  type CreateOrgMilestoneInput,
+  type CreateOrgTaskInput,
+  type SyncBackendTasksInput,
+  type UpdateOrgGoalInput,
+  type UpdateOrgMilestoneInput,
+  type UpdateOrgTaskInput,
+} from './orgTaskService';
 
 export type OrgRemoteServerOptions = {
   port?: number;
   host?: string;
+  backendPort?: number;
+  authenticateWebUi?: (req: IncomingMessage) => Promise<boolean>;
   getBundle?: () => Promise<OrgStorageBundle | null>;
   getMasterRoot?: () => Promise<string | null>;
 };
@@ -79,6 +101,371 @@ function extractBearerToken(req: IncomingMessage): string | null {
   return null;
 }
 
+const WEBUI_AUTH_CACHE_TTL_MS = 10_000;
+const webUiAuthCache = new Map<string, number>();
+
+/**
+ * Verify that an incoming browser WebUI request carries a valid authenticated
+ * session with the local `aioncore` backend (`/api/auth/user` returns 200).
+ * Fails closed when `backendPort` is unavailable or the request is unauthenticated.
+ */
+async function verifyWebUiSessionWithBackend(req: IncomingMessage, backendPort?: number): Promise<boolean> {
+  const port = backendPort ?? (globalThis as typeof globalThis & { __backendPort?: number }).__backendPort;
+  if (!port) return false;
+  const headers: Record<string, string> = {};
+  if (typeof req.headers.cookie === 'string' && req.headers.cookie) {
+    headers.cookie = req.headers.cookie;
+  }
+  if (typeof req.headers.authorization === 'string' && req.headers.authorization) {
+    headers.authorization = req.headers.authorization;
+  }
+  const cacheKey = `${port}:${headers.cookie ?? ''}:${headers.authorization ?? ''}`;
+  const now = Date.now();
+  const cachedUntil = webUiAuthCache.get(cacheKey);
+  if (cachedUntil && cachedUntil > now) {
+    return true;
+  }
+  const ok = await new Promise<boolean>((resolve) => {
+    const authReq = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: '/api/auth/user',
+        method: 'GET',
+        headers,
+        timeout: 3000,
+      },
+      (authRes) => {
+        authRes.resume();
+        resolve(authRes.statusCode === 200);
+      }
+    );
+    authReq.on('error', () => resolve(false));
+    authReq.on('timeout', () => {
+      authReq.destroy();
+      resolve(false);
+    });
+    authReq.end();
+  });
+  if (ok && (headers.cookie || headers.authorization)) {
+    webUiAuthCache.set(cacheKey, now + WEBUI_AUTH_CACHE_TTL_MS);
+  }
+  return ok;
+}
+
+async function handleWebUiOrgRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  method: string,
+  urlObj: URL,
+  deps: {
+    loadBundle: () => Promise<OrgStorageBundle | null>;
+    loadMasterRoot: () => Promise<string | null>;
+  }
+): Promise<boolean> {
+  const pathname = urlObj.pathname;
+  if (!pathname.startsWith('/api/org-remote/webui/')) {
+    return false;
+  }
+
+  if (method === 'GET' && pathname === '/api/org-remote/webui/master-root') {
+    const masterRoot = await deps.loadMasterRoot();
+    sendJson(res, 200, { masterRoot });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/assert-within-scope') {
+    const body = await readJsonBody(req);
+    const targetPath = typeof body.targetPath === 'string' ? body.targetPath : '';
+    const allowedRoot = typeof body.allowedRoot === 'string' ? body.allowedRoot : undefined;
+    if (!targetPath) {
+      sendJson(res, 200, { allowed: false, reason: 'empty target path', resolved: targetPath });
+      return true;
+    }
+    const result = await assertWithinScope(targetPath, allowedRoot);
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/department-folder') {
+    const body = await readJsonBody(req);
+    if (typeof body.folder !== 'string' || !body.folder.trim()) {
+      sendJson(res, 400, { success: false, error: 'Department folder path is required.' });
+      return true;
+    }
+    const result = await changeDepartmentFolder(body as unknown as OrgDepartmentFolderRequest);
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/execute-tool') {
+    const body = await readJsonBody(req);
+    if (typeof body.tool !== 'string' || !body.tool.trim()) {
+      sendJson(res, 400, { success: false, error: 'Tool name is required.' });
+      return true;
+    }
+    const args =
+      body.args && typeof body.args === 'object' && !Array.isArray(body.args)
+        ? (body.args as Record<string, unknown>)
+        : {};
+    const result = await handleOrgToolRequest({
+      tool: body.tool.trim(),
+      args,
+      role: (typeof body.role === 'string' ? body.role : 'ceo') as OrgRole,
+      deptId: typeof body.deptId === 'string' ? body.deptId : undefined,
+      projectId: typeof body.projectId === 'string' ? body.projectId : undefined,
+      deptWorkspacePath: typeof body.deptWorkspacePath === 'string' ? body.deptWorkspacePath : undefined,
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/org-remote/webui/bundle') {
+    const bundle = await deps.loadBundle();
+    sendJson(res, 200, { bundle });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/bundle') {
+    const body = await readJsonBody(req);
+    const bundle = body.bundle;
+    if (!bundle || typeof bundle !== 'object') {
+      sendJson(res, 400, { success: false, error: 'bundle object is required.' });
+      return true;
+    }
+    const success = await orgStorageService.saveFullBundle(bundle as OrgStorageBundle);
+    sendJson(res, 200, { success });
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/org-remote/webui/data') {
+    const key = urlObj.searchParams.get('key') ?? '';
+    if (!key || key === 'master_root' || key === 'master_root_configured' || !isValidOrgStorageKey(key, false)) {
+      sendJson(res, 400, { value: null, error: 'Invalid or restricted storage key.' });
+      return true;
+    }
+    const value = await orgStorageService.loadData(key, false);
+    sendJson(res, 200, { value });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/data') {
+    const body = await readJsonBody(req);
+    const key = typeof body.key === 'string' ? body.key : '';
+    const value = typeof body.value === 'string' ? body.value : null;
+    if (
+      !key ||
+      value === null ||
+      key === 'master_root' ||
+      key === 'master_root_configured' ||
+      !isValidOrgStorageKey(key, false) ||
+      isOrgStorageValueTooLarge(key, value)
+    ) {
+      sendJson(res, 400, { success: false, error: 'Invalid, restricted, or oversized storage payload.' });
+      return true;
+    }
+    const success = await orgStorageService.saveData(key, value, false);
+    sendJson(res, 200, { success });
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/org-remote/webui/members') {
+    const members = await orgStorageService.getMembers();
+    sendJson(res, 200, { members });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/members') {
+    const body = await readJsonBody(req);
+    if (!Array.isArray(body.members)) {
+      sendJson(res, 400, { success: false, error: 'members array is required.' });
+      return true;
+    }
+    const success = await orgStorageService.saveMembers(body.members as OrgAgentMember[]);
+    sendJson(res, 200, { success });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/team-metadata') {
+    const body = await readJsonBody(req);
+    const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === 'string') : [];
+    const metadata = await readBackendTeamMetadata(ids);
+    sendJson(res, 200, { metadata });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/team-update') {
+    const body = await readJsonBody(req);
+    if (typeof body.id !== 'string' || !body.id.trim()) {
+      sendJson(res, 400, { success: false, error: 'team id is required.' });
+      return true;
+    }
+    await updateBackendTeamMetadata(body as unknown as UpdateBackendTeamMetadataParams);
+    sendJson(res, 200, { success: true });
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/org-remote/webui/projects') {
+    const modeParam = urlObj.searchParams.get('mode');
+    const mode = modeParam === 'workplace' || modeParam === 'organization' ? modeParam : undefined;
+    const projects = await orgStorageService.getProjects(mode);
+    sendJson(res, 200, { projects });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/projects') {
+    const body = await readJsonBody(req);
+    if (!Array.isArray(body.projects)) {
+      sendJson(res, 400, { success: false, error: 'projects array is required.' });
+      return true;
+    }
+    const mode = body.mode === 'workplace' || body.mode === 'organization' ? body.mode : undefined;
+    const deletedProjectId = typeof body.deletedProjectId === 'string' ? body.deletedProjectId : undefined;
+    const success = await orgStorageService.saveProjects(body.projects as OrgProject[], mode, deletedProjectId);
+    sendJson(res, 200, { success });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/tasks/list') {
+    const body = await readJsonBody(req);
+    const result = await orgTaskService.listTasks(body as OrgTaskFilter);
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/tasks/get') {
+    const body = await readJsonBody(req);
+    if (typeof body.id !== 'string' || !body.id) {
+      sendJson(res, 400, { error: 'Invalid task id' });
+      return true;
+    }
+    const task = await orgTaskService.getTask(body.id);
+    sendJson(res, 200, { task });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/tasks/events') {
+    const body = await readJsonBody(req);
+    if (typeof body.taskId !== 'string' || !body.taskId) {
+      sendJson(res, 400, { error: 'Invalid task id' });
+      return true;
+    }
+    const events = await orgTaskService.getTaskEvents(body.taskId);
+    sendJson(res, 200, { events });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/tasks/create') {
+    const body = await readJsonBody(req);
+    const task = await orgTaskService.createTask(body as unknown as CreateOrgTaskInput);
+    sendJson(res, 200, task);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/tasks/update') {
+    const body = await readJsonBody(req);
+    const task = await orgTaskService.updateTask(body as unknown as UpdateOrgTaskInput);
+    sendJson(res, 200, task);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/tasks/delete') {
+    const body = await readJsonBody(req);
+    if (typeof body.id !== 'string' || !body.id) {
+      sendJson(res, 400, { error: 'Invalid task id' });
+      return true;
+    }
+    const success = await orgTaskService.deleteTask(body.id);
+    sendJson(res, 200, { success });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/tasks/sync-backend') {
+    const body = await readJsonBody(req);
+    const tasks = await orgTaskService.syncBackendTasks(body as unknown as SyncBackendTasksInput);
+    sendJson(res, 200, { tasks });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/tasks/report') {
+    const body = await readJsonBody(req);
+    const report = await orgTaskService.getDashboardReport(
+      body as unknown as {
+        period: OrgReportPeriod;
+        customStart?: number;
+        customEnd?: number;
+        departmentId?: string;
+        projectId?: string;
+        teamId?: string;
+        departmentNames?: Record<string, string>;
+        projectNames?: Record<string, string>;
+        memberNames?: Record<string, string>;
+      }
+    );
+    sendJson(res, 200, report);
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/org-remote/webui/goals') {
+    const goals = await orgTaskService.listGoals();
+    sendJson(res, 200, { goals });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/goals/create') {
+    const body = await readJsonBody(req);
+    const goal = await orgTaskService.createGoal(body as unknown as CreateOrgGoalInput);
+    sendJson(res, 200, goal);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/goals/update') {
+    const body = await readJsonBody(req);
+    const goal = await orgTaskService.updateGoal(body as unknown as UpdateOrgGoalInput);
+    sendJson(res, 200, goal);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/goals/delete') {
+    const body = await readJsonBody(req);
+    if (typeof body.id !== 'string' || !body.id) {
+      sendJson(res, 400, { error: 'Invalid goal id' });
+      return true;
+    }
+    const success = await orgTaskService.deleteGoal(body.id);
+    sendJson(res, 200, { success });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/milestones/create') {
+    const body = await readJsonBody(req);
+    const milestone = await orgTaskService.createMilestone(body as unknown as CreateOrgMilestoneInput);
+    sendJson(res, 200, milestone);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/milestones/update') {
+    const body = await readJsonBody(req);
+    const milestone = await orgTaskService.updateMilestone(body as unknown as UpdateOrgMilestoneInput);
+    sendJson(res, 200, milestone);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/milestones/delete') {
+    const body = await readJsonBody(req);
+    if (typeof body.id !== 'string' || !body.id) {
+      sendJson(res, 400, { error: 'Invalid milestone id' });
+      return true;
+    }
+    const success = await orgTaskService.deleteMilestone(body.id);
+    sendJson(res, 200, { success });
+    return true;
+  }
+
+  sendJson(res, 404, { error: 'NOT_FOUND' });
+  return true;
+}
+
 function findProjectForGrant(
   bundle: OrgStorageBundle | null,
   grant: OrgAccessGrant,
@@ -108,6 +495,8 @@ function findProjectForGrant(
 export async function startOrgRemoteServer(opts: OrgRemoteServerOptions = {}): Promise<OrgRemoteServerHandle> {
   const loadBundle = opts.getBundle ?? (() => orgStorageService.getFullBundle());
   const loadMasterRoot = opts.getMasterRoot ?? (() => getMasterRoot());
+  const verifyWebUi =
+    opts.authenticateWebUi ?? ((req: IncomingMessage) => verifyWebUiSessionWithBackend(req, opts.backendPort));
 
   const server: Server = http.createServer(async (req, res) => {
     try {
@@ -117,6 +506,17 @@ export async function startOrgRemoteServer(opts: OrgRemoteServerOptions = {}): P
 
       if (method === 'GET' && pathname === '/api/org-remote/health') {
         sendJson(res, 200, { ok: true, hostPlatform: process.platform });
+        return;
+      }
+
+      // Authenticated WebUI owner bridge routes (validated against aioncore /api/auth/user)
+      if (pathname.startsWith('/api/org-remote/webui/')) {
+        const authed = await verifyWebUi(req);
+        if (!authed) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED', message: 'Authenticated WebUI session required.' });
+          return;
+        }
+        await handleWebUiOrgRequest(req, res, method, urlObj, { loadBundle, loadMasterRoot });
         return;
       }
 

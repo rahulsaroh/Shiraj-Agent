@@ -10,8 +10,6 @@ import { Left, Right, Refresh, Loading } from '@icon-park/react';
 import { Button, Input } from '@arco-design/web-react';
 import { ipcBridge } from '@/common';
 import { InternalNavTracker, shouldResetHistoryForUrlProp } from './webviewHistory';
-import { createLogger } from '@/common/utils/logger';
-const logger = createLogger('WebviewHost');
 
 export interface WebviewHostProps {
   /** URL to display */
@@ -45,6 +43,12 @@ export interface WebviewHostProps {
    * which keeps existing embedded consumers behaving exactly as before.
    */
   resolveUrlInput?: (raw: string) => string | null;
+  /**
+   * Enables interactive OAuth popup windows and native form submissions
+   * (for the persistent in-app browser). Main-process `setWindowOpenHandler`
+   * restricts popups to OAuth/auth flows sharing the same session partition.
+   */
+  allowOAuthPopups?: boolean;
 }
 
 const MIN_ZOOM_FACTOR = 0.75;
@@ -73,6 +77,7 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
   onTitleChange,
   onFaviconChange,
   resolveUrlInput,
+  allowOAuthPopups = false,
 }) => {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -211,8 +216,15 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
       setCanGoForward(Boolean(webviewEl.canGoForward?.()));
     };
 
-    // Inject script to intercept links / window.open / form submissions
+    // Inject script to intercept links / window.open / form submissions.
+    // When allowOAuthPopups is enabled (persistent in-app browser), leave
+    // window.open and form submissions native so OAuth popups (window.opener)
+    // and POST login forms work cleanly; main-process setWindowOpenHandler
+    // gates which popups are allowed.
     const injectClickInterceptor = () => {
+      if (allowOAuthPopups) {
+        return;
+      }
       webviewEl
         .executeJavaScript(
           `
@@ -476,7 +488,7 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
       webviewEl.removeEventListener('page-title-updated', handlePageTitleUpdated as EventListener);
       webviewEl.removeEventListener('page-favicon-updated', handlePageFaviconUpdated as EventListener);
     };
-  }, [navigateToWithHistory, currentUrl, onDidFinishLoad, onDidFailLoad, isStarOfficeUrl]);
+  }, [allowOAuthPopups, navigateToWithHistory, currentUrl, onDidFinishLoad, onDidFailLoad, isStarOfficeUrl]);
 
   // Resize observer for content area
   useEffect(() => {
@@ -626,8 +638,10 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
    * directly reachable by untrusted pages.
    */
   const webviewAttrs: Record<string, string> = {
-    allowpopups: 'false',
-    webpreferences: 'contextIsolation=yes, nodeIntegration=no, nativeWindowOpen=no',
+    allowpopups: allowOAuthPopups ? 'true' : 'false',
+    webpreferences: allowOAuthPopups
+      ? 'contextIsolation=yes, nodeIntegration=no, nativeWindowOpen=yes'
+      : 'contextIsolation=yes, nodeIntegration=no, nativeWindowOpen=no',
   };
   if (partition) {
     webviewAttrs.partition = partition;

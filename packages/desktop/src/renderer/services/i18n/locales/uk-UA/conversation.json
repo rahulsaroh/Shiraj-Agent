@@ -517,10 +517,22 @@
       "emptyTranscript": "No speech was detected"
     },
     "jarvis": {
+      "compute": {
+        "label": "Обчислення для синтезу мовлення",
+        "cpu": "CPU",
+        "auto": "Автоматично (перевага GPU)",
+        "gpu": "Надавати перевагу GPU (експериментально)",
+        "webgpu": "Останній режим: WebGPU",
+        "wasm": "Останній режим: CPU (WASM)",
+        "fallback": "Останній режим: перехід на CPU (WASM)",
+        "system": "Останній режим: системний голос"
+      },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
       "autoSpeak": "Speak Replies (Kokoro)",
       "bargeIn": "Interrupt on Speak",
+      "waitForOver": "Надсилати після слова «Over»",
+      "turnPause": "Пауза перед відповіддю",
       "adaptiveMemory": "Learn & Adapt",
       "voiceLabel": "Voice",
       "languageLabel": "Speech Language",
@@ -970,6 +982,10 @@
   "splitView": {
     "openSideBySide": "Відкрити поруч",
     "closePane": "Закрити панель",
-    "maxPanesReached": "Можна переглядати не більше 3 чатів поруч"
+    "maxPanesReached": "Можна переглядати не більше 3 чатів поруч",
+    "blankCanvasHeader": "Side-by-side chat",
+    "blankCanvasTitle": "Select a chat to open here",
+    "blankCanvasHint": "Click any chat from Workplace or Organization in the sidebar to open it side by side with your current chat.",
+    "addBlankPane": "Add side-by-side pane"
   }
 }

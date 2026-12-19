@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { OrgRoutingContract } from '@/common/types/routing/routingContract';
+
 export type OrgTaskStatus = 'planned' | 'in_progress' | 'ready_for_review' | 'completed' | 'blocked' | 'cancelled';
 
 export type OrgTaskPriority = 'low' | 'normal' | 'high' | 'urgent';
@@ -78,6 +80,8 @@ export type OrgTask = {
   completionHistoryKnown: boolean;
   createdBy?: string | null;
   updatedBy?: string | null;
+  /** Routing contract for direct team or department-led routing. */
+  routingContract?: OrgRoutingContract;
 };
 
 export type OrgTaskEventType =
@@ -219,4 +223,13 @@ export type OrgDashboardReport = {
   byEmployee: OrgReportBreakdownRow[];
 };
 
-export type OrgCommandCenterTab = 'dashboard' | 'tasks' | 'goals' | 'projects' | 'teams' | 'access' | 'canvas';
+export type OrgCommandCenterTab =
+  | 'dashboard'
+  | 'tasks'
+  | 'goals'
+  | 'projects'
+  | 'teams'
+  | 'access'
+  | 'canvas'
+  | 'routing'
+  | 'rd';

@@ -17,7 +17,45 @@ export type SetMasterRootResult = {
 };
 
 let inMemoryMasterRoot: string | null = null;
-const inMemoryFolderGrants = new Set<string>();
+
+export type FolderGrant = { root: string; grantedAt: number; expiresAt?: number };
+const inMemoryFolderGrants = new Map<string, FolderGrant>();
+
+/** Default folder-grant lifetime when no explicit expiry is requested (7 days). */
+export const DEFAULT_FOLDER_GRANT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Prune expired grants. Returns true when the in-memory set changed. */
+function pruneExpiredGrants(now: number): boolean {
+  let changed = false;
+  for (const [root, grant] of inMemoryFolderGrants) {
+    if (grant.expiresAt !== undefined && grant.expiresAt <= now) {
+      inMemoryFolderGrants.delete(root);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** Parse persisted grants; legacy bare-string roots become permanent grants. */
+function parseStoredGrants(raw: unknown): FolderGrant[] {
+  if (!Array.isArray(raw)) return [];
+  const grants: FolderGrant[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && item) {
+      grants.push({ root: item, grantedAt: 0 });
+    } else if (item && typeof item === 'object') {
+      const record = item as Record<string, unknown>;
+      if (typeof record.root === 'string' && record.root) {
+        grants.push({
+          root: record.root,
+          grantedAt: typeof record.grantedAt === 'number' ? record.grantedAt : 0,
+          ...(typeof record.expiresAt === 'number' ? { expiresAt: record.expiresAt } : {}),
+        });
+      }
+    }
+  }
+  return grants;
+}
 
 function getStorage(): OrgStorageService {
   return OrgStorageService.getInstance();
@@ -382,8 +420,17 @@ export function resetMasterRoot(): void {
  * to directories inside the master root or an individually authorized department,
  * team, or project folder.
  */
-export async function resolveEffectiveScope(clientWorkspace?: string): Promise<string> {
+export async function resolveEffectiveScope(clientWorkspace?: string, grantRoot?: string | null): Promise<string> {
   const masterRoot = await getMasterRoot();
+
+  // Explicit project folder-grant root (already validated by orgFolderGrantService at
+  // the execution layer): treat like a department grant — canonical + forbidden checks.
+  if (grantRoot && typeof grantRoot === 'string' && grantRoot.trim()) {
+    const rootCheck = validateCandidateMasterRoot(grantRoot.trim());
+    if (!isForbiddenSystemOrRootPath(rootCheck.canonical).forbidden) {
+      return rootCheck.canonical;
+    }
+  }
 
   if (clientWorkspace && typeof clientWorkspace === 'string' && clientWorkspace.trim()) {
     if (masterRoot) {
@@ -396,8 +443,9 @@ export async function resolveEffectiveScope(clientWorkspace?: string): Promise<s
     const candidate = path.resolve(clientWorkspace.trim());
     const grants = isForbiddenSystemOrRootPath(candidate).forbidden
       ? []
-      : await loadDepartmentFolderGrants().catch((): string[] => []);
-    for (const root of grants) {
+      : await loadDepartmentFolderGrants().catch((): FolderGrant[] => []);
+    for (const grant of grants) {
+      const root = grant.root;
       const check = validateCandidateMasterRoot(root);
       if (check.canonical !== root) continue;
       const scoped = await assertWithinScope(clientWorkspace.trim(), root);
@@ -418,34 +466,67 @@ export async function resolveEffectiveScope(clientWorkspace?: string): Promise<s
   return masterRoot;
 }
 
-/** Load roots explicitly authorized through the desktop dialog or workspace grant. */
-async function loadDepartmentFolderGrants(): Promise<string[]> {
-  const merged = new Set<string>(inMemoryFolderGrants);
+/** Load non-expired folder grants explicitly authorized through the desktop dialog or workspace grant. */
+async function loadDepartmentFolderGrants(now: number = Date.now()): Promise<FolderGrant[]> {
+  pruneExpiredGrants(now);
+  const merged = new Map(inMemoryFolderGrants);
   if (isStorageAvailable()) {
     try {
       const stored = await getStorage().loadData('department_folder_grants', true);
-      const roots: unknown = stored ? JSON.parse(stored) : [];
-      if (Array.isArray(roots)) {
-        for (const root of roots) {
-          if (typeof root === 'string') merged.add(root);
-        }
+      for (const grant of parseStoredGrants(stored ? JSON.parse(stored) : [])) {
+        if (grant.expiresAt !== undefined && grant.expiresAt <= now) continue;
+        if (!merged.has(grant.root)) merged.set(grant.root, grant);
       }
     } catch {
       // Ignore storage read errors in isolated environments
     }
   }
-  return [...merged];
+  return [...merged.values()];
 }
 
-/** Persist an individually authorized department, team, or project directory. */
-export async function grantDepartmentFolder(root: string): Promise<void> {
-  inMemoryFolderGrants.add(root);
-  if (!isStorageAvailable()) return;
-  const roots = new Set(await loadDepartmentFolderGrants());
-  roots.add(root);
-  if (!(await getStorage().saveData('department_folder_grants', JSON.stringify([...roots]), true))) {
+/** Persist a folder grant (default 7-day expiry; `expiresAt: null` = permanent). */
+export async function grantDepartmentFolder(
+  root: string,
+  options?: { expiresAt?: number | null }
+): Promise<FolderGrant> {
+  const now = Date.now();
+  const grant: FolderGrant = {
+    root,
+    grantedAt: now,
+    ...(options?.expiresAt === null ? {} : { expiresAt: options?.expiresAt ?? now + DEFAULT_FOLDER_GRANT_TTL_MS }),
+  };
+  if (grant.expiresAt !== undefined && grant.expiresAt <= now) {
+    const error = new Error('Folder grant expiry must be in the future.');
+    error.name = 'InvalidFolderGrantExpiryError';
+    throw error;
+  }
+  inMemoryFolderGrants.set(root, grant);
+  if (!isStorageAvailable()) return grant;
+  const grants = await loadDepartmentFolderGrants(now);
+  if (!(await getStorage().saveData('department_folder_grants', JSON.stringify(grants), true))) {
+    inMemoryFolderGrants.delete(root);
     throw new Error('Could not save the department folder authorization.');
   }
+  return grant;
+}
+
+/** Revoke a folder grant immediately (memory + storage). Returns whether one existed. */
+export async function revokeDepartmentFolderGrant(root: string): Promise<boolean> {
+  const existed = inMemoryFolderGrants.delete(root);
+  let persisted = false;
+  if (isStorageAvailable()) {
+    try {
+      const grants = await loadDepartmentFolderGrants();
+      persisted = grants.some((grant) => grant.root === root);
+      const remaining = grants.filter((grant) => grant.root !== root);
+      if (persisted) {
+        await getStorage().saveData('department_folder_grants', JSON.stringify(remaining), true);
+      }
+    } catch {
+      // Fall through to the in-memory result.
+    }
+  }
+  return existed || persisted;
 }
 
 /**

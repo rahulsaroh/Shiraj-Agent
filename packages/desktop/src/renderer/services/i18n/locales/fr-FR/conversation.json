@@ -511,10 +511,22 @@
       "genericError": "Échec de la saisie vocale. Veuillez réessayer"
     },
     "jarvis": {
+      "compute": {
+        "label": "Calcul de synthèse vocale",
+        "cpu": "CPU",
+        "auto": "Automatique (GPU privilégié)",
+        "gpu": "Privilégier le GPU (expérimental)",
+        "webgpu": "Dernier mode : WebGPU",
+        "wasm": "Dernier mode : CPU (WASM)",
+        "fallback": "Dernier mode : repli sur CPU (WASM)",
+        "system": "Dernier mode : voix système"
+      },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
       "autoSpeak": "Speak Replies (Kokoro)",
       "bargeIn": "Interrupt on Speak",
+      "waitForOver": "Attendre « Over »",
+      "turnPause": "Pause avant de répondre",
       "adaptiveMemory": "Learn & Adapt",
       "voiceLabel": "Voice",
       "languageLabel": "Speech Language",
@@ -954,6 +966,10 @@
   "splitView": {
     "openSideBySide": "Ouvrir côte à côte",
     "closePane": "Fermer le volet",
-    "maxPanesReached": "Vous pouvez afficher au maximum 3 chats côte à côte"
+    "maxPanesReached": "Vous pouvez afficher au maximum 3 chats côte à côte",
+    "blankCanvasHeader": "Side-by-side chat",
+    "blankCanvasTitle": "Select a chat to open here",
+    "blankCanvasHint": "Click any chat from Workplace or Organization in the sidebar to open it side by side with your current chat.",
+    "addBlankPane": "Add side-by-side pane"
   }
 }

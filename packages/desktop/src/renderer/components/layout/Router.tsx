@@ -8,6 +8,8 @@ import { useAuth } from '@renderer/hooks/context/AuthContext';
 import { TEAM_MODE_ENABLED } from '@/common/config/constants';
 import { routeLoaders, scheduleIdleRoutePreloads } from '@/renderer/utils/navigation';
 import { resetTeamViewMode } from '@/renderer/pages/team/hooks/useTeamViewMode';
+const WorkProjects = React.lazy(routeLoaders.workProjects);
+const RunsInbox = React.lazy(routeLoaders.runs);
 const Conversation = React.lazy(routeLoaders.conversation);
 const Guid = React.lazy(routeLoaders.guid);
 const AgentSettings = React.lazy(routeLoaders.settingsAgent);
@@ -15,6 +17,7 @@ const AgentRepairPage = React.lazy(routeLoaders.settingsAgentRepair);
 const AssistantSettings = React.lazy(routeLoaders.assistants);
 const SkillsSettings = React.lazy(routeLoaders.settingsSkills);
 const SkillDetailPage = React.lazy(routeLoaders.settingsSkillDetail);
+const ExtensionsSettings = React.lazy(routeLoaders.settingsExtensions);
 const ToolsSettings = React.lazy(routeLoaders.settingsTools);
 const AppearanceSettings = React.lazy(routeLoaders.settingsAppearance);
 const ModeSettings = React.lazy(routeLoaders.settingsModel);
@@ -173,6 +176,8 @@ const PanelRoute: React.FC<{ layout: React.ReactElement }> = ({ layout }) => {
             path='/organization'
             element={TEAM_MODE_ENABLED ? withRouteFallback(OrganizationCanvasView) : <Navigate to='/guid' replace />}
           />
+          <Route path='/work-projects' element={withRouteFallback(WorkProjects)} />
+          <Route path='/runs' element={withRouteFallback(RunsInbox)} />
           <Route path='/approvals' element={withRouteFallback(ApprovalsInboxPage)} />
           <Route path='/pipeline' element={withRouteFallback(PipelineTimelinePage)} />
           <Route path='/pipeline/:runId' element={withRouteFallback(PipelineTimelinePage)} />
@@ -194,6 +199,7 @@ const PanelRoute: React.FC<{ layout: React.ReactElement }> = ({ layout }) => {
           <Route path='/settings/skills/import-history' element={withRouteFallback(SkillsSettings)} />
           <Route path='/settings/skills/detail/:skillName' element={withRouteFallback(SkillDetailPage)} />
           <Route path='/settings/tools' element={withRouteFallback(ToolsSettings)} />
+          <Route path='/settings/extensions' element={withRouteFallback(ExtensionsSettings)} />
           {/* Legacy routes — the previous combined "Capabilities" page is now two pages. */}
           <Route path='/settings/capabilities' element={<CapabilitiesRedirect />} />
           <Route

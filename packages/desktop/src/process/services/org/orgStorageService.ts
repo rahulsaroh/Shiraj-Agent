@@ -13,6 +13,7 @@ import type {
   OrgProject,
   OrgAgentMember,
   OrgDepartmentNode,
+  OrgTeamNode,
   OrgCronJob,
   OrgConversation,
   OrgStorageBundle,
@@ -64,6 +65,7 @@ export function isValidOrgStorageKey(key: unknown, allowInternal = false): boole
     key === 'master_root' ||
     key === 'master_root_configured' ||
     key === 'department_folder_grants' ||
+    key === 'aionui:org-folder-boundary' ||
     key === 'remote_access_grants' ||
     key === 'remote_pairing_codes' ||
     key === 'remote_session_tokens' ||
@@ -196,6 +198,7 @@ export function validateBundleShape(raw: unknown): boolean {
     (!Array.isArray(bundle.projects) || bundle.projects.length > 500 || !bundle.projects.every(validateProjectShape))
   )
     return false;
+  if (bundle.teams && (!Array.isArray(bundle.teams) || bundle.teams.length > 200)) return false;
   if (bundle.cronJobs && (!Array.isArray(bundle.cronJobs) || bundle.cronJobs.length > 200)) return false;
   if (bundle.conversations && (!Array.isArray(bundle.conversations) || bundle.conversations.length > 1000))
     return false;
@@ -227,7 +230,8 @@ export class OrgStorageService {
     OrgStorageService.instance = instance;
   }
 
-  private async getDriver(): Promise<ISqliteDriver> {
+  /** Get the SQLite driver (initializes if needed). Public for services that need direct SQL. */
+  public async getDriver(): Promise<ISqliteDriver> {
     if (this.driver) {
       return this.driver;
     }
@@ -282,6 +286,46 @@ export class OrgStorageService {
       console.error(`[OrgStorageService] Failed to load key "${key}":`, err);
       return null;
     }
+  }
+
+  /** Execute a function within a SQLite transaction (supports async operations). */
+  public async runInTransaction<T>(fn: (db: ISqliteDriver) => Promise<T>): Promise<T> {
+    const db = await this.getDriver();
+    db.beginTransaction();
+    try {
+      const result = await fn(db);
+      db.commitTransaction();
+      return result;
+    } catch (error) {
+      db.rollbackTransaction();
+      throw error;
+    }
+  }
+
+  /** Snapshot a set of storage keys for potential rollback. */
+  public async snapshotKeys(keys: string[]): Promise<Map<string, string | null>> {
+    const snapshots = new Map<string, string | null>();
+    for (const key of keys) {
+      snapshots.set(key, await this.loadData(key, true));
+    }
+    return snapshots;
+  }
+
+  /** Restore storage keys from a snapshot. */
+  public async restoreSnapshot(snapshots: Map<string, string | null>): Promise<void> {
+    for (const [key, value] of snapshots) {
+      if (value === null) {
+        await this.deleteData(key);
+      } else {
+        await this.saveData(key, value);
+      }
+    }
+  }
+
+  /** Delete a storage key. */
+  public async deleteData(key: string): Promise<void> {
+    const db = await this.getDriver();
+    db.prepare('DELETE FROM org_state WHERE key = ?').run(key);
   }
 
   public async getMembers(): Promise<OrgAgentMember[]> {
@@ -650,7 +694,7 @@ export class OrgStorageService {
   }
 
   public async getFullBundle(): Promise<OrgStorageBundle | null> {
-    const db = await this.getDriver();
+    await this.getDriver();
     try {
       const rootCeoRaw = await this.loadData('root_ceo');
       const cronJobsRaw = (await this.loadData('aionui:org-cron-jobs')) ?? (await this.loadData('cron_jobs'));
@@ -667,14 +711,13 @@ export class OrgStorageService {
       const members = normalizedMembers.map((member) => {
         const snapshot = snapshotById.get(member.id);
         if (!snapshot) return member;
-        return {
-          ...snapshot,
+        return Object.assign(snapshot, {
           name: member.name,
           role: member.role,
           systemPrompt: member.systemPrompt,
           model: member.model,
           skills: member.skills,
-        };
+        });
       });
       const projects = await this.getProjects();
       const deptRows = await this.getDepartments();
@@ -770,10 +813,33 @@ export class OrgStorageService {
       const cronJobs: OrgCronJob[] = cronJobsRaw ? JSON.parse(cronJobsRaw) : [];
       const conversations: OrgConversation[] = conversationsRaw ? JSON.parse(conversationsRaw) : [];
 
+      // Collect all teams from all departments into a flat array
+      const teams: OrgTeamNode[] = [];
+      for (const dept of hierarchy.departments) {
+        if (dept.teams && Array.isArray(dept.teams)) {
+          for (const team of dept.teams) {
+            teams.push({
+              ...team,
+              departmentId: dept.id,
+            });
+            // Include sub-teams if any
+            if (team.subTeams && Array.isArray(team.subTeams)) {
+              for (const subTeam of team.subTeams) {
+                teams.push({
+                  ...subTeam,
+                  departmentId: dept.id,
+                });
+              }
+            }
+          }
+        }
+      }
+
       return {
         hierarchy,
         projects,
         members,
+        teams,
         cronJobs,
         conversations,
         activeScope: activeScope || 'workplace',
@@ -805,7 +871,7 @@ export class OrgStorageService {
     options: { backupParent?: string; verifyWorkspaces: (bundle: OrgStorageBundle) => Promise<void> }
   ): Promise<'imported' | 'already-imported'> {
     if (!validateBundleShape(raw)) throw new Error('Invalid Organization migration bundle');
-    const { hierarchy, projects, members, cronJobs, conversations, activeScope } = raw as OrgStorageBundle;
+    const { hierarchy, projects, members, teams, cronJobs, conversations, activeScope } = raw as OrgStorageBundle;
     if (
       typeof hierarchy.rootCeo.id !== 'string' ||
       !hierarchy.rootCeo.id ||
@@ -815,12 +881,13 @@ export class OrgStorageService {
       ) ||
       !Array.isArray(projects) ||
       !Array.isArray(members) ||
+      (teams !== undefined && !Array.isArray(teams)) ||
       !Array.isArray(cronJobs) ||
       (activeScope !== undefined && activeScope !== 'organization' && activeScope !== 'workplace')
     ) {
       throw new Error('Invalid Organization migration bundle');
     }
-    const bundle = { hierarchy, projects, members, cronJobs, conversations, activeScope };
+    const bundle = { hierarchy, projects, members, teams: teams ?? [], cronJobs, conversations, activeScope };
     if (Buffer.byteLength(JSON.stringify({ ...bundle, conversations: undefined }), 'utf8') > MAX_STORAGE_VALUE_BYTES)
       throw new Error('Organization migration bundle exceeds the storage limit');
 

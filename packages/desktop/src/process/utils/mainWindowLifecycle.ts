@@ -22,6 +22,24 @@ export const showAndFocusMainWindow = (window: BrowserWindow): void => {
     window.restore();
   }
   window.show();
+  if (process.platform === 'win32') {
+    // Windows blocks SetForegroundWindow from background processes (e.g. when a
+    // toast notification is clicked while another app has focus). Briefly
+    // toggling always-on-top around moveTop() + focus() reliably brings the
+    // window to the foreground.
+    const wasAlwaysOnTop = typeof window.isAlwaysOnTop === 'function' ? window.isAlwaysOnTop() : false;
+    if (!wasAlwaysOnTop && typeof window.setAlwaysOnTop === 'function') {
+      window.setAlwaysOnTop(true);
+    }
+    if (typeof window.moveTop === 'function') {
+      window.moveTop();
+    }
+    window.focus();
+    if (!wasAlwaysOnTop && typeof window.setAlwaysOnTop === 'function') {
+      window.setAlwaysOnTop(false);
+    }
+    return;
+  }
   window.focus();
 };
 

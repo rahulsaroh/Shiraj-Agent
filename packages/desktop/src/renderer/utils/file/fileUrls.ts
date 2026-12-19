@@ -18,3 +18,14 @@ export const buildFileStreamUrl = (ref: ChatFileRef): string => {
   }
   return `${getBaseUrl()}/api/fs/stream?${params.toString()}`;
 };
+
+/** Build a VS Code file URL with an optional one-based editor location. */
+export function buildVscodeFileUrl(filePath: string, location?: { line: number; column?: number }): string {
+  const encodedPath = encodeURI(filePath.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  const url = `vscode://file/${encodedPath}`;
+  if (!location || !Number.isSafeInteger(location.line) || location.line < 1) return url;
+  const { line, column } = location;
+  return column !== undefined && Number.isSafeInteger(column) && column > 0
+    ? `${url}:${line}:${column}`
+    : `${url}:${line}`;
+}

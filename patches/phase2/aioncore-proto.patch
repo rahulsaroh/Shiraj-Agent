@@ -1,0 +1,1274 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 94ed1f9..1db82cf 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -117,7 +117,6 @@ dependencies = [
+ [[package]]
+ name = "aion-agent"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "aion-compact",
+  "aion-config",
+@@ -148,7 +147,6 @@ dependencies = [
+ [[package]]
+ name = "aion-compact"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "regex",
+  "serde",
+@@ -160,7 +158,6 @@ dependencies = [
+ [[package]]
+ name = "aion-config"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "aion-compact",
+  "aion-process",
+@@ -185,7 +182,6 @@ dependencies = [
+ [[package]]
+ name = "aion-mcp"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "aion-config",
+  "aion-protocol",
+@@ -206,7 +202,6 @@ dependencies = [
+ [[package]]
+ name = "aion-memory"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "aion-config",
+  "chrono",
+@@ -220,7 +215,6 @@ dependencies = [
+ [[package]]
+ name = "aion-process"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "libc",
+  "tokio",
+@@ -231,7 +225,6 @@ dependencies = [
+ [[package]]
+ name = "aion-protocol"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "aion-types",
+  "serde",
+@@ -244,7 +237,6 @@ dependencies = [
+ [[package]]
+ name = "aion-providers"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "aion-config",
+  "aion-types",
+@@ -259,6 +251,9 @@ dependencies = [
+  "dirs",
+  "futures",
+  "http 1.4.0",
++ "http-body-util",
++ "hyper",
++ "hyper-util",
+  "jsonwebtoken 10.4.0",
+  "reqwest",
+  "serde",
+@@ -273,7 +268,6 @@ dependencies = [
+ [[package]]
+ name = "aion-skills"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "aion-config",
+  "aion-mcp",
+@@ -300,7 +294,6 @@ dependencies = [
+ [[package]]
+ name = "aion-tools"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "aion-config",
+  "aion-process",
+@@ -322,7 +315,6 @@ dependencies = [
+ [[package]]
+ name = "aion-types"
+ version = "0.2.11"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "async-trait",
+  "base64",
+@@ -7117,7 +7109,6 @@ dependencies = [
+ [[package]]
+ name = "workspace-hack"
+ version = "0.1.0"
+-source = "git+https://github.com/iOfficeAI/aionrs.git?tag=v0.2.11#8e61a90329fa9f67c4fdf7e97fe02c24dba33f75"
+ dependencies = [
+  "bitflags",
+  "cc",
+diff --git a/Cargo.toml b/Cargo.toml
+index 5846fbd..b6566f8 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -65,12 +65,12 @@ aionui-cron = { path = "crates/aionui-cron" }
+ aionui-assistant = { path = "crates/aionui-assistant" }
+ aionui-app = { path = "crates/aionui-app" }
+ 
+-aion-agent = { git = "https://github.com/iOfficeAI/aionrs.git", tag = "v0.2.11" }
+-aion-providers = { git = "https://github.com/iOfficeAI/aionrs.git", tag = "v0.2.11" }
+-aion-types = { git = "https://github.com/iOfficeAI/aionrs.git", tag = "v0.2.11" }
+-aion-protocol = { git = "https://github.com/iOfficeAI/aionrs.git", tag = "v0.2.11" }
+-aion-config = { git = "https://github.com/iOfficeAI/aionrs.git", tag = "v0.2.11" }
+-aion-mcp = { git = "https://github.com/iOfficeAI/aionrs.git", tag = "v0.2.11" }
++aion-agent = { path = "../aionrs-phase2/crates/aion-agent" }
++aion-providers = { path = "../aionrs-phase2/crates/aion-providers" }
++aion-types = { path = "../aionrs-phase2/crates/aion-types" }
++aion-protocol = { path = "../aionrs-phase2/crates/aion-protocol" }
++aion-config = { path = "../aionrs-phase2/crates/aion-config" }
++aion-mcp = { path = "../aionrs-phase2/crates/aion-mcp" }
+ 
+ # Core framework
+ tokio = { version = "1", features = ["full"] }
+diff --git a/crates/aionui-app/Cargo.toml b/crates/aionui-app/Cargo.toml
+index f0fa612..611b6c3 100644
+--- a/crates/aionui-app/Cargo.toml
++++ b/crates/aionui-app/Cargo.toml
+@@ -69,7 +69,12 @@ rpassword.workspace = true
+ [target.'cfg(windows)'.dependencies]
+ windows-sys = { version = "0.61", features = [
+     "Win32_Foundation",
++    "Win32_Security",
++    "Win32_Security_Authorization",
++    "Win32_Storage_FileSystem",
++    "Win32_System_Pipes",
+     "Win32_System_Threading",
++    "Win32_System_IO",
+ ] }
+ 
+ [target.'cfg(unix)'.dependencies]
+diff --git a/crates/aionui-app/src/cli.rs b/crates/aionui-app/src/cli.rs
+index b391f09..2ebb694 100644
+--- a/crates/aionui-app/src/cli.rs
++++ b/crates/aionui-app/src/cli.rs
+@@ -23,8 +23,11 @@ pub(crate) struct Cli {
+     /// Serve the gateway over this inherited duplex pipe handle instead of a
+     /// socket. Used when the parent runs the backend inside an AppContainer,
+     /// where loopback is blocked and name-based pipe opens are denied.
++    ///
++    /// u64 rather than u32: a Windows HANDLE is pointer-sized, so a narrower type
++    /// would silently corrupt any handle with non-zero high bits.
+     #[arg(long)]
+-    pub gateway_handle: Option<u32>,
++    pub gateway_handle: Option<u64>,
+ 
+     /// Data directory for database and file storage.
+     #[arg(long, default_value = "data")]
+@@ -137,6 +140,15 @@ pub(crate) enum Command {
+     /// Stdio ↔ TCP bridge for the team MCP server (spawned by the ACP agent CLI).
+     /// MCP stdio server for team tools (spawned by the ACP agent CLI).
+     McpTeamStdio,
++    /// Serve a Windows named pipe whose DACL admits one AppContainer profile
++    /// and forward every connection to the loopback org bridge. Unconfined
++    /// helper for the confined backend path: the confined agent opens the pipe
++    /// by name (loopback is blocked and name-open is denied inside the
++    /// container), and this unconfined process forwards to the real bridge
++    /// while enforcing the bearer token and the profile DACL itself. One pipe
++    /// instance is created per connection so concurrent/reconnecting clients
++    /// never share a stale handle.
++    GatewayRelay(GatewayRelayArgs),
+     /// Self-check: hydrate the agent registry, probe every CLI on `$PATH`,
+     /// and print a per-agent availability table. Useful when the user
+     /// reports "no agent works" — running this from the same shell the
+@@ -173,6 +185,7 @@ impl Command {
+             Self::Skills(_) => "skills",
+             Self::AntigravityHook => "antigravity-hook",
+             Self::McpTeamStdio => "mcp-team-stdio",
++            Self::GatewayRelay(_) => "gateway-relay",
+             Self::Doctor => "doctor",
+             Self::PrepareManagedResources(_) => "prepare-managed-resources",
+             Self::User(_) => "user",
+@@ -714,6 +727,22 @@ pub(crate) struct PrepareManagedResourcesArgs {
+     pub bundle_out: PathBuf,
+ }
+ 
++#[derive(Args, Debug, Clone)]
++pub(crate) struct GatewayRelayArgs {
++    /// Windows named pipe to create, e.g. `\\.\pipe\aionui-org-bridge-<pid>`.
++    #[arg(long)]
++    pub pipe: String,
++    /// AppContainer profile SID allowed to connect, e.g. `S-1-15-2-...`.
++    #[arg(long)]
++    pub profile_sid: String,
++    /// Loopback address of the org bridge to forward to, `host:port`.
++    #[arg(long)]
++    pub forward: String,
++    /// Exit when this process exits so the relay cannot outlive its parent.
++    #[arg(long)]
++    pub parent_pid: Option<u32>,
++}
++
+ #[derive(Args, Debug, Clone)]
+ pub(crate) struct UserArgs {
+     #[command(subcommand)]
+@@ -890,6 +919,18 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn gateway_handle_keeps_all_sixty_four_bits() {
++        // A Windows HANDLE is pointer-sized, so its high bits carry meaning. A
++        // narrower field would truncate them silently instead of failing.
++        let cli = Cli::try_parse_from(["aioncore", "--gateway-handle", "9223372036854775807"])
++            .expect("a 64-bit handle value should parse");
++        assert_eq!(cli.gateway_handle, Some(u64::MAX / 2));
++
++        let socket_mode = Cli::try_parse_from(["aioncore"]).expect("no subcommand is required");
++        assert_eq!(socket_mode.gateway_handle, None);
++    }
++
+     #[test]
+     fn prepare_managed_resources_accepts_bundle_out() {
+         let cli = Cli::parse_from([
+diff --git a/crates/aionui-app/src/commands/cmd_server.rs b/crates/aionui-app/src/commands/cmd_server.rs
+index 20843d8..5916ad4 100644
+--- a/crates/aionui-app/src/commands/cmd_server.rs
++++ b/crates/aionui-app/src/commands/cmd_server.rs
+@@ -83,13 +83,15 @@ pub(crate) struct BoundHttpListener {
+ /// written back to the config before downstream services are built.
+ pub(crate) async fn bind_http_listener(
+     config: &mut AppConfig,
+-    gateway_handle: Option<u32>,
++    gateway_handle: Option<u64>,
+ ) -> Result<BoundHttpListener, BootstrapError> {
+     // Confined mode: the parent passed a duplex pipe handle at process
+     // creation. No socket is bound, so the loopback restriction never applies.
+     #[cfg(windows)]
+     if let Some(raw) = gateway_handle {
+-        let pipe = crate::commands::gateway_pipe::PipeListener::from_raw_handle(raw as std::os::windows::io::RawHandle)
++        // HANDLE is pointer-sized; the CLI carries it as u64 so a handle with
++        // non-zero high bits survives the round trip.
++        let pipe = crate::commands::gateway_pipe::PipeListener::from_raw_handle(raw as usize as std::os::windows::io::RawHandle)
+             .map_err(|error| {
+                 BootstrapError::new(
+                     BootstrapErrorCode::BindFailed,
+@@ -99,6 +101,7 @@ pub(crate) async fn bind_http_listener(
+                 .with_source(error)
+             })?;
+         info!("startup: serving gateway over inherited handle");
++        emit_pipe_listening_event();
+         return Ok(BoundHttpListener {
+             listener: crate::commands::gateway_listener::GatewayListener::Pipe(pipe),
+             addr: SocketAddr::from(([0, 0, 0, 0], 0)),
+@@ -267,6 +270,19 @@ fn emit_listening_event(addr: SocketAddr) {
+     let _ = io::stdout().flush();
+ }
+ 
++/// Handle mode has no socket, so there is no host/port to advertise. The parent
++/// still needs a readiness signal on stdout, so emit the same prefix with the
++/// transport named instead of a fabricated address.
++fn format_pipe_listening_event() -> String {
++    let payload = serde_json::json!({ "transport": "inherited-handle" });
++    format!("{LISTENING_EVENT_PREFIX} {payload}")
++}
++
++fn emit_pipe_listening_event() {
++    println!("{}", format_pipe_listening_event());
++    let _ = io::stdout().flush();
++}
++
+ fn format_ready_event() -> String {
+     READY_EVENT_MARKER.to_string()
+ }
+@@ -662,6 +678,21 @@ mod tests {
+         assert_eq!(parsed["port"], 49153);
+     }
+ 
++    #[test]
++    fn pipe_listening_event_names_the_transport_and_claims_no_port() {
++        let line = format_pipe_listening_event();
++
++        let payload = line
++            .strip_prefix("AIONCORE_LISTENING ")
++            .expect("handle mode must still announce readiness on the same prefix");
++        let parsed: serde_json::Value = serde_json::from_str(payload).expect("payload should be valid JSON");
++        assert_eq!(parsed["transport"], "inherited-handle");
++        // No fabricated host/port: a parent that reads one would dial a socket
++        // that does not exist.
++        assert!(parsed.get("host").is_none());
++        assert!(parsed.get("port").is_none());
++    }
++
+     #[test]
+     fn ready_event_line_is_bare_marker() {
+         let line = format_ready_event();
+@@ -689,7 +720,7 @@ mod tests {
+             ..AppConfig::default()
+         };
+ 
+-        let bound = bind_http_listener(&mut config).await.expect("bind should succeed");
++        let bound = bind_http_listener(&mut config, None).await.expect("bind should succeed");
+ 
+         assert!(config.port > 0);
+         assert_eq!(config.port, bound.addr.port());
+@@ -774,7 +805,11 @@ mod tests {
+             ..AppConfig::default()
+         };
+ 
+-        let err = bind_http_listener(&mut config).await.unwrap_err();
++        // `unwrap_err` would need `Debug` on the listener, which the pipe-backed
++        // variant cannot provide.
++        let Err(err) = bind_http_listener(&mut config, None).await else {
++            panic!("a fetch-forbidden port must fail to bind");
++        };
+         assert_eq!(err.code(), crate::bootstrap::BootstrapErrorCode::ConfigInvalid);
+         assert_eq!(err.stage(), "config.port");
+         assert_eq!(err.exit_code(), std::process::ExitCode::from(2));
+diff --git a/crates/aionui-app/src/commands/gateway_listener.rs b/crates/aionui-app/src/commands/gateway_listener.rs
+index d93ea36..6665526 100644
+--- a/crates/aionui-app/src/commands/gateway_listener.rs
++++ b/crates/aionui-app/src/commands/gateway_listener.rs
+@@ -1,15 +1,15 @@
+ //! Inherited-handle gateway transport.
+ //!
+ //! The gateway normally binds a loopback TCP port. Inside an AppContainer that
+-//! is unusable: loopback is blocked, and a named pipe created by the parent
+-//! cannot be opened by name either (the DACL is not the obstacle — name-based
+-//! opens are denied outright). The one channel that works is a handle the
+-//! parent already owns and passes at process creation.
++//! is unusable: loopback is blocked, and a pipe created by the parent is not
++//! openable by the container unless the parent explicitly grants its SID - so
++//! the handle the parent already owns and passes at process creation is the
++//! channel that needs no DACL work at all.
+ //!
+ //! So when the parent supplies `--gateway-handle <N>`, aioncore serves the same
+ //! router over that inherited duplex pipe instead of a socket. Nothing else in
+-//! the server changes: `GatewayListener` implements `axum::serve::Listener`, so
+-//! the `axum::serve(listener, router)` call site is untouched.
++//! the server changes: `GatewayListener` implements `axum::serve::Listener`,
++//! so the `axum::serve(listener, router)` call site is untouched.
+ 
+ use std::io;
+ use std::net::SocketAddr;
+@@ -19,24 +19,57 @@ use std::task::{Context, Poll};
+ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+ use tokio::net::TcpListener;
+ 
++use super::gateway_pipe::{PipeConn, PipeListener};
++
+ /// Placeholder address for handle mode. The gateway has no socket, and callers
+ /// only use this for logging and the listening event.
+ const NO_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0);
+ 
+-/// Either the loopback TCP listener (normal) or an inherited pipe handle
+-/// (confined). Both are accepted by `axum::serve`.
++/// Either the loopback TCP listener (normal) or an inherited pipe
++/// (handle/AppContainer mode).
+ pub(crate) enum GatewayListener {
+     Tcp(TcpListener),
+     #[cfg(windows)]
+-    Pipe(crate::commands::gateway_pipe::PipeListener),
++    Pipe(PipeListener),
+ }
+ 
+-/// The per-connection stream, boxed behind one enum so `Listener::Io` stays a
+-/// single concrete type.
++/// Stream accepted by `GatewayListener`.
+ pub(crate) enum GatewayIo {
+     Tcp(tokio::net::TcpStream),
+     #[cfg(windows)]
+-    Pipe(tokio::net::windows::named_pipe::NamedPipeServer),
++    Pipe(PipeConn),
++}
++
++impl axum::serve::Listener for GatewayListener {
++    type Io = GatewayIo;
++    type Addr = SocketAddr;
++
++    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
++        match self {
++            GatewayListener::Tcp(listener) => {
++                let (stream, addr) = axum::serve::Listener::accept(listener).await;
++                (GatewayIo::Tcp(stream), addr)
++            }
++            #[cfg(windows)]
++            GatewayListener::Pipe(pipe) => loop {
++                match pipe.accept().await {
++                    Ok(conn) => break (GatewayIo::Pipe(conn), NO_ADDR),
++                    Err(error) => {
++                        tracing::warn!(%error, "pipe accept failed");
++                        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
++                    }
++                }
++            },
++        }
++    }
++
++    fn local_addr(&self) -> io::Result<Self::Addr> {
++        match self {
++            GatewayListener::Tcp(listener) => listener.local_addr(),
++            #[cfg(windows)]
++            GatewayListener::Pipe(_) => Ok(NO_ADDR),
++        }
++    }
+ }
+ 
+ impl AsyncRead for GatewayIo {
+@@ -44,7 +77,7 @@ impl AsyncRead for GatewayIo {
+         match self.get_mut() {
+             GatewayIo::Tcp(stream) => Pin::new(stream).poll_read(cx, buf),
+             #[cfg(windows)]
+-            GatewayIo::Pipe(pipe) => Pin::new(pipe).poll_read(cx, buf),
++            GatewayIo::Pipe(conn) => Pin::new(conn).poll_read(cx, buf),
+         }
+     }
+ }
+@@ -54,7 +87,7 @@ impl AsyncWrite for GatewayIo {
+         match self.get_mut() {
+             GatewayIo::Tcp(stream) => Pin::new(stream).poll_write(cx, buf),
+             #[cfg(windows)]
+-            GatewayIo::Pipe(pipe) => Pin::new(pipe).poll_write(cx, buf),
++            GatewayIo::Pipe(conn) => Pin::new(conn).poll_write(cx, buf),
+         }
+     }
+ 
+@@ -62,7 +95,7 @@ impl AsyncWrite for GatewayIo {
+         match self.get_mut() {
+             GatewayIo::Tcp(stream) => Pin::new(stream).poll_flush(cx),
+             #[cfg(windows)]
+-            GatewayIo::Pipe(pipe) => Pin::new(pipe).poll_flush(cx),
++            GatewayIo::Pipe(conn) => Pin::new(conn).poll_flush(cx),
+         }
+     }
+ 
+@@ -70,31 +103,26 @@ impl AsyncWrite for GatewayIo {
+         match self.get_mut() {
+             GatewayIo::Tcp(stream) => Pin::new(stream).poll_shutdown(cx),
+             #[cfg(windows)]
+-            GatewayIo::Pipe(pipe) => Pin::new(pipe).poll_shutdown(cx),
++            GatewayIo::Pipe(conn) => Pin::new(conn).poll_shutdown(cx),
+         }
+     }
+ }
+ 
+-impl axum::serve::Listener for GatewayListener {
+-    type Io = GatewayIo;
+-    type Addr = SocketAddr;
+-
+-    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+-        match self {
+-            GatewayListener::Tcp(listener) => {
+-                let (stream, addr) = listener.accept().await;
+-                (GatewayIo::Tcp(stream), addr)
+-            }
+-            #[cfg(windows)]
+-            GatewayListener::Pipe(pipe) => (GatewayIo::Pipe(pipe.accept().await), NO_ADDR),
+-        }
+-    }
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use tokio::net::TcpListener;
+ 
+-    fn local_addr(&self) -> io::Result<Self::Addr> {
+-        match self {
+-            GatewayListener::Tcp(listener) => listener.local_addr(),
+-            #[cfg(windows)]
+-            GatewayListener::Pipe(_) => Ok(NO_ADDR),
++    #[tokio::test]
++    async fn tcp_accept_returns_stream_and_addr() {
++        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
++        let addr = listener.local_addr().unwrap();
++        let mut gl = GatewayListener::Tcp(listener);
++        let (io, sa) = axum::serve::Listener::accept(&mut gl).await;
++        assert_eq!(sa, addr);
++        match io {
++            GatewayIo::Tcp(_) => {}
++            GatewayIo::Pipe(_) => panic!("expected tcp"),
+         }
+     }
+ }
+diff --git a/crates/aionui-app/src/commands/gateway_pipe.rs b/crates/aionui-app/src/commands/gateway_pipe.rs
+index 0ef4eee..133083e 100644
+--- a/crates/aionui-app/src/commands/gateway_pipe.rs
++++ b/crates/aionui-app/src/commands/gateway_pipe.rs
+@@ -1,34 +1,434 @@
+-//! Adopts a duplex pipe handle inherited from the parent process.
+-//!
+-//! The parent creates the pipe with `HandleInheritability::Inheritable` and
+-//! passes the handle value at process creation (Node's `stdio` pipes, or an
+-//! explicit `CreateProcess` with `bInheritHandles`). The child never opens it by
+-//! name — which is what makes this work under an AppContainer.
+-
++//! Each inherited overlapped pipe instance is owned by one worker. A duplex
++//! stream keeps axum polls independent of Win32 completion and reconnect state.
+ use std::io;
+-use std::os::windows::io::{FromRawHandle, RawHandle};
++use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
++use std::time::Duration;
++use tokio::io::{AsyncReadExt, AsyncWriteExt};
++use tokio::sync::mpsc;
++use windows_sys::Win32::Foundation::{
++    ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, LocalFree,
++    SetHandleInformation,
++};
++use windows_sys::Win32::Security::{Authorization::GetSecurityInfo, DACL_SECURITY_INFORMATION, SECURITY_DESCRIPTOR};
++use windows_sys::Win32::Storage::FileSystem::{
++    FILE_FLAG_OVERLAPPED, FlushFileBuffers, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
++};
++use windows_sys::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
++use windows_sys::Win32::System::Pipes::{
++    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeInfo, PIPE_READMODE_BYTE,
++    PIPE_REJECT_REMOTE_CLIENTS, PIPE_SERVER_END, PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
++};
++use windows_sys::Win32::System::Threading::CreateEventW;
++#[link(name = "ntdll")]
++unsafe extern "system" {
++    fn NtQueryObject(
++        object_handle: HANDLE,
++        object_information_class: i32,
++        object_information: *mut std::ffi::c_void,
++        object_information_length: u32,
++        return_length: *mut u32,
++    ) -> i32;
++}
++
++#[link(name = "advapi32")]
++unsafe extern "system" {
++    fn GetSecurityDescriptorLength(pSecurityDescriptor: *const SECURITY_DESCRIPTOR) -> u32;
++}
++
++const OBJECT_NAME_INFORMATION: i32 = 1;
+ 
+-use tokio::net::windows::named_pipe::NamedPipeServer;
++#[repr(C)]
++struct UnicodeString {
++    length: u16,
++    maximum_length: u16,
++    buffer: *mut u16,
++}
++
++#[repr(C)]
++struct ObjectNameInformation {
++    name: UnicodeString,
++}
+ 
+-/// A single-connection listener over an inherited handle.
++pub(crate) type PipeConn = tokio::io::DuplexStream;
+ pub(crate) struct PipeListener {
+-    server: Option<NamedPipeServer>,
++    ready: mpsc::Receiver<PipeConn>,
+ }
+ 
+ impl PipeListener {
+-    /// Adopt the inherited handle. Takes ownership so the handle is closed when
+-    /// the listener drops.
+-    pub(crate) fn from_raw_handle(handle: RawHandle) -> io::Result<Self> {
+-        // SAFETY: the parent created this handle as an inheritable duplex pipe
+-        // and handed it to us at process creation; we are its sole owner.
+-        let server = unsafe { NamedPipeServer::from_raw_handle(handle)? };
+-        Ok(Self { server: Some(server) })
+-    }
+-
+-    /// The gateway serves exactly one parent connection.
+-    pub(crate) async fn accept(&mut self) -> NamedPipeServer {
+-        self.server
+-            .take()
+-            .expect("PipeListener accepts exactly one connection")
++    pub(crate) fn from_raw_handle(raw: RawHandle) -> io::Result<Self> {
++        let (mut flags, mut max) = (0, 0);
++        // Only the owning server may recycle this endpoint. Never pass it to descendants.
++        if unsafe { GetNamedPipeInfo(raw, &mut flags, std::ptr::null_mut(), std::ptr::null_mut(), &mut max) } == 0
++            || flags & PIPE_SERVER_END == 0
++            || flags & PIPE_TYPE_BYTE != 0
++            || unsafe { SetHandleInformation(raw, HANDLE_FLAG_INHERIT, 0) } == 0
++        {
++            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid gateway pipe"));
++        }
++        let primary = unsafe { OwnedHandle::from_raw_handle(raw) };
++        let (tx, ready) = mpsc::channel(8);
++        // The scoped host transfers independent, initially unconnected
++        // server endpoints for HTTP and WebSocket traffic. No name-based
++        // server creation or broad package ACL is needed in the sandbox.
++        if let Some(extra) = std::env::var_os("AIONUI_GATEWAY_HANDLES") {
++            let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "invalid gateway handle set");
++            let ids = extra
++                .to_str()
++                .ok_or_else(invalid)?
++                .split(',')
++                .map(|s| s.parse::<usize>().map_err(|_| invalid()))
++                .collect::<io::Result<Vec<_>>>()?;
++            let mut endpoints = vec![primary];
++            if ids.len() != 2 || max != 1 || std::env::var_os("AIONUI_MODEL_PIPE").is_none() {
++                return Err(invalid());
++            }
++            for id in ids {
++                let h = id as RawHandle;
++                if endpoints.iter().any(|p| p.as_raw_handle() == h)
++                    || unsafe { GetNamedPipeInfo(h, &mut flags, std::ptr::null_mut(), std::ptr::null_mut(), &mut max) }
++                        == 0
++                    || max != 1
++                    || flags & PIPE_SERVER_END == 0
++                    || unsafe { SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0) } == 0
++                {
++                    return Err(invalid());
++                }
++                endpoints.push(unsafe { OwnedHandle::from_raw_handle(h) });
++            }
++            for endpoint in endpoints {
++                tokio::spawn(serve(endpoint, tx.clone(), false));
++            }
++            return Ok(Self { ready });
++        }
++        if max > 1 {
++            if let (Some(name), Some(sd)) = (get_pipe_name(raw), get_pipe_security_descriptor(raw)) {
++                for _ in 1..max.min(8) {
++                    match create_instance(&name, &sd, max) {
++                        Ok(extra) => {
++                            tokio::spawn(serve(extra, tx.clone(), false));
++                        }
++                        Err(error) => {
++                            tracing::warn!(%error,"gateway instance limit");
++                            break;
++                        }
++                    }
++                }
++            }
++        }
++        tokio::spawn(serve(primary, tx, true));
++        Ok(Self { ready })
++    }
++    pub(crate) async fn accept(&mut self) -> io::Result<PipeConn> {
++        self.ready.recv().await.ok_or_else(|| io::ErrorKind::BrokenPipe.into())
++    }
++}
++
++// One outstanding operation per instance. Its event, buffer and OVERLAPPED
++// stay alive until the kernel reports completion, including on task cancellation.
++fn complete(h: HANDLE, start: impl FnOnce(*mut OVERLAPPED) -> i32) -> io::Result<usize> {
++    unsafe {
++        let event = CreateEventW(std::ptr::null(), 1, 0, std::ptr::null());
++        if event.is_null() {
++            return Err(io::Error::last_os_error());
++        }
++        let event = OwnedHandle::from_raw_handle(event);
++        let mut op = OVERLAPPED::default();
++        op.hEvent = event.as_raw_handle();
++        if start(&mut op) == 0 {
++            match GetLastError() {
++                ERROR_PIPE_CONNECTED => return Ok(0),
++                ERROR_IO_PENDING => (),
++                e => return Err(io::Error::from_raw_os_error(e as i32)),
++            }
++        }
++        let mut n = 0;
++        if GetOverlappedResult(h, &op, &mut n, 1) == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        Ok(n as usize)
++    }
++}
++async fn serve(mut handle: OwnedHandle, tx: mpsc::Sender<PipeConn>, mut connected: bool) {
++    while !tx.is_closed() {
++        if !connected {
++            // A pending connection must not occupy a Tokio worker.
++            let (returned, result) = match tokio::task::spawn_blocking(move || {
++                let h = handle.as_raw_handle();
++                let result = complete(h, |op| unsafe { ConnectNamedPipe(h, op) });
++                (handle, result)
++            })
++            .await
++            {
++                Ok(pair) => pair,
++                Err(_) => return,
++            };
++            handle = returned;
++            if let Err(error) = result {
++                tracing::warn!(%error,"gateway reconnect failed");
++                return;
++            }
++        }
++        connected = false;
++        let (client, mut worker) = tokio::io::duplex(65536);
++        if tx.send(client).await.is_err() {
++            return;
++        }
++        let mut out = vec![0u8; 65536];
++        loop {
++            let incoming = tokio::select! {
++                n=worker.read(&mut out)=>match n{Ok(0)|Err(_)=>break,Ok(n)=>Some(n)},
++                _=tokio::time::sleep(Duration::from_millis(5))=>None,
++                _=tx.closed()=>return,
++            };
++            let mut available = 0;
++            if incoming.is_none() {
++                if unsafe {
++                    PeekNamedPipe(
++                        handle.as_raw_handle(),
++                        std::ptr::null_mut(),
++                        0,
++                        std::ptr::null_mut(),
++                        &mut available,
++                        std::ptr::null_mut(),
++                    )
++                } == 0
++                {
++                    break;
++                }
++                if available == 0 {
++                    continue;
++                }
++            }
++            let Ok((returned, buf, result)) = tokio::task::spawn_blocking(move || {
++                let h = handle.as_raw_handle();
++                let result = if let Some(n) = incoming {
++                    let mut written = 0;
++                    (|| -> io::Result<usize> {
++                        while written < n {
++                            let count = complete(h, |op| unsafe {
++                                WriteFile(
++                                    h,
++                                    out[written..].as_ptr(),
++                                    (n - written) as u32,
++                                    std::ptr::null_mut(),
++                                    op,
++                                )
++                            })?;
++                            if count == 0 {
++                                return Err(io::ErrorKind::WriteZero.into());
++                            }
++                            written += count;
++                        }
++                        Ok(0)
++                    })()
++                } else {
++                    complete(h, |op| unsafe {
++                        ReadFile(
++                            h,
++                            out.as_mut_ptr(),
++                            available.min(out.len() as u32),
++                            std::ptr::null_mut(),
++                            op,
++                        )
++                    })
++                };
++                (handle, out, result)
++            })
++            .await
++            else {
++                return;
++            };
++            handle = returned;
++            out = buf;
++            match result {
++                Ok(n) if n > 0 => {
++                    if worker.write_all(&out[..n]).await.is_err() {
++                        break;
++                    }
++                }
++                Err(_) => break,
++                _ => (),
++            }
++        }
++        drop(worker);
++        let Ok(returned) = tokio::task::spawn_blocking(move || {
++            unsafe {
++                FlushFileBuffers(handle.as_raw_handle());
++                DisconnectNamedPipe(handle.as_raw_handle());
++            }
++            handle
++        })
++        .await
++        else {
++            return;
++        };
++        handle = returned;
++    }
++}
++fn get_pipe_name(handle: HANDLE) -> Option<String> {
++    let mut ret_len = 0u32;
++    unsafe { NtQueryObject(handle, OBJECT_NAME_INFORMATION, std::ptr::null_mut(), 0, &mut ret_len) };
++    if ret_len == 0 {
++        return None;
++    }
++    let mut buf = vec![0u8; ret_len as usize];
++    let status = unsafe {
++        NtQueryObject(
++            handle,
++            OBJECT_NAME_INFORMATION,
++            buf.as_mut_ptr() as *mut _,
++            ret_len,
++            &mut ret_len,
++        )
++    };
++    if status != 0 {
++        return None;
++    }
++    let info = unsafe { &*(buf.as_ptr() as *const ObjectNameInformation) };
++    if info.name.length == 0 || info.name.buffer.is_null() {
++        return None;
++    }
++    let len = (info.name.length / 2) as usize;
++    let slice = unsafe { std::slice::from_raw_parts(info.name.buffer, len) };
++    let full = String::from_utf16_lossy(slice);
++    full.strip_prefix(r"\Device\NamedPipe\")
++        .filter(|v| !v.contains('\\'))
++        .map(str::to_owned)
++}
++
++fn get_pipe_security_descriptor(handle: HANDLE) -> Option<Vec<u8>> {
++    let mut owner = std::ptr::null_mut();
++    let mut group = std::ptr::null_mut();
++    let mut dacl = std::ptr::null_mut();
++    let mut sacl = std::ptr::null_mut();
++    let mut sd_ptr = std::ptr::null_mut::<std::ffi::c_void>();
++    let res = unsafe {
++        GetSecurityInfo(
++            handle,
++            6, // SE_KERNEL_OBJECT
++            DACL_SECURITY_INFORMATION,
++            &mut owner,
++            &mut group,
++            &mut dacl,
++            &mut sacl,
++            &mut sd_ptr,
++        )
++    };
++    if res != 0 || sd_ptr.is_null() {
++        return None;
++    }
++    let sd_len = unsafe { GetSecurityDescriptorLength(sd_ptr as *const _) } as usize;
++    let mut sd_bytes = vec![0u8; sd_len];
++    unsafe { std::ptr::copy_nonoverlapping(sd_ptr as *const u8, sd_bytes.as_mut_ptr(), sd_len) };
++    unsafe { LocalFree(sd_ptr as *mut _) };
++    Some(sd_bytes)
++}
++
++fn create_instance(name: &str, sd_bytes: &[u8], max_instances: u32) -> io::Result<OwnedHandle> {
++    let full_name = format!(r"\\.\pipe\{}", name);
++    let wide: Vec<u16> = full_name.encode_utf16().chain(Some(0)).collect();
++
++    let mut sa: windows_sys::Win32::Security::SECURITY_ATTRIBUTES = unsafe { std::mem::zeroed() };
++    sa.nLength = std::mem::size_of::<windows_sys::Win32::Security::SECURITY_ATTRIBUTES>() as u32;
++    sa.lpSecurityDescriptor = sd_bytes.as_ptr() as *mut _;
++    sa.bInheritHandle = 0;
++
++    let h = unsafe {
++        CreateNamedPipeW(
++            wide.as_ptr(),
++            PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
++            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
++            max_instances.min(255),
++            65536,
++            65536,
++            0,
++            &mut sa,
++        )
++    };
++    if h == INVALID_HANDLE_VALUE {
++        return Err(io::Error::last_os_error());
++    }
++
++    Ok(unsafe { OwnedHandle::from_raw_handle(h) })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::thread;
++    use windows_sys::Win32::Foundation::CloseHandle;
++
++    fn make_pipe_pair(max_inst: u32) -> (HANDLE, HANDLE) {
++        let name = format!(
++            r"\\.\pipe\gateway_test_{}_{:?}",
++            std::process::id(),
++            thread::current().id()
++        );
++        let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
++        let mut sa: windows_sys::Win32::Security::SECURITY_ATTRIBUTES = unsafe { std::mem::zeroed() };
++        sa.nLength = std::mem::size_of::<windows_sys::Win32::Security::SECURITY_ATTRIBUTES>() as u32;
++        sa.bInheritHandle = 1;
++        let server = unsafe {
++            CreateNamedPipeW(
++                wide.as_ptr(),
++                PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
++                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
++                max_inst,
++                65536,
++                65536,
++                0,
++                &mut sa,
++            )
++        };
++        assert_ne!(server, INVALID_HANDLE_VALUE, "CreateNamedPipeW failed");
++
++        let client_wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
++        let client = unsafe {
++            windows_sys::Win32::Storage::FileSystem::CreateFileW(
++                client_wide.as_ptr(),
++                windows_sys::Win32::Foundation::GENERIC_READ | windows_sys::Win32::Foundation::GENERIC_WRITE,
++                0,
++                std::ptr::null_mut(),
++                windows_sys::Win32::Storage::FileSystem::OPEN_EXISTING,
++                0,
++                std::ptr::null_mut(),
++            )
++        };
++        assert_ne!(client, INVALID_HANDLE_VALUE, "CreateFileW failed");
++
++        let connected = complete(server, |op| unsafe { ConnectNamedPipe(server, op) }).is_ok();
++        assert!(connected, "ConnectNamedPipe failed");
++
++        (server, client)
++    }
++
++    #[tokio::test]
++    async fn pipe_conn_read_write_roundtrip() {
++        let (server, client) = make_pipe_pair(1);
++        let mut listener = PipeListener::from_raw_handle(server as _).unwrap();
++
++        let client = client as usize;
++        let client_thread = thread::spawn(move || unsafe {
++            let client = client as HANDLE;
++            let mut done = 0u32;
++            let _ = unsafe {
++                WriteFile(
++                    client,
++                    b"hello".as_ptr() as *const _,
++                    5,
++                    &mut done,
++                    std::ptr::null_mut(),
++                )
++            };
++            let _ = CloseHandle(client);
++        });
++
++        let mut conn = listener.accept().await.unwrap();
++        let mut buf = [0u8; 1024];
++        let n = conn.read(&mut buf).await.unwrap();
++        assert_eq!(&buf[..n], b"hello");
++
++        client_thread.join().unwrap();
++        drop(conn);
+     }
+ }
+diff --git a/crates/aionui-app/src/commands/mod.rs b/crates/aionui-app/src/commands/mod.rs
+index 8921cf9..22f1971 100644
+--- a/crates/aionui-app/src/commands/mod.rs
++++ b/crates/aionui-app/src/commands/mod.rs
+@@ -17,6 +17,8 @@ pub(crate) mod cmd_skills;
+ pub(crate) mod cmd_team;
+ pub(crate) mod cmd_team_stdio;
+ pub(crate) mod cmd_user;
++#[cfg(windows)]
++pub(crate) mod org_bridge_relay;
+ pub(crate) mod config_capabilities;
+ pub(crate) mod gateway_listener;
+ #[cfg(windows)]
+@@ -42,4 +44,6 @@ pub(crate) use cmd_skills::run_skills;
+ pub(crate) use cmd_team::run_team;
+ pub(crate) use cmd_team_stdio::run_team_stdio;
+ pub(crate) use cmd_user::run_user;
++#[cfg(windows)]
++pub(crate) use org_bridge_relay::run_org_bridge_relay;
+ pub(crate) use error::{CliBoundaryCode, CliBoundaryError};
+diff --git a/crates/aionui-app/src/main.rs b/crates/aionui-app/src/main.rs
+index 96a50c1..ca26204 100644
+--- a/crates/aionui-app/src/main.rs
++++ b/crates/aionui-app/src/main.rs
+@@ -87,6 +87,18 @@ async fn async_main(merged_path: String, cli: Cli) -> Result<ExitCode, MainError
+         Some(Command::Skills(args)) => Ok(commands::run_skills(args).await),
+         Some(Command::AntigravityHook) => Ok(commands::run_antigravity_hook().await),
+         Some(Command::McpTeamStdio) => Ok(commands::run_team_stdio().await),
++        Some(Command::GatewayRelay(args)) => {
++            let relay = commands::org_bridge_relay::OrgBridgeRelay {
++                pipe: args.pipe,
++                profile_sid: args.profile_sid,
++                forward: args.forward,
++                parent_pid: args.parent_pid,
++            };
++            match commands::run_org_bridge_relay(relay).await {
++                Ok(()) => Ok(std::process::ExitCode::SUCCESS),
++                Err(e) => Err(MainError::Other(e.into())),
++            }
++        }
+         Some(Command::Doctor) => Ok(commands::run_doctor(&cli, &merged_path).await?),
+         Some(Command::User(ref args)) => Ok(commands::run_user(&cli, args).await?),
+         Some(Command::Secret(ref args)) => Ok(commands::run_secret(&cli, args).await?),
+diff --git a/crates/aionui-app/src/commands/org_bridge_relay.rs b/crates/aionui-app/src/commands/org_bridge_relay.rs
+new file mode 100644
+index 0000000..bbcb270
+--- /dev/null
++++ b/crates/aionui-app/src/commands/org_bridge_relay.rs
+@@ -0,0 +1,270 @@
++//! Org-bridge relay: the pipe a confined agent tree dials.
++//!
++//! The desktop's org bridge listens on loopback, which a confined agent cannot
++//! reach, and the desktop cannot host the pipe itself: a Node-created pipe
++//! carries the process default DACL, which an AppContainer client cannot match,
++//! and a live pipe object cannot be re-DACLed afterwards. This process is
++//! unconfined and does one thing - own a pipe whose DACL names a single
++//! AppContainer profile and forward every connection to the loopback bridge.
++//!
++//! Authentication stays where it is: the bridge still checks the bearer token,
++//! so a client that reaches the pipe without it gets the bridge's 403. The DACL
++//! is the outer gate - it decides which container may reach the pipe at all.
++//!
++//! One instance is created per pending connection rather than reusing a single
++//! handle through `DisconnectNamedPipe`/`ConnectNamedPipe`: reuse serializes
++//! every client behind the live one, and a reconnected handle hands the next
++//! connection a stale read error from the previous disconnect.
++
++use std::ffi::c_void;
++use std::io;
++use std::io::Write;
++use std::time::Duration;
++
++use tokio::io::copy_bidirectional;
++use tokio::net::TcpStream;
++use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
++use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
++use windows_sys::Win32::Security::Authorization::{
++    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
++};
++use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
++use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
++
++/// How often a waiting relay checks that its parent is still alive.
++const PARENT_POLL: Duration = Duration::from_millis(250);
++
++/// Everything the relay needs to serve one pipe.
++#[derive(Debug, Clone)]
++pub(crate) struct OrgBridgeRelay {
++    /// Pipe to create, e.g. `\\.\pipe\aionui-org-bridge-<pid>`.
++    pub pipe: String,
++    /// AppContainer SID allowed to connect, e.g. `S-1-15-2-...`.
++    pub profile_sid: String,
++    /// Loopback address of the org bridge, `host:port`.
++    pub forward: String,
++    /// Exit when this process exits, so the relay cannot outlive its parent.
++    pub parent_pid: Option<u32>,
++}
++
++/// Serve the pipe until the parent exits.
++pub(crate) async fn run_org_bridge_relay(relay: OrgBridgeRelay) -> io::Result<()> {
++    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "invalid relay configuration");
++    let address: std::net::SocketAddr = relay.forward.parse().map_err(|_| invalid())?;
++    let sid = relay.profile_sid.strip_prefix("S-1-15-2-").ok_or_else(invalid)?;
++    if !address.ip().is_loopback()
++        || address.port() == 0
++        || relay.parent_pid.unwrap_or(0) == 0
++        || sid.split('-').count() != 7
++        || !sid
++            .split('-')
++            .all(|v| v.parse::<u32>().is_ok_and(|n| n.to_string() == v))
++        || !relay.pipe.starts_with(r"\\.\pipe\")
++        || relay.pipe.contains('\0')
++    {
++        return Err(invalid());
++    }
++    // Windows checks both the regular and restricted parts of the token.
++    let user = process_sid(std::process::id(), false)?;
++    let sddl = format!("D:P(A;;GA;;;{user})(A;;GRGW;;;{})", relay.profile_sid);
++    let descriptor = SecurityDescriptor::from_sddl(&sddl)?;
++
++    let mut server = create_instance(&relay.pipe, descriptor.as_ptr(), true)?;
++    println!("AIONCORE_ORG_RELAY_LISTENING {}", relay.pipe);
++    let _ = io::stdout().flush();
++    tracing::info!(pipe = %relay.pipe, forward = %relay.forward, "org-bridge relay listening");
++
++    loop {
++        if let Some(pid) = relay.parent_pid {
++            if !process_alive(pid) {
++                tracing::info!("parent process exited; org-bridge relay stopping");
++                return Ok(());
++            }
++        }
++
++        if !wait_for_client(&server, relay.parent_pid).await? {
++            return Ok(());
++        }
++        let next = create_instance(&relay.pipe, descriptor.as_ptr(), false)?;
++
++        let mut pid = 0;
++        use std::os::windows::io::AsRawHandle;
++        // A normal desktop process can match the user ACE. Never forward it.
++        if unsafe { windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId(server.as_raw_handle(), &mut pid) }
++            == 0
++            || process_sid(pid, true).as_ref().ok() != Some(&relay.profile_sid)
++        {
++            tracing::warn!("rejected relay client profile");
++            server = next;
++            continue;
++        }
++        let forward = address.to_string();
++        tokio::spawn(async move {
++            if let Err(error) = forward_connection(server, &forward).await {
++                // A client that hangs up mid-request is ordinary; the bridge being
++                // down is not, but either way this connection is over and the next
++                // client gets a fresh instance.
++                tracing::debug!(%error, "org-bridge relay connection ended");
++            }
++        });
++        server = next;
++    }
++}
++
++/// Wait for a client, staying responsive to the parent's exit.
++async fn wait_for_client(server: &NamedPipeServer, parent_pid: Option<u32>) -> io::Result<bool> {
++    let Some(pid) = parent_pid else {
++        return server.connect().await.map(|_| true);
++    };
++    loop {
++        match tokio::time::timeout(PARENT_POLL, server.connect()).await {
++            Ok(result) => return result.map(|_| true),
++            Err(_elapsed) => {
++                if !process_alive(pid) {
++                    tracing::info!("parent process exited; org-bridge relay stopping");
++                    return Ok(false);
++                }
++            }
++        }
++    }
++}
++
++/// Bridge one pipe client to the loopback org bridge.
++///
++/// A failed connect closes the pipe instead of retrying: the confined child has
++/// no fallback channel, so it must see a hard failure rather than a hang.
++async fn forward_connection(pipe: NamedPipeServer, forward: &str) -> io::Result<()> {
++    let mut pipe = pipe;
++    let mut bridge = TcpStream::connect(forward).await?;
++    copy_bidirectional(&mut pipe, &mut bridge).await?;
++    Ok(())
++}
++
++/// Create one pipe instance carrying the profile DACL.
++fn create_instance(name: &str, descriptor: *mut c_void, first: bool) -> io::Result<NamedPipeServer> {
++    let mut attributes = SECURITY_ATTRIBUTES {
++        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
++        lpSecurityDescriptor: descriptor,
++        bInheritHandle: 0,
++    };
++    // SAFETY: `attributes` points at a live security descriptor for the duration
++    // of the call, and the pipe object copies what it needs from it.
++    unsafe {
++        ServerOptions::new()
++            .first_pipe_instance(first)
++            .reject_remote_clients(true)
++            .create_with_security_attributes_raw(name, &mut attributes as *mut _ as *mut c_void)
++    }
++}
++
++/// Is the process still running?
++fn process_alive(pid: u32) -> bool {
++    // SAFETY: the handle is closed on every path, and the zero-timeout wait only
++    // queries state.
++    unsafe {
++        let handle: HANDLE = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
++        if handle.is_null() {
++            return false;
++        }
++        let state = WaitForSingleObject(handle, 0);
++        CloseHandle(handle);
++        state == windows_sys::Win32::Foundation::WAIT_TIMEOUT
++    }
++}
++
++/// A security descriptor parsed from SDDL, released on drop.
++struct SecurityDescriptor {
++    ptr: *mut c_void,
++}
++
++impl SecurityDescriptor {
++    fn from_sddl(sddl: &str) -> io::Result<Self> {
++        let wide: Vec<u16> = sddl.encode_utf16().chain(std::iter::once(0)).collect();
++        let mut ptr: *mut c_void = std::ptr::null_mut();
++        // SAFETY: `wide` is a NUL-terminated UTF-16 string we own, and the call
++        // writes a freshly allocated descriptor into `ptr` on success.
++        let ok = unsafe {
++            ConvertStringSecurityDescriptorToSecurityDescriptorW(
++                wide.as_ptr(),
++                SDDL_REVISION_1,
++                &mut ptr,
++                std::ptr::null_mut(),
++            )
++        };
++        if ok == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        Ok(Self { ptr })
++    }
++
++    fn as_ptr(&self) -> *mut c_void {
++        self.ptr
++    }
++}
++
++impl Drop for SecurityDescriptor {
++    fn drop(&mut self) {
++        // The conversion allocates with LocalAlloc, so LocalFree is the pairing
++        // free; anything else corrupts the heap.
++        // SAFETY: `ptr` came from the conversion above and is freed exactly once.
++        unsafe {
++            LocalFree(self.ptr);
++        }
++    }
++}
++
++/// Read the user or package SID from a process token. An absent SID is a denial.
++fn process_sid(pid: u32, package: bool) -> io::Result<String> {
++    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
++    use windows_sys::Win32::Security::{
++        Authorization::ConvertSidToStringSidW, GetTokenInformation, TOKEN_APPCONTAINER_INFORMATION, TOKEN_QUERY,
++        TOKEN_USER, TokenAppContainerSid, TokenUser,
++    };
++    use windows_sys::Win32::System::Threading::{OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
++    // SAFETY: handles are owned on success. The aligned token buffer remains
++    // alive through SID conversion, and LocalFree releases the returned string.
++    unsafe {
++        let raw = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
++        if raw.is_null() {
++            return Err(io::Error::last_os_error());
++        }
++        let process = OwnedHandle::from_raw_handle(raw);
++        let mut raw = std::ptr::null_mut();
++        if OpenProcessToken(process.as_raw_handle(), TOKEN_QUERY, &mut raw) == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        let token = OwnedHandle::from_raw_handle(raw);
++        let mut buf = [0usize; 64];
++        let mut size = 0;
++        let class = if package { TokenAppContainerSid } else { TokenUser };
++        if GetTokenInformation(
++            token.as_raw_handle(),
++            class,
++            buf.as_mut_ptr().cast(),
++            std::mem::size_of_val(&buf) as u32,
++            &mut size,
++        ) == 0
++        {
++            return Err(io::Error::last_os_error());
++        }
++        let sid = if package {
++            (*buf.as_ptr().cast::<TOKEN_APPCONTAINER_INFORMATION>()).TokenAppContainer
++        } else {
++            (*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid
++        };
++        if sid.is_null() {
++            return Err(io::ErrorKind::PermissionDenied.into());
++        }
++        let mut wide = std::ptr::null_mut();
++        if ConvertSidToStringSidW(sid, &mut wide) == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        let mut len = 0;
++        while *wide.add(len) != 0 {
++            len += 1;
++        }
++        let value = String::from_utf16_lossy(std::slice::from_raw_parts(wide, len));
++        LocalFree(wide.cast());
++        Ok(value)
++    }
++}

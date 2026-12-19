@@ -241,7 +241,7 @@ export async function startDesktopWebUI(opts: {
     throw new Error('[WebUI] Cannot start: aioncore is not running (globalThis.__backendPort unset)');
   }
 
-  const orgRemoteHandle = await startOrgRemoteServer();
+  const orgRemoteHandle = await startOrgRemoteServer({ backendPort });
   let handle: WebHostHandle;
   try {
     handle = await startWebHost({

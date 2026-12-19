@@ -35,7 +35,7 @@ const AddModelModal = ModalHOC<{ data?: IProvider; model?: string; onSubmit: (mo
       const fetchedModels = Array.isArray(modelList) ? modelList : modelList?.models || [];
       if (!fetchedModels || !data?.models) return fetchedModels;
       return fetchedModels.map((item) => {
-        return { ...item, disabled: data.models.includes(item.value) };
+        return Object.assign(item, { disabled: data.models.includes(item.value) });
       });
     }, [modelList, data?.models]);
 

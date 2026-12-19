@@ -4,23 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Button,
-  Card,
-  DatePicker,
-  Empty,
-  Input,
-  Modal,
-  Radio,
-  Select,
-  Spin,
-  Table,
-  Tag,
-  Tabs,
-  Tooltip,
-} from '@arco-design/web-react';
-import { Attention, Calendar, CheckOne, PlayOne, Refresh, ArrowRight, Lock } from '@icon-park/react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Button, Card, DatePicker, Empty, Input, Select, Table, Tag, Tabs, Tooltip } from '@arco-design/web-react';
+import { Attention, Calendar, PlayOne, Refresh, ArrowRight, Lock } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
@@ -30,7 +16,7 @@ import { OrgEmptyState } from '@/renderer/components/org-states';
 import { computeNextCronRunAt, isCronJobDue } from '@/common/org/orgCronRules';
 import { findDueRecurringTasks } from '@/common/org/orgTaskRules';
 import type { OrgCronJob, OrgTeamNode } from '@/types/organization';
-import type { OrgTask, OrgTaskFilter, OrgTaskStatus } from '@/types/orgTasks';
+import type { OrgTask } from '@/types/orgTasks';
 import styles from './AutomationDashboard.module.css';
 
 const { Option } = Select;
@@ -124,14 +110,6 @@ function formatTime(ts: number): string {
   }
 }
 
-function formatDate(ts: number): string {
-  try {
-    return new Date(ts).toLocaleDateString();
-  } catch {
-    return '-';
-  }
-}
-
 function formatDateTime(ts: number): string {
   try {
     return new Date(ts).toLocaleString();
@@ -151,7 +129,7 @@ function getStatusLabel(status: string): string {
 export const AutomationDashboard: React.FC = () => {
   const { t } = useTranslation();
   const { hierarchy, cronJobs } = useOrgStore();
-  const { tasks, allTasks, loadingTasks, loadingAllTasks } = useOrgTasksStore();
+  const { allTasks } = useOrgTasksStore();
 
   const [activeTab, setActiveTab] = useState<'today' | 'upcoming' | 'history' | 'schedules'>('today');
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
@@ -162,7 +140,6 @@ export const AutomationDashboard: React.FC = () => {
     status: '',
   });
   const [showScheduleManager, setShowScheduleManager] = useState(false);
-  const [timelineData, setTimelineData] = useState<TimelineOccurrence[]>([]);
   const [summary, setSummary] = useState<ScheduleSummary>({
     total: 0,
     completed: 0,
@@ -321,7 +298,6 @@ export const AutomationDashboard: React.FC = () => {
 
   // Compute summary
   useEffect(() => {
-    const now = Date.now();
     const date = new Date(selectedDate);
     const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
     const dayEnd = dayStart + 24 * 60 * 60 * 1000 - 1;
@@ -423,7 +399,7 @@ export const AutomationDashboard: React.FC = () => {
     setFilters({ departmentId: '', teamId: '', projectId: '', status: '' });
   };
 
-  const handleRunNow = async (jobId: string) => {
+  const handleRunNow = async (_jobId: string) => {
     // Trigger manual run via OrgCronJobManager or IPC
     // This would call the existing run now action
   };
@@ -640,7 +616,7 @@ export const AutomationDashboard: React.FC = () => {
             tasks={allTasks}
             targetPaths={targetPaths}
             onRunNow={handleRunNow}
-            onEdit={(job) => setShowScheduleManager(true)}
+            onEdit={() => setShowScheduleManager(true)}
           />
         </Tabs.TabPane>
       </Tabs>
@@ -658,7 +634,7 @@ const TimelineView: React.FC<{
   targetPaths: Map<string, string>;
   onRunNow: (jobId: string) => void;
   isToday: boolean;
-}> = ({ occurrences, selectedDate, targetPaths, onRunNow, isToday }) => {
+}> = ({ occurrences, selectedDate, onRunNow, isToday }) => {
   const { t } = useTranslation();
   const now = Date.now();
   const dayStart = new Date(selectedDate).setHours(0, 0, 0, 0);
@@ -1090,7 +1066,7 @@ const SchedulesView: React.FC<{
       title: t('automation.column.actions', { defaultValue: 'Actions' }),
       dataIndex: 'actions',
       width: 200,
-      render: (_: unknown, record: OrgTask) => (
+      render: (_: unknown, _record: OrgTask) => (
         <div className={styles.tableActions}>
           <Button type='text' size='small' onClick={() => {}}>
             {t('automation.viewTask', { defaultValue: 'View Task' })}

@@ -131,17 +131,12 @@ const CanvasInner: React.FC = () => {
     setHoveredCanonicalAgentId,
     selectedCanonicalAgentId,
     setSelectedCanonicalAgentId,
-    selectedDepartmentId,
-    selectedTeamId,
-    selectedProjectId,
     focusedNodeId,
     setSelectedDepartment,
     setSelectedTeam,
     setSelectedProject,
     clearOrgSelection,
     addDepartment,
-    updateDepartment,
-    updateTeamNode,
     projects,
     members,
     nodeStatuses,
@@ -303,15 +298,6 @@ const CanvasInner: React.FC = () => {
       const next = new Set(prev);
       if (next.has(deptId)) next.delete(deptId);
       else next.add(deptId);
-      return next;
-    });
-  }, []);
-
-  const handleToggleTeamMembers = useCallback((teamId: string) => {
-    setCollapsedTeamMemberIds((previous) => {
-      const next = new Set(previous);
-      if (next.has(teamId)) next.delete(teamId);
-      else next.add(teamId);
       return next;
     });
   }, []);

@@ -11,5 +11,11 @@ export interface ISqliteDriver {
   exec(sql: string): void;
   pragma(sql: string, options?: { simple?: boolean }): unknown;
   transaction<T>(fn: (...args: unknown[]) => T): (...args: unknown[]) => T;
+  /** Begin a manual transaction (supports async operations) */
+  beginTransaction(): void;
+  /** Commit a manual transaction */
+  commitTransaction(): void;
+  /** Rollback a manual transaction */
+  rollbackTransaction(): void;
   close(): void;
 }

@@ -1628,5 +1628,17 @@
     "tabLabel": "Rules",
     "title": "Remembered Approval Rules",
     "tool": "Tool"
-  }
+  },
+  "extensionsTitle": "拡張機能",
+  "extensionsEmpty": "拡張機能が読み込まれていません。",
+  "extensionPermissionNotGranted": "未許可",
+  "extensionPermission": {
+    "safe": "安全",
+    "moderate": "中程度",
+    "dangerous": "危険"
+  },
+  "extensionPermissionChanges": "Permission changes since last refresh",
+  "extensionPermissionGranted": "granted",
+  "extensionPermissionRevoked": "revoked",
+  "extensionPermissionRemoved": "removed"
 }

@@ -79,6 +79,19 @@ describe('OrgRunManager', () => {
     expect(await mgr.getRun('nope')).toBeNull();
   });
 
+  it('lists failed runs ahead of completed runs', async () => {
+    await mgr.startRun({ runId: 'failed', directiveId: 'd1', directive: 'x', depth: 0, idempotencyKey: 'k1' });
+    await mgr.completeRun('failed', 'failed');
+    await mgr.startRun({ runId: 'done', directiveId: 'd2', directive: 'y', depth: 0, idempotencyKey: 'k2' });
+    await mgr.completeRun('done', 'completed');
+
+    expect((await mgr.listRuns()).map(({ runId }) => runId)).toEqual(['failed', 'done']);
+  });
+
+  it('lists no runs in an empty database', async () => {
+    expect(await mgr.listRuns()).toEqual([]);
+  });
+
   it('listRunningRuns returns only running runs', async () => {
     await mgr.startRun({ runId: 'run-1', directiveId: 'd1', directive: 'x', depth: 0, idempotencyKey: 'k1' });
     await mgr.startRun({ runId: 'run-2', directiveId: 'd2', directive: 'y', depth: 0, idempotencyKey: 'k2' });

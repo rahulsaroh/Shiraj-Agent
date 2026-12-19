@@ -21,8 +21,8 @@ const os = require('os');
 const path = require('path');
 const { verifyBundledAioncoreResources } = require('./verify-bundled-aioncore-resources');
 
-const GITHUB_OWNER = 'iOfficeAI';
-const GITHUB_REPO = 'AionCore';
+const GITHUB_OWNER = (process.env.AIONUI_BACKEND_OWNER || 'iOfficeAI').trim();
+const GITHUB_REPO = (process.env.AIONUI_BACKEND_REPO || 'AionCore').trim();
 
 const ACTIONS_ARTIFACT_TARGETS = {
   'darwin-arm64': {
@@ -327,13 +327,15 @@ function downloadFileWithAuth(url, outputPath) {
     // curl may be unavailable in some local environments; try gh before failing.
   }
 
-  execFileSync('gh', ['api', url, '--output', outputPath], {
+  const out = execFileSync('gh', ['api', url], {
     timeout: 120000,
     env: {
       ...process.env,
       GH_TOKEN: token || process.env.GH_TOKEN,
     },
+    maxBuffer: 128 * 1024 * 1024,
   });
+  fs.writeFileSync(outputPath, out);
 }
 
 function listActionsArtifacts(runId) {
@@ -475,6 +477,11 @@ function prepareAioncore(options) {
   removeDirectorySafe(targetDir);
   ensureDirectory(targetDir);
 
+  let sourcePath = null;
+  let sourceType = 'none';
+  let sourceDetail = {};
+  let tempDir = null;
+
   const localBundleDir = (process.env.AIONUI_BACKEND_LOCAL_BUNDLE_DIR || '').trim();
   if (localBundleDir) {
     const resolvedLocalBundleDir = path.resolve(localBundleDir);
@@ -505,13 +512,22 @@ function prepareAioncore(options) {
     console.warn(`  Local aioncore bundle is incomplete or missing: ${resolvedLocalBundleDir}`);
   }
 
-  let sourcePath = null;
-  let sourceType = 'none';
-  let sourceDetail = {};
-  let tempDir = null;
+  // 0. Explicit local binary (highest priority — e.g. fork Manual Build artifact).
+  const explicitLocalBinary = (process.env.AIONUI_BACKEND_LOCAL_BINARY || '').trim();
+  if (explicitLocalBinary) {
+    const resolvedLocalBinary = path.resolve(explicitLocalBinary);
+    if (fs.existsSync(resolvedLocalBinary) && fs.statSync(resolvedLocalBinary).isFile()) {
+      sourcePath = resolvedLocalBinary;
+      sourceType = 'local-binary';
+      sourceDetail = { path: resolvedLocalBinary };
+      console.info(`  Using local aioncore binary: ${resolvedLocalBinary}`);
+    } else {
+      console.warn(`  Local aioncore binary not found: ${resolvedLocalBinary}`);
+    }
+  }
 
   // 1. Download from GitHub Actions artifacts when manual build run id is provided.
-  if (actionsRunId) {
+  if (!sourcePath && actionsRunId) {
     const result = downloadAndExtractActionsArtifact(platform, arch, actionsRunId);
     sourcePath = result.binaryPath;
     tempDir = result.tempDir;

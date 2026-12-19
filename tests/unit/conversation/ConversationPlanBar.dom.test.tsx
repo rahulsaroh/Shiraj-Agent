@@ -3,9 +3,8 @@
  * Copyright 2025 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
  *
- * The plan bar is a LIVE progress view, not history. It must render only while
- * the plan's own turn is still running — a finished turn's "all completed"
- * checklist lingering over the next turn is the failure mode this guards.
+ * The latest plan remains available after a turn ends. A new turn must not
+ * display an older plan in place of its own progress.
  */
 
 import React from 'react';
@@ -73,9 +72,9 @@ describe('ConversationPlanBar', () => {
     expect(screen.getByText('conversation.planBar.progress:1/3')).toBeTruthy();
   });
 
-  it('renders nothing once the turn has ended', () => {
-    const { container } = setup({ plan: plan('turn-id-1'), isProcessing: false, activeTurnId: null });
-    expect(container.innerHTML).toBe('');
+  it('keeps the latest persisted plan visible after the turn ends', () => {
+    setup({ plan: plan('turn-id-1'), isProcessing: false, activeTurnId: null });
+    expect(screen.getByTestId('conversation-plan-bar')).toBeTruthy();
   });
 
   it('renders nothing for a plan belonging to a previous turn', () => {
@@ -83,9 +82,9 @@ describe('ConversationPlanBar', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('falls back to the isProcessing check when the plan carries no turn_id', () => {
-    setup({ plan: plan(undefined), isProcessing: true, activeTurnId: 'turn-id-1' });
-    expect(screen.getByText('conversation.planBar.title')).toBeTruthy();
+  it('hides an unscoped legacy plan while another turn is running', () => {
+    const { container } = setup({ plan: plan(undefined), isProcessing: true, activeTurnId: 'turn-id-1' });
+    expect(container.innerHTML).toBe('');
   });
 
   it('renders nothing when there is no plan at all', () => {

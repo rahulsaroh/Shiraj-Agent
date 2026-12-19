@@ -18,7 +18,6 @@ import {
   resetOrgRunManager,
   resumeRun,
   setOrgRunManagerForTests,
-  type OrgEngineResult,
 } from '../../../packages/desktop/src/process/services/org/orgExecutionEngine';
 import { OrgRunManager } from '../../../packages/desktop/src/process/services/org/orgRunManager';
 import { createInMemoryTestDb, createTestDatabase } from '../pipeline/testDbHelper';
@@ -26,6 +25,8 @@ import { canResumeOrgDirective, runOrgDirectiveStep } from '@/process/services/o
 import { orgRunManager } from '@/process/services/org/orgRunManager';
 import { orgStorageService } from '@/process/services/org/orgStorageService';
 import * as orgScope from '@/process/services/org/orgScope';
+import { MIGRATIONS_V49 } from '@process/services/database/migrations/migrationsV49';
+import { RUN_TOKEN_BUDGET_KEY } from '@process/services/org/orgTokenBudget';
 import { onOrgEvent } from '@/process/services/org/orgEventBus';
 
 vi.mock('../../../packages/desktop/src/process/services/org/orgSessionMcp', () => ({
@@ -55,9 +56,14 @@ describe('OrgExecutionEngine', () => {
   beforeEach(() => {
     resetOrgRunManager();
     setOrgRunManagerForTests(newManager());
+    // Dispatch reads the run's token budget from storage before the model call.
+    // These tests run without persisted state, so serve an empty catalog: no
+    // configured limit means the budget check has nothing to refuse.
+    vi.spyOn(orgStorageService, 'getDriver').mockResolvedValue(createInMemoryTestDb());
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     resetOrgRunManager();
   });
 
@@ -529,6 +535,8 @@ describe('OrgExecutionEngine', () => {
       vi.stubGlobal('WebSocket', CoreSocket);
       vi.stubGlobal('__backendPort', 13400);
       const request = vi.spyOn(globalThis, 'fetch');
+      const previousSessionId = probeStatus === 404 ? 'missing-session' : 'conversation-1';
+      const previousOffer = 'Project Head: Say flip 2 to switch both remaining slots to Haiku.';
       let createCalls = 0;
       let dispatchCalls = 0;
       request.mockImplementation(async (input, init) => {
@@ -557,12 +565,16 @@ describe('OrgExecutionEngine', () => {
           if (assistantId) expect(body.extra.current_model_id).toBe(modelId);
           return Response.json({ data: { id: 'conversation-1' } });
         }
-        if (method === 'GET' && url.endsWith('/api/conversations/conversation-1') && probeStatus) {
+        if (method === 'GET' && url.endsWith(`/api/conversations/${previousSessionId}`) && probeStatus) {
           return Response.json({}, { status: probeStatus });
         }
         if (method === 'POST' && url.includes('/messages')) {
           expect(url).toContain('/api/conversations/conversation-1/messages');
-          expect(String(init?.body).includes('Earlier messages from this chat')).toBe(!resumed && probeStatus !== 500);
+          const body = String(init?.body);
+          const replaysHistory = !resumed && probeStatus !== 500;
+          expect(body.includes(previousOffer)).toBe(replaysHistory);
+          if (probeStatus === 404)
+            expect(body).toMatch(/Say flip 2 to switch both remaining slots to Haiku\.[\s\S]*flip 2/);
           expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
             status: 'running',
             resultPayload: expect.stringContaining('"stage":"dispatching"'),
@@ -589,11 +601,11 @@ describe('OrgExecutionEngine', () => {
             runId: 'bound-project',
             projectId: 'project-1',
             assistantId,
-            backendConversationId: probeStatus ? 'conversation-1' : undefined,
-            historyFallback: 'Project Head: say flip 2',
+            backendConversationId: probeStatus ? previousSessionId : undefined,
+            historyFallback: previousOffer,
             assistantModel: modelId ? { modelId } : undefined,
             assistantThoughtLevel: thoughtLevel,
-            directive: 'Analyze',
+            directive: probeStatus === 404 ? 'flip 2' : 'Analyze',
             depth: 0,
             signal: new AbortController().signal,
           })
@@ -617,6 +629,113 @@ describe('OrgExecutionEngine', () => {
       }
     }
   );
+
+  it('refuses to dispatch a run that has spent exactly its configured token budget', async () => {
+    const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue(null);
+    const updateRun = vi.spyOn(orgRunManager, 'updateRun').mockResolvedValue(true);
+    const projects = vi.spyOn(orgStorageService, 'getProjects').mockResolvedValue([
+      {
+        id: 'project-1',
+        name: 'Project',
+        departmentId: 'dept-1',
+        teamIds: [],
+        workspacePath: '/workspace/project',
+        leadAssistantId: 'project-assistant',
+        status: 'active',
+      },
+    ]);
+    const member = (id: string, role: string) =>
+      ({
+        id,
+        canonicalAgentId: id,
+        name: id,
+        role,
+        assignedTeamIds: [],
+        lastActiveAt: null,
+        status: 'idle',
+        workspacePath: null,
+      }) as never;
+    const bundle = vi.spyOn(orgStorageService, 'getFullBundle').mockResolvedValue({
+      hierarchy: {
+        rootCeo: {
+          id: 'root-ceo',
+          name: 'Root CEO',
+          parentId: null,
+          ceoAgent: member('root-ceo', 'ceo'),
+          lastActiveAt: null,
+          status: 'idle',
+          workspacePath: '/workspace',
+        },
+        departments: [
+          {
+            id: 'dept-1',
+            name: 'Dept',
+            parentDepartmentId: null,
+            departmentCeoAgent: member('dept-head', 'department_head'),
+            teams: [],
+            linkedProjects: [],
+            lastActiveAt: null,
+            status: 'idle',
+          },
+        ],
+        lastUpdated: 1,
+      },
+      projects: [
+        {
+          id: 'project-1',
+          name: 'Project',
+          departmentId: 'dept-1',
+          teamIds: [],
+          workspacePath: '/workspace/project',
+          leadAssistantId: 'project-assistant',
+          status: 'active',
+        },
+      ],
+    } as never);
+    const members = vi.spyOn(orgStorageService, 'getMembers').mockResolvedValue([]);
+    const scope = vi.spyOn(orgScope, 'resolveEffectiveScope').mockResolvedValue('/workspace/project');
+    // Disposable catalog with exactly one run budget of 1000 tokens and a
+    // matching (run, turn) that already spent precisely that many.
+    const driver = createInMemoryTestDb();
+    for (const migration of MIGRATIONS_V49) migration.up(driver);
+    driver
+      .prepare('INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)')
+      .run(RUN_TOKEN_BUDGET_KEY, '1000', 1);
+    driver
+      .prepare(
+        'INSERT INTO org_run_token_usage (run_id, turn_id, input_tokens, output_tokens, recorded_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .run('exhausted-run', 'turn-1', 640, 360, 1);
+    vi.mocked(orgStorageService.getDriver).mockResolvedValue(driver);
+    const CoreSocket = vi.fn();
+    vi.stubGlobal('WebSocket', CoreSocket);
+    vi.stubGlobal('__backendPort', 13400);
+    const request = vi.spyOn(globalThis, 'fetch');
+    try {
+      await expect(
+        runOrgDirectiveStep({
+          runId: 'exhausted-run',
+          projectId: 'project-1',
+          directive: 'Analyze',
+          depth: 0,
+          signal: new AbortController().signal,
+        })
+      ).rejects.toThrow(
+        'Organization run exhausted-run has spent 1000 of its 1000-token budget; refusing the next model call.'
+      );
+      expect(request).not.toHaveBeenCalled();
+      expect(CoreSocket).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      getRun.mockRestore();
+      updateRun.mockRestore();
+      projects.mockRestore();
+      bundle.mockRestore();
+      members.mockRestore();
+      scope.mockRestore();
+      request.mockRestore();
+    }
+  });
 
   it('recovers a SQLite run after its process dies and calls its resumed step once', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'org-crash-resume-'));
@@ -707,6 +826,42 @@ describe('OrgExecutionEngine', () => {
     });
   });
 
+  it('carries the bounded worker identity from the spawn into runStep', async () => {
+    const runStep = vi.fn().mockResolvedValue({ success: true, summary: 'done' });
+    const result = await executeDirective(ctx({ idempotencyKey: 'key-worker', runStep, workerProfile: 'worker' }));
+
+    expect(result.success).toBe(true);
+    expect(runStep).toHaveBeenCalledWith(expect.objectContaining({ workerProfile: 'worker' }));
+  });
+
+  it('restores the bounded worker identity when resuming a child directive', async () => {
+    const runStep = vi.fn().mockResolvedValue({ success: true, summary: 'resumed worker' });
+    const mgr = new OrgRunManager(createInMemoryTestDb());
+    setOrgRunManagerForTests(mgr);
+    const runId = 'run-key-worker-resume';
+    await mgr.createDirective({
+      directiveId: 'key-worker-resume',
+      fromNodeId: 'a',
+      toNodeId: 'b',
+      directive: 'resume a worker',
+      depth: 1,
+      parentDirectiveId: 'key-parent',
+    });
+    await mgr.startRun({
+      runId,
+      directiveId: 'key-worker-resume',
+      directive: 'resume a worker',
+      depth: 1,
+      idempotencyKey: 'key-worker-resume',
+    });
+    await mgr.updateRun(runId, { status: 'interrupted' });
+
+    const result = await resumeRun(runId, runStep);
+
+    expect(result).toMatchObject({ success: true, status: 'completed' });
+    expect(runStep).toHaveBeenCalledWith(expect.objectContaining({ workerProfile: 'worker' }));
+  });
+
   it('aborts the active executor and persists cancellation for duplicate delivery', async () => {
     const manager = newManager();
     setOrgRunManagerForTests(manager);
@@ -781,6 +936,54 @@ describe('OrgExecutionEngine', () => {
     await executeDirective(input);
     await expect(executeDirective({ ...input, toNodeId: 'different-target' })).rejects.toThrow('different work');
     expect(runStep).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores a persisted team run for a replay and still refuses stated disagreements', async () => {
+    const manager = newManager();
+    setOrgRunManagerForTests(manager);
+    const directive = 'Write the revenue runbook';
+    const persisted = {
+      fromNodeId: 'root-ceo',
+      toNodeId: 'team-1',
+      teamId: 'team-1',
+      targetType: 'team_lead' as const,
+      targetId: 'head-1',
+      directive,
+      depth: 1,
+    };
+    await manager.createDirective({
+      directiveId: 'key-persisted',
+      fromNodeId: persisted.fromNodeId,
+      toNodeId: persisted.toNodeId,
+      directive,
+      depth: persisted.depth,
+      targetType: persisted.targetType,
+      targetId: persisted.targetId,
+    });
+    await manager.startRun({
+      runId: 'run-key-persisted',
+      directiveId: 'key-persisted',
+      directive,
+      targetNodeId: persisted.toNodeId,
+      teamId: persisted.teamId,
+      depth: persisted.depth,
+      idempotencyKey: 'key-persisted',
+    });
+    const runStep = vi.fn().mockResolvedValue({ success: true, summary: 'unreachable' });
+    const replay = { ...persisted, idempotencyKey: 'key-persisted', runStep };
+
+    // Team dispatch always states its target, and the stored target is the one
+    // it states: the replay is the stored work, so it is restored, not refused.
+    await expect(executeDirective(ctx(replay))).resolves.toMatchObject({
+      status: 'running',
+      summary: 'Existing directive state restored.',
+    });
+    // A stated disagreement still collides.
+    await expect(executeDirective(ctx({ ...replay, targetId: 'head-2' }))).rejects.toThrow('different work');
+    await expect(executeDirective(ctx({ ...replay, directive: 'Publish the pricing page' }))).rejects.toThrow(
+      'different work'
+    );
+    expect(runStep).not.toHaveBeenCalled();
   });
 
   it('records a failed run when runStep throws', async () => {

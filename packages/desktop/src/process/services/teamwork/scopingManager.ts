@@ -22,10 +22,10 @@ import type {
   SubmitTeamInterviewAnswersResponse,
   TeamMilestone,
   TeamScopingState,
-  TeamworkPlan,
 } from '@/common/types/teamwork';
 import { verifyMilestoneDiff } from './auditorRole';
 import { knowledgeRepoService } from '../knowledgeRepo/knowledgeRepoService';
+import { orgTaskService, type CreateOrgTaskInput } from '../org/orgTaskService';
 
 export type TeamScopingStatusListener = (event: ITeamScopingStatusChangedEvent) => void;
 
@@ -324,6 +324,65 @@ export class TeamScopingManager {
     void this.persistState(state);
   }
 
+  /** Deterministic ids make re-approval after a partial failure idempotent. */
+  private planTaskInputs(state: TeamScopingState): CreateOrgTaskInput[] {
+    const milestones = state.plan?.milestones ?? [];
+    return milestones
+      .map((milestone, index) => {
+        const subtaskIds = (milestone.subtasks ?? []).map(
+          (subtask) => `${state.teamId}:m:${milestone.id}:s:${subtask.id}`
+        );
+        const inputs: CreateOrgTaskInput[] = [];
+        if (milestone.subtasks?.length) {
+          for (const subtask of milestone.subtasks) {
+            inputs.push({
+              id: `${state.teamId}:m:${milestone.id}:s:${subtask.id}`,
+              title: subtask.title,
+              description: milestone.description,
+              teamId: state.teamId,
+              milestoneId: milestone.id,
+              status: 'in_progress',
+              acceptanceCriteria: milestone.criteria.join('\n'),
+              dependsOnTaskIds: inputs.length ? [inputs[inputs.length - 1].id!] : [],
+              actorKind: 'system',
+            });
+          }
+          inputs.push({
+            id: `${state.teamId}:m:${milestone.id}`,
+            title: milestone.title,
+            description: milestone.description,
+            teamId: state.teamId,
+            milestoneId: milestone.id,
+            status: 'planned',
+            acceptanceCriteria: milestone.criteria.join('\n'),
+            dependsOnTaskIds: subtaskIds,
+            actorKind: 'system',
+          });
+        } else {
+          inputs.push({
+            id: `${state.teamId}:m:${milestone.id}`,
+            title: milestone.title,
+            description: milestone.description,
+            teamId: state.teamId,
+            milestoneId: milestone.id,
+            status: 'planned',
+            acceptanceCriteria: milestone.criteria.join('\n'),
+            dependsOnTaskIds: index ? [`${state.teamId}:m:${milestones[index - 1].id}`] : [],
+            actorKind: 'system',
+          });
+        }
+        return inputs;
+      })
+      .flatMap((inputs) => inputs);
+  }
+
+  private async persistPlanTasks(state: TeamScopingState): Promise<void> {
+    for (const input of this.planTaskInputs(state)) {
+      const existing = await orgTaskService.getTask(input.id).catch((): null => null);
+      if (!existing) await orgTaskService.createTask(input);
+    }
+  }
+
   private async persistState(state: TeamScopingState): Promise<void> {
     if (!state.workspace) return;
     try {
@@ -439,6 +498,16 @@ export class TeamScopingManager {
           console.warn('[TeamScopingManager] Failed updating PROJECT_PLAN.md:', err);
         }
       }
+    }
+
+    try {
+      await this.persistPlanTasks(state);
+    } catch (err) {
+      return {
+        success: false,
+        state,
+        error: err instanceof Error ? err.message : 'Failed to persist approved plan tasks.',
+      };
     }
 
     state.status = 'executing';

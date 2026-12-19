@@ -89,6 +89,15 @@ export function createTestDatabase(filename: string): ISqliteDriver {
         }
       };
     },
+    beginTransaction(): void {
+      db.exec('BEGIN');
+    },
+    commitTransaction(): void {
+      db.exec('COMMIT');
+    },
+    rollbackTransaction(): void {
+      db.exec('ROLLBACK');
+    },
     close(): void {
       db.close();
     },

@@ -7,6 +7,7 @@
 import { ipcMain } from 'electron';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('orgExecutionBridge');
+import { projectOrgRun, sortRunsForInbox } from '@/common/types/run/durableRun';
 import { bridge } from '@/common/platform/bridge';
 import type { OrgEngineContext } from '../services/org/orgExecutionEngine';
 import {
@@ -21,17 +22,63 @@ import {
   resolveOrgDirectivePermission,
   runOrgDirectiveStep,
 } from '../services/org/orgExecutionService';
+import { registerOrgRunNotifications } from '../services/org/orgRunNotificationService';
 import { startOrgMainScheduler } from '../services/org/orgMainScheduler';
 import { executeOrgStateTool, triggerReadyDependentTasksInMain } from '../services/org/orgStateToolExecutor';
 import { orgRunManager } from '../services/org/orgRunManager';
+import { getPendingOrgPermissionsByRun } from '../services/org/orgPermissionBroker';
+import { orgTaskService } from '../services/org/orgTaskService';
+import { getTeamScopingManager } from '../services/teamwork/scopingManager';
+import { orgFolderGrantService } from '../services/org/orgFolderGrantService';
+import type { FolderGrantInput } from '@/common/types/run/folderGrant';
 import { orgStorageService } from '../services/org/orgStorageService';
-import { setOrgEventBroadcast, emitOrgEvent, type OrgEvent } from '../services/org/orgEventBus';
+import { setOrgEventBroadcast, type OrgEvent } from '../services/org/orgEventBus';
 import { orgMobilePushService } from '../services/org/orgMobilePush';
 
 let registered = false;
 
 /** True once the WebSocket (mobile/WebUI) providers below have been registered. */
 let remoteProvidersRegistered = false;
+
+const APPROVED_SCOPING_STATUSES = new Set(['executing', 'auditing', 'verified']);
+
+/** Derive approved-plan milestone names per team from active scoping state or durable milestone tasks. */
+export async function resolvePlanMilestonesByTeam(teamIds: Iterable<string>): Promise<Map<string, string[]>> {
+  const byTeam = new Map<string, string[]>();
+  const scopingManager = getTeamScopingManager();
+  const missingTeamIds: string[] = [];
+  for (const teamId of teamIds) {
+    const state = scopingManager.getState(teamId);
+    if (state) {
+      if (APPROVED_SCOPING_STATUSES.has(state.status) && state.plan?.milestones?.length) {
+        const titles = state.plan.milestones.map((m) => m.title.trim()).filter(Boolean);
+        if (titles.length > 0) byTeam.set(teamId, titles);
+      }
+      continue;
+    }
+    missingTeamIds.push(teamId);
+  }
+  await Promise.all(
+    missingTeamIds.map(async (teamId) => {
+      try {
+        const { tasks } = await orgTaskService.listTasks({
+          teamId,
+          limit: -1,
+          sortBy: 'recent_activity',
+          sortDir: 'asc',
+        });
+        const titles = tasks
+          .filter((task) => Boolean(task.milestoneId) && task.id === `${teamId}:m:${task.milestoneId}`)
+          .map((task) => task.title.trim())
+          .filter(Boolean);
+        if (titles.length > 0) byTeam.set(teamId, titles);
+      } catch {
+        // Best-effort read-model enrichment; never fail org:listRuns.
+      }
+    })
+  );
+  return byTeam;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -120,6 +167,7 @@ export function registerOrgExecutionBridge(): void {
   void startupRecovery.catch((error: unknown) => logger.error('[orgExecutionBridge] Startup recovery failed:', error));
   // Automation (cron jobs + recurring tasks) runs in main, windows or not.
   startOrgMainScheduler();
+  registerOrgRunNotifications();
 
   ipcMain.handle(
     'org:generateFinalReport',
@@ -210,6 +258,7 @@ export function registerOrgExecutionBridge(): void {
     const ok = resolveOrgDirectivePermission(params.requestId, {
       allowed: params.allowed,
       optionId: typeof params.optionId === 'string' ? params.optionId : undefined,
+      channel: typeof params.channel === 'string' ? params.channel : undefined,
     });
     return { ok };
   });
@@ -277,6 +326,44 @@ export function registerOrgExecutionBridge(): void {
       }
     }
   );
+
+  ipcMain.handle('org:listFolderGrants', async (_event, projectId: unknown) => {
+    if (typeof projectId !== 'string' || !projectId) throw new Error('Folder grants require a project id');
+    return orgFolderGrantService.list(projectId);
+  });
+
+  ipcMain.handle('org:createFolderGrant', async (_event, input: unknown) => {
+    const grantInput = input as FolderGrantInput;
+    if (!grantInput || typeof grantInput.projectId !== 'string' || typeof grantInput.rootPath !== 'string') {
+      throw new Error('Invalid folder grant request');
+    }
+    return orgFolderGrantService.create({
+      projectId: grantInput.projectId,
+      rootPath: grantInput.rootPath,
+      scope: grantInput.scope === 'read' ? 'read' : 'write',
+      ttlMinutes: typeof grantInput.ttlMinutes === 'number' ? grantInput.ttlMinutes : undefined,
+    });
+  });
+
+  // org:revokeFolderGrant is handled in orgBridge.ts (supports both grant IDs and department folder paths).
+
+  ipcMain.handle('org:listRuns', async () => {
+    await startupRecovery;
+    const [rows, parents] = await Promise.all([orgRunManager.listRuns(), orgRunManager.listDirectiveParents()]);
+    const pendingByRun = getPendingOrgPermissionsByRun();
+    const teamIds = new Set(rows.map((row) => row.teamId).filter((id): id is string => Boolean(id)));
+    const planByTeam = await resolvePlanMilestonesByTeam(teamIds);
+    return sortRunsForInbox(
+      rows.map((row) =>
+        projectOrgRun({
+          ...row,
+          parentDirectiveId: parents.get(row.directiveId),
+          pendingPermission: pendingByRun.get(row.runId),
+          planSummary: row.teamId ? planByTeam.get(row.teamId) : undefined,
+        })
+      )
+    );
+  });
 
   ipcMain.handle(
     'org:getRunState',

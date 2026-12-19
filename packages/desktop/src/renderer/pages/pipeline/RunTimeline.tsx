@@ -6,11 +6,11 @@
 
 import React, { useState, useMemo } from 'react';
 import { Card, Button, Tag, Typography, Space, Timeline, Alert, Tooltip } from '@arco-design/web-react';
-import { Play, Refresh, CheckOne, CloseOne, Time, LoadingOne, FileCode, ShareTwo, Right } from '@icon-park/react';
+import { Play, Refresh, CheckOne, CloseOne, Time, LoadingOne, FileCode, Right } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
-import type { IPipelineRun, IPipelineStep, PipelineStepStatus } from '@/common/types/pipeline/pipelineTypes';
+import type { IPipelineRun, PipelineStepStatus } from '@/common/types/pipeline/pipelineTypes';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 const TimelineItem = Timeline.Item;
 
 export interface RunTimelineProps {

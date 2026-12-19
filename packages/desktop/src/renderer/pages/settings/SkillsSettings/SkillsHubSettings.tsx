@@ -206,7 +206,7 @@ const SkillsHubSettings: React.FC<SkillsHubSettingsProps> = ({ withWrapper = tru
     setLoading(true);
     try {
       const skills = await ipcBridge.fs.listAvailableSkills.invoke();
-      setAvailableSkills(skills.map((skill) => ({ ...skill, description: getSkillDescription(skill, t) })));
+      setAvailableSkills(skills.map((skill) => Object.assign(skill, { description: getSkillDescription(skill, t) })));
 
       const history = await ipcBridge.fs.listSkillImportHistory.invoke();
       setImportHistory(history as SkillImportRecord[]);

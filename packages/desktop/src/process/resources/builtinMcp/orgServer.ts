@@ -89,7 +89,7 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
 
     server.tool(
       'hire_member',
-      'Recruits a new specialist into the shared member pool and optionally assigns them to a project or team. Duplicate members (same name + role) are detected and reused instead of creating duplicates.',
+      'Recruits a new specialist into the shared member pool and optionally assigns them to a project or team. Every call creates a unique member scoped to the provided team_id — no reuse by name/role.',
       {
         name: z.string().describe('Name of the new member (e.g. "Backend Engineer", "UX Designer")'),
         role: z.string().describe('Role or specialty of the member'),
@@ -146,6 +146,92 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
       },
       async (args) => {
         const res = await callBridgeTool('update_member', args);
+        return formatToolResponse(res);
+      }
+    );
+
+    server.tool(
+      'hire_into_team',
+      "Copies one teammate into another team as a new, independent hire: own member id, own instructions, skills, model, and chat history, with the destination team's folder access. Chat history, private memory, credentials, source folder grants, imported knowledge, and the linked runtime assistant are NOT copied. Call with preview: true first to see the copy plan and warnings.",
+      {
+        source_member_id: z.string().describe('ID or exact name of the teammate to copy from'),
+        team_id: z.string().describe('Destination team ID that receives the new hire'),
+        name: z
+          .string()
+          .optional()
+          .describe('Optional display name for the new hire (defaults to "<source name> (copy)")'),
+        preview: z
+          .boolean()
+          .optional()
+          .describe(
+            'When true, returns the copy plan, destination folder access, and warnings without creating anything'
+          ),
+      },
+      async (args) => {
+        const res = await callBridgeTool('hire_into_team', args);
+        return formatToolResponse(res);
+      }
+    );
+
+    server.tool(
+      'coach_member',
+      'Applies a coaching instruction to one teammate. Guidance phrased as a lasting rule ("from now on...") is saved to that teammate\'s durable rule history and applies to every future assignment; guidance scoped to the current work ("just this once", "for this draft") is not persisted. Instructions that do not state a scope return the proposed durable rule for confirmation instead of saving.',
+      {
+        member_id: z.string().describe('ID or exact name of the teammate to coach'),
+        rule: z
+          .string()
+          .describe('The coaching instruction, e.g. "From now on, always run the test suite before reporting done."'),
+        scope: z
+          .enum(['durable', 'assignment'])
+          .optional()
+          .describe('Force the rule scope; omit to infer it from the instruction wording'),
+      },
+      async (args) => {
+        const res = await callBridgeTool('coach_member', args);
+        return formatToolResponse(res);
+      }
+    );
+
+    server.tool(
+      'rule_history',
+      'Reads and manages a teammate\'s durable coaching rules: "list" (newest first), "active", "rollback" (restore an earlier version), and "promote" (copy a rule to another teammate, recording where it came from). Also supports selective sharing with the teammate this member was hired from: "compare" (diff the source rule/skills against the hire, with review notes), "import" (apply explicitly selected source improvements, recording exact versions, provenance and rollback snapshots), and "rollback_import" (restore only what one import changed, refusing to overwrite later local edits).',
+      {
+        member_id: z
+          .string()
+          .describe(
+            'ID or exact name of the teammate whose rules are read or managed; for compare/import/rollback_import this is the hired member'
+          ),
+        action: z
+          .enum(['list', 'active', 'rollback', 'promote', 'compare', 'import', 'rollback_import'])
+          .optional()
+          .describe('Operation to perform (defaults to "list")'),
+        version: z
+          .number()
+          .optional()
+          .describe('Rule version to restore (rollback) or to copy (promote); omit on promote to use the active rule'),
+        to_member_id: z.string().optional().describe('Destination teammate for promote'),
+        source_member_id: z
+          .string()
+          .optional()
+          .describe('Source teammate for compare/import; defaults to the member this teammate was hired from'),
+        select_rule: z.boolean().optional().describe('Import the source rule (import action)'),
+        select_skills: z
+          .array(z.string())
+          .optional()
+          .describe('Names of source skills to import (import action); unselected skills stay untouched'),
+        acknowledge_local_edits: z
+          .boolean()
+          .optional()
+          .describe(
+            'Required to overwrite a detected local edit (conflicting rule or locally removed skill) during import'
+          ),
+        import_id: z
+          .string()
+          .optional()
+          .describe('Import record to roll back; defaults to the most recent import without a rollback'),
+      },
+      async (args) => {
+        const res = await callBridgeTool('rule_history', args);
         return formatToolResponse(res);
       }
     );
@@ -487,21 +573,49 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
     );
   }
 
+  if (!process.env.AIONUI_ORG_TEAM_ID) {
+    server.tool(
+      'run_shell',
+      'Runs a shell command in the assigned workspace. Call this tool to execute commands requested by the user. The app requests approval when required by policy. Returns exitCode, stdout, stderr.',
+      {
+        command: z.string().describe('Shell command to execute.'),
+        cwd: z.string().optional().describe('Working directory. Defaults to the assigned workspace root.'),
+        timeoutMs: z.number().int().min(1000).max(300000).optional().describe('Timeout in ms (1s-5min, default 60s).'),
+      },
+      async (args) => {
+        const res = await callBridgeTool('run_shell', args);
+        return formatToolResponse(res);
+      }
+    );
+  }
+
+  // Tools available to all roles (CEO, Dept Head, Project Head, Team Lead, Member)
   server.tool(
-    'run_shell',
-    'Runs a shell command in the assigned workspace. Call this tool to execute commands requested by the user. The app requests approval when required by policy. Returns exitCode, stdout, stderr.',
-    {
-      command: z.string().describe('Shell command to execute.'),
-      cwd: z.string().optional().describe('Working directory. Defaults to the assigned workspace root.'),
-      timeoutMs: z.number().int().min(1000).max(300000).optional().describe('Timeout in ms (1s-5min, default 60s).'),
-    },
-    async (args) => {
-      const res = await callBridgeTool('run_shell', args);
+    'list_knowledge_repos',
+    'Lists all trusted GitHub Knowledge Repositories registered in the organization / R&D library (names, IDs, rules, and on-demand skills). Use this to discover available playbooks before calling load_knowledge_repo.',
+    {},
+    async () => {
+      const res = await callBridgeTool('list_knowledge_repos', {});
       return formatToolResponse(res);
     }
   );
 
-  // Tools available to all roles (CEO, Dept Head, Project Head)
+  server.tool(
+    'load_knowledge_repo',
+    'Dynamically loads a trusted GitHub Knowledge Repository (e.g. "superpowers" or "obra/superpowers") from the organization / R&D library on demand, returning its rules, skills index, and optional specific skill instructions.',
+    {
+      repoQuery: z.string().describe('Repository name, "owner/repo", short alias (e.g. "superpowers"), or repoId'),
+      skillName: z
+        .string()
+        .optional()
+        .describe('Optional specific on-demand skill name or relative path inside the repository to read in full'),
+    },
+    async (args) => {
+      const res = await callBridgeTool('load_knowledge_repo', args);
+      return formatToolResponse(res);
+    }
+  );
+
   server.tool(
     'get_org_directory',
     'Returns the full Organization Directory document: which department owns which folders, its projects/teams/members, and who to contact. Read this before scanning folders or asking for data.',
@@ -722,6 +836,62 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
     },
     async (args) => {
       const res = await callBridgeTool('ask_user', args);
+      return formatToolResponse(res);
+    }
+  );
+
+  server.tool(
+    'ask_repo_team',
+    'Ask R&D: sends a work request to the single repository team that owns the target checkout path and creates a real Organization task for that team.',
+    {
+      request: z.string().describe('Work request or question for the R&D team'),
+      target_path: z.string().optional().describe('Path inside the target repo checkout (routed to its owning team)'),
+      repo_team_id: z.string().optional().describe('Explicit repository team ID instead of target_path'),
+    },
+    async (args) => {
+      const res = await callBridgeTool('ask_repo_team', args);
+      return formatToolResponse(res);
+    }
+  );
+
+  server.tool(
+    'ask_repo_teams',
+    'Ask R&D (all repo teams): sends the same work request to every attached repository team, each creating a real Organization task in its own checkout.',
+    {
+      request: z.string().describe('Work request or question for the R&D teams'),
+      target_path: z.string().optional().describe('Optional path constraint; must stay inside each receiving checkout'),
+    },
+    async (args) => {
+      const res = await callBridgeTool('ask_repo_teams', args);
+      return formatToolResponse(res);
+    }
+  );
+
+  server.tool(
+    'attach_repo_team',
+    'Attach R&D repo: attaches a GitHub repository to a department as one persistent team with a designated working checkout. Attaching the same repository again reopens its existing team and preserves its roster, head, and checkout.',
+    {
+      repo_url: z.string().describe('GitHub repository URL (canonicalized; one persistent team per repo)'),
+      department_id: z
+        .string()
+        .optional()
+        .describe('Department that owns the repo team (defaults to the caller department)'),
+      name: z.string().optional().describe('Team name (defaults to the repository slug)'),
+      folder: z
+        .string()
+        .optional()
+        .describe('Authorized organization folder for the team (defaults handled by the caller)'),
+      checkout_path: z
+        .string()
+        .optional()
+        .describe(
+          'Local working checkout for the repository (optional — defaults to <department-folder>/repos/<repo-slug>)'
+        ),
+      head_agent_id: z.string().optional().describe('Existing member id to lead the team (defaults to a team lead)'),
+      specialist_member_ids: z.array(z.string()).optional().describe('Existing member ids added to the team roster'),
+    },
+    async (args) => {
+      const res = await callBridgeTool('attach_repo_team', args);
       return formatToolResponse(res);
     }
   );

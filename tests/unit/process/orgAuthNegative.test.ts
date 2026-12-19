@@ -13,7 +13,7 @@
  * session token no longer authenticates and the grant cannot perform actions.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   authenticateSessionToken,
   canGrantPerformAction,
@@ -76,7 +76,11 @@ describe('WebUI / remote session authentication negatives', () => {
     expect(await authenticateSessionToken(sessionToken)).toBeNull();
   });
 
-  it('rejects pairing codes after single use and enforces minimum TTL', async () => {
+  it('rejects pairing codes after single use and enforces minimum TTL', async ({ onTestFinished }) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    onTestFinished(() => {
+      clock.mockRestore();
+    });
     const created = await createAccessGrant({ name: 'Dave', role: 'viewer' });
     const { code } = await createPairingCode(created.id, 1); // requested 1 ms, clamped to minimum
 

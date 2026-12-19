@@ -8,7 +8,8 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: (key: string, options?: { count?: number }) => `${key}:${options?.count ?? ''}` }),
 }));
 vi.mock('@/renderer/hooks/context/LayoutContext', () => ({ useLayoutContext: () => ({ isMobile: false }) }));
@@ -17,7 +18,6 @@ vi.mock('@icon-park/react', () => ({
   Attention: () => <span aria-hidden='true' />,
 }));
 vi.mock('@arco-design/web-react', async () => {
-  const React = await import('react');
   const passthrough = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
   passthrough.Item = passthrough;
   return {

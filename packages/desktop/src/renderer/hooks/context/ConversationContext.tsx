@@ -47,6 +47,14 @@ export interface ConversationContextValue {
   loadedSkills?: string[];
 
   /**
+   * Work-project instructions snapshot from conversation.extra.context,
+   * written when the conversation was created from a Work Project. The send
+   * boxes prepend it to every user turn after the first (the first turn
+   * already carries it via the Guid initial message).
+   */
+  workProjectInstructions?: string;
+
+  /**
    * Loaded MCP server names for this conversation (snapshot from
    * conversation.extra.mcp_servers).
    */

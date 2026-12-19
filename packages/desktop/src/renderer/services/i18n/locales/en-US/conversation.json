@@ -491,10 +491,22 @@
     "tryAnotherAgent": "Try another agent:",
     "switchAgentFailed": "Failed to switch agent",
     "jarvis": {
+      "compute": {
+        "label": "Speech synthesis compute",
+        "cpu": "CPU",
+        "auto": "Automatic (prefer GPU)",
+        "gpu": "Prefer GPU (experimental)",
+        "webgpu": "Last used: WebGPU",
+        "wasm": "Last used: CPU (WASM)",
+        "fallback": "Last used: CPU fallback (WASM)",
+        "system": "Last used: system voice"
+      },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
       "autoSpeak": "Speak Replies (Kokoro)",
       "bargeIn": "Interrupt on Speak",
+      "waitForOver": "Wait for “Over”",
+      "turnPause": "Pause before replying",
       "adaptiveMemory": "Learn & Adapt",
       "voiceLabel": "Voice",
       "languageLabel": "Speech Language",
@@ -954,6 +966,10 @@
   "splitView": {
     "openSideBySide": "Open side by side",
     "closePane": "Close pane",
-    "maxPanesReached": "You can view at most 3 chats side by side"
+    "maxPanesReached": "You can view at most 3 chats side by side",
+    "blankCanvasHeader": "Side-by-side chat",
+    "blankCanvasTitle": "Select a chat to open here",
+    "blankCanvasHint": "Click any chat from Workplace or Organization in the sidebar to open it side by side with your current chat.",
+    "addBlankPane": "Add side-by-side pane"
   }
 }

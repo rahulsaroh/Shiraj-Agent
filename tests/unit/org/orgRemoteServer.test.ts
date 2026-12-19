@@ -195,4 +195,39 @@ describe('orgRemoteServer', () => {
     });
     expect(writeRes.status).toBe(403);
   });
+
+  it('rejects unauthenticated WebUI org bridge requests with 401', async () => {
+    const res = await fetch(`${server!.url}/api/org-remote/webui/bundle`);
+    expect(res.status).toBe(401);
+  });
+
+  it('serves full org bundle and master root to authenticated WebUI sessions and guards reserved keys', async () => {
+    await server!.stop();
+    server = await startOrgRemoteServer({
+      getBundle: async () => bundle,
+      getMasterRoot: async () => tempRoot,
+      authenticateWebUi: async (req) => req.headers.cookie === 'aionui_session=valid',
+    });
+
+    const unauthed = await fetch(`${server.url}/api/org-remote/webui/bundle`);
+    expect(unauthed.status).toBe(401);
+
+    const cookieHeaders = { cookie: 'aionui_session=valid', 'content-type': 'application/json' };
+
+    const bundleRes = await fetch(`${server.url}/api/org-remote/webui/bundle`, { headers: cookieHeaders });
+    expect(bundleRes.status).toBe(200);
+    const bundleJson = (await bundleRes.json()) as { bundle: OrgStorageBundle };
+    expect(bundleJson.bundle.hierarchy.departments.map((d) => d.name)).toEqual(['Engineering', 'Design']);
+    expect(bundleJson.bundle.projects.map((p) => p.id)).toEqual(['proj-eng', 'proj-design']);
+
+    const rootRes = await fetch(`${server.url}/api/org-remote/webui/master-root`, { headers: cookieHeaders });
+    expect(rootRes.status).toBe(200);
+    const rootJson = (await rootRes.json()) as { masterRoot: string | null };
+    expect(rootJson.masterRoot).toBe(tempRoot);
+
+    const reservedRes = await fetch(`${server.url}/api/org-remote/webui/data?key=master_root`, {
+      headers: cookieHeaders,
+    });
+    expect(reservedRes.status).toBe(400);
+  });
 });

@@ -10,8 +10,14 @@
  */
 
 import { existsSync } from 'fs';
+import { confinedRun } from './confined/pipeClient';
 import { BUILTIN_ORG_MCP_NAME, BUILTIN_ORG_SCRIPT } from '../../resources/builtinMcp/constants';
-import { startOrgBridgeServer, type OrgRole } from '../../resources/builtinMcp/orgBridgeServer';
+import {
+  assertOrgBridgePipeReachable,
+  getConfiguredOrgBridgePipe,
+  startOrgBridgeServer,
+  type OrgRole,
+} from '../../resources/builtinMcp/orgBridgeServer';
 import { getBuiltinMcpScriptPath } from '../../utils/initStorage';
 import { orgStorageService } from './orgStorageService';
 
@@ -38,10 +44,15 @@ export type BuildOrgSessionMcpParams = {
   runId?: string;
   /** Delegation depth of the owning run (nested assign_task increments it). */
   depth?: number;
+  /** Immutable worker identity; only bounded worker spawns set it. */
+  workerProfile?: 'coordinator' | 'worker';
 };
 
 export async function buildOrgSessionMcpServer(params: BuildOrgSessionMcpParams = {}): Promise<OrgSessionMcpServer> {
-  const scriptPath = getBuiltinMcpScriptPath(BUILTIN_ORG_SCRIPT);
+  const active = confinedRun.getStore();
+  if (active && (active.teamId !== params.teamId || active.runId !== params.runId))
+    throw new Error('Mismatched team session');
+  const scriptPath = active?.script ?? getBuiltinMcpScriptPath(BUILTIN_ORG_SCRIPT);
   if (!existsSync(scriptPath)) {
     throw new Error(`Organization tool server is missing: ${scriptPath}. Rebuild the built-in MCP servers.`);
   }
@@ -51,16 +62,24 @@ export async function buildOrgSessionMcpServer(params: BuildOrgSessionMcpParams 
       )
     : undefined;
   const projectFolder = project?.workspacePath || params.deptWorkspacePath;
-  const { port, token } = await startOrgBridgeServer();
+  const { port, token } = active ? { port: undefined, token: active.token } : await startOrgBridgeServer();
+  const bridgePipe = active?.orgPipe ?? getConfiguredOrgBridgePipe();
+  if (bridgePipe && !active) {
+    // Refuse to start the session rather than hand a confined child a channel
+    // that is not there: it has no loopback fallback to degrade to.
+    await assertOrgBridgePipeReachable(bridgePipe);
+  }
   return {
     id: 'builtin-org',
     name: BUILTIN_ORG_MCP_NAME,
     transport: {
       type: 'stdio',
-      command: 'node',
-      args: [scriptPath],
+      command: active?.node ?? 'node',
+      args: active ? ['--preserve-symlinks-main', '--env-file=' + scriptPath + '.env', scriptPath] : [scriptPath],
       env: {
-        AIONUI_ORG_BRIDGE_PORT: String(port),
+        // The port is withheld whenever a pipe is configured, so the child cannot
+        // dial loopback even by accident.
+        ...(bridgePipe ? { AIONUI_ORG_BRIDGE_PIPE: bridgePipe } : { AIONUI_ORG_BRIDGE_PORT: String(port) }),
         AIONUI_ORG_BRIDGE_TOKEN: token,
         AIONUI_ORG_ROLE: params.role || 'ceo',
         ...(params.agentId ? { AIONUI_ORG_AGENT_ID: params.agentId } : {}),
@@ -72,6 +91,7 @@ export async function buildOrgSessionMcpServer(params: BuildOrgSessionMcpParams 
         ...(params.approvalPolicy ? { AIONUI_ORG_APPROVAL_POLICY: params.approvalPolicy } : {}),
         ...(params.runId ? { AIONUI_ORG_RUN_ID: params.runId } : {}),
         ...(params.depth !== undefined ? { AIONUI_ORG_DEPTH: String(params.depth) } : {}),
+        ...(params.workerProfile ? { AIONUI_ORG_WORKER_PROFILE: params.workerProfile } : {}),
       },
     },
   };

@@ -16,6 +16,26 @@ import {
   synthesizeProjectPlanDoc,
 } from '@/process/services/teamwork/scopingManager';
 import type { ScopingQuestion } from '@/common/types/teamwork';
+import { orgTaskService } from '@/process/services/org/orgTaskService';
+
+vi.mock('@/process/services/org/orgTaskService', () => {
+  const tasks = new Map<string, { id: string; dependsOnTaskIds: string[]; status: string }>();
+  return {
+    orgTaskService: {
+      getTask: vi.fn(async (id: string) => tasks.get(id) ?? null),
+      createTask: vi.fn(async (input: { id: string; dependsOnTaskIds?: string[]; status?: string }) => {
+        if (tasks.has(input.id)) throw new Error(`duplicate ${input.id}`);
+        const task = {
+          id: input.id,
+          dependsOnTaskIds: input.dependsOnTaskIds ?? [],
+          status: input.status ?? 'planned',
+        };
+        tasks.set(input.id, task);
+        return task;
+      }),
+    },
+  };
+});
 
 describe('TeamScopingManager & Scoping Engine', () => {
   let tempDir: string;
@@ -307,7 +327,14 @@ describe('TeamScopingManager & Scoping Engine', () => {
       });
 
       await manager.submitInterviewAnswers({ team_id: 'team-mock', answers: {} });
-      await manager.approvePlan({ team_id: 'team-mock' });
+      const approved = await manager.approvePlan({ team_id: 'team-mock' });
+      expect(approved.success).toBe(true);
+      const createTask = vi.mocked(orgTaskService.createTask);
+      expect(createTask.mock.calls.length).toBeGreaterThan(4);
+      const ids = createTask.mock.calls.map(([input]) => input.id).filter((id) => id.startsWith('team-mock:'));
+      expect(ids.length).toBeGreaterThan(4);
+      expect(ids[0]).toMatch(/^team-mock:m:milestone-1/);
+      expect(new Set(ids).size).toBe(ids.length);
 
       const auditRes = await manager.triggerAuditorGate({
         team_id: 'team-mock',

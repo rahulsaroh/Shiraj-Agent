@@ -5,13 +5,12 @@
  */
 
 /**
- * Side-by-side (split) chat panes for the conversation route.
+ * Side-by-side (split) chat panes shared across Workplace and Organization.
  *
- * The route-driven conversation is always the primary pane. Up to
- * {@link MAX_SPLIT_PANES} - 1 additional conversations can be opened beside it,
- * so at most {@link MAX_SPLIT_PANES} chats are visible at once. Secondary panes
- * render embedded (no `ChatLayout`, workspace or preview panels) and never
- * publish to the global current-project/current-conversation stores.
+ * The active route (or a pinned primary chat when switching boards to pick a
+ * second chat) is the primary pane. Up to {@link MAX_SPLIT_PANES} - 1
+ * additional panes — either blank canvases awaiting a click or filled
+ * Workplace/Organization chats — can be opened beside it.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -19,7 +18,15 @@ import { useSyncExternalStore } from 'react';
 /** Maximum number of chats shown side by side, including the primary pane. */
 export const MAX_SPLIT_PANES = 3;
 
+export type SplitPaneScope = 'workplace' | 'organization';
+
 export type SplitPane = {
+  /** Unique slot identifier (equals `conversationId` when filled). */
+  id?: string;
+  /** `'empty'` renders a blank canvas awaiting chat selection; defaults to `'filled'`. */
+  status?: 'empty' | 'filled';
+  /** Board that owns this conversation (`'workplace'` by default). */
+  scope?: SplitPaneScope;
   conversationId: string;
   /** Conversation title shown in the pane header (when known). */
   name?: string;
@@ -27,9 +34,18 @@ export type SplitPane = {
   projectId?: string;
 };
 
+export type PinnedPrimaryPane = {
+  scope: SplitPaneScope;
+  conversationId: string;
+  name?: string;
+};
+
 type Listener = () => void;
 
 let panes: SplitPane[] = [];
+let pinnedPrimary: PinnedPrimaryPane | null = null;
+let siderScopeOverride: SplitPaneScope | null = null;
+let blankSlotCounter = 0;
 const listeners = new Set<Listener>();
 
 const notify = (): void => {
@@ -39,39 +55,142 @@ const notify = (): void => {
 /** Secondary panes currently open beside the primary chat. */
 export const getSplitPanes = (): SplitPane[] => panes;
 
+export const getPinnedPrimaryPane = (): PinnedPrimaryPane | null => pinnedPrimary;
+
+export const getSplitSiderScopeOverride = (): SplitPaneScope | null => siderScopeOverride;
+
 export const hasSplitPane = (conversationId: string): boolean =>
-  panes.some((pane) => pane.conversationId === conversationId);
+  panes.some((pane) => pane.status !== 'empty' && pane.conversationId === conversationId);
+
+export const hasBlankSplitPane = (): boolean => panes.some((pane) => pane.status === 'empty');
 
 /** True when another pane can be opened (primary + secondary panes < max). */
 export const canOpenSplitPane = (): boolean => panes.length < MAX_SPLIT_PANES - 1;
 
 /**
+ * Open a blank side-by-side canvas waiting for the user to click a chat.
+ *
+ * Returns `false` when the side-by-side limit has been reached.
+ */
+export const openBlankSplitPane = (): boolean => {
+  if (!canOpenSplitPane()) return false;
+  blankSlotCounter += 1;
+  panes = [
+    ...panes,
+    {
+      id: `blank-${blankSlotCounter}`,
+      status: 'empty',
+      conversationId: '',
+    },
+  ];
+  notify();
+  return true;
+};
+
+/**
+ * Fill the first open blank canvas with a Workplace or Organization chat.
+ *
+ * Returns `false` when no blank pane is open, the id is empty, or the
+ * conversation is already open in a pane (or pinned as primary).
+ */
+export const fillBlankSplitPane = (pane: {
+  conversationId: string;
+  scope?: SplitPaneScope;
+  name?: string;
+  projectId?: string;
+}): boolean => {
+  const id = pane.conversationId?.trim();
+  if (!id) return false;
+  if (hasSplitPane(id)) return false;
+  if (pinnedPrimary && pinnedPrimary.conversationId === id) return false;
+  const blankIndex = panes.findIndex((item) => item.status === 'empty');
+  if (blankIndex === -1) return false;
+
+  const filled: SplitPane = {
+    id,
+    status: 'filled',
+    scope: pane.scope ?? 'workplace',
+    conversationId: id,
+    name: pane.name,
+    projectId: pane.projectId,
+  };
+  const next = panes.slice();
+  next[blankIndex] = filled;
+  panes = next;
+  if (!hasBlankSplitPane()) {
+    siderScopeOverride = null;
+  }
+  notify();
+  return true;
+};
+
+/**
  * Open a conversation in a side pane.
  *
- * Returns `false` (no-op) when the conversation is already open or the
- * side-by-side limit has been reached.
+ * Fills an open blank canvas first if one exists; otherwise appends a new pane
+ * up to {@link MAX_SPLIT_PANES}. Returns `false` (no-op) when the conversation
+ * is already open or the side-by-side limit has been reached.
  */
 export const openSplitPane = (pane: SplitPane): boolean => {
   const id = pane.conversationId?.trim();
   if (!id) return false;
   if (hasSplitPane(id)) return false;
+  if (hasBlankSplitPane()) {
+    return fillBlankSplitPane({
+      conversationId: id,
+      scope: pane.scope,
+      name: pane.name,
+      projectId: pane.projectId,
+    });
+  }
   if (!canOpenSplitPane()) return false;
-  panes = [...panes, { ...pane, conversationId: id }];
+  panes = [
+    ...panes,
+    {
+      ...pane,
+      id,
+      status: 'filled',
+      scope: pane.scope ?? 'workplace',
+      conversationId: id,
+    },
+  ];
   notify();
   return true;
 };
 
-/** Close a side pane by conversation id. */
-export const closeSplitPane = (conversationId: string): void => {
-  if (!hasSplitPane(conversationId)) return;
-  panes = panes.filter((pane) => pane.conversationId !== conversationId);
+/** Pin a primary chat so switching boards to pick a second chat keeps it visible. */
+export const setPinnedPrimaryPane = (pane: PinnedPrimaryPane | null): void => {
+  pinnedPrimary = pane;
   notify();
 };
 
-/** Close every side pane. */
+/** Temporarily override the sidebar board (Workplace / Organization) while picking a chat for a blank pane. */
+export const setSplitSiderScopeOverride = (scope: SplitPaneScope | null): void => {
+  if (siderScopeOverride === scope) return;
+  siderScopeOverride = scope;
+  notify();
+};
+
+/** Close a side pane by conversation id or blank slot id. */
+export const closeSplitPane = (idOrConversationId: string): void => {
+  const exists = panes.some((pane) => pane.conversationId === idOrConversationId || pane.id === idOrConversationId);
+  if (!exists) return;
+  panes = panes.filter((pane) => pane.conversationId !== idOrConversationId && pane.id !== idOrConversationId);
+  if (!hasBlankSplitPane()) {
+    siderScopeOverride = null;
+  }
+  if (panes.length === 0) {
+    pinnedPrimary = null;
+  }
+  notify();
+};
+
+/** Close every side pane and reset cross-board pin/override state. */
 export const clearSplitPanes = (): void => {
-  if (panes.length === 0) return;
+  if (panes.length === 0 && !pinnedPrimary && !siderScopeOverride) return;
   panes = [];
+  pinnedPrimary = null;
+  siderScopeOverride = null;
   notify();
 };
 
@@ -85,8 +204,23 @@ const subscribe = (listener: Listener): (() => void) => {
 /** Subscribe a React component to the open side panes. */
 export const useSplitPanes = (): SplitPane[] => useSyncExternalStore(subscribe, getSplitPanes, getSplitPanes);
 
+/** Subscribe to whether any blank split canvas is currently open. */
+export const useHasBlankSplitPane = (): boolean =>
+  useSyncExternalStore(subscribe, hasBlankSplitPane, hasBlankSplitPane);
+
+/** Subscribe to the pinned primary pane (when cross-board split is active). */
+export const usePinnedPrimaryPane = (): PinnedPrimaryPane | null =>
+  useSyncExternalStore(subscribe, getPinnedPrimaryPane, getPinnedPrimaryPane);
+
+/** Subscribe to the temporary sidebar scope override while filling a blank pane. */
+export const useSplitSiderScopeOverride = (): SplitPaneScope | null =>
+  useSyncExternalStore(subscribe, getSplitSiderScopeOverride, getSplitSiderScopeOverride);
+
 /** Test hook: reset module state. */
 export const resetSplitPanesForTest = (): void => {
   panes = [];
+  pinnedPrimary = null;
+  siderScopeOverride = null;
+  blankSlotCounter = 0;
   listeners.clear();
 };

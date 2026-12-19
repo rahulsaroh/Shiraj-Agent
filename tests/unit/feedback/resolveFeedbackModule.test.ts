@@ -21,6 +21,8 @@ describe('resolveFeedbackModule', () => {
     ['/organization', 'agent-team'],
     ['/approvals', 'agent-team'],
     ['/pipeline', 'agent-team'],
+    ['/work-projects', 'workspace-preview'],
+    ['/runs', 'agent-team'],
     ['/pipeline/run-1', 'agent-team'],
     ['/today', 'agent-team'],
     ['/costs', 'system-settings'],

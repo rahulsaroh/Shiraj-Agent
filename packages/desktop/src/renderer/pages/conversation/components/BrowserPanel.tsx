@@ -335,7 +335,10 @@ export const BrowserPanel: React.FC<BrowserPanelProps> = ({
       {/* Webview container with dynamic persistent session partition */}
       <div ref={webviewContainerRef} className='flex-1 min-h-0 relative w-full overflow-hidden bg-[var(--color-bg-1)]'>
         <webview
-          {...({ allowpopups: 'true' } as object)}
+          {...({
+            allowpopups: 'true',
+            webpreferences: 'contextIsolation=yes, nodeIntegration=no, nativeWindowOpen=yes',
+          } as object)}
           className='w-full h-full border-none absolute inset-0'
           key={activeProfile.partition}
           partition={activeProfile.partition}

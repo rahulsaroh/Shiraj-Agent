@@ -13,14 +13,12 @@ import { useTranslation } from 'react-i18next';
 import { useLatestPlan } from './useLatestPlan';
 
 /**
- * Live plan / to-do progress for the running turn, pinned above the send box.
+ * Latest plan snapshot, pinned above the send box.
  *
  * Deliberately NOT a message row: a plan is a snapshot that gets replaced, so
  * streaming it into the conversation both duplicated cards and buried the
- * current state under later messages.
- *
- * Renders nothing — and reserves no space — unless a plan belongs to the turn
- * running right now.
+ * current state under later messages. During a running turn, only that turn's
+ * plan is shown; after it ends, the latest persisted snapshot remains visible.
  */
 const ConversationPlanBar: React.FC<{ conversation_id: string }> = ({ conversation_id }) => {
   const { t } = useTranslation();
@@ -31,10 +29,10 @@ const ConversationPlanBar: React.FC<{ conversation_id: string }> = ({ conversati
   const entries = useMemo(() => plan?.content.entries ?? [], [plan]);
   const completed = useMemo(() => entries.filter((entry) => entry.status === 'completed').length, [entries]);
 
-  if (!plan || !entries.length || !isProcessing) return null;
-  // A plan whose turn already ended must not hang over the next turn. Rows
-  // written before turn_id existed degrade to the isProcessing check alone.
-  if (plan.content.turn_id && plan.content.turn_id !== activeTurnId) return null;
+  if (!plan || !entries.length) return null;
+  // A previous turn's plan is hidden as soon as a new turn starts. Legacy rows
+  // without turn_id cannot be associated reliably, so hide them during a turn.
+  if (isProcessing && plan.content.turn_id !== activeTurnId) return null;
 
   const toggle = () => setExpanded((value) => !value);
 

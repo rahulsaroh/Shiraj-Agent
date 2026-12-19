@@ -19,6 +19,8 @@ import { BUILTIN_IMAGE_GEN_NAME, type IMcpServer, type IProvider } from '@/commo
 import {
   BUILTIN_DESKTOP_CONTROL_NAME,
   BUILTIN_DESKTOP_CONTROL_SCRIPT,
+  BUILTIN_EXCEL_AUTOMATION_NAME,
+  BUILTIN_EXCEL_AUTOMATION_SCRIPT,
   BUILTIN_ORG_MCP_NAME,
   BUILTIN_ORG_SCRIPT,
 } from '../resources/builtinMcp/constants';
@@ -249,6 +251,28 @@ function buildBuiltinDesktopControlServer(): McpImportServer {
   };
 }
 
+function buildBuiltinExcelAutomationServer(): McpImportServer {
+  const scriptPath = getBuiltinMcpScriptPath(BUILTIN_EXCEL_AUTOMATION_SCRIPT);
+  const serverConfig = {
+    command: 'node',
+    args: [scriptPath],
+  };
+
+  return {
+    name: BUILTIN_EXCEL_AUTOMATION_NAME,
+    description:
+      'Live interactive Excel workspace automation (open spreadsheets side-by-side, click cells, type formulas, format ranges, expand columns, and save locally).',
+    enabled: true,
+    builtin: true,
+    transport: {
+      type: 'stdio',
+      command: serverConfig.command,
+      args: serverConfig.args,
+    },
+    original_json: JSON.stringify({ mcpServers: { [BUILTIN_EXCEL_AUTOMATION_NAME]: serverConfig } }, null, 2),
+  };
+}
+
 function buildDefaultMcpServers(): McpImportServer[] {
   const chromeConfig = {
     command: 'npx',
@@ -271,6 +295,7 @@ function buildDefaultMcpServers(): McpImportServer[] {
     buildBuiltinBrowserServer(),
     buildBuiltinOrgServer(),
     buildBuiltinDesktopControlServer(),
+    buildBuiltinExcelAutomationServer(),
   ];
 }
 
@@ -523,6 +548,22 @@ async function ensureBootstrapMcpServersInDb(configFile: ConfigFile): Promise<vo
         data: {
           transport: desiredDesktopServer.transport,
           original_json: desiredDesktopServer.original_json,
+        },
+      });
+    }
+  }
+
+  const existingExcelServer = existing.find((server) => server.name === BUILTIN_EXCEL_AUTOMATION_NAME);
+  if (existingExcelServer) {
+    const desiredExcelServer = buildBuiltinExcelAutomationServer();
+    const excelTransportChanged = !isSameStdioTransport(existingExcelServer.transport, desiredExcelServer.transport);
+    const excelJsonChanged = existingExcelServer.original_json !== desiredExcelServer.original_json;
+    if (excelTransportChanged || excelJsonChanged) {
+      await mcpService.updateServer.invoke({
+        id: existingExcelServer.id,
+        data: {
+          transport: desiredExcelServer.transport,
+          original_json: desiredExcelServer.original_json,
         },
       });
     }

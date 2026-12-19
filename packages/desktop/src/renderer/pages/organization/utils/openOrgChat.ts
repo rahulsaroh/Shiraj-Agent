@@ -291,8 +291,9 @@ export function resolveOrgChatTarget(
         );
     const conv: OrgConversation = existing ?? {
       id: `conv-direct-${found.agent.id}-${now}`,
-      title: t('team.organization.newChat', { defaultValue: 'New chat' }),
+      title: found.agent.name || t('team.organization.newChat', { defaultValue: 'New chat' }),
       type: 'agent_direct',
+      departmentId: found.dept?.id,
       sourceNodeId: found.team?.id || found.dept?.id || 'root-ceo',
       targetNodeId: found.agent.id,
       projectId: project?.id,

@@ -517,10 +517,22 @@
       "genericError": "Ошибка голосового ввода. Попробуйте снова"
     },
     "jarvis": {
+      "compute": {
+        "label": "Вычисления для синтеза речи",
+        "cpu": "CPU",
+        "auto": "Автоматически (приоритет GPU)",
+        "gpu": "Предпочитать GPU (экспериментально)",
+        "webgpu": "Последний режим: WebGPU",
+        "wasm": "Последний режим: CPU (WASM)",
+        "fallback": "Последний режим: переход на CPU (WASM)",
+        "system": "Последний режим: системный голос"
+      },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
       "autoSpeak": "Speak Replies (Kokoro)",
       "bargeIn": "Interrupt on Speak",
+      "waitForOver": "Отправлять по слову «Over»",
+      "turnPause": "Пауза перед ответом",
       "adaptiveMemory": "Learn & Adapt",
       "voiceLabel": "Voice",
       "languageLabel": "Speech Language",
@@ -970,6 +982,10 @@
   "splitView": {
     "openSideBySide": "Открыть рядом",
     "closePane": "Закрыть панель",
-    "maxPanesReached": "Вы можете видеть не более 3 чатов рядом"
+    "maxPanesReached": "Вы можете видеть не более 3 чатов рядом",
+    "blankCanvasHeader": "Side-by-side chat",
+    "blankCanvasTitle": "Select a chat to open here",
+    "blankCanvasHint": "Click any chat from Workplace or Organization in the sidebar to open it side by side with your current chat.",
+    "addBlankPane": "Add side-by-side pane"
   }
 }

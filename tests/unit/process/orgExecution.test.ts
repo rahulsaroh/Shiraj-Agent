@@ -19,7 +19,7 @@ import {
 import { setMasterRoot, resetMasterRoot } from '../../../packages/desktop/src/process/services/org/orgScope';
 import { _resetApprovalTokens } from '../../../packages/desktop/src/process/services/org/orgApproval';
 import { readAuditLog } from '../../../packages/desktop/src/process/services/org/orgAuditLog';
-import type { ApprovalRequest } from '../../../packages/desktop/src/process/services/org/orgExecution';
+import { orgFolderGrantService } from '../../../packages/desktop/src/process/services/org/orgFolderGrantService';
 
 describe('orgExecution: jailed shell/file tools with policy + audit', () => {
   let tempRoot: string;
@@ -100,6 +100,26 @@ describe('orgExecution: jailed shell/file tools with policy + audit', () => {
     });
     expect(res.success).toBe(false);
     expect(res.error).toMatch(/outside the project folder/);
+  });
+
+  it('GRANT: honors an active read grant for read and list outside the folder', async () => {
+    fs.writeFileSync(path.join(outsideFolder, 'granted.txt'), 'granted-content');
+    const spy = vi.spyOn(orgFolderGrantService, 'findActiveGrantRoot').mockResolvedValue(outsideFolder);
+    try {
+      const read = await executeReadFile({ path: path.join(outsideFolder, 'granted.txt') }, ctxRead(), {
+        masterRoot: path.join(tempRoot, 'org'),
+      });
+      expect(read.success).toBe(true);
+      expect(read.content).toContain('granted-content');
+
+      const list = await executeListDir({ path: outsideFolder }, ctxRead(), {
+        masterRoot: path.join(tempRoot, 'org'),
+      });
+      expect(list.success).toBe(true);
+      expect(list.content).toContain('granted.txt');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('JAIL: rejects shell whose cwd is outside the folder', async () => {

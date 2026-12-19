@@ -9,29 +9,16 @@ import useSWR, { useSWRConfig } from 'swr';
 import { useAuth } from '@renderer/hooks/context/AuthContext';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import { ipcBridge } from '@/common';
-import type {
-  ITeamSlotWork,
-  TeamAssistant,
-  TeamContextResetAvailability,
-  TeammateStatus,
-  TTeam,
-} from '@/common/types/team/teamTypes';
-import type { IProvider, TChatConversation, TProviderWithModel } from '@/common/config/storage';
-import {
-  classifyConfigSetError,
-  revalidateAcpConfigOptions,
-  useAcpConfigOptions,
-} from '@/renderer/hooks/agent/useAcpConfigOptions';
+import type { ITeamSlotWork, TeamAssistant, TeamContextResetAvailability, TTeam } from '@/common/types/team/teamTypes';
+import type { TChatConversation } from '@/common/config/storage';
+import { revalidateAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import ChatLayout from '@/renderer/pages/conversation/components/ChatLayout';
 import ChatSlider from '@renderer/pages/conversation/components/ChatSlider.tsx';
 import BrowserPanel from '@/renderer/pages/conversation/components/BrowserPanel';
 import { ResizableChatPane, useResizableSplit } from '@/renderer/hooks/ui/useResizableSplit';
 import { Browser } from '@icon-park/react';
 import { useTeamPendingPermissions } from './hooks/useTeamPendingPermissions';
-import { buildTeamRetryStartHandler } from './components/teamSendRuntime';
-import AcpModelSelector, { type AcpWarmupStatus } from '@/renderer/components/agent/AcpModelSelector';
-import AionrsModelSelector from '@/renderer/pages/conversation/platforms/aionrs/AionrsModelSelector';
-import { useAionrsModelSelection } from '@/renderer/pages/conversation/platforms/aionrs/useAionrsModelSelection';
+import type { AcpWarmupStatus } from '@/renderer/components/agent/AcpModelSelector';
 import AcpRuntimeRestartButton, { useAcpRuntimeRestart } from '@/renderer/components/agent/AcpRuntimeRestartButton';
 import { CronJobManager } from '@/renderer/pages/cron';
 import { resolveCronJobId } from '@/renderer/pages/cron/cronUtils';
@@ -40,7 +27,6 @@ import TeamTabs, { TeamActiveMembers } from './components/TeamTabs';
 import orgChatStyles from '@/renderer/pages/organization/components/teamChat/TeamChat.module.css';
 import TeamChatView from './components/TeamChatView';
 import TeamAgentIdentity from './components/TeamAgentIdentity';
-import AgentStatusBadge from './components/AgentStatusBadge';
 import TeamViewToggle from './components/TeamViewToggle';
 import TeamNewTaskButton from './components/TeamNewTaskButton';
 import TeamActivityView from './activity/TeamActivityView';
@@ -52,7 +38,7 @@ import { TeamWatchdogToggle, useTeamWatchdog } from './watchdog';
 import { useTeamWarmup, type TeamWarmupMemberState, type TeamWarmupPhase } from './hooks/useTeamWarmup';
 import { TeamTabsProvider, useTeamTabs } from './hooks/TeamTabsContext';
 import { TeamIdentityProvider } from './identity/TeamIdentityContext';
-import { TeamPermissionProvider, useTeamPermission } from './hooks/TeamPermissionContext';
+import { TeamPermissionProvider } from './hooks/TeamPermissionContext';
 import { useTeamSession } from './hooks/useTeamSession';
 import { useTeamRunView, type TeamRunViewState } from './hooks/useTeamRunView';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
@@ -94,14 +80,6 @@ type TeamPageContentProps = {
   warmupPhase: TeamWarmupPhase;
   warmupRuntimeStatus: Map<string, TeamWarmupMemberState>;
   onRetryWarmup: () => void;
-};
-
-const configErrorMessageKey = (error: unknown) => {
-  const errorKind = classifyConfigSetError(error);
-  if (errorKind === 'command_ack') return 'agent.config.commandAck';
-  if (errorKind === 'confirmation_timeout') return 'agent.config.timeout';
-  if (errorKind === 'config_update_in_progress') return 'agent.config.busy';
-  return 'agent.config.failed';
 };
 
 const contextResetAvailabilityMessageKey = (availability: TeamContextResetAvailability) => {
@@ -156,20 +134,6 @@ const resolveRuntimeActionAvailability = ({
   }
   if (warmupStatus === 'ready') return 'ready';
   return fallbackAvailability;
-};
-
-const runtimeAvailabilityToWarmupStatus = (availability: TeamContextResetAvailability): AcpWarmupStatus => {
-  switch (availability) {
-    case 'ready':
-    case 'busy':
-      return 'ready';
-    case 'initializing':
-      return 'pending';
-    case 'failed':
-      return 'failed';
-    default:
-      return 'dormant';
-  }
 };
 
 const teamWarmupPhaseAvailability = (phase: TeamWarmupPhase): TeamContextResetAvailability => {
@@ -340,52 +304,6 @@ const TeamAgentActions: React.FC<{
   );
 };
 
-/** Compact aionrs model selector for the agent header */
-const AionrsHeaderModelSelector: React.FC<{ conversation_id: string; initialModel?: TProviderWithModel }> = ({
-  conversation_id,
-  initialModel,
-}) => {
-  const { t } = useTranslation();
-  const teamPermission = useTeamPermission();
-  const onSelectModel = useCallback(
-    async (_provider: IProvider, modelName: string) => {
-      const selected = { ..._provider, use_model: modelName } as TProviderWithModel;
-      const ok = await ipcBridge.conversation.update.invoke({ id: conversation_id, updates: { model: selected } });
-      return Boolean(ok);
-    },
-    [conversation_id]
-  );
-  const modelSelection = useAionrsModelSelection({ initialModel, onSelectModel });
-  const runtimeConfig = useAcpConfigOptions({
-    conversation_id,
-    prepareSetRuntime: teamPermission?.warmupSession,
-    configOptionsPort: teamPermission?.configOptionsPort,
-    enabled: Boolean(conversation_id),
-  });
-  const handleThoughtLevelSetOption = useCallback(
-    async (optionId: string, value: string) => {
-      try {
-        const result = await runtimeConfig.setConfigOption(optionId, value);
-        Message.success(t('agent.thoughtLevel.switchSuccess'));
-        return result;
-      } catch (error) {
-        Message.error(t(configErrorMessageKey(error)));
-        throw error;
-      }
-    },
-    [runtimeConfig, t]
-  );
-  return (
-    <AionrsModelSelector
-      selection={modelSelection}
-      disabled={runtimeConfig.isConfigOptionBlocked?.('model') ?? false}
-      thoughtLevel={runtimeConfig.thoughtLevel}
-      setStatus={runtimeConfig.setStatus}
-      onSetThoughtLevel={handleThoughtLevelSetOption}
-    />
-  );
-};
-
 /** Teammate action & model controls rendered either in Row 2 (single view / 1-agent) or in the column header (parallel view) */
 const TeamAgentControls: React.FC<{
   assistant: TeamAssistant;
@@ -415,9 +333,6 @@ const TeamAgentControls: React.FC<{
   onRuntimeChanged: propOnRuntimeChanged,
 }) => {
   const { t } = useTranslation();
-  const layout = useLayoutContext();
-  const teamPermission = useTeamPermission();
-  const isMobile = layout?.isMobile ?? false;
 
   const { data: fetchedConversation, mutate: mutateConversation } = useSWR(
     !propConversation && assistant.conversation_id ? ['team-conversation', assistant.conversation_id] : null,
@@ -426,17 +341,9 @@ const TeamAgentControls: React.FC<{
   const conversation = propConversation ?? fetchedConversation;
 
   const isAionrs = conversation?.type === 'aionrs';
-  const initialModelId = (conversation?.extra as { current_model_id?: string })?.current_model_id;
   const isAcpLike = conversation?.type === 'acp' || isAcpLikeBackend(assistant.assistant_backend);
   const cronJobId = resolveCronJobId(conversation?.extra);
 
-  const warmup = useMemo<{ status: AcpWarmupStatus; trigger?: () => Promise<void> }>(
-    () => ({
-      status: warmupStatus ?? (warmupDisabled ? 'dormant' : runtimeAvailabilityToWarmupStatus(fallbackAvailability)),
-      trigger: warmupDisabled ? undefined : buildTeamRetryStartHandler({ team_id, slot_id: assistant.slot_id }),
-    }),
-    [warmupStatus, fallbackAvailability, warmupDisabled, team_id, assistant.slot_id]
-  );
   const runtimeActionAvailability = resolveRuntimeActionAvailability({
     warmupStatus,
     warmupDisabled: Boolean(warmupDisabled),
@@ -463,19 +370,6 @@ const TeamAgentControls: React.FC<{
   return (
     <div className='flex items-center gap-8px shrink-0'>
       {conversation && <CronJobManager conversation_id={conversation.id} cron_job_id={cronJobId} />}
-      {!isMobile && assistant.conversation_id && !isAionrs && isAcpLike && (
-        <div className='min-w-0 max-w-160px [&_button]:max-w-full [&_button_span]:truncate'>
-          <AcpModelSelector
-            key={assistant.conversation_id}
-            conversation_id={assistant.conversation_id}
-            backend={assistant.assistant_backend}
-            initialModelId={initialModelId}
-            prepareSetRuntime={teamPermission?.warmupSession}
-            configOptionsPort={teamPermission?.configOptionsPort}
-            warmup={warmup}
-          />
-        </div>
-      )}
       {assistant.conversation_id && !isAionrs && isAcpLike && isLeader && (
         <div className='shrink-0'>
           <AcpRuntimeRestartButton
@@ -497,15 +391,6 @@ const TeamAgentControls: React.FC<{
             runtimeAvailability={runtimeActionAvailability}
             contextResetAvailability={contextResetAvailability}
             onRuntimeChanged={handleRuntimeChanged}
-          />
-        </div>
-      )}
-      {!isMobile && isAionrs && assistant.conversation_id && (
-        <div className='min-w-0 max-w-160px [&_button]:max-w-full [&_button_span]:truncate'>
-          <AionrsHeaderModelSelector
-            key={assistant.conversation_id}
-            conversation_id={assistant.conversation_id}
-            initialModel={conversation?.model as TProviderWithModel | undefined}
           />
         </div>
       )}
@@ -619,7 +504,6 @@ const AssistantChatSlot: React.FC<{
             <TeamChatView
               conversation={conversation as TChatConversation}
               organizationTeam={organizationTeam}
-              hideSendBox={organizationTeam && !isLeader}
               team_id={team_id}
               slot_id={assistant.slot_id}
               assistant_name={assistant.assistant_name}

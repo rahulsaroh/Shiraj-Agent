@@ -6,6 +6,7 @@
 
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,6 +21,7 @@ import {
   parseGitHubSkillUrl,
 } from '@process/services/org/githubSkillImport';
 import { knowledgeRepoService } from '@process/services/knowledgeRepo/knowledgeRepoService';
+import { findTrustedKnowledgeRepo } from '@process/services/knowledgeRepo/knowledgeRepoRouting';
 import type { KnowledgeRepo } from '@/common/types/knowledgeRepo';
 import {
   executeListDir,
@@ -47,6 +49,9 @@ const TOOL_REQUIRED_ROLE: Record<string, string> = {
   propose_structure: 'Root CEO',
   scan_folder: 'Department Head or Team Lead',
   hire_member: 'Department Head or Team Lead',
+  hire_into_team: 'Department Head or Team Lead',
+  coach_member: 'Department Head or Team Lead',
+  rule_history: 'Department Head or Team Lead',
   create_team: 'Root CEO, Department Head, or Team Lead',
   delete_member: 'Root CEO, Department Head, or Team Lead',
   remove_member: 'Root CEO, Department Head, Team Lead, or Project Head',
@@ -66,7 +71,11 @@ export interface OrgToolExecutionRequest {
   deptWorkspacePath?: string;
   /** Durable main-process run id owning this session (runaway counters, nested dispatch depth). */
   runId?: string;
+  /** Owning directive id; nested assign_task records it as the parent link. */
+  directiveId?: string;
   depth?: number;
+  /** Immutable worker identity; only bounded worker spawns set it. */
+  workerProfile?: 'coordinator' | 'worker';
   /** Project folder jail root for execution tools (defaults to deptWorkspacePath). */
   projectFolder?: string;
   /** Per-project approval policy for execution tools. */
@@ -82,7 +91,14 @@ export interface OrgToolExecutionResponse {
 type ToolExecutor = (
   tool: string,
   args: Record<string, unknown>,
-  meta: { agentId?: string; role?: OrgRole; deptId?: string; projectId?: string; deptWorkspacePath?: string }
+  meta: {
+    agentId?: string;
+    role?: OrgRole;
+    deptId?: string;
+    projectId?: string;
+    deptWorkspacePath?: string;
+    workerProfile?: 'coordinator' | 'worker';
+  }
 ) => Promise<unknown>;
 
 type LiveStepListener = (data: { step: string; tool?: string; args?: unknown }) => void;
@@ -321,6 +337,7 @@ async function forwardToolToRenderer(
     deptWorkspacePath?: string;
     runId?: string;
     depth?: number;
+    workerProfile?: 'coordinator' | 'worker';
   }
 ): Promise<OrgToolExecutionResponse> {
   // If custom or in-memory executor is set (e.g. tests or direct bridge), use it
@@ -464,6 +481,87 @@ async function resolveKnowledgeTargetsForBridge(
   const memberKeys = Array.from(new Set([...members.map((m) => m.memberKey), ...(project ? [project.memberKey] : [])]));
 
   return { ok: true, targets: { members, project, memberKeys } };
+}
+
+function handleListKnowledgeRepos(): OrgToolExecutionResponse {
+  const trusted = knowledgeRepoService.listRepos().filter((repo) => repo.trustStatus === 'trusted');
+  return {
+    success: true,
+    result: {
+      count: trusted.length,
+      repos: trusted.map((repo) => buildKnowledgeManifestSummary(repo)),
+    },
+  };
+}
+
+async function handleLoadKnowledgeRepo(
+  args: Record<string, unknown>,
+  meta: { agentId?: string; role?: OrgRole; deptId?: string; projectId?: string; deptWorkspacePath?: string }
+): Promise<OrgToolExecutionResponse> {
+  const repoQuery = args.repoQuery ? String(args.repoQuery).trim() : '';
+  if (!repoQuery) {
+    return { success: false, error: 'load_knowledge_repo requires "repoQuery" (name, alias, or repoId).' };
+  }
+
+  const allRepos = knowledgeRepoService.listRepos();
+  const repo = findTrustedKnowledgeRepo(repoQuery, allRepos);
+  if (!repo) {
+    const available = allRepos.filter((r) => r.trustStatus === 'trusted').map((r) => r.name);
+    const availableText = available.length
+      ? `Trusted repos available: ${available.join(', ')}.`
+      : 'No trusted knowledge repositories are currently registered.';
+    return {
+      success: false,
+      error: `No trusted Knowledge Repository matched "${repoQuery}". ${availableText} (Use attach_github_knowledge to clone and trust a new GitHub repo.)`,
+    };
+  }
+
+  broadcastOrgLiveStep({
+    step: `Loading Knowledge Repository on demand: ${repo.name}`,
+    tool: 'load_knowledge_repo',
+    args,
+  });
+
+  const memberKey = meta.agentId ? `org:${meta.agentId}` : 'org:dynamic';
+  const effective = await knowledgeRepoService.buildEffectiveInstructions({
+    memberKey,
+    memberName: meta.role || 'Agent',
+    repoIds: [repo.id],
+  });
+
+  let loadedSkill: { name: string; relativePath: string; content: string } | undefined;
+  const skillName = args.skillName ? String(args.skillName).trim() : '';
+  if (skillName && repo.manifest?.onDemandSkills?.length) {
+    const needle = skillName.toLowerCase();
+    const skill = repo.manifest.onDemandSkills.find(
+      (s) =>
+        s.name.toLowerCase() === needle ||
+        s.id.toLowerCase() === needle ||
+        s.relativePath.toLowerCase() === needle ||
+        s.name.toLowerCase().includes(needle)
+    );
+    if (skill && repo.cachePath) {
+      const resolvedBase = path.resolve(repo.cachePath);
+      const candidatePath = path.resolve(resolvedBase, skill.relativePath);
+      if (candidatePath.startsWith(resolvedBase + path.sep) && fs.existsSync(candidatePath)) {
+        const content = fs.readFileSync(candidatePath, 'utf-8');
+        loadedSkill = {
+          name: skill.name,
+          relativePath: skill.relativePath,
+          content: content.slice(0, 24000),
+        };
+      }
+    }
+  }
+
+  return {
+    success: true,
+    result: {
+      repo: buildKnowledgeManifestSummary(repo),
+      instructions: effective.instructions,
+      ...(loadedSkill ? { loadedSkill } : {}),
+    },
+  };
 }
 
 async function handleImportGitHubSkills(
@@ -613,8 +711,27 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     projectFolder,
     approvalPolicy,
     runId,
+    directiveId,
     depth,
+    workerProfile,
   } = request;
+
+  if (teamId && tool === 'run_shell') {
+    return {
+      success: false,
+      error:
+        'Shell execution is disabled for folder-bound team sessions because the shell process cannot be confined to one team folder. Use the team file tools instead.',
+    };
+  }
+
+  // Background workers are the last level of delegation: the spawn that owns
+  // their result cannot redelegate further. Denied again at the executor.
+  if (workerProfile === 'worker' && (tool === 'assign_task' || tool === 'assign_parallel_tasks')) {
+    return {
+      success: false,
+      error: 'A background worker cannot delegate further: subteams are the last level of delegation.',
+    };
+  }
 
   // 1. Role-based tool access control
   if (role === 'department_head') {
@@ -623,9 +740,14 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'create_project',
       'create_team',
       'hire_member',
+      'hire_into_team',
+      'coach_member',
+      'rule_history',
       'update_member',
       'attach_github_knowledge',
       'import_github_skills',
+      'list_knowledge_repos',
+      'load_knowledge_repo',
       'assign_member',
       'assign_existing_assistants',
       'list_assistants',
@@ -646,6 +768,9 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'list_org_tasks',
       'create_org_goal',
       'ask_user',
+      'ask_repo_team',
+      'ask_repo_teams',
+      'attach_repo_team',
       'run_shell',
     ]);
     if (!allowed.has(tool)) {
@@ -661,9 +786,14 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'create_project',
       'create_team',
       'hire_member',
+      'hire_into_team',
+      'coach_member',
+      'rule_history',
       'update_member',
       'attach_github_knowledge',
       'import_github_skills',
+      'list_knowledge_repos',
+      'load_knowledge_repo',
       'assign_member',
       'assign_existing_assistants',
       'list_assistants',
@@ -683,6 +813,8 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'list_org_tasks',
       'create_org_goal',
       'ask_user',
+      'ask_repo_team',
+      'ask_repo_teams',
       // File and execution tools (Aion CLI parity)
       'list_dir',
       'read_file',
@@ -706,7 +838,11 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'list_org',
       'find_owner',
       'get_org_directory',
+      'list_knowledge_repos',
+      'load_knowledge_repo',
       'ask_user',
+      'ask_repo_team',
+      'ask_repo_teams',
       'remove_member',
       // Process-side execution tools (jailed + policy-gated + audited):
       'list_dir',
@@ -749,8 +885,26 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       };
     }
 
-    const jailFolder =
-      projectFolder || deptWorkspacePath || (role === 'ceo' && tool === 'run_shell' ? masterRoot : null);
+    let jailFolder = projectFolder || deptWorkspacePath || (role === 'ceo' && tool === 'run_shell' ? masterRoot : null);
+    if (teamId) {
+      const { orgFolderBoundaryService } = await import('@process/services/org/orgFolderBoundaryService');
+      const boundary = await orgFolderBoundaryService.getBoundary(teamId).catch((_error: unknown): null => null);
+      if (!boundary) {
+        return {
+          success: false,
+          error: `Cannot execute "${tool}": team "${teamId}" has no persisted folder boundary.`,
+        };
+      }
+      const candidateFolder = jailFolder ?? boundary.rootPath;
+      const validation = await orgFolderBoundaryService.validatePath(teamId, candidateFolder);
+      if (!validation.valid) {
+        return {
+          success: false,
+          error: `Cannot execute "${tool}" in team folder "${candidateFolder}": ${validation.reason}`,
+        };
+      }
+      jailFolder = candidateFolder;
+    }
     if (!jailFolder) {
       return { success: false, error: `Cannot execute "${tool}": no project folder bound to this session.` };
     }
@@ -818,6 +972,8 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     'list_org',
     'attach_github_knowledge',
     'import_github_skills',
+    'list_knowledge_repos',
+    'load_knowledge_repo',
     'update_member',
     'list_assistants',
     'create_assistant',
@@ -834,7 +990,22 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     };
   }
 
-  const meta = { role, agentId, deptId, projectId, deptWorkspacePath };
+  const meta = { role, agentId, deptId, projectId, deptWorkspacePath, runId, directiveId, depth, workerProfile };
+
+  if (tool === 'list_knowledge_repos') {
+    return handleListKnowledgeRepos();
+  }
+
+  if (tool === 'load_knowledge_repo') {
+    try {
+      return await handleLoadKnowledgeRepo(args, meta);
+    } catch (err) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
 
   if (tool === 'attach_github_knowledge') {
     try {
@@ -981,6 +1152,25 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     broadcastOrgLiveStep({ step: `Hiring member: ${args.name} (${args.role})`, tool, args });
   }
 
+  if (tool === 'hire_into_team') {
+    if (!args.source_member_id || !args.team_id) {
+      return { success: false, error: 'hire_into_team requires "source_member_id" and "team_id".' };
+    }
+    // Same department-scope requirement as hire_member; the executor rechecks the
+    // destination team's department against this bound scope.
+    if ((role === 'department_head' || role === 'team_lead') && !deptId && !deptWorkspacePath) {
+      return {
+        success: false,
+        error: `Access denied: ${role} cannot hire members without a bound department scope.`,
+      };
+    }
+    broadcastOrgLiveStep({
+      step: `Hiring copy of ${args.source_member_id} into team ${args.team_id}`,
+      tool,
+      args,
+    });
+  }
+
   if (tool === 'assign_member') {
     if (!args.memberId || (!args.projectId && !args.teamId)) {
       return { success: false, error: 'assign_member requires "memberId" and either "projectId" or "teamId".' };
@@ -1095,6 +1285,7 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     deptWorkspacePath,
     runId,
     depth,
+    workerProfile,
   });
 }
 
@@ -1183,6 +1374,35 @@ export async function startOrgBridgeServer(): Promise<{ port: number; token: str
   bridgePort = port;
   writeOrgBridgeDiscovery(port, token);
   return { port, token };
+}
+
+/**
+ * Named pipe served by the native org-bridge host when the agent tree runs
+ * confined. Absent on every other path, where the loopback bridge is used.
+ */
+export function getConfiguredOrgBridgePipe(): string | null {
+  return process.env.AIONUI_ORG_BRIDGE_PIPE?.trim() || null;
+}
+
+/**
+ * Confined children cannot fall back to loopback, so a configured pipe that
+ * nothing is serving must abort the run instead of degrading to a channel the
+ * child will not be able to reach.
+ */
+export async function assertOrgBridgePipeReachable(pipeName: string, timeoutMs = 2000): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const socket = net.connect(pipeName);
+    const fail = (reason: string) => {
+      socket.destroy();
+      reject(new Error(`Organization bridge pipe is unreachable (${pipeName}): ${reason}`));
+    };
+    socket.setTimeout(timeoutMs, () => fail('connect timed out'));
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve();
+    });
+    socket.once('error', (err: Error) => fail(err.message));
+  });
 }
 
 export function getOrgBridgeInfo(): { port: number; token: string } | null {

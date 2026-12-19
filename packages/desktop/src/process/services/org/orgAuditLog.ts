@@ -114,24 +114,57 @@ export function appendAuditEntry(masterRoot: string | null, entry: OrgAuditEntry
   }
 }
 
+function readAuditFile(file: string): OrgAuditEntry[] {
+  if (!fs.existsSync(file)) return [];
+  const content = fs.readFileSync(file, 'utf8');
+  const entries: OrgAuditEntry[] = [];
+  for (const line of content.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      entries.push(JSON.parse(trimmed) as OrgAuditEntry);
+    } catch {
+      // skip malformed line
+    }
+  }
+  return entries;
+}
+
 /** Read all audit entries for a project (oldest first). Returns [] on any error. */
 export function readAuditLog(masterRoot: string | null, projectId: string): OrgAuditEntry[] {
   if (!masterRoot) return [];
   try {
-    const file = logFile(masterRoot, projectId);
-    if (!fs.existsSync(file)) return [];
-    const content = fs.readFileSync(file, 'utf8');
-    const entries: OrgAuditEntry[] = [];
-    for (const line of content.split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      try {
-        entries.push(JSON.parse(trimmed) as OrgAuditEntry);
-      } catch {
-        // skip malformed line
+    return readAuditFile(logFile(masterRoot, projectId));
+  } catch {
+    return [];
+  }
+}
+
+/** Read approval audit entries across all project JSONL files (newest first). */
+export function readApprovalAuditLogs(masterRoot: string | null, limit = 500): OrgAuditEntry[] {
+  if (!masterRoot) return [];
+  try {
+    const dir = auditDir(masterRoot);
+    if (!fs.existsSync(dir)) return [];
+    const byRequestId = new Map<string, OrgAuditEntry>();
+    const standalone: OrgAuditEntry[] = [];
+    for (const file of fs.readdirSync(dir)) {
+      if (!file.endsWith('.jsonl')) continue;
+      for (const entry of readAuditFile(path.join(dir, file))) {
+        if (entry.kind !== 'approval') continue;
+        const requestId = typeof entry.meta?.requestId === 'string' ? entry.meta.requestId : '';
+        if (!requestId) {
+          standalone.push(entry);
+          continue;
+        }
+        const existing = byRequestId.get(requestId);
+        // Prefer the mirrored inbox entry (carries channel) over the raw broker-only entry.
+        if (!existing || typeof entry.meta?.channel === 'string') {
+          byRequestId.set(requestId, entry);
+        }
       }
     }
-    return entries;
+    return [...standalone, ...byRequestId.values()].toSorted((a, b) => b.timestamp - a.timestamp).slice(0, limit);
   } catch {
     return [];
   }

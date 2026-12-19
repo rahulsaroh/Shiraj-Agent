@@ -11,8 +11,11 @@ import type { OrgConversation, OrgHierarchy, OrgProject } from '@/types/organiza
 
 const teamBackends = vi.hoisted(() => ({ create: vi.fn(), clone: vi.fn() }));
 vi.mock('@/renderer/pages/organization/store/orgBackendTeam', () => ({
+  attachRepoTeamHeadToBackendTeam: vi.fn(),
   createProjectBackendTeam: teamBackends.create,
   createTeamChatBackend: teamBackends.clone,
+  syncDepartmentRoster: vi.fn(async (team: unknown) => team),
+  syncProjectRoster: vi.fn(async (team: unknown) => team),
 }));
 
 vi.mock('@/common', () => ({

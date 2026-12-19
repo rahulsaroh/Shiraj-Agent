@@ -2,5 +2,46 @@
   "health": {
     "noData": "No health data available yet.",
     "remediation": "Remediation"
+  },
+  "folderGrants": {
+    "title": "Klasör İzinleri",
+    "empty": "Yapılandırılmış klasör izni yok.",
+    "grant": "Klasöre İzin Ver",
+    "scopeLabel": "Kapsam",
+    "scopeRead": "Okuma",
+    "scopeWrite": "Okuma ve Yazma",
+    "expiryLabel": "Süre",
+    "noExpiry": "Süresiz",
+    "expiry15m": "15 dakika",
+    "expiry1h": "1 saat",
+    "expiry24h": "24 saat",
+    "statusActive": "Etkin",
+    "statusExpired": "Süresi dolmuş",
+    "statusRevoked": "İptal edildi",
+    "expiresAt": "Bitiş: {{time}}"
+  },
+  "migration": {
+    "action": "Migrate to team",
+    "title": "Migrate project to team",
+    "selectTeam": "Select destination team",
+    "previewCounts": "{{conversations}} conversations, {{directives}} directives will be migrated",
+    "conflictTitle": "Folder review required before migrating.",
+    "useProjectFolder": "Keep the project folder as the team folder",
+    "acceptExistingRoot": "Accept the existing team folder without changing it",
+    "cancel": "Cancel",
+    "confirm": "Migrate",
+    "success": "Migration completed.",
+    "failed": "Migration could not be completed."
+  },
+  "commandCenter": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "goals": "Goals",
+      "projects": "Projects",
+      "tasks": "Tasks",
+      "teams": "Teams",
+      "access": "Team Access",
+      "routing": "Routing"
+    }
   }
 }

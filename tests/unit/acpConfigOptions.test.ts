@@ -31,6 +31,16 @@ const options: AcpConfigOptionDto[] = [
 ];
 
 describe('ACP config option derivation', () => {
+  it('hides selectors when the backend does not advertise choices', () => {
+    expect(deriveSelectOption([{ ...options[0], options: [] }], 'model')).toBeNull();
+  });
+
+  it('does not treat an unadvertised current value as selectable', () => {
+    const model = deriveSelectOption([{ ...options[0], current_value: 'future-model' }], 'model');
+    expect(model?.currentValue).toBeNull();
+    expect(model?.options.map(({ value }) => value)).not.toContain('future-model');
+  });
+
   it('keeps model and thought_level independent', () => {
     const model = deriveSelectOption(options, 'model', ['model']);
     const thought = deriveSelectOption(options, 'thought_level', ['reasoning_effort']);

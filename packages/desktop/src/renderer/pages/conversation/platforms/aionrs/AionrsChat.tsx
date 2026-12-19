@@ -38,6 +38,7 @@ const AionrsChat: React.FC<{
   loadedSkills?: string[];
   loadedMcpServers?: string[];
   loadedMcpStatuses?: IConversationMcpStatus[];
+  workProjectInstructions?: string;
   agent_name?: string;
   teamSendMessage?: (payload: { input: string; files: ChatFileRef[] }) => Promise<void>;
   teamRuntime?: TeamSendBoxRuntime;
@@ -53,6 +54,7 @@ const AionrsChat: React.FC<{
   loadedSkills,
   loadedMcpServers,
   loadedMcpStatuses,
+  workProjectInstructions,
   agent_name,
   teamSendMessage,
   teamRuntime,
@@ -72,6 +74,7 @@ const AionrsChat: React.FC<{
       loadedSkills,
       loadedMcpServers,
       loadedMcpStatuses,
+      workProjectInstructions,
       assistantId,
       forkCapability,
       turnsTokenUsage: messageState.turnsTokenUsage,
@@ -84,6 +87,7 @@ const AionrsChat: React.FC<{
     loadedSkills,
     loadedMcpServers,
     loadedMcpStatuses,
+    workProjectInstructions,
     assistantId,
     forkCapability,
     messageState.turnsTokenUsage,

@@ -11,6 +11,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync, statSync } from 'node:fs';
 import { connect, createServer, type Socket } from 'node:net';
+import { join } from 'node:path';
+import { existsSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
 import { cleanupRegisteredAgentProcesses } from './agent-process-registry.js';
 import type { AppMetadata, BackendBinaryResolver } from './types.js';
 
@@ -71,6 +73,7 @@ type SpawnConfig = {
   appVersion: string;
   isPackaged: boolean;
   recoverCorruptedDatabase?: boolean;
+  confined?: boolean;
 };
 
 export type BackendLaunchFlags = {
@@ -90,10 +93,10 @@ export type BackendLaunchOptions = {
   dataDir?: string;
   logDir?: string;
   /**
-   * System dirs exposed to the backend via AIONUI_{CACHE,WORK,LOG}_DIR env.
-   * Surfaces on `/api/system/info`. If omitted, the backend inherits
-   * process.env and will likely report wrong/empty dirs.
+   * Isolated per-run / per-team data directory for confined backends. The
+   * confined process receives this instead of shared app data.
    */
+  isolatedDataDir?: string;
   dirs?: BackendDirConfig;
 };
 
@@ -172,6 +175,14 @@ export type BackendStartOptions = {
   onHealthTimeout?: (error: BackendStartupError) => Promise<void> | void;
   onPendingExit?: (error: BackendStartupError) => Promise<void> | void;
   onReady?: (port: number) => Promise<void> | void;
+  /**
+   * When set for a confined backend, AionCore is launched with this isolated,
+   * per-run (or per-team) data directory instead of the shared app data
+   * directory. The launcher owns lifecycle + cleanup of this directory; the
+   * confined process never receives access to shared app data containing
+   * other teams' conversations or credentials.
+   */
+  isolatedDataDir?: string;
 };
 
 export class BackendStartupError extends Error {
@@ -205,6 +216,7 @@ export function buildSpawnArgs(config: SpawnConfig): string[] {
     logLevel,
     '--app-version',
     config.appVersion,
+    ...(config.confined ? ['--confined'] : []),
   ];
   if (config.isPackaged) args.push('--managed-resources-mode', 'bundled');
   if (!config.isPackaged && process.env.AIONUI_DUMP_PROMPTS === '1') args.push('--dump-prompts');
@@ -524,6 +536,8 @@ export class BackendLifecycleManager {
   private restartWindowStart = 0;
   private readonly maxRestarts = 3;
   private readonly restartWindowMs = 60_000;
+  /** Per-run isolated data directory cleanup for confined backends. */
+  private _isolatedDataDirCleanup?: (() => void) | undefined;
 
   constructor(
     private readonly appMeta: AppMetadata,
@@ -552,6 +566,7 @@ export class BackendLifecycleManager {
     preferredPort?: number,
     launchFlags: BackendLaunchFlags = {}
   ): Promise<number> {
+    this._isolatedDataDirCleanup = undefined;
     // Bounded retry loop for the transient "a peer aioncore already owns this
     // data directory" case (Sentry 135525166). The owning peer either finishes
     // startup and keeps running, or a crash-orphan self-exits and releases the
@@ -587,6 +602,7 @@ export class BackendLifecycleManager {
     preferredPort?: number,
     launchFlags: BackendLaunchFlags = {}
   ): Promise<number> {
+    const isolatedDataDir = options?.isolatedDataDir;
     const appVersion = this.appMeta.version;
     let binaryPath: string;
     try {
@@ -672,6 +688,7 @@ export class BackendLifecycleManager {
       appVersion,
       isPackaged: this.appMeta.isPackaged,
       recoverCorruptedDatabase: launchFlags.recoverCorruptedDatabase === true,
+      ...(isolatedDataDir ? { confined: true } : {}),
     });
     console.info(`[aioncore] starting: ${binaryPath} ${args.join(' ')}`);
 
@@ -681,6 +698,9 @@ export class BackendLifecycleManager {
       ensureBackendStartupDirectory(dirs?.cacheDir);
       ensureBackendStartupDirectory(dirs?.workDir);
       ensureBackendStartupDirectory(dirs?.logDir);
+      if (isolatedDataDir) {
+        this._isolatedDataDirCleanup = await ensureIsolatedBackendDataDir(isolatedDataDir);
+      }
     } catch (error) {
       this._status = 'error';
       throw makeStartupError('spawn', 'aioncore startup directory preparation failed', error);
@@ -739,6 +759,10 @@ export class BackendLifecycleManager {
         if (this._status === 'running') {
           this.handleCrash(code, signal);
           return;
+        }
+        if (this._isolatedDataDirCleanup) {
+          void this._isolatedDataDirCleanup();
+          this._isolatedDataDirCleanup = undefined;
         }
         pendingStartupExit = {
           code,
@@ -907,7 +931,13 @@ export class BackendLifecycleManager {
   }
 
   async stop(): Promise<void> {
-    if (!this.childProcess) return;
+    if (!this.childProcess) {
+      if (this._isolatedDataDirCleanup) {
+        void this._isolatedDataDirCleanup();
+        this._isolatedDataDirCleanup = undefined;
+      }
+      return;
+    }
     const childProcess = this.childProcess;
     this._status = 'stopped';
     const dataDir = this._lastDbPath;
@@ -923,6 +953,10 @@ export class BackendLifecycleManager {
       });
     });
     await cleanupRegisteredAgentProcesses(dataDir);
+    if (this._isolatedDataDirCleanup) {
+      void this._isolatedDataDirCleanup();
+      this._isolatedDataDirCleanup = undefined;
+    }
     this.childProcess = null;
   }
 
@@ -1080,13 +1114,46 @@ export class BackendLifecycleManager {
  * Not used by desktop IPC path in M4 (desktop instantiates BackendLifecycleManager
  * directly to preserve current stop/port getter semantics).
  */
+/**
+ * Creates an isolated per-run / per-team data directory for a confined backend
+ * and returns a cleanup function that removes it (best-effort). The directory
+ * is created with default OS permissions; only the confined process's owner can
+ * access it. The confined process must NEVER receive the shared app data
+ * directory.
+ */
+async function ensureIsolatedBackendDataDir(isolatedDataDir: string): Promise<() => void> {
+  mkdirSync(isolatedDataDir, { recursive: true });
+  return () => {
+    try {
+      // Best-effort removal; leave nothing behind for the confined process to
+      // read after shutdown.
+      rmdirRecursive(isolatedDataDir);
+    } catch {
+      // Ignore: dir may already be gone or in use.
+    }
+  };
+}
+
+function rmdirRecursive(path: string): void {
+  if (!existsSync(path)) return;
+  for (const entry of readdirSync(path)) {
+    const fullPath = join(path, entry);
+    if (statSync(fullPath).isDirectory()) {
+      rmdirRecursive(fullPath);
+    } else {
+      unlinkSync(fullPath);
+    }
+  }
+  rmdirSync(path);
+}
+
 export async function startBackend(opts: BackendLaunchOptions): Promise<BackendHandle> {
   const manager = new BackendLifecycleManager(opts.app, opts.resolveBackend);
   const dataDir = opts.dataDir ?? '';
   if (!dataDir) {
     throw new Error('startBackend: dataDir is required');
   }
-  const port = await manager.start(dataDir, opts.logDir, opts.dirs);
+  const port = await manager.start(dataDir, opts.logDir, opts.dirs, opts);
   return {
     port,
     stop: () => manager.stop(),

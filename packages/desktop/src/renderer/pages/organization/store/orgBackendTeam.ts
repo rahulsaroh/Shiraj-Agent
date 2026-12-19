@@ -6,7 +6,8 @@
 
 import { ipcBridge } from '@/common';
 import type { TeamAssistant, TTeam } from '@/common/types/team/teamTypes';
-import type { OrgAgentMember, OrgTeamNode } from '@/types/organization';
+import type { OrgAgentMember, OrgDepartmentNode, OrgProject, OrgTeamNode } from '@/types/organization';
+import { flattenTeams } from '../utils/orgCoherence';
 import { teamRoster } from '../utils/orgRoster';
 import { getAssignmentSlots, saveAssignmentSlots } from './useOrgStore';
 import type { ICreateTeamParams, TeamAssistantInput } from '@/common/adapter/teamMapper';
@@ -18,6 +19,7 @@ import { authorizeOrgWorkspaceFolder } from '../utils/orgPathUtils';
 export type CreateProjectBackendTeamParams = {
   name: string;
   workspacePath: string;
+  leaderName?: string;
   description?: string;
   preferredAssistantId?: string;
   preferredBackend?: string;
@@ -114,7 +116,7 @@ export async function createProjectBackendTeam(params: CreateProjectBackendTeamP
 
   const agentInput: TeamAssistantInput = {
     role: 'leader',
-    assistant_name: lead.name,
+    assistant_name: params.leaderName?.trim() || lead.name,
     assistant_id: lead.id,
     model,
   };
@@ -246,4 +248,231 @@ export async function createTeamChatBackend(sourceId: string, orgTeam?: OrgTeamN
   });
   if (!created?.id) throw new Error('Failed to create team chat.');
   return created.id;
+}
+
+/**
+ * Attach a department's GitHub Repo Team Head as a live parallel teammate inside
+ * a project's backend Workplace team (`TeamPage`). Idempotent if already attached.
+ */
+export async function attachRepoTeamHeadToBackendTeam(backendTeamId: string, repoTeam: OrgTeamNode): Promise<TTeam> {
+  const existing = await ipcBridge.team.get.invoke({ id: backendTeamId });
+  if (!existing?.id) {
+    throw new Error('Project parallel team is unavailable.');
+  }
+  const headName =
+    repoTeam.teamLeadAgent?.name && repoTeam.teamLeadAgent.name !== 'Team Lead'
+      ? repoTeam.teamLeadAgent.name
+      : `${repoTeam.name} Head`;
+  const normalizedTarget = headName.trim().toLowerCase();
+  const alreadyAttached = existing.assistants.some(
+    (assistant) => assistant.assistant_name.trim().toLowerCase() === normalizedTarget
+  );
+  if (alreadyAttached) {
+    return existing;
+  }
+  const leadAssistant = await pickLeadAssistant(
+    repoTeam.teamLeadAgent?.linkedAssistantId,
+    repoTeam.teamLeadAgent?.assistant_backend || repoTeam.teamLeadAgent?.executionEngine
+  );
+  const leaderSlotModel = existing.assistants.find((a) => a.role === 'leader')?.model;
+  const resolvedModel =
+    repoTeam.teamLeadAgent?.model?.modelId ||
+    (leaderSlotModel && leaderSlotModel !== 'default' ? leaderSlotModel : undefined) ||
+    (await resolveDefaultTeamAgentModel({
+      assistant_id: leadAssistant.id,
+      assistant_backend: assistantRuntimeKey(leadAssistant),
+    }));
+  const created = await ipcBridge.team.addAgent.invoke({
+    team_id: existing.id,
+    assistant: {
+      role: 'teammate',
+      assistant_id: leadAssistant.id,
+      assistant_name: headName,
+      model: resolvedModel,
+    },
+  });
+  if (!created?.slot_id) {
+    throw new Error(`Could not attach ${headName} to the project team.`);
+  }
+  return {
+    ...existing,
+    assistants: [...existing.assistants, created],
+  };
+}
+
+/**
+ * Sync all teammates (specialists + named team leads) across a department's teams
+ * into its Parallel Team Mode backend team (`TeamPage`). Idempotent and serialized
+ * per backend team id so concurrent refreshes never add duplicate slots.
+ */
+export function syncDepartmentRoster(assignment: TTeam, department: OrgDepartmentNode): Promise<TTeam> {
+  const pending = rosterUpdates.get(assignment.id);
+  if (pending) return pending;
+  const operation = (async () => {
+    const result = { ...assignment, assistants: [...assignment.assistants] };
+    const seenNames = new Set(result.assistants.map((a) => a.assistant_name.trim().toLowerCase()));
+    const allTeams = flattenTeams(department.teams);
+    const candidates: Array<{ member: OrgAgentMember; teamName: string }> = [];
+    const seenMemberIds = new Set<string>();
+
+    for (const team of allTeams) {
+      for (const specialist of team.specialistMembers ?? []) {
+        if (!specialist || seenMemberIds.has(specialist.id)) continue;
+        seenMemberIds.add(specialist.id);
+        candidates.push({ member: specialist, teamName: team.name });
+      }
+      const lead = team.teamLeadAgent;
+      if (lead && !seenMemberIds.has(lead.id)) {
+        const isGenericLead = lead.name.trim().toLowerCase() === 'team lead';
+        const displayName = isGenericLead ? `${team.name} Lead` : lead.name;
+        // Include named leads (or repo-team leads); skip redundant generic leads when specialists already exist
+        if (!isGenericLead || team.repoUrl || (team.specialistMembers?.length ?? 0) === 0) {
+          seenMemberIds.add(lead.id);
+          candidates.push({
+            member: isGenericLead ? { ...lead, name: displayName } : lead,
+            teamName: team.name,
+          });
+        }
+      }
+    }
+
+    const leaderSlot = result.assistants.find((a) => a.role === 'leader');
+    const deptDefaultModel =
+      department.departmentCeoAgent?.model?.modelId ||
+      (leaderSlot?.model && leaderSlot.model !== 'default' ? leaderSlot.model : undefined);
+
+    for (const { member } of candidates) {
+      const normName = member.name.trim().toLowerCase();
+      if (!normName || seenNames.has(normName)) continue;
+      let resolvedAssistant: Assistant;
+      try {
+        resolvedAssistant = await pickLeadAssistant(
+          member.linkedAssistantId,
+          member.assistant_backend || member.executionEngine
+        );
+      } catch {
+        resolvedAssistant = await pickLeadAssistant();
+      }
+      const resolvedModel =
+        member.model?.modelId ||
+        deptDefaultModel ||
+        (await resolveDefaultTeamAgentModel({
+          assistant_id: resolvedAssistant.id,
+          assistant_backend: assistantRuntimeKey(resolvedAssistant),
+        }));
+      const created = await ipcBridge.team.addAgent.invoke({
+        team_id: result.id,
+        assistant: {
+          role: 'teammate',
+          assistant_id: resolvedAssistant.id,
+          assistant_name: member.name,
+          model: resolvedModel,
+        },
+      });
+      if (created?.slot_id) {
+        result.assistants.push(created);
+        seenNames.add(normName);
+      }
+    }
+    return result;
+  })();
+  rosterUpdates.set(assignment.id, operation);
+  void operation.finally(() => rosterUpdates.delete(assignment.id)).catch(() => {});
+  return operation;
+}
+
+/**
+ * Sync teammates assigned to a specific Organization project (via project.teamIds or
+ * project.memberIds) into the project's Parallel Team Mode backend team (`TeamPage`).
+ */
+export function syncProjectRoster(
+  assignment: TTeam,
+  project: OrgProject,
+  department: OrgDepartmentNode | undefined,
+  allMembers: OrgAgentMember[]
+): Promise<TTeam> {
+  const pending = rosterUpdates.get(assignment.id);
+  if (pending) return pending;
+  const operation = (async () => {
+    const result = { ...assignment, assistants: [...assignment.assistants] };
+    const seenNames = new Set(result.assistants.map((a) => a.assistant_name.trim().toLowerCase()));
+    const candidates: OrgAgentMember[] = [];
+    const seenIds = new Set<string>();
+
+    const deptTeams = department ? flattenTeams(department.teams) : [];
+    for (const teamId of project.teamIds ?? []) {
+      const team = deptTeams.find((t) => t.id === teamId);
+      if (!team) continue;
+      for (const spec of team.specialistMembers ?? []) {
+        if (spec && !seenIds.has(spec.id)) {
+          seenIds.add(spec.id);
+          candidates.push(spec);
+        }
+      }
+      if (team.teamLeadAgent && !seenIds.has(team.teamLeadAgent.id)) {
+        const isGeneric = team.teamLeadAgent.name.trim().toLowerCase() === 'team lead';
+        if (!isGeneric || team.repoUrl || (team.specialistMembers?.length ?? 0) === 0) {
+          seenIds.add(team.teamLeadAgent.id);
+          candidates.push(isGeneric ? { ...team.teamLeadAgent, name: `${team.name} Lead` } : team.teamLeadAgent);
+        }
+      }
+    }
+
+    for (const memberId of project.memberIds ?? []) {
+      if (seenIds.has(memberId)) continue;
+      const fromTeams = deptTeams
+        .flatMap((t) => [t.teamLeadAgent, ...(t.specialistMembers ?? [])])
+        .find((m) => m && (m.id === memberId || m.canonicalAgentId === memberId));
+      const fromPool = allMembers.find((m) => m.id === memberId || m.canonicalAgentId === memberId);
+      const member = fromTeams || fromPool;
+      if (member) {
+        seenIds.add(member.id);
+        candidates.push(member);
+      }
+    }
+
+    const leaderSlot = result.assistants.find((a) => a.role === 'leader');
+    const fallbackModel =
+      project.model?.modelId ||
+      (leaderSlot?.model && leaderSlot.model !== 'default' ? leaderSlot.model : undefined) ||
+      department?.departmentCeoAgent?.model?.modelId;
+
+    for (const member of candidates) {
+      const normName = member.name.trim().toLowerCase();
+      if (!normName || seenNames.has(normName)) continue;
+      let resolvedAssistant: Assistant;
+      try {
+        resolvedAssistant = await pickLeadAssistant(
+          member.linkedAssistantId,
+          member.assistant_backend || member.executionEngine
+        );
+      } catch {
+        resolvedAssistant = await pickLeadAssistant();
+      }
+      const resolvedModel =
+        member.model?.modelId ||
+        fallbackModel ||
+        (await resolveDefaultTeamAgentModel({
+          assistant_id: resolvedAssistant.id,
+          assistant_backend: assistantRuntimeKey(resolvedAssistant),
+        }));
+      const created = await ipcBridge.team.addAgent.invoke({
+        team_id: result.id,
+        assistant: {
+          role: 'teammate',
+          assistant_id: resolvedAssistant.id,
+          assistant_name: member.name,
+          model: resolvedModel,
+        },
+      });
+      if (created?.slot_id) {
+        result.assistants.push(created);
+        seenNames.add(normName);
+      }
+    }
+    return result;
+  })();
+  rosterUpdates.set(assignment.id, operation);
+  void operation.finally(() => rosterUpdates.delete(assignment.id)).catch(() => {});
+  return operation;
 }

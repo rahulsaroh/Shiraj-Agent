@@ -511,10 +511,22 @@
       "genericError": "ورودی صوتی ناموفق بود. لطفاً دوباره تلاش کنید"
     },
     "jarvis": {
+      "compute": {
+        "label": "پردازش تبدیل متن به گفتار",
+        "cpu": "CPU",
+        "auto": "خودکار (ترجیح GPU)",
+        "gpu": "ترجیح GPU (آزمایشی)",
+        "webgpu": "آخرین حالت: WebGPU",
+        "wasm": "آخرین حالت: CPU (WASM)",
+        "fallback": "آخرین حالت: جایگزین CPU (WASM)",
+        "system": "آخرین حالت: صدای سیستم"
+      },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
       "autoSpeak": "Speak Replies (Kokoro)",
       "bargeIn": "Interrupt on Speak",
+      "waitForOver": "انتظار برای گفتن «Over»",
+      "turnPause": "مکث پیش از پاسخ",
       "adaptiveMemory": "Learn & Adapt",
       "voiceLabel": "Voice",
       "languageLabel": "Speech Language",
@@ -954,6 +966,10 @@
   "splitView": {
     "openSideBySide": "باز کردن کنار هم",
     "closePane": "بستن پنل",
-    "maxPanesReached": "حداکثر ۳ چت را می‌توانید کنار هم مشاهده کنید"
+    "maxPanesReached": "حداکثر ۳ چت را می‌توانید کنار هم مشاهده کنید",
+    "blankCanvasHeader": "Side-by-side chat",
+    "blankCanvasTitle": "Select a chat to open here",
+    "blankCanvasHint": "Click any chat from Workplace or Organization in the sidebar to open it side by side with your current chat.",
+    "addBlankPane": "Add side-by-side pane"
   }
 }

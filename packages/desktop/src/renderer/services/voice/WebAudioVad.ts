@@ -10,17 +10,22 @@ export type WebAudioVadOptions = {
   onSpeechStart: () => void;
   onSpeechEnd: (audio16k: Float32Array) => void;
   onVADMisfire?: () => void;
+  shouldIgnoreAudio?: () => boolean;
+  /** Minimum microphone RMS for interrupting the current playback, if allowed. */
+  interruptionThreshold?: () => number | undefined;
+  onInterruptPlayback?: () => void;
   /** RMS amplitude threshold to trigger speech (default 0.015). */
   speechThreshold?: number;
-  /** Silence duration in ms before finalizing utterance (default 900). */
-  silenceTimeoutMs?: number;
+  /** Silence duration in ms before finalizing the utterance (default 1100). */
+  silenceTimeoutMs?: number | (() => number);
   /** Minimum utterance duration in ms to avoid noise blips (default 350). */
   minSpeechMs?: number;
 };
 
 const TARGET_SAMPLE_RATE = 16000;
-const BUFFER_SIZE = 4096;
+const BUFFER_SIZE = 2048;
 const PRE_ROLL_FRAMES = 5;
+const INTERRUPTION_MS = 160;
 
 /**
  * Anti-aliased box-averaged downsampler to 16kHz mono.
@@ -76,7 +81,8 @@ function concatFloat32(chunks: Float32Array[]): Float32Array {
  * and emits 16kHz mono Float32Array segments ready for Whisper STT.
  */
 export class WebAudioVad {
-  private readonly options: Required<WebAudioVadOptions>;
+  private readonly options: Required<Omit<WebAudioVadOptions, 'interruptionThreshold'>> &
+    Pick<WebAudioVadOptions, 'interruptionThreshold'>;
   private stream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
@@ -87,6 +93,10 @@ export class WebAudioVad {
   private speechStartedAt = 0;
   private preRoll: Float32Array[] = [];
   private speechChunks: Float32Array[] = [];
+  private lastVoicedChunkCount = 0;
+  private interruptionFrames: Float32Array[] = [];
+  private awaitingSpeechAfterInterrupt = false;
+  private echoCancellationEnabled = false;
   private destroyed = false;
 
   constructor(options: WebAudioVadOptions) {
@@ -94,6 +104,9 @@ export class WebAudioVad {
       onSpeechStart: options.onSpeechStart,
       onSpeechEnd: options.onSpeechEnd,
       onVADMisfire: options.onVADMisfire ?? (() => {}),
+      shouldIgnoreAudio: options.shouldIgnoreAudio ?? (() => false),
+      interruptionThreshold: options.interruptionThreshold,
+      onInterruptPlayback: options.onInterruptPlayback ?? (() => {}),
       speechThreshold: options.speechThreshold ?? 0.012,
       silenceTimeoutMs: options.silenceTimeoutMs ?? 1100,
       minSpeechMs: options.minSpeechMs ?? 350,
@@ -109,7 +122,7 @@ export class WebAudioVad {
       audio: {
         echoCancellation: true,
         noiseSuppression: true,
-        autoGainControl: true,
+        autoGainControl: false,
       },
     });
 
@@ -117,15 +130,22 @@ export class WebAudioVad {
       this.stopStream();
       return;
     }
+    const echoCancellation: unknown = this.stream.getAudioTracks()[0]?.getSettings().echoCancellation;
+    this.echoCancellationEnabled = echoCancellation === true || echoCancellation === 'all';
 
     const ctx = new AudioContext();
+    this.audioCtx = ctx;
     if (ctx.state === 'suspended') {
       await ctx.resume();
     }
-    this.audioCtx = ctx;
+    if (this.destroyed) {
+      return;
+    }
 
     const source = ctx.createMediaStreamSource(this.stream);
+    this.source = source;
     const processor = ctx.createScriptProcessor(BUFFER_SIZE, 1, 1);
+    this.processor = processor;
 
     processor.onaudioprocess = (event: AudioProcessingEvent) => {
       if (this.destroyed) {
@@ -139,13 +159,27 @@ export class WebAudioVad {
 
     source.connect(processor);
     processor.connect(ctx.destination);
-    this.source = source;
-    this.processor = processor;
   }
 
   private processFrame(frame: Float32Array, sampleRate: number): void {
     const rms = computeRms(frame);
     const now = performance.now();
+
+    if (this.options.shouldIgnoreAudio()) {
+      this.processPlaybackFrame(frame, sampleRate, rms);
+      return;
+    }
+
+    if (this.awaitingSpeechAfterInterrupt) {
+      this.awaitingSpeechAfterInterrupt = false;
+      const onset = this.interruptionFrames;
+      this.interruptionFrames = [];
+      if (rms >= this.options.speechThreshold) {
+        this.beginSpeech([...onset, frame], now);
+        return;
+      }
+    }
+    this.interruptionFrames.length = 0;
 
     if (!this.isSpeaking) {
       this.preRoll.push(frame);
@@ -156,12 +190,8 @@ export class WebAudioVad {
       if (rms >= this.options.speechThreshold) {
         this.speechFrames += 1;
         if (this.speechFrames >= 2) {
-          this.isSpeaking = true;
-          this.speechStartedAt = now;
-          this.lastSpeechAt = now;
-          this.speechChunks = [...this.preRoll];
+          this.beginSpeech(this.preRoll, now);
           this.preRoll = [];
-          this.options.onSpeechStart();
         }
       } else {
         this.speechFrames = 0;
@@ -172,12 +202,15 @@ export class WebAudioVad {
     this.speechChunks.push(frame);
     if (rms >= this.options.speechThreshold) {
       this.lastSpeechAt = now;
+      this.lastVoicedChunkCount = this.speechChunks.length;
       return;
     }
 
-    if (now - this.lastSpeechAt >= this.options.silenceTimeoutMs) {
+    const { silenceTimeoutMs } = this.options;
+    const endOfTurnPause = typeof silenceTimeoutMs === 'function' ? silenceTimeoutMs() : silenceTimeoutMs;
+    if (now - this.lastSpeechAt >= endOfTurnPause) {
       const durationMs = now - this.speechStartedAt;
-      const chunks = this.speechChunks;
+      const chunks = this.speechChunks.slice(0, this.lastVoicedChunkCount + 1);
       this.isSpeaking = false;
       this.speechFrames = 0;
       this.speechChunks = [];
@@ -191,6 +224,41 @@ export class WebAudioVad {
       const resampled = downsampleTo16k(raw, sampleRate);
       this.options.onSpeechEnd(resampled);
     }
+  }
+
+  private processPlaybackFrame(frame: Float32Array, sampleRate: number, rms: number): void {
+    const threshold = this.echoCancellationEnabled ? this.options.interruptionThreshold?.() : undefined;
+    if (this.awaitingSpeechAfterInterrupt && threshold === undefined) {
+      // Ignore the speaker's trailing echo while retaining the detected onset.
+      return;
+    }
+    this.awaitingSpeechAfterInterrupt = false;
+    const wasSpeaking = this.isSpeaking;
+    this.isSpeaking = false;
+    this.speechFrames = 0;
+    this.preRoll.length = 0;
+    this.speechChunks.length = 0;
+    if (wasSpeaking) {
+      this.options.onVADMisfire();
+    }
+    if (threshold === undefined || rms < threshold) {
+      this.interruptionFrames.length = 0;
+      return;
+    }
+    this.interruptionFrames.push(frame);
+    if ((this.interruptionFrames.length * frame.length * 1000) / sampleRate >= INTERRUPTION_MS) {
+      this.awaitingSpeechAfterInterrupt = true;
+      this.options.onInterruptPlayback();
+    }
+  }
+
+  private beginSpeech(chunks: Float32Array[], now: number): void {
+    this.isSpeaking = true;
+    this.speechStartedAt = now;
+    this.lastSpeechAt = now;
+    this.speechChunks = chunks;
+    this.lastVoicedChunkCount = chunks.length;
+    this.options.onSpeechStart();
   }
 
   private stopStream(): void {
@@ -211,6 +279,7 @@ export class WebAudioVad {
     this.isSpeaking = false;
     this.speechChunks = [];
     this.preRoll = [];
+    this.interruptionFrames = [];
 
     if (this.processor) {
       this.processor.onaudioprocess = null;

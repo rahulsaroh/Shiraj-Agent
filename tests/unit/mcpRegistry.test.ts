@@ -20,4 +20,16 @@ describe('CURATED_MCP_REGISTRY', () => {
       expect(entry.transport.type).toBe('stdio');
     }
   });
+
+  it('includes Google Colab MCP server entry', () => {
+    const colab = CURATED_MCP_REGISTRY.find((entry) => entry.id === 'colab-mcp');
+    expect(colab).toBeDefined();
+    expect(colab?.name).toBe('colab-mcp');
+    expect(colab?.category).toBe('data');
+    expect(colab?.transport).toEqual({
+      type: 'stdio',
+      command: 'uvx',
+      args: ['git+https://github.com/googlecolab/colab-mcp'],
+    });
+  });
 });

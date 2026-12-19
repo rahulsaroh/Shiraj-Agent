@@ -6,12 +6,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import type {
-  InterviewQuestion,
-  InterviewQuestionCategory,
-  TeamworkMilestone,
-  TeamworkSubtask,
-} from '@/common/types/teamwork';
+import type { InterviewQuestion, TeamworkMilestone, TeamworkSubtask } from '@/common/types/teamwork';
 
 /**
  * Prompt template used to instruct an LLM to generate targeted clarifying questions.
@@ -223,7 +218,7 @@ export const generateOriginalRequestDoc = (
  * Derives sequential milestones based on the request and answers.
  */
 export const generateMilestones = (
-  userRequest: string,
+  _userRequest: string,
   _questions: InterviewQuestion[],
   _answers: Record<string, string>
 ): TeamworkMilestone[] => {
@@ -354,7 +349,7 @@ export const generateMilestones = (
 export const generateProjectPlanDoc = (userRequest: string, milestones: TeamworkMilestone[]): string => {
   const timestamp = new Date().toISOString();
   const milestonesMd = milestones
-    .map((m, idx) => {
+    .map((m) => {
       const subtasksMd = m.subtasks
         .map((st) => `  - [ ] **[${st.assignedRole?.toUpperCase() || 'WORKER'}]** ${st.title}: ${st.description || ''}`)
         .join('\n');

@@ -34,6 +34,7 @@ export const BUILTIN_TAB_IDS = [
   'gateway',
   'skills',
   'tools',
+  'extensions',
   'rules',
   'appearance',
   'webui',
@@ -114,6 +115,12 @@ const SettingsSider: React.FC<{ collapsed?: boolean; tooltipEnabled?: boolean }>
         label: t('settings.tools', { defaultValue: 'Tools' }),
         icon: <Toolkit />,
         path: 'tools',
+      },
+      extensions: {
+        id: 'extensions',
+        label: t('settings.extensionsTitle'),
+        icon: <Puzzle />,
+        path: 'extensions',
       },
       rules: {
         id: 'rules',

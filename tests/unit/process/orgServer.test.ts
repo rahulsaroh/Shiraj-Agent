@@ -72,6 +72,21 @@ describe('orgServer MCP tool registration & create_team', () => {
     }
   });
 
+  it('keeps team-bound sessions file-only by omitting run_shell', async () => {
+    process.env.AIONUI_ORG_TEAM_ID = 'team-1';
+    const { client, server } = await connectClientToOrgServer('team_lead');
+    try {
+      const { tools } = await client.listTools();
+      const names = new Set(tools.map((tool) => tool.name));
+      expect(names.has('write_file')).toBe(true);
+      expect(names.has('read_file')).toBe(true);
+      expect(names.has('run_shell')).toBe(false);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it('does not expose create_team for project_head role', async () => {
     const { client, server } = await connectClientToOrgServer('project_head');
     try {

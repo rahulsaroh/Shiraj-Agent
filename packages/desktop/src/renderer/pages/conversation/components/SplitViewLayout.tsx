@@ -4,74 +4,225 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { Suspense } from 'react';
+import useSWR from 'swr';
+import { Button, Tooltip } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
-import { Close } from '@icon-park/react';
+import { Briefcase, Close, MessageOne, NetworkTree, Plus } from '@icon-park/react';
 import { useConversationHistoryContext } from '@/renderer/hooks/context/ConversationHistoryContext';
+import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
+import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 import ChatConversation from './ChatConversation';
-import { closeSplitPane, useSplitPanes, type SplitPane } from '../splitViewStore';
+import {
+  canOpenSplitPane,
+  closeSplitPane,
+  openBlankSplitPane,
+  setPinnedPrimaryPane,
+  useHasBlankSplitPane,
+  usePinnedPrimaryPane,
+  useSplitPanes,
+  type PinnedPrimaryPane,
+  type SplitPane,
+} from '../splitViewStore';
 import type { TChatConversation } from '@/common/config/storage';
 
-/**
- * One secondary chat shown beside the primary (route) conversation.
- *
- * Fetches its own conversation record and renders it embedded (body only —
- * no `ChatLayout`, workspace or preview panels) so it never clobbers the
- * primary pane's layout or the global current-conversation stores.
- */
-const SplitPaneView: React.FC<{ pane: SplitPane }> = ({ pane }) => {
+const LazyOrgSideBySideChatPane = React.lazy(() =>
+  import('@/renderer/pages/organization').then((mod) => ({ default: mod.OrgSideBySideChatPane }))
+);
+
+const WorkplaceSplitPaneBody: React.FC<{ conversationId: string }> = ({ conversationId }) => {
   const { t } = useTranslation();
   const { conversations } = useConversationHistoryContext();
-  const conversation = conversations.find((item) => item.id === pane.conversationId) as TChatConversation | undefined;
+  const cached = conversations.find((item) => item.id === conversationId) as TChatConversation | undefined;
+  const { data: fetched } = useSWR(
+    !cached && conversationId ? `split-conversation/${conversationId}` : null,
+    () => getConversationOrNull(conversationId),
+    { revalidateOnFocus: false }
+  );
+  const conversation = cached ?? fetched ?? undefined;
+
+  if (!conversation) {
+    return (
+      <div className='flex flex-1 items-center justify-center text-13px text-t-secondary'>
+        {t('common.loading', { defaultValue: 'Loading…' })}
+      </div>
+    );
+  }
+
+  return <ChatConversation key={conversation.id} conversation={conversation} embedded />;
+};
+
+const BlankSplitPaneView: React.FC<{ pane: SplitPane }> = ({ pane }) => {
+  const { t } = useTranslation();
+  const slotId = pane.id ?? pane.conversationId;
 
   return (
     <section
-      aria-label={pane.name ?? conversation?.name ?? pane.conversationId}
-      className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+      aria-label={t('conversation.splitView.blankCanvasTitle', { defaultValue: 'Blank split canvas' })}
+      className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-1'
+      data-testid='split-blank-canvas'
     >
-      <header className='flex h-10 shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] px-3'>
-        <span className='min-w-0 flex-1 truncate text-13px text-t-primary'>
-          {pane.name ?? conversation?.name ?? pane.conversationId}
+      <header className='flex h-10 shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] bg-fill-1 px-3'>
+        <span className='min-w-0 flex-1 truncate text-13px font-medium text-t-secondary'>
+          {t('conversation.splitView.blankCanvasHeader', { defaultValue: 'Side-by-side chat' })}
         </span>
-        <Close
-          size={16}
-          role='button'
+        <Button
+          type='text'
+          size='mini'
           aria-label={t('conversation.splitView.closePane', { defaultValue: 'Close pane' })}
-          className='shrink-0 cursor-pointer rounded-md p-1 text-t-secondary hover:bg-fill-3'
-          onClick={() => closeSplitPane(pane.conversationId)}
+          icon={<Close size={14} />}
+          onClick={() => closeSplitPane(slotId)}
         />
       </header>
-      <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
-        {conversation ? (
-          <ChatConversation key={conversation.id} conversation={conversation} embedded />
-        ) : (
-          <div className='flex flex-1 items-center justify-center text-13px text-t-secondary'>
-            {t('common.loading', { defaultValue: 'Loading…' })}
-          </div>
-        )}
+      <div className='flex flex-1 flex-col items-center justify-center gap-12px p-24px text-center'>
+        <div className='flex size-44px items-center justify-center rounded-12px border border-dashed border-[var(--color-border-3)] bg-fill-1 text-t-secondary'>
+          <MessageOne theme='outline' size={20} />
+        </div>
+        <div className='text-15px font-500 text-t-primary'>
+          {t('conversation.splitView.blankCanvasTitle', { defaultValue: 'Select a chat to open here' })}
+        </div>
+        <div className='max-w-280px text-13px leading-relaxed text-t-secondary'>
+          {t('conversation.splitView.blankCanvasHint', {
+            defaultValue:
+              'Click any chat from Workplace or Organization in the sidebar to open it side by side with your current chat.',
+          })}
+        </div>
       </div>
     </section>
   );
 };
 
 /**
- * Children laid out side by side: the primary (route) chat plus any open
- * side panes (total ≤ {@link MAX_SPLIT_PANES}). Renders children unchanged
+ * One secondary chat shown beside the primary (route) conversation.
+ */
+const SplitPaneView: React.FC<{ pane: SplitPane; showAddPane: boolean }> = ({ pane, showAddPane }) => {
+  const { t } = useTranslation();
+  const { conversations: workplaceConversations } = useConversationHistoryContext();
+  const { conversations: orgConversations } = useOrgStore();
+
+  if (pane.status === 'empty') {
+    return <BlankSplitPaneView pane={pane} />;
+  }
+
+  const isOrg = pane.scope === 'organization';
+  const resolvedName = isOrg
+    ? (pane.name ?? orgConversations.find((item) => item.id === pane.conversationId)?.title ?? pane.conversationId)
+    : (pane.name ??
+      workplaceConversations.find((item) => item.id === pane.conversationId)?.name ??
+      pane.conversationId);
+
+  return (
+    <section
+      aria-label={resolvedName}
+      className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-1'
+      data-testid={`split-pane-${pane.scope ?? 'workplace'}`}
+    >
+      <header className='flex h-10 shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] bg-fill-1 px-3'>
+        <span className='flex shrink-0 items-center text-t-secondary'>
+          {isOrg ? <NetworkTree theme='outline' size={14} /> : <Briefcase theme='outline' size={14} />}
+        </span>
+        <span className='min-w-0 flex-1 truncate text-13px font-medium text-t-primary' title={resolvedName}>
+          {resolvedName}
+        </span>
+        {showAddPane && (
+          <Tooltip content={t('conversation.splitView.addBlankPane', { defaultValue: 'Add side-by-side pane' })}>
+            <Button
+              type='text'
+              size='mini'
+              aria-label={t('conversation.splitView.addBlankPane', { defaultValue: 'Add side-by-side pane' })}
+              icon={<Plus size={14} />}
+              onClick={() => openBlankSplitPane()}
+            />
+          </Tooltip>
+        )}
+        <Button
+          type='text'
+          size='mini'
+          aria-label={t('conversation.splitView.closePane', { defaultValue: 'Close pane' })}
+          icon={<Close size={14} />}
+          onClick={() => closeSplitPane(pane.id ?? pane.conversationId)}
+        />
+      </header>
+      <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+        {isOrg ? (
+          <Suspense
+            fallback={
+              <div className='flex flex-1 items-center justify-center text-13px text-t-secondary'>
+                {t('common.loading', { defaultValue: 'Loading…' })}
+              </div>
+            }
+          >
+            <LazyOrgSideBySideChatPane key={pane.conversationId} conversationId={pane.conversationId} />
+          </Suspense>
+        ) : (
+          <WorkplaceSplitPaneBody conversationId={pane.conversationId} />
+        )}
+      </div>
+    </section>
+  );
+};
+
+const PinnedPrimaryPaneView: React.FC<{ primary: PinnedPrimaryPane }> = ({ primary }) => {
+  const { t } = useTranslation();
+  const { conversations: workplaceConversations } = useConversationHistoryContext();
+  const resolvedName =
+    primary.name ??
+    workplaceConversations.find((item) => item.id === primary.conversationId)?.name ??
+    primary.conversationId;
+
+  return (
+    <section
+      aria-label={resolvedName}
+      className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-1'
+      data-testid='split-pinned-primary'
+    >
+      <header className='flex h-10 shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] bg-fill-1 px-3'>
+        <span className='flex shrink-0 items-center text-t-secondary'>
+          <Briefcase theme='outline' size={14} />
+        </span>
+        <span className='min-w-0 flex-1 truncate text-13px font-medium text-t-primary' title={resolvedName}>
+          {resolvedName}
+        </span>
+        <Button
+          type='text'
+          size='mini'
+          aria-label={t('conversation.splitView.closePane', { defaultValue: 'Close pane' })}
+          icon={<Close size={14} />}
+          onClick={() => setPinnedPrimaryPane(null)}
+        />
+      </header>
+      <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+        <WorkplaceSplitPaneBody conversationId={primary.conversationId} />
+      </div>
+    </section>
+  );
+};
+
+/**
+ * Children laid out side by side: the primary (route or pinned) chat plus any
+ * open side panes (total ≤ {@link MAX_SPLIT_PANES}). Renders children unchanged
  * when no side pane is open.
  */
 const SplitViewLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const panes = useSplitPanes();
+  const pinnedPrimary = usePinnedPrimaryPane();
+  const blankOpen = useHasBlankSplitPane();
+
   if (panes.length === 0) return <>{children}</>;
 
+  const canAddAnother = canOpenSplitPane() && !blankOpen;
+
   return (
-    <div className='flex h-full min-h-0 w-full flex-row overflow-hidden'>
-      <div className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>{children}</div>
-      {panes.map((pane) => (
+    <div className='flex h-full min-h-0 w-full flex-1 flex-row overflow-hidden' data-testid='split-view-layout'>
+      <div className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
+        {pinnedPrimary ? <PinnedPrimaryPaneView primary={pinnedPrimary} /> : children}
+      </div>
+      {panes.map((pane, index) => (
         <div
-          key={pane.conversationId}
+          key={pane.id ?? pane.conversationId}
           className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-[var(--color-border-2)]'
         >
-          <SplitPaneView pane={pane} />
+          <SplitPaneView pane={pane} showAddPane={canAddAnother && index === panes.length - 1} />
         </div>
       ))}
     </div>

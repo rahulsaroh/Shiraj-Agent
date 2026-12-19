@@ -25,7 +25,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createLogger } from '@/common/utils/logger';
-import type { OrgAgentMember, OrgDepartmentNode, OrgHierarchy, OrgProject, OrgTeamNode } from '@/types/organization';
+import type { OrgRoutingContract } from '@/common/types/routing/routingContract';
+import {
+  resolveOrgRouting,
+  createDirectTeamContract,
+  createDepartmentLedContract,
+  createCeoDefaultContract,
+} from '@/common/types/routing/routingContract';
+import type {
+  OrgAgentMember,
+  OrgDepartmentNode,
+  OrgHierarchy,
+  OrgProject,
+  OrgRepoTeam,
+  OrgTeamNode,
+} from '@/types/organization';
 import { orgBackendFetch, orgBackendJson } from './orgBackendClient';
 import { emitOrgEvent } from './orgEventBus';
 import { executeDirective, MAX_DELEGATION_DEPTH } from './orgExecutionEngine';
@@ -33,8 +47,18 @@ import { runOrgDirectiveStep } from './orgExecutionService';
 import { knowledgeRepoService } from '../knowledgeRepo/knowledgeRepoService';
 import { assertWithinScope } from './pathGuard';
 import { authorizeWorkspaceFolder, getMasterRoot } from './orgScope';
+import { orgFolderBoundaryService } from './orgFolderBoundaryService';
 import { orgStorageService } from './orgStorageService';
 import { orgTaskService } from './orgTaskService';
+import { isWithinCheckout, MAX_SPECIALISTS_PER_TEAM, orgRepoTeamService } from './orgRepoTeamService';
+import { createOrgRuleHistoryService } from './orgRuleHistoryService';
+import { describeSelectiveShareReview, compareSelectiveShare, planSelectiveShareMerge } from './orgSelectiveShare';
+import {
+  appendSelectiveShareImport,
+  getSelectiveShareRecord,
+  markSelectiveShareImportRolledBack,
+  recordHireBaseline,
+} from './orgSelectiveShareStore';
 import { collectOrgMembers } from './orgTargetResolver';
 
 const logger = createLogger('orgStateToolExecutor');
@@ -47,13 +71,18 @@ export type OrgStateToolMeta = {
   projectId?: string;
   deptWorkspacePath?: string;
   runId?: string;
+  /** Owning directive id (parent link for nested delegation). */
+  directiveId?: string;
   depth?: number;
+  /** Explicit worker identity; set only by bounded worker spawns, denies redelegation. */
+  workerProfile?: 'coordinator' | 'worker';
 };
 
 type OrgState = {
   hierarchy: OrgHierarchy;
   projects: OrgProject[];
   members: OrgAgentMember[];
+  teams: OrgTeamNode[];
   activeScope: 'workplace' | 'organization';
   approvedLineups: Array<{
     id: string;
@@ -109,6 +138,7 @@ async function loadState(): Promise<OrgState> {
     hierarchy: bundle.hierarchy,
     projects: bundle.projects,
     members: bundle.members,
+    teams: bundle.teams ?? [],
     activeScope: bundle.activeScope === 'workplace' ? 'workplace' : 'organization',
     approvedLineups,
   };
@@ -232,6 +262,123 @@ function removeTeamFromTree(teams: OrgTeamNode[], teamId: string): { teams: OrgT
     }
   }
   return { teams: removed ? next : teams, removed };
+}
+
+/** Rule-history store for durable coaching. Shares the org SQLite driver. */
+async function ruleHistoryService() {
+  return createOrgRuleHistoryService(await orgStorageService.getDriver());
+}
+
+/**
+ * Attach a hired specialist to an existing team. Enforces the roster cap, which is
+ * separate from concurrency slots: over-cap rosters are rejected before any write.
+ */
+function attachSpecialistToTeam(
+  state: OrgState,
+  teamId: string,
+  member: OrgAgentMember
+): { teamName: string; departmentId: string } {
+  let teamName = '';
+  let departmentId = '';
+  state.hierarchy = {
+    ...state.hierarchy,
+    lastUpdated: Date.now(),
+    departments: state.hierarchy.departments.map((d) => ({
+      ...d,
+      teams: mapTeamsRecursive(d.teams, (t) => {
+        if (t.id !== teamId) return t;
+        const specs = t.specialistMembers || [];
+        if (specs.length >= MAX_SPECIALISTS_PER_TEAM) {
+          throw new Error(
+            `Team "${t.name}" already has ${specs.length} specialists (cap ${MAX_SPECIALISTS_PER_TEAM}). Concurrency slots are separate; expand the roster only after removing a specialist.`
+          );
+        }
+        teamName = t.name;
+        departmentId = d.id;
+        return { ...t, specialistMembers: [...specs, member], lastActiveAt: Date.now() };
+      }),
+    })),
+  };
+  if (!teamName) throw new Error(`Destination team "${teamId}" was not found; create the team before hiring into it.`);
+  member.departmentId = departmentId;
+  member.assignedTeamIds = Array.from(new Set([...(member.assignedTeamIds || []), teamId]));
+  return { teamName, departmentId };
+}
+
+const SOURCE_DEPENDENT_SKILL_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
+  {
+    pattern: /(^|[\s"'`(])(?:[a-zA-Z]:[\\/]|\/(?:home|Users|mnt|opt|var|etc|srv)\/|~\/)/,
+    reason: 'references a local filesystem path',
+  },
+  {
+    pattern: /\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\.internal\b|vpn)\b/i,
+    reason: 'depends on a private service or host',
+  },
+  {
+    pattern: /\b(?:ssh|credential|password|api[-_ ]?key|access[-_ ]?token|secret|login|sign[-_ ]?in)\b/i,
+    reason: 'depends on logins, credentials, or secrets',
+  },
+];
+
+/**
+ * Flag copied skills that will not work unchanged in the destination: ones that read
+ * the source's files, call its private services, or need its logins. Warnings only —
+ * the skills are still copied, the roster owner decides whether to keep them.
+ */
+function classifySkillPortability(
+  skills: string[],
+  sourceFolder?: string | null
+): { portable: string[]; sourceDependent: Array<{ skill: string; reason: string }> } {
+  const folder = normalizeFolderForCompare(sourceFolder);
+  const portable: string[] = [];
+  const sourceDependent: Array<{ skill: string; reason: string }> = [];
+  for (const skill of skills) {
+    const matched = SOURCE_DEPENDENT_SKILL_PATTERNS.find((entry) => entry.pattern.test(skill));
+    if (folder && normalizeFolderForCompare(skill).includes(folder)) {
+      sourceDependent.push({ skill, reason: 'names the source team folder' });
+    } else if (matched) {
+      sourceDependent.push({ skill, reason: matched.reason });
+    } else {
+      portable.push(skill);
+    }
+  }
+  return { portable, sourceDependent };
+}
+
+export type CoachingScope = 'durable' | 'assignment';
+
+/** Coaching appends to the teammate's authored instructions instead of replacing them. */
+function composeRulePrompt(base: string | null | undefined, ruleText: string): string {
+  return [base?.trim(), ruleText].filter(Boolean).join('\n\n');
+}
+
+/** Reverse of composeRulePrompt: the stored prompt is base + appended rules. */
+function stripRuleTexts(prompt: string, ruleTexts: string[]): string {
+  let result = prompt;
+  for (const ruleText of ruleTexts) {
+    if (ruleText) result = result.replaceAll(ruleText, '');
+  }
+  return result.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * Classify coaching intent. Returns null when the request does not state a scope, so
+ * the caller shows the proposed durable rule instead of guessing (Working Plan Phase 4).
+ */
+function resolveCoachingScope(ruleText: string, explicit?: unknown): CoachingScope | null {
+  if (explicit === 'durable' || explicit === 'assignment') return explicit;
+  const text = ruleText.toLowerCase();
+  if (/\b(?:from now on|going forward|always|permanently|as a rule|every time|never again)\b/.test(text)) {
+    return 'durable';
+  }
+  if (
+    /\b(?:just this once|for this draft|this time only|only this time|for now only|skip it for|only for now)\b/.test(
+      text
+    )
+  ) {
+    return 'assignment';
+  }
+  return null;
 }
 
 function createTeamShell(departmentId: string, name: string, parentTeamId: string | null = null): OrgTeamNode {
@@ -455,7 +602,9 @@ async function applyMemberPatch(
           hrMatch && team.hrCoordinatorAgent
             ? { ...team.hrCoordinatorAgent, ...patch, id: team.hrCoordinatorAgent.id }
             : team.hrCoordinatorAgent,
-        specialistMembers: (team.specialistMembers || []).map((m) => (matches(m) ? { ...m, ...patch, id: m.id } : m)),
+        specialistMembers: (team.specialistMembers || []).map((m) =>
+          matches(m) ? Object.assign(m, patch, { id: m.id }) : m
+        ),
         ...(team.members ? { members: team.members.map((m) => (matches(m) ? { ...m, ...patch, id: m.id } : m)) } : {}),
         lastActiveAt: Date.now(),
       };
@@ -588,9 +737,475 @@ async function dispatchAssignTask(
   meta?: OrgStateToolMeta,
   trackRun = false
 ): Promise<unknown> {
-  const target = String(args.project_id || args.target || meta?.projectId || '').trim();
   const taskText = String(args.text || args.task || '').trim();
-  if (!target || !taskText) throw new Error('assign_task requires "project_id" (or "target") and "text" (or "task").');
+  if (!taskText) throw new Error('assign_task requires "text" (or "task").');
+
+  const routingState = {
+    hierarchy: state.hierarchy,
+    projects: state.projects,
+  };
+
+  // New routing contract path (Phase 4)
+  let routingContract: OrgRoutingContract | null = null;
+  if (args.routing_contract) {
+    routingContract = args.routing_contract as OrgRoutingContract;
+  } else if (args.team_id) {
+    // Direct team routing
+    routingContract = createDirectTeamContract(String(args.team_id));
+  } else if (args.department_id && !args.project_id) {
+    // Department-led routing (target department, let it pick a team)
+    routingContract = createDepartmentLedContract(
+      String(args.department_id),
+      args.prefer_team_id as string | undefined
+    );
+  } else if (args.department_id && args.project_id) {
+    // Explicit department + project = ceo-default fallback for department
+    routingContract = createCeoDefaultContract(String(args.department_id));
+  }
+
+  if (routingContract) {
+    const resolution = resolveOrgRouting(routingState, routingContract);
+
+    if (resolution.kind === 'team') {
+      // Direct or department-led team routing
+      const department = state.hierarchy.departments.find((entry) => entry.id === resolution.departmentId);
+      const team =
+        department && resolution.teamId ? findTeamInList(department.teams, resolution.teamId)?.team : undefined;
+      if (!department || !team) throw new Error(`Organization team "${resolution.teamId}" was not found.`);
+      if (
+        (meta?.role === 'department_head' || meta?.role === 'team_lead') &&
+        meta.deptId &&
+        meta.deptId !== department.id
+      ) {
+        throw new Error(`Access denied: this assignment targets a team outside department "${meta.deptId}".`);
+      }
+      const backendTeamId = team.backendTeamId;
+
+      if (meta?.runId) {
+        emitOrgEvent('org.directiveActivity', {
+          runId: meta.runId,
+          phase: 'delegating',
+          target: team.name,
+        });
+      }
+
+      const requestedFolder = args.target_path || args.targetPath;
+      let executionFolder = team.workspacePath ?? undefined;
+      if (typeof requestedFolder === 'string' && requestedFolder.trim()) {
+        const requested = requestedFolder.trim();
+        if (!isWithinCheckout(team.workspacePath ?? '', requested)) {
+          throw new Error(
+            `Access denied: "${requested}" is outside team "${team.name}" authorized folder "${team.workspacePath ?? ''}".`
+          );
+        }
+        executionFolder = requested;
+      }
+
+      const orgRepoTeam = await orgRepoTeamService.getRepoTeam(team.id);
+      if (orgRepoTeam) {
+        // The executor enforces a scope boundary. Make sure the team's own authorized
+        // checkout is inside it; fail closed (never grant) when it is not.
+        const checkoutCheck = await assertWithinScope(orgRepoTeam.checkoutPath, team.workspacePath ?? '');
+        if (!checkoutCheck.allowed) {
+          throw new Error(
+            `Repo team "${orgRepoTeam.name}" checkout "${orgRepoTeam.checkoutPath}" is outside its organization folder "${
+              team.workspacePath ?? ''
+            }"; resolve the folder grant/boundary with the folder-boundary owner before dispatching.`
+          );
+        }
+      }
+
+      // Persist the configured team workspace as the boundary on first use.
+      // A prior boundary always wins; the requested folder must fit inside it.
+      const boundary = await orgFolderBoundaryService.ensureConfiguredBoundary(team.id, team.workspacePath);
+      const folderValidation = await orgFolderBoundaryService.validatePath(
+        team.id,
+        executionFolder ?? boundary.rootPath
+      );
+      if (!folderValidation.valid) {
+        throw new Error(folderValidation.reason ?? `Folder is outside team "${team.id}" boundary.`);
+      }
+
+      const created = await orgTaskService.createTask({
+        title: taskText.split('\n')[0].slice(0, 140).trim(),
+        description: taskText,
+        projectId: team.linkedProjectId ?? null,
+        departmentId: department.id,
+        teamId: team.id,
+        ownerMemberId: team.teamLeadAgent.id,
+        ownerName: team.teamLeadAgent.name,
+        routingContract,
+        backendTeamId: backendTeamId ?? null,
+        status: 'planned',
+        actorId: meta?.agentId || null,
+        actorName: meta?.role || 'agent',
+        actorKind: 'agent',
+      });
+      const result = await executeDirective({
+        directive: `${taskText}\n\n[org-task:${created.id}]`,
+        depth: (meta?.depth ?? 0) + 1,
+        departmentId: department.id,
+        teamId: team.id,
+        folderPath: executionFolder,
+        targetType: 'team_lead',
+        targetId: team.teamLeadAgent.id,
+        fromNodeId: meta?.agentId ?? state.hierarchy.rootCeo.ceoAgent.id,
+        toNodeId: team.id,
+        parentDirectiveId: meta?.directiveId,
+        workerProfile: 'worker' as const,
+        idempotencyKey: created.id,
+        runStep: runOrgDirectiveStep,
+      }).catch((error: unknown) => ({
+        success: false,
+        status: 'failed' as const,
+        summary: error instanceof Error ? error.message : String(error),
+        runId: created.id,
+        conversationId: undefined as string | undefined,
+      }));
+      const summary =
+        result.status === 'queued'
+          ? 'The Organization executor is at capacity. The assignment could not start.'
+          : result.summary;
+      await orgTaskService.updateTask({
+        id: created.id,
+        status: result.success ? 'ready_for_review' : 'blocked',
+        blockerReason: result.success ? null : summary,
+        // Durable receiving-chat link: reopening the task must attach to the run's
+        // own conversation. Stays null when the run never reached the backend.
+        conversationId: result.conversationId,
+        actorId: meta?.agentId || null,
+        actorName: meta?.role || 'agent',
+        actorKind: 'agent',
+      });
+      emitOrgEvent('org.stateChanged', { timestamp: Date.now() });
+      return {
+        success: result.success,
+        dispatched: result.success,
+        target: team.id,
+        targetName: team.name,
+        task: taskText,
+        conversationId: result.conversationId,
+        projectId: team.linkedProjectId ?? null,
+        departmentId: department.id,
+        backendTeamId,
+        orgTaskId: created.id,
+        runId: result.status === 'queued' ? undefined : result.runId,
+        status: result.success ? 'delegated' : 'error',
+        error: result.success ? undefined : summary,
+        summary,
+        routing: { resolution: resolution.mode, teamId: team.id },
+      };
+    }
+
+    if (resolution.kind === 'member') {
+      // Department head or explicit member
+      const member = state.members.find((m) => m.id === resolution.memberId);
+      if (!member) {
+        return {
+          success: false,
+          error: `Member ${resolution.memberId} not found`,
+          dispatched: false,
+          target: resolution.memberId!,
+          task: taskText,
+          status: 'error',
+        };
+      }
+
+      // Execute directive to member
+      const depth = (meta?.depth ?? 0) + 1;
+      if (depth > MAX_DELEGATION_DEPTH) {
+        throw new Error(`Maximum delegation depth (${MAX_DELEGATION_DEPTH}) exceeded.`);
+      }
+
+      const directiveId = `assign-${createHash('sha256')
+        .update(JSON.stringify([meta?.runId, member.id, taskText]))
+        .digest('hex')
+        .slice(0, 24)}`;
+
+      if (meta?.runId) {
+        emitOrgEvent('org.directiveActivity', { runId: meta.runId, phase: 'delegating', target: member.name });
+      }
+
+      const directive = {
+        directive: taskText,
+        depth,
+        departmentId: member.departmentId ?? null,
+        targetType: 'member' as const,
+        targetId: member.id,
+        fromNodeId: meta?.agentId ?? member.id,
+        toNodeId: member.id,
+        workerProfile: 'worker' as const,
+      };
+
+      const response = trackRun
+        ? await executeDirective({
+            ...directive,
+            parentDirectiveId: meta?.directiveId,
+            fromNodeId: meta?.agentId ?? member.id,
+            idempotencyKey: directiveId,
+            runStep: runOrgDirectiveStep,
+          })
+        : await runOrgDirectiveStep({
+            ...directive,
+            runId: `run-${directiveId}`,
+            signal: new AbortController().signal,
+          });
+
+      const succeeded =
+        response.success && Boolean(response.summary.trim()) && !/\[(?:Inference )?Error:/.test(response.summary);
+
+      return {
+        success: succeeded,
+        dispatched: true,
+        target: member.id,
+        targetName: member.name,
+        task: taskText,
+        projectId: null,
+        ...(succeeded
+          ? { response: response.summary, status: 'completed' }
+          : { error: response.summary, status: 'error' }),
+        routing: {
+          resolution: resolution.mode,
+          memberId: resolution.memberId,
+        },
+      };
+    }
+
+    if (resolution.kind === 'project') {
+      // Direct project routing - delegate to project head
+      const project = state.projects.find((p) => p.id === resolution.projectId);
+      if (!project) {
+        return {
+          success: false,
+          error: `Project ${resolution.projectId} not found`,
+          dispatched: false,
+          target: resolution.projectId!,
+          task: taskText,
+          status: 'error',
+        };
+      }
+
+      // Use existing project delegation logic
+      const matchedProj = project;
+      const backendTeamId = matchedProj.backendTeamId;
+      const memberId = String(args.member_id || '').trim();
+      const hasLineupArg = Boolean(args.approved_lineup_id || args.approved_lineup);
+      let matchedRecord: OrgState['approvedLineups'][number] | undefined;
+      let enrichedText = taskText;
+
+      if (hasLineupArg) {
+        const lineupId =
+          typeof args.approved_lineup_id === 'string' && args.approved_lineup_id.trim()
+            ? args.approved_lineup_id.trim()
+            : undefined;
+        if (lineupId) {
+          matchedRecord = state.approvedLineups.find((r) => r.id === lineupId);
+        } else if (args.approved_lineup) {
+          matchedRecord = state.approvedLineups.find((record) => {
+            try {
+              return JSON.stringify(record.lineup) === JSON.stringify(args.approved_lineup);
+            } catch {
+              return false;
+            }
+          });
+        }
+        const expired = matchedRecord ? Date.now() - matchedRecord.approvedAt > 24 * 60 * 60 * 1000 : true;
+        const mismatch = Boolean(
+          matchedRecord?.projectId && matchedProj.id && matchedRecord.projectId !== matchedProj.id
+        );
+        if (!matchedRecord || expired || mismatch) {
+          return {
+            success: false,
+            error: 'approved_lineup not recognized: ask the user to approve the lineup again',
+            dispatched: false,
+            target: matchedProj.id,
+            targetName: matchedProj.name,
+            projectId: matchedProj.id,
+            status: 'error',
+          };
+        }
+        const stored = matchedRecord.lineup;
+        let approvalStr = '';
+        if (Array.isArray(stored)) {
+          approvalStr = stored
+            .map((item) => {
+              if (typeof item === 'string') return item.startsWith('User approved:') ? item : `User approved: ${item}`;
+              if (item && typeof item === 'object') {
+                const rec = item as { name?: string; assistant?: string; assistant_id?: string; role?: string };
+                return `User approved: add ${rec.name || 'Specialist'} using ${rec.assistant || rec.assistant_id || rec.role || 'default'}`;
+              }
+              return 'User approved: add member';
+            })
+            .join('\n');
+        } else if (typeof stored === 'string') {
+          approvalStr = stored.startsWith('User approved:') ? stored : `User approved: ${stored}`;
+        }
+        if (approvalStr) enrichedText = `${enrichedText}\n\n${approvalStr}`;
+      }
+
+      if (
+        matchedProj &&
+        (memberId ||
+          !backendTeamId ||
+          (!hasLineupArg && (matchedProj.memberSources || !(matchedProj.teamIds?.length ?? 0))))
+      ) {
+        const people = collectOrgMembers(state.hierarchy, state.members);
+        const roster = projectRosterIds(matchedProj, state);
+        const callerId = meta?.agentId;
+        const agent = memberId ? people.find((p) => p.id === memberId) : resolveProjectHeadMember(matchedProj, state);
+        if (!agent || agent.id === callerId || (memberId && !roster.includes(memberId))) {
+          throw new Error('Select a teammate assigned to this project or one of their assistants.');
+        }
+        const caller = callerId ? people.find((p) => p.id === callerId) : undefined;
+        if (caller && roster.includes(callerId!) && agent.reportsToMemberId !== callerId) {
+          throw new Error('A teammate can delegate only to their direct assistants.');
+        }
+        const workspace = matchedProj.workspacePath || matchedProj.path;
+        if (!workspace || matchedProj.status === 'dormant') throw new Error('The project has no active workspace.');
+        const depth = (meta?.depth ?? 0) + 1;
+        if (depth > MAX_DELEGATION_DEPTH) {
+          throw new Error(`Maximum delegation depth (${MAX_DELEGATION_DEPTH}) exceeded.`);
+        }
+        const directiveId = `assign-${createHash('sha256')
+          .update(JSON.stringify([meta?.runId, matchedProj.id, agent.id, enrichedText]))
+          .digest('hex')
+          .slice(0, 24)}`;
+        if (meta?.runId) {
+          emitOrgEvent('org.directiveActivity', { runId: meta.runId, phase: 'delegating', target: agent.name });
+        }
+        const directive = {
+          directive: enrichedText,
+          depth,
+          projectId: matchedProj.id,
+          departmentId: matchedProj.departmentId,
+          targetType: 'member' as const,
+          targetId: agent.id,
+          fromNodeId: callerId,
+          toNodeId: agent.id,
+          workerProfile: 'worker' as const,
+        };
+        const response = trackRun
+          ? await executeDirective({
+              ...directive,
+              parentDirectiveId: meta?.directiveId,
+              fromNodeId: callerId ?? matchedProj.id,
+              idempotencyKey: directiveId,
+              runStep: runOrgDirectiveStep,
+            })
+          : await runOrgDirectiveStep({
+              ...directive,
+              runId: `run-${directiveId}`,
+              signal: new AbortController().signal,
+            });
+        const succeeded =
+          response.success && Boolean(response.summary.trim()) && !/\[(?:Inference )?Error:/.test(response.summary);
+        if (succeeded && matchedRecord) await markApprovedLineupUsed(state, matchedRecord, matchedProj.id);
+        return {
+          success: succeeded,
+          dispatched: succeeded,
+          target: agent.id,
+          targetName: agent.name,
+          task: enrichedText,
+          projectId: matchedProj.id,
+          ...(succeeded
+            ? { response: response.summary, status: 'completed' }
+            : { error: response.summary, status: 'error' }),
+          routing: {
+            resolution: resolution.mode,
+            projectId: resolution.projectId,
+          },
+        };
+      }
+
+      if (backendTeamId) {
+        try {
+          const summary = await orgBackendJson<{ instructions?: string }>(
+            `/api/teams/${encodeURIComponent(backendTeamId)}/knowledge`
+          ).catch((): { instructions?: string } => ({}));
+          const teamInput = summary.instructions ? `${summary.instructions}\n\n---\n${enrichedText}` : enrichedText;
+          if (meta?.runId) {
+            emitOrgEvent('org.directiveActivity', { runId: meta.runId, phase: 'delegating', target: matchedProj.name });
+          }
+          await sendBackendTeamMessage(backendTeamId, teamInput);
+        } catch (err) {
+          return {
+            success: false,
+            error: err instanceof Error ? err.message : String(err),
+            dispatched: false,
+            target: matchedProj.id,
+            targetName: matchedProj.name,
+            task: enrichedText,
+            projectId: matchedProj.id,
+            backendTeamId,
+            status: 'error',
+          };
+        }
+      }
+
+      if (matchedRecord) {
+        await markApprovedLineupUsed(state, matchedRecord, matchedProj.id);
+      }
+
+      emitOrgEvent('org.runProgress', {
+        nodeId: matchedProj.id,
+        status: 'delegating',
+        message: `Delegated task to ${matchedProj.name}: ${enrichedText}`,
+        timestamp: Date.now(),
+      });
+
+      let trackedTaskId: string | undefined;
+      if (!args.skip_org_task) {
+        try {
+          const titleLine = taskText.split('\n')[0].slice(0, 140).trim();
+          const ownerMember = memberId ? state.members.find((m) => m.id === memberId) : undefined;
+          const created = await orgTaskService.createTask({
+            title: titleLine,
+            description: taskText.length > titleLine.length ? taskText : undefined,
+            projectId: matchedProj.id,
+            departmentId: matchedProj.departmentId,
+            ownerMemberId: ownerMember?.id ?? (memberId || null),
+            ownerName: ownerMember?.name ?? null,
+            backendTeamId: backendTeamId ?? null,
+            status: 'in_progress',
+            actorId: meta?.agentId || null,
+            actorName: meta?.role || 'agent',
+            actorKind: 'agent',
+          });
+          trackedTaskId = created.id;
+          emitOrgEvent('org.stateChanged', { timestamp: Date.now() });
+        } catch {
+          // Optional task tracking must not fail delegation.
+        }
+      }
+
+      return {
+        success: true,
+        dispatched: true,
+        target: matchedProj.id,
+        targetName: matchedProj.name,
+        task: enrichedText,
+        projectId: matchedProj.id,
+        backendTeamId,
+        orgTaskId: trackedTaskId,
+        status: backendTeamId ? 'dispatched_to_team' : 'delegated',
+        routing: {
+          resolution: resolution.mode,
+          projectId: resolution.projectId,
+        },
+      };
+    }
+  }
+
+  // Legacy path: target by ID or name (deprecated - kept for backward compatibility)
+  const target = String(args.project_id || args.target || meta?.projectId || '').trim();
+  if (!target) {
+    return {
+      success: false,
+      error: 'assign_task requires "target" (department/project ID) or "team_id" or "routing_contract"',
+      dispatched: false,
+      status: 'error',
+    };
+  }
 
   const dept = state.hierarchy.departments.find(
     (d) => d.id === target || d.name.toLowerCase() === target.toLowerCase()
@@ -599,21 +1214,20 @@ async function dispatchAssignTask(
   if (!dept && !proj) {
     return {
       success: false,
-      error: `No department named ${target}; create it first with create_department`,
+      error: `No department or project found for target: ${target}`,
       dispatched: false,
       target,
       targetName: target,
       status: 'error',
     };
   }
-  const resolvedTargetId = dept ? dept.id : proj!.id;
-  const targetName = dept ? dept.name : proj!.name;
+
   const matchedProj =
     proj ||
     (args.projectId ? state.projects.find((p) => p.id === String(args.projectId).trim()) : undefined) ||
     (args.project_id ? state.projects.find((p) => p.id === String(args.project_id).trim()) : undefined);
   const isTargetingProject = Boolean(
-    proj || args.projectId || args.project_id || state.projects.some((p) => p.id === resolvedTargetId)
+    proj || args.projectId || args.project_id || state.projects.some((p) => p.id === (dept ? dept.id : proj!.id))
   );
   const resolvedProjectId =
     matchedProj?.id ||
@@ -635,9 +1249,10 @@ async function dispatchAssignTask(
   if (memberId && !matchedProj) throw new Error('A project is required to delegate to a teammate.');
   if (isTargetingProject && !matchedProj) throw new Error('The target project could not be resolved.');
 
-  let enrichedText = taskText;
   const hasLineupArg = Boolean(args.approved_lineup_id || args.approved_lineup);
   let matchedRecord: OrgState['approvedLineups'][number] | undefined;
+  let enrichedText = taskText;
+
   if (hasLineupArg) {
     const lineupId =
       typeof args.approved_lineup_id === 'string' && args.approved_lineup_id.trim()
@@ -663,8 +1278,8 @@ async function dispatchAssignTask(
         success: false,
         error: 'approved_lineup not recognized: ask the user to approve the lineup again',
         dispatched: false,
-        target: resolvedTargetId,
-        targetName,
+        target: dept ? dept.id : proj!.id,
+        targetName: dept ? dept.name : proj!.name,
         projectId: resolvedProjectId,
         status: 'error',
       };
@@ -727,10 +1342,12 @@ async function dispatchAssignTask(
       targetId: agent.id,
       fromNodeId: callerId,
       toNodeId: agent.id,
+      workerProfile: 'worker' as const,
     };
     const response = trackRun
       ? await executeDirective({
           ...directive,
+          parentDirectiveId: meta?.directiveId,
           fromNodeId: callerId ?? matchedProj.id,
           idempotencyKey: directiveId,
           runStep: runOrgDirectiveStep,
@@ -763,7 +1380,11 @@ async function dispatchAssignTask(
       ).catch((): { instructions?: string } => ({}));
       const teamInput = summary.instructions ? `${summary.instructions}\n\n---\n${enrichedText}` : enrichedText;
       if (meta?.runId) {
-        emitOrgEvent('org.directiveActivity', { runId: meta.runId, phase: 'delegating', target: targetName });
+        emitOrgEvent('org.directiveActivity', {
+          runId: meta.runId,
+          phase: 'delegating',
+          target: dept ? dept.name : proj!.name,
+        });
       }
       await sendBackendTeamMessage(backendTeamId, teamInput);
     } catch (err) {
@@ -771,8 +1392,8 @@ async function dispatchAssignTask(
         success: false,
         error: err instanceof Error ? err.message : String(err),
         dispatched: false,
-        target: resolvedTargetId,
-        targetName,
+        target: dept ? dept.id : proj!.id,
+        targetName: dept ? dept.name : proj!.name,
         task: enrichedText,
         projectId: resolvedProjectId,
         backendTeamId,
@@ -781,14 +1402,67 @@ async function dispatchAssignTask(
     }
   }
 
+  if (dept && !matchedProj) {
+    const deptHead = dept.departmentCeoAgent;
+    if (!deptHead || !deptHead.id) {
+      return {
+        success: false,
+        error: 'Department has no assigned head (departmentCeoAgent). Cannot execute task.',
+        dispatched: false,
+        target: dept.id,
+        targetName: dept.name,
+        task: enrichedText,
+        status: 'error',
+      };
+    }
+    if (meta?.runId) {
+      emitOrgEvent('org.directiveActivity', { runId: meta.runId, phase: 'delegating', target: deptHead.name });
+    }
+    const directive = {
+      directive: enrichedText,
+      depth: meta?.depth ?? 0,
+      departmentId: dept.id,
+      targetType: 'member' as const,
+      targetId: deptHead.id,
+      fromNodeId: dept.id,
+      toNodeId: deptHead.id,
+      workerProfile: 'worker' as const,
+    };
+    const directiveId = createHash('sha256')
+      .update(`${dept.id}:${deptHead.id}:${enrichedText}:${Date.now()}`)
+      .digest('hex')
+      .slice(0, 16);
+    const response = await executeDirective({
+      ...directive,
+      parentDirectiveId: meta?.directiveId,
+      fromNodeId: dept.id,
+      idempotencyKey: directiveId,
+      runStep: runOrgDirectiveStep,
+    });
+    const succeeded =
+      response.success && Boolean(response.summary.trim()) && !/\[(?:Inference )?Error:/.test(response.summary);
+    return {
+      success: succeeded,
+      dispatched: true,
+      target: deptHead.id,
+      targetName: deptHead.name,
+      task: enrichedText,
+      assignedHeadId: deptHead.id,
+      started: true,
+      ...(succeeded
+        ? { response: response.summary, status: 'completed' }
+        : { error: response.summary, status: 'error' }),
+    };
+  }
+
   if (matchedRecord) {
     await markApprovedLineupUsed(state, matchedRecord, resolvedProjectId);
   }
 
   emitOrgEvent('org.runProgress', {
-    nodeId: resolvedTargetId,
+    nodeId: dept ? dept.id : proj!.id,
     status: 'delegating',
-    message: `Delegated task to ${targetName}: ${enrichedText}`,
+    message: `Delegated task to ${dept ? dept.name : proj!.name}: ${enrichedText}`,
     timestamp: Date.now(),
   });
 
@@ -796,29 +1470,21 @@ async function dispatchAssignTask(
   if (!args.skip_org_task) {
     try {
       const titleLine = taskText.split('\n')[0].slice(0, 140).trim();
-      const existing = await orgTaskService.listTasks({ projectId: resolvedProjectId, search: titleLine, limit: 20 });
-      const duplicate = existing.tasks.find(
-        (t) => t.title === titleLine && t.status !== 'completed' && t.status !== 'cancelled'
-      );
-      if (duplicate) {
-        trackedTaskId = duplicate.id;
-      } else {
-        const ownerMember = memberId ? state.members.find((m) => m.id === memberId) : undefined;
-        const created = await orgTaskService.createTask({
-          title: titleLine,
-          description: taskText.length > titleLine.length ? taskText : undefined,
-          projectId: resolvedProjectId ?? null,
-          departmentId: matchedProj?.departmentId ?? dept?.id ?? meta?.deptId ?? null,
-          ownerMemberId: ownerMember?.id ?? (memberId || null),
-          ownerName: ownerMember?.name ?? null,
-          backendTeamId: backendTeamId ?? null,
-          status: 'in_progress',
-          actorId: meta?.agentId || null,
-          actorName: meta?.role || 'agent',
-          actorKind: 'agent',
-        });
-        trackedTaskId = created.id;
-      }
+      const ownerMember = memberId ? state.members.find((m) => m.id === memberId) : undefined;
+      const created = await orgTaskService.createTask({
+        title: titleLine,
+        description: taskText.length > titleLine.length ? taskText : undefined,
+        projectId: resolvedProjectId ?? null,
+        departmentId: matchedProj?.departmentId ?? dept?.id ?? meta?.deptId ?? null,
+        ownerMemberId: ownerMember?.id ?? (memberId || null),
+        ownerName: ownerMember?.name ?? null,
+        backendTeamId: backendTeamId ?? null,
+        status: 'in_progress',
+        actorId: meta?.agentId || null,
+        actorName: meta?.role || 'agent',
+        actorKind: 'agent',
+      });
+      trackedTaskId = created.id;
       emitOrgEvent('org.stateChanged', { timestamp: Date.now() });
     } catch {
       // Optional task tracking must not fail delegation.
@@ -828,8 +1494,8 @@ async function dispatchAssignTask(
   return {
     success: true,
     dispatched: true,
-    target: resolvedTargetId,
-    targetName,
+    target: dept ? dept.id : proj!.id,
+    targetName: dept ? dept.name : proj!.name,
     task: enrichedText,
     projectId: resolvedProjectId,
     backendTeamId,
@@ -858,6 +1524,12 @@ export async function executeOrgStateTool(
       );
     }
   };
+
+  // Background workers are the last level of delegation: the trusted bridge
+  // already strips these tools, and the executor denies them again here.
+  if (meta?.workerProfile === 'worker' && (tool === 'assign_task' || tool === 'assign_parallel_tasks')) {
+    throw new Error('A background worker cannot delegate further: subteams are the last level of delegation.');
+  }
 
   switch (tool) {
     case 'resolve_knowledge_targets': {
@@ -1032,11 +1704,10 @@ export async function executeOrgStateTool(
             .filter((d) => d.id !== sourceId)
             .map((d) =>
               d.id === targetId
-                ? {
-                    ...d,
+                ? Object.assign(d, {
                     teams: [...d.teams, ...source.teams],
                     linkedProjects: [...(d.linkedProjects || []), ...(source.linkedProjects || [])],
-                  }
+                  })
                 : d
             ),
         };
@@ -1339,36 +2010,21 @@ export async function executeOrgStateTool(
           }
         }
 
-        const existing = fresh.members.find(
-          (m) => m.name.toLowerCase() === name.toLowerCase() && m.role.toLowerCase() === role.toLowerCase()
-        );
-        let memberToUse: OrgAgentMember;
-        let created: boolean;
-        if (existing) {
-          memberToUse = existing;
-          created = false;
-          if (teamId && !memberToUse.assignedTeamIds?.includes(teamId)) {
-            memberToUse = { ...memberToUse, assignedTeamIds: [...(memberToUse.assignedTeamIds || []), teamId] };
-            fresh.members = fresh.members.map((m) => (m.id === memberToUse.id ? memberToUse : m));
-          }
-        } else {
-          const memberId = `m-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-          memberToUse = {
-            id: memberId,
-            canonicalAgentId: `c-${memberId}`,
-            name,
-            role,
-            ...(title ? { title } : {}),
-            skills,
-            systemPrompt,
-            status: 'idle',
-            assignedTeamIds: teamId ? [teamId] : [],
-            lastActiveAt: null,
-            departmentId: effectiveDeptId || null,
-          };
-          fresh.members = [...fresh.members, memberToUse];
-          created = true;
-        }
+        const memberId = `m-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+        const memberToUse: OrgAgentMember = {
+          id: memberId,
+          canonicalAgentId: `c-${memberId}`,
+          name,
+          role,
+          ...(title ? { title } : {}),
+          skills,
+          systemPrompt,
+          status: 'idle',
+          assignedTeamIds: teamId ? [teamId] : [],
+          lastActiveAt: null,
+          departmentId: effectiveDeptId,
+        };
+        fresh.members = [...fresh.members, memberToUse];
 
         if (teamId) {
           let teamFound = false;
@@ -1383,6 +2039,11 @@ export async function executeOrgStateTool(
                 const specs = t.specialistMembers || [];
                 if (specs.some((m) => m.id === memberToUse.id || m.canonicalAgentId === memberToUse.canonicalAgentId))
                   return t;
+                if (specs.length >= MAX_SPECIALISTS_PER_TEAM) {
+                  throw new Error(
+                    `Team "${t.name}" already has ${specs.length} specialists (cap ${MAX_SPECIALISTS_PER_TEAM}). Concurrency slots are separate; expand the roster only after removing a specialist.`
+                  );
+                }
                 return {
                   ...t,
                   specialistMembers: [...specs, { ...memberToUse, assignedTeamIds: [t.id] }],
@@ -1420,7 +2081,7 @@ export async function executeOrgStateTool(
           role: memberToUse.role,
           title: memberToUse.title,
           skills: memberToUse.skills,
-          created,
+          created: true,
           assignedToProject: projectId || null,
           assignedToTeam: teamId || null,
           ...(attachedRepoIds.length > 0 ? { knowledgeRepoIds: attachedRepoIds } : {}),
@@ -1885,7 +2546,18 @@ export async function executeOrgStateTool(
           const alreadyOnTeam = targetTeam?.specialistMembers.some(
             (m) => m.linkedAssistantId === assistantId || m.id === member!.id
           );
-          if (targetTeam && !alreadyOnTeam) specialistsToAdd.push({ ...member, assignedTeamIds: [targetTeam.id] });
+          if (targetTeam && !alreadyOnTeam) {
+            const projected =
+              (targetTeam.specialistMembers || []).length +
+              specialistsToAdd.filter((s) => s.assignedTeamIds.includes(targetTeam.id)).length +
+              1;
+            if (projected > MAX_SPECIALISTS_PER_TEAM) {
+              throw new Error(
+                `Team "${targetTeam.name}" specialist roster is at the cap of ${MAX_SPECIALISTS_PER_TEAM}; cannot assign "${assistant.name || assistantId}".`
+              );
+            }
+            specialistsToAdd.push({ ...member, assignedTeamIds: [targetTeam.id] });
+          }
           assigned.push({ assistantId, memberId: member.id, name: member.name, created });
         }
 
@@ -2214,6 +2886,771 @@ export async function executeOrgStateTool(
       };
     }
 
+    case 'ask_repo_team':
+    case 'ask_repo_teams': {
+      // Ask R&D: route a request to the repo team(s) owning the target checkout,
+      // then create + dispatch real org tasks through the existing team path.
+      const request = String(args.request || args.text || '').trim();
+      if (!request) throw new Error('ask_repo_team requires "request".');
+      const requestedTarget = args.target_path || args.targetPath;
+      const targetPath = typeof requestedTarget === 'string' ? requestedTarget.trim() : '';
+
+      const repoTeams = await orgRepoTeamService.listRepoTeams();
+      if (repoTeams.length === 0) throw new Error('Ask R&D failed: no repository teams are attached.');
+
+      let receivers: OrgRepoTeam[];
+      if (tool === 'ask_repo_teams' || args.all_repo_teams === true) {
+        receivers = repoTeams;
+      } else if (targetPath) {
+        const routed = await orgRepoTeamService.askAcrossRepoTeams({ request, targetPath });
+        receivers = repoTeams.filter((t) => t.id === routed.routedToTeamId);
+      } else {
+        const requestedIds =
+          args.repo_team_ids ?? args.repoTeamIds ?? args.repo_team_id ?? args.repoTeamId ?? args.team_id;
+        const ids = (Array.isArray(requestedIds) ? requestedIds : [requestedIds])
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+          .map((id) => id.trim());
+        if (ids.length === 0) {
+          throw new Error('ask_repo_team requires "repo_team_id", "target_path", or "all_repo_teams".');
+        }
+        receivers = ids.map((id) => {
+          const found = repoTeams.find((t) => t.id === id);
+          if (!found) throw new Error(`Ask R&D failed: repo team "${id}" is not attached.`);
+          return found;
+        });
+      }
+
+      const results: Array<Record<string, unknown>> = [];
+      for (const receiver of receivers) {
+        if (targetPath && !isWithinCheckout(receiver.checkoutPath, targetPath)) {
+          throw new Error(
+            `Ask R&D failed: "${targetPath}" is outside repo team "${receiver.name}" checkout "${receiver.checkoutPath}".`
+          );
+        }
+        const dispatched = (await dispatchAssignTask(
+          state,
+          {
+            text: request,
+            team_id: receiver.id,
+            target_path: targetPath || undefined,
+            routing_contract: createDirectTeamContract(receiver.id),
+          },
+          meta,
+          true
+        )) as Record<string, unknown>;
+        results.push({
+          repoTeamId: receiver.id,
+          repoUrl: receiver.repoUrl,
+          checkoutPath: receiver.checkoutPath,
+          ...dispatched,
+        });
+      }
+      return {
+        success: results.every((r) => r.success !== false),
+        askRAndD: true,
+        request,
+        receivers: results,
+      };
+    }
+
+    case 'attach_repo_team': {
+      // Attach-or-open a GitHub repository as one persistent team. The repo
+      // identity lives in org_teams (dedupe by canonical URL, specialist cap,
+      // reattach preserves roster/head/checkout), while every org tool reads the
+      // hierarchy blob — so the team is mirrored into the hierarchy with the
+      // same id. Dispatch looks the team up by that id and fail-closes when the
+      // checkout escapes the team's authorized folder. The org_teams row is
+      // written first, so a retry after a partial failure converges on the same
+      // id instead of duplicating the repo team.
+      return enqueueMutation(async () => {
+        const fresh = await loadState();
+        const repoUrl = String(args.repo_url || args.repoUrl || '').trim();
+        const departmentId = String(args.department_id || args.departmentId || metaDeptId || '').trim();
+        const name = String(args.name || '').trim();
+        const requestedFolder = String(args.folder || args.workspace_path || args.workspacePath || '').trim();
+        const requestedCheckout = String(args.checkout_path || args.checkoutPath || '').trim();
+        const headRef = String(args.head_agent_id || args.headAgentId || '').trim();
+        const requestedIds = Array.isArray(args.specialist_member_ids)
+          ? args.specialist_member_ids
+          : Array.isArray(args.specialistMemberIds)
+            ? args.specialistMemberIds
+            : [];
+        const specialistRefs = requestedIds.map((id) => String(id).trim()).filter((id) => id.length > 0);
+
+        if (!repoUrl) throw new Error('attach_repo_team requires "repo_url".');
+        if (!departmentId) throw new Error('attach_repo_team requires "department_id".');
+        const targetDept = fresh.hierarchy.departments.find((d) => d.id === departmentId);
+        if (!targetDept) {
+          throw new Error(`Department "${departmentId}" not found.`);
+        }
+        scopedDeptCheck(departmentId, 'attach repo teams');
+
+        const derivedRepoName =
+          name ||
+          repoUrl
+            .replace(/\.git$/, '')
+            .replace(/\/+$/, '')
+            .split('/')
+            .pop() ||
+          repoUrl;
+        const repoSlug =
+          derivedRepoName
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, '-')
+            .replace(/^-+|-+$/g, '') || 'repo';
+        const masterRoot = (await getMasterRoot()) || fresh.hierarchy.rootCeo.workspacePath || '';
+        const folder =
+          requestedFolder ||
+          targetDept.workspacePath ||
+          (masterRoot
+            ? path.join(
+                masterRoot,
+                'departments',
+                targetDept.name
+                  .toLowerCase()
+                  .replace(/[^a-z0-9_-]+/g, '-')
+                  .replace(/^-+|-+$/g, '') || targetDept.id
+              )
+            : '');
+        if (!folder) {
+          throw new Error(
+            'attach_repo_team requires a department folder or Organization master folder to be configured.'
+          );
+        }
+        const checkoutPath = requestedCheckout || path.join(folder, 'repos', repoSlug);
+
+        const resolveMember = (ref: string) => fresh.members.find((m) => m.id === ref);
+        const headMember = headRef ? resolveMember(headRef) : undefined;
+        if (headRef && !headMember) throw new Error(`Head member "${headRef}" not found.`);
+        const specialists = Array.from(new Set(specialistRefs)).filter((id) => id !== headRef);
+        const missing = specialists.filter((id) => !resolveMember(id));
+        if (missing.length > 0) throw new Error(`Specialist members not found: ${missing.join(', ')}.`);
+
+        const existing = await orgRepoTeamService.findByIdentity({ repoUrl });
+        // Reattach preserves the stored folder, so the checkout must stay inside
+        // the folder the team will actually run in — never inside the requested
+        // but ignored one. Fail closed before anything is written.
+        const effectiveFolder = existing?.folder || folder;
+        if (!isWithinCheckout(effectiveFolder, checkoutPath)) {
+          throw new Error(`Checkout "${checkoutPath}" is outside the team folder "${effectiveFolder}".`);
+        }
+
+        const repoTeam = await orgRepoTeamService.attachOrOpen(
+          { repoUrl },
+          name ||
+            repoUrl
+              .replace(/\.git$/, '')
+              .replace(/\/+$/, '')
+              .split('/')
+              .pop() ||
+            repoUrl,
+          departmentId,
+          folder,
+          headMember?.id ?? null,
+          specialists,
+          checkoutPath
+        );
+
+        const located = fresh.hierarchy.departments
+          .map((d) => {
+            const found = findTeamInList(d.teams, repoTeam.id);
+            return found ? { departmentId: d.id, team: found.team } : undefined;
+          })
+          .find((entry) => entry !== undefined);
+        const asTeamMember = (member: OrgAgentMember): OrgAgentMember => ({
+          ...member,
+          assignedTeamIds: Array.from(new Set([...member.assignedTeamIds, repoTeam.id])),
+        });
+        const shellLead: OrgAgentMember = {
+          id: `lead-${repoTeam.id}`,
+          canonicalAgentId: `canonical-lead-${repoTeam.id}`,
+          name: `${repoTeam.name} Head`,
+          title: `Repo Team Head · ${repoTeam.name}`,
+          role: 'team_lead',
+          status: 'idle',
+          assignedTeamIds: [repoTeam.id],
+          lastActiveAt: Date.now(),
+        };
+        // The stored roster is authoritative: reattach preserves memberIds, and a
+        // call that omits them must not shrink the hierarchy roster.
+        const rosterMembers = repoTeam.memberIds
+          .filter((id) => id !== repoTeam.headAgentId)
+          .map((id) => resolveMember(id))
+          .filter((m): m is OrgAgentMember => m !== undefined);
+        const storedHead = !headMember && repoTeam.headAgentId ? resolveMember(repoTeam.headAgentId) : undefined;
+        const leadMember = headMember ?? (located ? undefined : storedHead);
+        const teamNode: OrgTeamNode = {
+          id: repoTeam.id,
+          departmentId: repoTeam.departmentId,
+          parentTeamId: located?.team.parentTeamId ?? null,
+          name: repoTeam.name,
+          teamLeadAgent: leadMember ? asTeamMember(leadMember) : (located?.team.teamLeadAgent ?? shellLead),
+          specialistMembers: rosterMembers.map(asTeamMember),
+          subTeams: located?.team.subTeams ?? [],
+          linkedProjectId: located?.team.linkedProjectId,
+          linkedProjectName: located?.team.linkedProjectName,
+          lastActiveAt: Date.now(),
+          status: 'idle',
+          description: `Repository team for ${repoTeam.repoUrl}`,
+          workspacePath: repoTeam.folder,
+          repoUrl: repoTeam.repoUrl,
+          checkoutPath: repoTeam.checkoutPath,
+        };
+        fresh.hierarchy = {
+          ...fresh.hierarchy,
+          lastUpdated: Date.now(),
+          departments: fresh.hierarchy.departments.map((d) => {
+            const holdsNode = located?.departmentId === d.id;
+            const isTarget = d.id === repoTeam.departmentId;
+            if (!holdsNode && !isTarget) return d;
+            let teams = holdsNode ? removeTeamFromTree(d.teams, repoTeam.id).teams : d.teams;
+            if (isTarget) teams = [...teams, teamNode];
+            return { ...d, teams, lastActiveAt: Date.now() };
+          }),
+        };
+        const assignedIds = new Set(rosterMembers.map((m) => m.id));
+        if (leadMember) assignedIds.add(leadMember.id);
+        if (assignedIds.size > 0) {
+          fresh.members = fresh.members.map((m) => (assignedIds.has(m.id) ? asTeamMember(m) : m));
+        }
+        await persistState(fresh, { hierarchy: fresh.hierarchy, members: fresh.members });
+
+        return {
+          success: true,
+          repoTeamId: repoTeam.id,
+          hierarchyTeamId: repoTeam.id,
+          name: repoTeam.name,
+          departmentId: repoTeam.departmentId,
+          folder: repoTeam.folder,
+          checkoutPath: repoTeam.checkoutPath,
+          headAgentId: repoTeam.headAgentId,
+          memberIds: repoTeam.memberIds,
+          reattached: existing !== null,
+        };
+      });
+    }
+
+    case 'hire_into_team': {
+      return enqueueMutation(async () => {
+        const fresh = await loadState();
+        const sourceRef = String(
+          args.source_member_id || args.sourceMemberId || args.member_id || args.memberId || ''
+        ).trim();
+        if (!sourceRef) throw new Error('hire_into_team requires "source_member_id".');
+        const destinationTeamId = String(
+          args.team_id || args.teamId || (meta as OrgStateToolMeta | undefined)?.teamId || ''
+        ).trim();
+        if (!destinationTeamId) throw new Error('hire_into_team requires "team_id" (the destination team).');
+        const source = resolveScopedMember(fresh, sourceRef, meta);
+
+        const destination = fresh.hierarchy.departments
+          .map((dept) => ({ dept, hit: findTeamInList(dept.teams, destinationTeamId) }))
+          .find((entry) => entry.hit);
+        if (!destination?.hit) throw new Error(`Destination team "${destinationTeamId}" was not found.`);
+        const destTeam = destination.hit.team;
+        const metaDeptId = (meta as OrgStateToolMeta | undefined)?.deptId ? String(meta.deptId).trim() : undefined;
+        const callerRole = meta?.role ? String(meta.role).trim() : undefined;
+        if (
+          (callerRole === 'department_head' || callerRole === 'team_lead') &&
+          metaDeptId &&
+          destination.dept.id !== metaDeptId
+        ) {
+          throw new Error(
+            `Access denied: ${callerRole} cannot hire into team "${destTeam.name}" outside department "${metaDeptId}".`
+          );
+        }
+        // Folder access comes from the destination team only — never the source's grant.
+        const destFolder = destTeam.workspacePath || destination.dept.workspacePath || null;
+
+        let sourceRuleVersion: number | null = null;
+        try {
+          sourceRuleVersion = await (await ruleHistoryService()).getLatestVersion(source.id);
+        } catch (err) {
+          logger.warn('[orgStateToolExecutor] rule history read failed while planning hire_into_team:', err);
+        }
+
+        const copiedSkills = [...(source.skills || [])];
+        const skillReview = classifySkillPortability(copiedSkills, source.workspacePath);
+        const sourceRecord = {
+          memberId: source.id,
+          canonicalAgentId: source.canonicalAgentId,
+          name: source.name,
+          teamId: source.assignedTeamIds?.find((id) => id !== destinationTeamId) ?? source.assignedTeamIds?.[0] ?? null,
+          role: source.role,
+          ruleVersion: sourceRuleVersion,
+        };
+        const notCopied = [
+          'chat history',
+          'private memory',
+          'credentials',
+          'source folder grants',
+          'imported knowledge repositories',
+          'linked runtime assistant',
+          'per-chat runtime slot',
+          'source checkout',
+        ];
+        const warnings: string[] = skillReview.sourceDependent.map(
+          (entry) => `Skill "${entry.skill}" ${entry.reason}; verify it still works outside the source team.`
+        );
+        warnings.push(
+          'Machine-wide app settings and backend sign-ins stay shared with the source teammate; hiring does not copy or isolate them.'
+        );
+        if (!destFolder) {
+          warnings.push(
+            `Team "${destTeam.name}" has no configured workspace folder, so this hire starts with no folder access.`
+          );
+        }
+
+        if (args.preview === true) {
+          return {
+            preview: true,
+            source: sourceRecord,
+            destination: {
+              teamId: destinationTeamId,
+              teamName: destTeam.name,
+              departmentId: destination.dept.id,
+              folderAccess: destFolder,
+            },
+            copied: {
+              role: source.role,
+              title: source.title ?? null,
+              instructions: source.systemPrompt ?? null,
+              skills: copiedSkills,
+              portableSkills: skillReview.portable,
+              sourceDependentSkills: skillReview.sourceDependent,
+              model: source.model ?? null,
+              executionEngine: source.executionEngine ?? null,
+              assistant_backend: source.assistant_backend ?? null,
+            },
+            notCopied,
+            runtimeIndependence:
+              'The copy gets a new member id and its own instructions, skills, model, and chat history; the source keeps its own.',
+            warnings,
+          };
+        }
+
+        const memberId = `m-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+        const copied: OrgAgentMember = {
+          id: memberId,
+          canonicalAgentId: `c-${memberId}`,
+          name: String(args.name || '').trim() || `${source.name} (copy)`,
+          role: source.role,
+          ...(source.title ? { title: source.title } : {}),
+          skills: copiedSkills,
+          ...(source.systemPrompt ? { systemPrompt: source.systemPrompt } : {}),
+          ...(source.model ? { model: { ...source.model } } : {}),
+          ...(source.executionEngine ? { executionEngine: source.executionEngine } : {}),
+          ...(source.assistant_backend ? { assistant_backend: source.assistant_backend } : {}),
+          status: 'idle',
+          assignedTeamIds: [destinationTeamId],
+          lastActiveAt: null,
+          departmentId: destination.dept.id,
+          ...(destFolder ? { workspacePath: destFolder } : {}),
+          hiredFrom: {
+            memberId: source.id,
+            name: source.name,
+            teamId: sourceRecord.teamId,
+            ruleVersion: sourceRuleVersion,
+            copiedAt: Date.now(),
+          },
+        };
+        fresh.members = [...fresh.members, copied];
+        const attached = attachSpecialistToTeam(fresh, destinationTeamId, copied);
+        await persistState(fresh, { members: fresh.members, hierarchy: fresh.hierarchy, projects: fresh.projects });
+
+        try {
+          const history = await ruleHistoryService();
+          const baselineRule =
+            sourceRuleVersion === null
+              ? null
+              : ((await history.listRuleHistory(source.id)).find((entry) => entry.version === sourceRuleVersion) ??
+                null);
+          await recordHireBaseline(orgStorageService, {
+            memberId: copied.id,
+            sourceMemberId: source.id,
+            rule: baselineRule ? { version: baselineRule.version, ruleText: baselineRule.ruleText } : null,
+            skills: copiedSkills,
+            at: Date.now(),
+          });
+        } catch (error) {
+          logger.warn('Selective-share baseline capture failed after hire', {
+            memberId: copied.id,
+            error: String(error),
+          });
+        }
+
+        return {
+          created: true,
+          id: copied.id,
+          canonicalAgentId: copied.canonicalAgentId,
+          name: copied.name,
+          role: copied.role,
+          skills: copied.skills,
+          source: sourceRecord,
+          hiredFrom: copied.hiredFrom,
+          destination: {
+            teamId: destinationTeamId,
+            teamName: attached.teamName,
+            departmentId: attached.departmentId,
+            folderAccess: destFolder,
+          },
+          notCopied,
+          warnings,
+        };
+      });
+    }
+
+    case 'coach_member': {
+      return enqueueMutation(async () => {
+        const fresh = await loadState();
+        const ruleText = String(args.rule || args.ruleText || args.instruction || '').trim();
+        if (!ruleText) throw new Error('coach_member requires "rule" (the coaching instruction).');
+        const memberRef = String(args.member_id || args.memberId || '').trim();
+        const member = resolveScopedMember(fresh, memberRef, meta);
+        const scope = resolveCoachingScope(ruleText, args.scope);
+
+        if (!scope) {
+          return {
+            saved: false,
+            needsConfirmation: true,
+            reason: 'The instruction does not say whether it applies to this assignment only or from now on.',
+            proposedRule: {
+              memberId: member.id,
+              memberName: member.name,
+              scope: 'durable',
+              ruleText,
+              effect: "Saves to the teammate's rule history and applies to every future assignment.",
+            },
+          };
+        }
+
+        if (scope === 'assignment') {
+          return {
+            saved: false,
+            scope,
+            memberId: member.id,
+            memberName: member.name,
+            ruleText,
+            appliesTo: 'current assignment only',
+            note: 'Assignment-only guidance is not persisted and leaves the rule history unchanged.',
+          };
+        }
+
+        const entry = await (
+          await ruleHistoryService()
+        ).appendRuleHistory({
+          memberId: member.id,
+          ruleText,
+          source: 'chat_correction',
+        });
+        const composed = member.systemPrompt?.includes(ruleText)
+          ? member.systemPrompt
+          : composeRulePrompt(member.systemPrompt, ruleText);
+        await applyMemberPatch(fresh, member.id, { systemPrompt: composed }, meta);
+
+        return {
+          saved: true,
+          scope,
+          memberId: member.id,
+          memberName: member.name,
+          rule: { id: entry.id, version: entry.version, ruleText: entry.ruleText, source: entry.source },
+        };
+      });
+    }
+
+    case 'rule_history': {
+      return enqueueMutation(async () => {
+        const fresh = await loadState();
+        const history = await ruleHistoryService();
+        const action = String(args.action || 'list').trim();
+        const memberRef = String(args.member_id || args.memberId || '').trim();
+        const member = resolveScopedMember(fresh, memberRef, meta);
+
+        if (action === 'list') {
+          return { memberId: member.id, memberName: member.name, rules: await history.listRuleHistory(member.id) };
+        }
+
+        if (action === 'active') {
+          return { memberId: member.id, memberName: member.name, active: await history.getActiveRule(member.id) };
+        }
+
+        if (action === 'rollback') {
+          const targetVersion = Number(args.version);
+          if (!Number.isInteger(targetVersion) || targetVersion <= 0) {
+            throw new Error('rule_history rollback requires an integer "version" (see action "list").');
+          }
+          const restored = await history.rollbackToVersion({ memberId: member.id, targetVersion });
+          // The runtime prompt comes from org state, so rebuild it there: authored
+          // instructions plus the restored rule, minus the rules it rolled back past.
+          const previousRules = await history.listRuleHistory(member.id);
+          const base = stripRuleTexts(
+            member.systemPrompt ?? '',
+            previousRules.map((entry) => entry.ruleText)
+          );
+          await applyMemberPatch(fresh, member.id, { systemPrompt: composeRulePrompt(base, restored.ruleText) }, meta);
+          return { memberId: member.id, rolledBackTo: restored.version, rule: restored };
+        }
+
+        if (action === 'promote') {
+          const toRef = String(args.to_member_id || args.toMemberId || '').trim();
+          if (!toRef) throw new Error('rule_history promote requires "to_member_id".');
+          const destination = resolveScopedMember(fresh, toRef, meta);
+          if (destination.id === member.id || destination.canonicalAgentId === member.canonicalAgentId) {
+            throw new Error('rule_history promote requires a destination different from the source member.');
+          }
+          const requested = args.version === undefined ? null : Number(args.version);
+          if (requested !== null && (!Number.isInteger(requested) || requested <= 0)) {
+            throw new Error('rule_history promote "version" must be a positive integer when provided.');
+          }
+          const sourceRule =
+            requested === null
+              ? await history.getActiveRule(member.id)
+              : (await history.listRuleHistory(member.id)).find((entry) => entry.version === requested);
+          if (!sourceRule) {
+            throw new Error(
+              requested === null
+                ? `Member "${member.name}" has no active coaching rule to promote.`
+                : `Rule version ${requested} was not found for member "${member.name}".`
+            );
+          }
+          const promoted = await history.appendRuleHistory({
+            memberId: destination.id,
+            ruleText: sourceRule.ruleText,
+            source: 'promotion',
+            promotedFrom: `${member.id}:v${sourceRule.version}`,
+          });
+          const composed = destination.systemPrompt?.includes(sourceRule.ruleText)
+            ? destination.systemPrompt
+            : composeRulePrompt(destination.systemPrompt, sourceRule.ruleText);
+          await applyMemberPatch(fresh, destination.id, { systemPrompt: composed }, meta);
+          return {
+            memberId: member.id,
+            promotedTo: { memberId: destination.id, memberName: destination.name },
+            promotedFrom: promoted.promotedFrom,
+            rule: { id: promoted.id, version: promoted.version, ruleText: promoted.ruleText, source: promoted.source },
+          };
+        }
+
+        if (action === 'compare' || action === 'import' || action === 'rollback_import') {
+          const shareRecord = await getSelectiveShareRecord(orgStorageService, member.id);
+          const hiredFrom = member.hiredFrom ?? null;
+          const explicitSource = String(args.source_member_id || '').trim();
+          if (hiredFrom && explicitSource && explicitSource !== hiredFrom.memberId) {
+            throw new Error(
+              `Member "${member.name}" was hired from "${hiredFrom.memberId}", so "source_member_id" must match the hire provenance.`
+            );
+          }
+          const sourceId = explicitSource || hiredFrom?.memberId || shareRecord?.sourceMemberId || '';
+          if (!sourceId) {
+            throw new Error(
+              `Member "${member.name}" has no hire provenance; pass "source_member_id" to compare or import shared rules.`
+            );
+          }
+          if (sourceId === member.id) {
+            throw new Error('Selective sharing needs a distinct source member; a member cannot share with itself.');
+          }
+          const source = fresh.members.find((candidate) => candidate.id === sourceId);
+          if (!source) {
+            throw new Error(`Source member "${sourceId}" was not found in the organization.`);
+          }
+          const sourceActive = await history.getActiveRule(source.id);
+          const hireActive = await history.getActiveRule(member.id);
+          const comparison = compareSelectiveShare({
+            hiredFrom: hiredFrom ? { memberId: hiredFrom.memberId, ruleVersion: hiredFrom.ruleVersion } : null,
+            baseline: {
+              rule: shareRecord?.baseline?.rule ?? null,
+              skills: shareRecord?.baseline?.skills ?? null,
+            },
+            source: {
+              rule: sourceActive ? { version: sourceActive.version, ruleText: sourceActive.ruleText } : null,
+              skills: source.skills ?? [],
+            },
+            hire: {
+              rule: hireActive ? { version: hireActive.version, ruleText: hireActive.ruleText } : null,
+              skills: member.skills ?? [],
+            },
+          });
+          const review = describeSelectiveShareReview(comparison);
+
+          if (action === 'compare') {
+            return {
+              memberId: member.id,
+              memberName: member.name,
+              sourceMemberId: source.id,
+              sourceMemberName: source.name,
+              baselineRecorded: comparison.rule.flags.baselineAvailable,
+              comparison,
+              review,
+            };
+          }
+
+          if (action === 'import') {
+            const plan = planSelectiveShareMerge({
+              comparison,
+              selection: {
+                rule: args.select_rule === true ? { decision: 'import_source' } : undefined,
+                skills: Array.isArray(args.select_skills)
+                  ? args.select_skills.map((value) => String(value))
+                  : undefined,
+                acknowledgeLocalEdits: args.acknowledge_local_edits === true,
+              },
+            });
+            if (!plan.provenance) {
+              return {
+                memberId: member.id,
+                memberName: member.name,
+                sourceMemberId: source.id,
+                applied: { rule: false, importedRuleVersion: null as number | null, skills: [] as string[] },
+                skipped: { rule: plan.rule.skipReason, skills: plan.skills.skipped },
+                importId: null as string | null,
+                comparison,
+                review,
+              };
+            }
+            const importedRule = plan.rule.applied ? plan.rule.importedRevision : null;
+            if (importedRule) {
+              await history.appendRuleHistory({
+                memberId: member.id,
+                ruleText: importedRule.ruleText,
+                source: 'import',
+              });
+            }
+            const patch: { systemPrompt?: string; addSkills?: string[] } = {};
+            if (importedRule) {
+              const rules = await history.listRuleHistory(member.id);
+              const base = stripRuleTexts(
+                member.systemPrompt ?? '',
+                rules.map((entry) => entry.ruleText)
+              );
+              patch.systemPrompt = composeRulePrompt(base, importedRule.ruleText);
+            }
+            if (plan.skills.applied.length > 0) {
+              patch.addSkills = [...plan.skills.applied];
+            }
+            await applyMemberPatch(fresh, member.id, patch, meta);
+            const importedRuleVersion = importedRule
+              ? ((await history.getActiveRule(member.id))?.version ?? null)
+              : null;
+            const importRecord = await appendSelectiveShareImport(orgStorageService, member.id, {
+              at: Date.now(),
+              sourceMemberId: source.id,
+              sourceRuleVersion: plan.provenance.sourceRuleVersion,
+              importedRuleVersion,
+              importedSkills: [...plan.skills.applied],
+              previousActiveRuleVersion: comparison.rule.hire?.version ?? null,
+              previousRuleText: comparison.rule.hire?.ruleText ?? null,
+              previousSkills: [...comparison.skills.hire],
+            });
+            return {
+              memberId: member.id,
+              memberName: member.name,
+              sourceMemberId: source.id,
+              applied: {
+                rule: Boolean(importedRule),
+                importedRuleVersion: importRecord.importedRuleVersion,
+                skills: importRecord.importedSkills,
+              },
+              skipped: { rule: plan.rule.skipReason, skills: plan.skills.skipped },
+              importId: importRecord.id,
+              provenance: plan.provenance,
+              comparison,
+              review,
+            };
+          }
+
+          if (!shareRecord || shareRecord.imports.length === 0) {
+            throw new Error(`No selective import is recorded for member "${member.name}" to roll back.`);
+          }
+          const requestedImportId = String(args.import_id || '').trim();
+          const target = requestedImportId
+            ? (shareRecord.imports.find((entry) => entry.id === requestedImportId) ?? null)
+            : (shareRecord.imports.toReversed().find((entry) => entry.rolledBackAt === null) ?? null);
+          if (requestedImportId && !target) {
+            throw new Error(`Import "${requestedImportId}" was not found for member "${member.name}".`);
+          }
+          if (!target || target.rolledBackAt !== null) {
+            return {
+              memberId: member.id,
+              memberName: member.name,
+              rolledBack: false,
+              reason: 'already_rolled_back',
+              importId: target?.id ?? null,
+            };
+          }
+          const rollbackPatch: { systemPrompt?: string; removeSkills?: string[] } = {};
+          let ruleRollback: {
+            restored: boolean;
+            toVersion?: number;
+            removed?: boolean;
+            reason?: string;
+            importedVersion?: number;
+            currentVersion?: number | null;
+          } | null = null;
+          if (target.importedRuleVersion !== null) {
+            if (hireActive?.version !== target.importedRuleVersion) {
+              ruleRollback = {
+                restored: false,
+                reason: 'later_local_edit',
+                importedVersion: target.importedRuleVersion,
+                currentVersion: hireActive?.version ?? null,
+              };
+            } else if (target.previousActiveRuleVersion === null) {
+              // The import created the member's first rule; removing it means clearing
+              // the active revision and stripping every rule text from the prompt.
+              await history.clearActiveRule(member.id);
+              const rules = await history.listRuleHistory(member.id);
+              rollbackPatch.systemPrompt = stripRuleTexts(
+                member.systemPrompt ?? '',
+                rules.map((entry) => entry.ruleText)
+              );
+              ruleRollback = { restored: true, removed: true };
+            } else {
+              const restored = await history.rollbackToVersion({
+                memberId: member.id,
+                targetVersion: target.previousActiveRuleVersion,
+              });
+              const rules = await history.listRuleHistory(member.id);
+              const base = stripRuleTexts(
+                member.systemPrompt ?? '',
+                rules.map((entry) => entry.ruleText)
+              );
+              rollbackPatch.systemPrompt = composeRulePrompt(base, restored.ruleText);
+              ruleRollback = { restored: true, toVersion: restored.version };
+            }
+          }
+          const currentSkillKeys = new Set(
+            (member.skills ?? []).map((skill) => skill.trim().toLowerCase()).filter(Boolean)
+          );
+          const removedSkills = target.importedSkills.filter((skill) =>
+            currentSkillKeys.has(skill.trim().toLowerCase())
+          );
+          if (removedSkills.length > 0) {
+            rollbackPatch.removeSkills = removedSkills;
+          }
+          if (Object.keys(rollbackPatch).length > 0) {
+            await applyMemberPatch(fresh, member.id, rollbackPatch, meta);
+          }
+          const fullyRolledBack = target.importedRuleVersion === null || ruleRollback?.restored === true;
+          if (fullyRolledBack) {
+            await markSelectiveShareImportRolledBack(orgStorageService, member.id, target.id, Date.now());
+          }
+          return {
+            memberId: member.id,
+            memberName: member.name,
+            importId: target.id,
+            rolledBack: fullyRolledBack,
+            rule: ruleRollback,
+            skills: { removed: removedSkills },
+            review,
+          };
+        }
+
+        throw new Error(
+          `rule_history action "${action}" is not supported (list, active, rollback, promote, compare, import, rollback_import).`
+        );
+      });
+    }
+
     case 'get_status': {
       return {
         status: 'healthy',
@@ -2263,11 +3700,12 @@ export async function triggerReadyDependentTasksInMain(completedTaskId: string):
       const state = await loadState();
       const project = task.projectId ? state.projects.find((p) => p.id === task.projectId) : undefined;
       const text = [task.title, task.description].filter(Boolean).join('\n\n') + `\n\n[org-task:${task.id}]`;
+      let receivingConversationId: string | undefined;
       if (project?.backendTeamId) {
         await sendBackendTeamMessage(project.backendTeamId, text);
       } else if (task.ownerMemberId) {
         const controller = new AbortController();
-        await runOrgDirectiveStep({
+        const step = await runOrgDirectiveStep({
           runId: `run-deptask-${task.id}`,
           signal: controller.signal,
           directive: text,
@@ -2278,12 +3716,17 @@ export async function triggerReadyDependentTasksInMain(completedTaskId: string):
           targetId: task.ownerMemberId,
           toNodeId: task.ownerMemberId,
         });
+        const payload = step.resultPayload as { conversationId?: unknown } | undefined;
+        if (typeof payload?.conversationId === 'string') receivingConversationId = payload.conversationId;
       } else {
         continue;
       }
       await orgTaskService.updateTask({
         id: task.id,
         status: 'in_progress',
+        // Durable receiving-chat link, as in the assignment path: reopening the
+        // task must attach to the run's own conversation.
+        conversationId: receivingConversationId,
         actorId: 'org-auto-runner',
         actorName: 'automation',
         actorKind: 'system',

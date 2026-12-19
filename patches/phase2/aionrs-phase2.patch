@@ -1,0 +1,292 @@
+diff --git a/crates/aion-providers/Cargo.toml b/crates/aion-providers/Cargo.toml
+index 8d5a662..ea8681e 100644
+--- a/crates/aion-providers/Cargo.toml
++++ b/crates/aion-providers/Cargo.toml
+@@ -38,3 +38,8 @@ wiremock.workspace           = true
+ tokio-test.workspace         = true
+ insta.workspace              = true
+ tracing-subscriber.workspace = true
++
++[target.'cfg(windows)'.dependencies]
++hyper = { version = "1", features = ["client", "http1"] }
++hyper-util = { version = "0.1", features = ["tokio"] }
++http-body-util = "0.1"
+diff --git a/crates/aion-providers/src/transport.rs b/crates/aion-providers/src/transport.rs
+index 9ad87f9..9feb21d 100644
+--- a/crates/aion-providers/src/transport.rs
++++ b/crates/aion-providers/src/transport.rs
+@@ -283,10 +283,34 @@ async fn send_projected_json_request(
+         tool_wire_shape,
+     } = request;
+ 
+-    let builder = client.post(&url).headers(headers);
+-    let response = match body_bytes {
+-        Some(bytes) => builder.body(bytes).send().await?,
+-        None => builder.json(&body).send().await?,
++    #[cfg(windows)]
++    let pipe = std::env::var_os("AIONUI_MODEL_PIPE");
++    #[cfg(not(windows))]
++    let pipe: Option<std::ffi::OsString> = None;
++
++    let response = if let Some(pipe) = pipe {
++        #[cfg(windows)]
++        {
++            let bytes = match body_bytes {
++                Some(bytes) => bytes,
++                None => serde_json::to_vec(&body).map_err(|e| ProviderError::Connection(e.to_string()))?,
++            };
++            send_pipe_request(pipe, &url, headers, bytes).await?
++        }
++        #[cfg(not(windows))]
++        {
++            let _ = pipe;
++            return Err(ProviderError::Connection("model pipe unavailable".into()));
++        }
++    } else {
++        if url.starts_with("http://aion-model.invalid/") {
++            return Err(ProviderError::Connection("missing model pipe".into()));
++        }
++        let builder = client.post(&url).headers(headers);
++        match body_bytes {
++            Some(bytes) => builder.body(bytes).send().await?,
++            None => builder.json(&body).send().await?,
++        }
+     };
+ 
+     let status = response.status();
+@@ -408,3 +432,64 @@ fn map_common_status(status: u16, body_text: String, tool_wire_shape: ResolvedTo
+ #[cfg(test)]
+ #[path = "transport_test.rs"]
+ mod transport_test;
++
++/// Send only projected model requests over the dedicated run pipe. No TCP
++/// retry or redirects. Preserve the streaming body for SSE consumers.
++#[cfg(windows)]
++async fn send_pipe_request(
++    pipe: std::ffi::OsString,
++    url: &str,
++    headers: HeaderMap,
++    bytes: Vec<u8>,
++) -> Result<reqwest::Response, ProviderError> {
++    use http_body_util::{BodyExt, Full};
++    use hyper::body::Bytes;
++    use hyper_util::rt::TokioIo;
++    use tokio::net::windows::named_pipe::ClientOptions;
++    let invalid = || ProviderError::Connection("invalid scoped model endpoint".into());
++    let name = pipe.to_str().ok_or_else(invalid)?;
++    let id = name.strip_prefix(r"\\.\pipe\aion-model-").ok_or_else(invalid)?;
++    let path = url.strip_prefix("http://aion-model.invalid").ok_or_else(invalid)?;
++    if id.len() != 32
++        || !id.bytes().all(|b| b.is_ascii_hexdigit())
++        || !matches!(path, "/v1/chat/completions" | "/v1/responses" | "/v1/messages")
++    {
++        return Err(invalid());
++    }
++    let url = reqwest::Url::parse(url).map_err(|_| invalid())?;
++    let mut request = http::Request::post(path)
++        .body(Full::new(Bytes::from(bytes)))
++        .map_err(|_| invalid())?;
++    *request.headers_mut() = headers;
++    request
++        .headers_mut()
++        .insert(http::header::HOST, HeaderValue::from_static("aion-model.invalid"));
++    request
++        .headers_mut()
++        .insert(http::header::CONNECTION, HeaderValue::from_static("close"));
++    let stream = ClientOptions::new()
++        .open(name)
++        .map_err(|e| ProviderError::Connection(e.to_string()))?;
++    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
++        .await
++        .map_err(|e| ProviderError::Connection(e.to_string()))?;
++    tokio::spawn(async move {
++        if let Err(error) = connection.await {
++            tracing::debug!(%error, "model pipe closed");
++        }
++    });
++    let response = tokio::time::timeout(std::time::Duration::from_secs(120), sender.send_request(request))
++        .await
++        .map_err(|_| ProviderError::Connection("model pipe timeout".into()))?
++        .map_err(|e| ProviderError::Connection(e.to_string()))?;
++    let (parts, body) = response.into_parts();
++    let mut builder = http::Response::builder()
++        .status(parts.status)
++        .version(parts.version)
++        .url(url);
++    *builder.headers_mut().ok_or_else(invalid)? = parts.headers;
++    let rebuilt = builder
++        .body(reqwest::Body::wrap_stream(body.into_data_stream()))
++        .map_err(|_| invalid())?;
++    Ok(reqwest::Response::from(rebuilt))
++}
+diff --git a/crates/aion-tools/src/edit.rs b/crates/aion-tools/src/edit.rs
+index 242f054..1ba85fd 100644
+--- a/crates/aion-tools/src/edit.rs
++++ b/crates/aion-tools/src/edit.rs
+@@ -186,6 +186,9 @@ impl Tool for EditTool {
+                 is_error: true,
+             };
+         };
++        if crate::tool::outside_team(std::path::Path::new(file_path)) {
++            return crate::tool::team_denial();
++        }
+         let Some(old_string) = input["old_string"].as_str() else {
+             return ToolResult {
+                 content: "Missing required parameter: old_string".to_string(),
+diff --git a/crates/aion-tools/src/exec_command.rs b/crates/aion-tools/src/exec_command.rs
+index 74c4a2e..29a2cc1 100644
+--- a/crates/aion-tools/src/exec_command.rs
++++ b/crates/aion-tools/src/exec_command.rs
+@@ -98,6 +98,10 @@ impl Tool for ExecCommandTool {
+     }
+ 
+     async fn execute(&self, input: Value) -> ToolResult {
++        if crate::tool::outside_team(&self.cwd) {
++            return crate::tool::team_denial();
++        }
++
+         let Some(command) = input["cmd"].as_str() else {
+             return ToolResult {
+                 content: "Missing required parameter: cmd".to_string(),
+diff --git a/crates/aion-tools/src/glob.rs b/crates/aion-tools/src/glob.rs
+index 7ca6dd9..724bdb0 100644
+--- a/crates/aion-tools/src/glob.rs
++++ b/crates/aion-tools/src/glob.rs
+@@ -71,6 +71,16 @@ impl Tool for GlobTool {
+             PathBuf::from(root)
+         };
+ 
++        if crate::tool::outside_team(&root_path) {
++            return crate::tool::team_denial();
++        }
++        if std::env::var_os("AIONUI_TEAM_ROOT").is_some()
++            && (pattern.contains(':')
++                || pattern.starts_with(['/', '\\'])
++                || pattern.split(['/', '\\']).any(|part| part == ".."))
++        {
++            return crate::tool::team_denial();
++        }
+         tracing::debug!(cwd = %self.cwd.display(), resolved_root = %root_path.display(), pattern = %pattern, "GlobTool scanning");
+ 
+         // Build full glob pattern
+diff --git a/crates/aion-tools/src/grep.rs b/crates/aion-tools/src/grep.rs
+index fc3766b..12f6d5f 100644
+--- a/crates/aion-tools/src/grep.rs
++++ b/crates/aion-tools/src/grep.rs
+@@ -79,6 +79,9 @@ impl Tool for GrepTool {
+             raw_path.to_owned()
+         };
+ 
++        if crate::tool::outside_team(std::path::Path::new(&path)) {
++            return crate::tool::team_denial();
++        }
+         tracing::debug!(cwd = %self.cwd.display(), resolved_path = %path, pattern = %pattern, "GrepTool searching");
+ 
+         let glob_pattern = input["glob"].as_str();
+diff --git a/crates/aion-tools/src/read.rs b/crates/aion-tools/src/read.rs
+index 3752491..1d8ea32 100644
+--- a/crates/aion-tools/src/read.rs
++++ b/crates/aion-tools/src/read.rs
+@@ -78,6 +78,9 @@ impl Tool for ReadTool {
+                 is_error: true,
+             };
+         };
++        if crate::tool::outside_team(std::path::Path::new(file_path)) {
++            return crate::tool::team_denial();
++        }
+ 
+         let offset = input["offset"].as_u64().map(|v| v as usize);
+         let limit = input["limit"].as_u64().map(|v| v as usize);
+diff --git a/crates/aion-tools/src/tool.rs b/crates/aion-tools/src/tool.rs
+index 14a536d..aa75a90 100644
+--- a/crates/aion-tools/src/tool.rs
++++ b/crates/aion-tools/src/tool.rs
+@@ -110,3 +110,60 @@ pub trait Tool: Send + Sync {
+ #[cfg(test)]
+ #[path = "tool_test.rs"]
+ mod tool_test;
++
++/// Reject unresolved or linked components before caches, metadata and search.
++/// The AppContainer remains the enforcement boundary for concurrent changes.
++pub(crate) fn outside_team(path: &std::path::Path) -> bool {
++    let Some(root) = std::env::var_os("AIONUI_TEAM_ROOT") else {
++        return std::env::var_os("AIONUI_GATEWAY_HANDLES").is_some();
++    };
++    let root = std::path::PathBuf::from(root);
++    if !root.is_absolute() || !path.is_absolute() {
++        return true;
++    }
++    let Ok(relative) = path.strip_prefix(&root) else {
++        return true;
++    };
++    if !root.is_dir() || !plain_component(&root) {
++        return true;
++    }
++    let mut current = root;
++    for part in relative.components() {
++        let std::path::Component::Normal(name) = part else {
++            return true;
++        };
++        let text = name.to_string_lossy();
++        if text.contains(':') || text.ends_with([' ', '.']) {
++            return true;
++        }
++        current.push(name);
++        if !plain_component(&current) {
++            return true;
++        }
++    }
++    false
++}
++
++fn plain_component(path: &std::path::Path) -> bool {
++    match path.symlink_metadata() {
++        Ok(metadata) => {
++            #[cfg(windows)]
++            {
++                use std::os::windows::fs::MetadataExt;
++                metadata.file_attributes() & 0x400 == 0
++            }
++            #[cfg(not(windows))]
++            {
++                !metadata.is_symlink()
++            }
++        }
++        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
++    }
++}
++
++pub(crate) fn team_denial() -> ToolResult {
++    ToolResult {
++        content: "Access denied outside the team folder boundary".into(),
++        is_error: true,
++    }
++}
+diff --git a/crates/aion-tools/src/view_image.rs b/crates/aion-tools/src/view_image.rs
+index 070c796..81992b4 100644
+--- a/crates/aion-tools/src/view_image.rs
++++ b/crates/aion-tools/src/view_image.rs
+@@ -41,6 +41,9 @@ impl ViewImageTool {
+             .filter(|path| !path.trim().is_empty())
+             .ok_or_else(|| "Missing required parameter: file_path".to_owned())?;
+         let path = Path::new(file_path);
++        if crate::tool::outside_team(path) {
++            return Err(crate::tool::team_denial().content);
++        }
+         if !path.is_absolute() {
+             return Err("file_path must be an absolute path".to_owned());
+         }
+diff --git a/crates/aion-tools/src/write.rs b/crates/aion-tools/src/write.rs
+index 7133ed3..8d218bc 100644
+--- a/crates/aion-tools/src/write.rs
++++ b/crates/aion-tools/src/write.rs
+@@ -72,6 +72,9 @@ impl Tool for WriteTool {
+                 is_error: true,
+             };
+         };
++        if crate::tool::outside_team(std::path::Path::new(file_path)) {
++            return crate::tool::team_denial();
++        }
+         let Some(content) = input["content"].as_str() else {
+             return ToolResult {
+                 content: "Missing required parameter: content".to_string(),

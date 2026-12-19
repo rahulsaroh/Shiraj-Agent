@@ -346,7 +346,13 @@
       "team": "Ekipler",
       "member": "Üyeler"
     },
-    "networkKinds": { "ceo": "CEO", "department": "Departman", "project": "Proje", "team": "Ekip", "member": "Üye" },
+    "networkKinds": {
+      "ceo": "CEO",
+      "department": "Departman",
+      "project": "Proje",
+      "team": "Ekip",
+      "member": "Üye"
+    },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",
@@ -421,5 +427,11 @@
     "sidebarNav": "Kenar çubuğu gezinmesi",
     "mainContent": "Ana içerik",
     "runCompleted": "Çalışma tamamlandı: {{status}}"
-  }
+  },
+  "createWorktree": "Çalışma ağacı oluştur",
+  "removeWorktree": "Çalışma ağacını kaldır",
+  "restoreAll": "Tümünü geri yükle",
+  "selectAll": "Select all",
+  "deselectAll": "Deselect all",
+  "conflict": "Çakışma"
 }

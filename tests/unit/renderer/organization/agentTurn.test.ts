@@ -414,4 +414,18 @@ describe('buildHistoryFallback', () => {
     expect(history).not.toContain('x'.repeat(2_001));
     expect(messages).toHaveLength(32);
   });
+
+  it('keeps the tail of a long agent reply so short replies still resolve', () => {
+    const longReply = `${'a'.repeat(6_000)}\n\nNext: say \`flip 2\` if you want those 2 slots forced to Haiku too.`;
+    const messages = [msg('a', 'assistant', longReply), msg('b', 'user', 'flip 2')];
+    const history = buildHistoryFallback(messages, 'CEO', 'b');
+    expect(history).toContain('say `flip 2` if you want those 2 slots forced to Haiku too.');
+  });
+
+  it('keeps the head of a long agent reply', () => {
+    const longReply = `HEAD-MARKER ${'a'.repeat(6_000)}`;
+    const messages = [msg('a', 'assistant', longReply), msg('b', 'user', 'next')];
+    const history = buildHistoryFallback(messages, 'CEO', 'b');
+    expect(history).toContain('HEAD-MARKER');
+  });
 });

@@ -6,7 +6,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Message } from '@arco-design/web-react';
-import { Checklist, DashboardOne, FolderOpen, Lock, NetworkTree, Peoples, Target } from '@icon-park/react';
+import { Checklist, Code, DashboardOne, FolderOpen, Lock, NetworkTree, Peoples, Target } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import type { OrgProject, OrgTeamNode } from '@/types/organization';
 import type { OrgCommandCenterTab, OrgTask, OrgTaskViewPreset } from '@/types/orgTasks';
@@ -15,9 +15,11 @@ import { ensureInitialBackendSync } from '../store/useOrgTasksStore';
 import { OrgDashboardView } from './OrgDashboardView';
 import { OrgGoalsView } from './OrgGoalsView';
 import { OrgProjectsView } from './OrgProjectsView';
+import { OrgRoutingView } from './OrgRoutingView';
 import { OrgTasksView } from './OrgTasksView';
 import { OrgTeamsView } from './OrgTeamsView';
 import { OrgAccessView } from './OrgAccessView';
+import { OrgRdFactoryView } from '../rdFactory/OrgRdFactoryView';
 import styles from './CommandCenter.module.css';
 
 export const OrgCommandCenter: React.FC = () => {
@@ -157,6 +159,16 @@ export const OrgCommandCenter: React.FC = () => {
       label: t('team.organization.commandCenter.nav.access', { defaultValue: 'Team Access' }),
       icon: <Lock size={14} />,
     },
+    {
+      key: 'routing',
+      label: t('team.organization.commandCenter.nav.routing', { defaultValue: 'Routing' }),
+      icon: <NetworkTree size={14} />,
+    },
+    {
+      key: 'rd',
+      label: t('team.organization.commandCenter.nav.rd', { defaultValue: 'R&D Repos' }),
+      icon: <Code size={14} />,
+    },
   ];
 
   return (
@@ -230,6 +242,8 @@ export const OrgCommandCenter: React.FC = () => {
         )}
         {commandCenterTab === 'teams' && <OrgTeamsView onOpenTeamChat={handleOpenTeamChat} />}
         {commandCenterTab === 'access' && <OrgAccessView />}
+        {commandCenterTab === 'routing' && <OrgRoutingView onOpenTeamChat={handleOpenTeamChat} />}
+        {commandCenterTab === 'rd' && <OrgRdFactoryView />}
       </div>
     </div>
   );

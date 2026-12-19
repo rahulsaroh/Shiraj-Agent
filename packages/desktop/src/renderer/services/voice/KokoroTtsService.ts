@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { VoiceComputePreference, VoiceSettings } from '@/common/voice/types';
+
+type Dtype = VoiceSettings['kokoroDtype'];
+type Device = 'webgpu' | 'wasm';
 type KokoroVoiceId = string;
 
 type KokoroInstance = {
@@ -50,29 +54,91 @@ export function splitIntoSentences(text: string): string[] {
     .filter((s) => s.length > 0);
 }
 
+type SpeechBackend = Device | 'system' | 'fallback' | 'idle';
+
 class KokoroTtsService {
-  private instance: KokoroInstance | null = null;
-  private loadingPromise: Promise<KokoroInstance> | null = null;
-  private kokoroFailed = false;
-  private loadedDtype: 'q8' | 'q4' | 'fp32' = 'q8';
+  private backend: SpeechBackend = 'idle';
+  private backendListeners = new Set<() => void>();
+  private config?: string;
+
+  getBackend = (): SpeechBackend => this.backend;
+
+  subscribeBackend = (listener: () => void): (() => void) => {
+    this.backendListeners.add(listener);
+    return () => {
+      this.backendListeners.delete(listener);
+    };
+  };
+
+  private setBackend(backend: SpeechBackend): void {
+    if (this.backend === backend) return;
+    this.backend = backend;
+    for (const listener of this.backendListeners) listener();
+  }
+
+  private model?: { key: string; promise: Promise<KokoroInstance>; instance?: KokoroInstance };
+  private gpuFailed = false;
+  private adapter?: Promise<boolean>;
+  private failedKey?: string;
   private audioCtx: AudioContext | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
-  private queue: Array<{ text: string; voice: string }> = [];
+  private queue: Array<{ text: string; voice: string; dtype: Dtype; preference: VoiceComputePreference }> = [];
   private isProcessing = false;
   private generationToken = 0;
+  private finishPlayback?: () => void;
   private speakingListeners = new Set<(speaking: boolean) => void>();
+  private speaking = false;
+  private suppressMicUntil = 0;
+  private playbackStartedAt = 0;
 
   onSpeakingChange(listener: (speaking: boolean) => void): () => void {
     this.speakingListeners.add(listener);
+    listener(this.speaking);
     return () => {
       this.speakingListeners.delete(listener);
     };
   }
 
   private emitSpeaking(speaking: boolean): void {
+    if (this.speaking === speaking) {
+      return;
+    }
+    this.speaking = speaking;
+    if (!speaking) {
+      // Speaker output can still reach the microphone after playback ends.
+      this.suppressMicUntil = performance.now() + 350;
+    }
     for (const listener of this.speakingListeners) {
       listener(speaking);
     }
+  }
+
+  /** Whether Jarvis should discard microphone input while its reply plays or decays. */
+  isMicrophoneSuppressed(): boolean {
+    return this.speaking || performance.now() < this.suppressMicUntil;
+  }
+
+  /** Raises the interruption threshold while recent speaker output is loud. */
+  getInterruptionThreshold(): number | undefined {
+    if (!this.speaking) {
+      return undefined;
+    }
+    const buffer = this.activeSource?.buffer;
+    if (!buffer || !this.audioCtx) {
+      // The OS speech fallback does not expose its PCM output.
+      return 0.065;
+    }
+    const samples = buffer.getChannelData(0);
+    const played = this.audioCtx.currentTime - this.playbackStartedAt;
+    const start = Math.max(0, Math.floor((played - 0.25) * buffer.sampleRate));
+    const end = Math.min(samples.length, Math.ceil(played * buffer.sampleRate));
+    let energy = 0;
+    let count = 0;
+    for (let i = start; i < end; i += 8) {
+      energy += samples[i] ** 2;
+      count += 1;
+    }
+    return Math.max(0.045, 0.35 * Math.sqrt(energy / Math.max(1, count)));
   }
 
   private getAudioContext(): AudioContext {
@@ -85,44 +151,45 @@ class KokoroTtsService {
     return this.audioCtx;
   }
 
-  private async ensureModel(dtype: 'q8' | 'q4' | 'fp32' = 'q8'): Promise<KokoroInstance> {
-    if (this.instance && this.loadedDtype === dtype) {
-      return this.instance;
-    }
-    if (this.loadingPromise && this.loadedDtype === dtype) {
-      return this.loadingPromise;
-    }
-
-    this.loadedDtype = dtype;
-    this.instance = null;
-    this.loadingPromise = (async () => {
-      const { KokoroTTS } = await import('kokoro-js');
-      const tts = (await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
-        dtype,
-        device: 'wasm',
-      })) as unknown as KokoroInstance;
-      this.instance = tts;
-      return tts;
-    })();
-
-    return this.loadingPromise;
+  private canUseGpu(): Promise<boolean> {
+    const gpu = globalThis.navigator as (Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }) | undefined;
+    const api = gpu?.gpu;
+    if (!api) return Promise.resolve(false);
+    return (this.adapter ??= new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), 3000);
+      void Promise.resolve()
+        .then(() => api.requestAdapter())
+        .then(
+          (adapter) => resolve(Boolean(adapter)),
+          () => resolve(false)
+        )
+        .finally(() => clearTimeout(timer));
+    }));
   }
 
-  async warmup(dtype: 'q8' | 'q4' | 'fp32' = 'q8'): Promise<void> {
-    await this.ensureModel(dtype);
+  private load(device: Device, dtype: Dtype) {
+    const key = `${device}:${dtype}`;
+    if (this.model?.key === key) return this.model;
+    const entry: NonNullable<KokoroTtsService['model']> = {
+      key,
+      promise: import('kokoro-js').then(async ({ KokoroTTS }) => {
+        const instance = (await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
+          dtype,
+          device,
+        })) as unknown as KokoroInstance;
+        entry.instance = instance;
+        return instance;
+      }),
+    };
+    this.model = entry;
+    return entry;
   }
 
-  enqueue(text: string, voice = 'bm_george', dtype: 'q8' | 'q4' | 'fp32' = 'q8'): void {
-    const sentences = splitIntoSentences(text);
-    if (sentences.length === 0) {
-      return;
+  enqueue(text: string, voice = 'bm_george', dtype: Dtype = 'q8', preference: VoiceComputePreference = 'cpu'): void {
+    for (const sentence of splitIntoSentences(text)) {
+      this.queue.push({ text: sentence, voice, dtype, preference });
     }
-    for (const sentence of sentences) {
-      this.queue.push({ text: sentence, voice });
-    }
-    if (!this.isProcessing) {
-      void this.drainQueue(dtype);
-    }
+    if (this.queue.length && !this.isProcessing) void this.drainQueue();
   }
 
   stop(): void {
@@ -140,52 +207,82 @@ class KokoroTtsService {
       }
       this.activeSource = null;
     }
-    this.isProcessing = false;
+    this.finishPlayback?.();
     this.emitSpeaking(false);
   }
 
-  private async drainQueue(dtype: 'q8' | 'q4' | 'fp32'): Promise<void> {
-    if (this.isProcessing) {
-      return;
-    }
+  private async drainQueue(): Promise<void> {
     this.isProcessing = true;
     const token = this.generationToken;
     this.emitSpeaking(true);
-
     try {
-      let tts: KokoroInstance | null = this.instance;
-      if (!tts && !this.kokoroFailed) {
-        // Kick off Kokoro background load once, but don't block the current reply
-        // on an 82MB download — use instant system speech until Kokoro is ready.
-        void this.ensureModel(dtype).catch((err) => {
-          this.kokoroFailed = true;
-          console.warn('[KokoroTtsService] Kokoro WASM unavailable, using system voice:', err);
-        });
-      }
-
-      while (this.queue.length > 0 && token === this.generationToken) {
-        const item = this.queue.shift();
-        if (!item) {
+      while (this.queue.length && token === this.generationToken) {
+        const item = this.queue.shift()!;
+        const { text, voice, dtype, preference } = item;
+        if (/[\u0900-\u097F]/.test(text)) {
+          await this.speakWithBrowserSynthesis(text, token);
           continue;
         }
-        const hasDevanagari = /[\u0900-\u097F]/.test(item.text);
-        if (tts && !hasDevanagari) {
-          const generated = await tts.generate(item.text, { voice: item.voice });
-          if (token !== this.generationToken) {
-            break;
+        const config = `${preference}:${dtype}`;
+        if (config !== this.config) {
+          if (this.model && (this.gpuFailed || this.failedKey === this.model.key)) this.model = undefined;
+          this.config = config;
+          this.gpuFailed = false;
+          this.failedKey = undefined;
+          this.adapter = undefined;
+        }
+        const useGpu = preference !== 'cpu' && !this.gpuFailed && (await this.canUseGpu());
+        if (token !== this.generationToken) break;
+        const device = useGpu ? 'webgpu' : 'wasm';
+        const precision = useGpu ? 'fp32' : dtype;
+        const key = `${device}:${precision}`;
+        if (this.failedKey === key) {
+          await this.speakWithBrowserSynthesis(text, token);
+          continue;
+        }
+        const entry = this.load(device, precision);
+        if (!entry.instance) {
+          // Speak immediately while the model downloads. Never replay this item.
+          void entry.promise.catch(() => {
+            if (this.model !== entry) return;
+            if (useGpu) this.gpuFailed = true;
+            else this.failedKey = key;
+          });
+          await this.speakWithBrowserSynthesis(text, token);
+          continue;
+        }
+        let activeDevice: Device = device;
+        let generated: Awaited<ReturnType<KokoroInstance['generate']>>;
+        try {
+          generated = await entry.instance.generate(text, { voice });
+        } catch {
+          if (useGpu) this.gpuFailed = true;
+          else this.failedKey = key;
+          if (token !== this.generationToken) break;
+          const fallback = useGpu && this.failedKey !== `wasm:${dtype}` ? this.load('wasm', dtype) : undefined;
+          try {
+            if (!fallback) throw new Error('Kokoro unavailable');
+            const cpu = await fallback.promise;
+            if (token !== this.generationToken) break;
+            generated = await cpu.generate(text, { voice });
+            activeDevice = 'wasm';
+          } catch {
+            if (fallback) this.failedKey = fallback.key;
+            await this.speakWithBrowserSynthesis(text, token);
+            continue;
           }
+        }
+        if (token === this.generationToken) {
+          this.setBackend(activeDevice === 'wasm' && preference !== 'cpu' ? 'fallback' : activeDevice);
           await this.playPcm(generated.audio, generated.sampling_rate, token);
-        } else {
-          await this.speakWithBrowserSynthesis(item.text, token);
         }
       }
     } catch (error) {
-      console.warn('[KokoroTtsService] Speech synthesis failed:', error);
+      console.warn('[KokoroTtsService] Speech playback failed:', error);
     } finally {
-      if (token === this.generationToken) {
-        this.isProcessing = false;
-        this.emitSpeaking(false);
-      }
+      this.isProcessing = false;
+      if (this.queue.length) void this.drainQueue();
+      else this.emitSpeaking(false);
     }
   }
 
@@ -205,14 +302,16 @@ class KokoroTtsService {
       source.connect(ctx.destination);
       this.activeSource = source;
 
-      source.onended = () => {
+      this.finishPlayback = source.onended = () => {
+        if (this.finishPlayback === source.onended) this.finishPlayback = undefined;
         if (this.activeSource === source) {
           this.activeSource = null;
         }
         resolve();
       };
 
-      source.start();
+      this.playbackStartedAt = ctx.currentTime;
+      source.start(this.playbackStartedAt);
     });
   }
 
@@ -234,8 +333,12 @@ class KokoroTtsService {
       }
       utterance.lang = hasDevanagari ? 'hi-IN' : 'en-US';
       utterance.rate = 1.02;
-      utterance.onend = () => resolve();
-      utterance.onerror = () => resolve();
+      const finish = () => {
+        if (this.finishPlayback === finish) this.finishPlayback = undefined;
+        resolve();
+      };
+      this.finishPlayback = utterance.onend = utterance.onerror = finish;
+      this.setBackend('system');
       window.speechSynthesis.speak(utterance);
     });
   }

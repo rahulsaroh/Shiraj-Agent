@@ -40,6 +40,7 @@
   "progressText": "{{completed}} of {{total}} completed",
   "queued": "Queued",
   "recurringTasks": "Recurring Tasks",
+  "runHistory": "Run history",
   "running": "Running",
   "runNow": "Run Now",
   "schedules": "Schedules",
@@ -65,5 +66,14 @@
   "todayAtAGlance": "Today at a Glance",
   "totalScheduled": "Total Scheduled",
   "upcoming": "Upcoming",
-  "viewTask": "View Task"
+  "viewTask": "View Task",
+  "runsDesktopOnly": "Organization runs are only available in the desktop app. WebUI shows ordinary conversation runs only.",
+  "checkpoint": "Checkpoint",
+  "delegationDepth": "Delegation depth",
+  "automation.openInVscode": "Open in VS Code",
+  "automation.openInVscodeAtLine": "Open in VS Code at line {{line}}",
+  "automation.openExternally": "Open externally",
+  "pendingPermission": "Pending permission",
+  "planSummary": "Approved plan",
+  "openInVscodeAtLine": "Open in VS Code at line {{line}}"
 }

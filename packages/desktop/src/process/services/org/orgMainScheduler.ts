@@ -12,7 +12,12 @@
  * triggering on completion lives in `orgStateToolExecutor`.
  */
 
-import { computeNextCronRunAt, isCronJobDue } from '@/common/org/orgCronRules';
+import {
+  computeNextCronRunAt,
+  isCronJobDue,
+  ORG_CRON_TICK_MS,
+  resolveMissedRunAction,
+} from '@/common/org/orgCronRules';
 import { findDueRecurringTasks } from '@/common/org/orgTaskRules';
 import { createLogger } from '@/common/utils/logger';
 import type { OrgCronJob } from '@/types/organization';
@@ -21,11 +26,11 @@ import { executeDirective } from './orgExecutionEngine';
 import { runOrgDirectiveStep } from './orgExecutionService';
 import { orgStorageService } from './orgStorageService';
 import { orgTaskService } from './orgTaskService';
+import { runOrgAssignmentTimeoutSweep } from './orgTimeoutRuntime';
 import { triggerReadyDependentTasksInMain } from './orgStateToolExecutor';
 
 const logger = createLogger('orgMainScheduler');
 
-const TICK_INTERVAL_MS = 30_000;
 const CRON_JOBS_KEY = 'aionui:org-cron-jobs';
 
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -72,6 +77,16 @@ async function tickCronJobs(now: number): Promise<void> {
     }
     if (!isCronJobDue(job, now)) continue;
     const scheduledAt = job.nextRunAt ?? now;
+    // A scheduled time far in the past means the app was closed when it was
+    // due (missed run). Honour the job's missed-run policy instead of always
+    // firing once: `skip` jobs never catch up; default jobs fire exactly once.
+    const missed = now - scheduledAt > ORG_CRON_TICK_MS * 2;
+    if (resolveMissedRunAction(job, missed) === 'skip') {
+      logger.info(`[orgMainScheduler] skipping missed cron job ${job.id} (policy=skip, missedAt=${scheduledAt})`);
+      job.nextRunAt = computeNextCronRunAt(job.cronExpression, now);
+      changed = true;
+      continue;
+    }
     try {
       await dispatchCronJob(job, scheduledAt);
       job.lastRunAt = now;
@@ -122,8 +137,31 @@ async function tickRecurringTasks(now: number): Promise<void> {
 }
 
 function scheduledKey(now: number): number {
-  return Math.floor(now / TICK_INTERVAL_MS) * TICK_INTERVAL_MS;
+  return Math.floor(now / ORG_CRON_TICK_MS) * ORG_CRON_TICK_MS;
 }
+
+/**
+ * Enforce the wall-clock assignment deadline. Every timed-out attempt is stopped
+ * and verified before its slot is handed back or a retry is issued, so an
+ * attempt that cannot be proven stopped keeps running and stays visible.
+ */
+async function tickAssignmentTimeouts(now: number): Promise<void> {
+  const results = await runOrgAssignmentTimeoutSweep(now).catch((err): [] => {
+    logger.warn('[orgMainScheduler] assignment timeout sweep failed:', err);
+    return [];
+  });
+  for (const result of results) {
+    if (result.outcome === 'requeued') {
+      logger.info(`[orgMainScheduler] timed-out assignment ${result.taskId} requeued automatically`);
+    } else if (result.outcome === 'blocked_unconfirmed') {
+      logger.warn(`[orgMainScheduler] timed-out assignment ${result.taskId} is not confirmed stopped; slot retained`);
+    }
+  }
+}
+
+/** Completed/failed/cancelled org runs older than this are pruned (30 days). */
+export const ORG_RUN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+let lastRetentionPruneAt = 0;
 
 export async function runOrgMainSchedulerTick(now: number = Date.now()): Promise<void> {
   if (tickRunning) return;
@@ -131,6 +169,14 @@ export async function runOrgMainSchedulerTick(now: number = Date.now()): Promise
   try {
     await tickCronJobs(now);
     await tickRecurringTasks(now);
+    // Retention: prune finished runs at most once per tick window per app run.
+    if (now - lastRetentionPruneAt > ORG_CRON_TICK_MS) {
+      lastRetentionPruneAt = now;
+      const { orgRunManager } = await import('./orgRunManager');
+      const pruned = await orgRunManager.pruneCompletedRuns(ORG_RUN_RETENTION_MS).catch((): number => 0);
+      if (pruned > 0) logger.info(`[orgMainScheduler] pruned ${pruned} finished org runs past retention`);
+    }
+    await tickAssignmentTimeouts(now);
   } catch (err) {
     logger.warn('[orgMainScheduler] tick failed:', err);
   } finally {
@@ -143,7 +189,7 @@ export function startOrgMainScheduler(): void {
   if (timer) return;
   timer = setInterval(() => {
     void runOrgMainSchedulerTick();
-  }, TICK_INTERVAL_MS);
+  }, ORG_CRON_TICK_MS);
   timer.unref?.();
 }
 

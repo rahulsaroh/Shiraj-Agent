@@ -86,10 +86,7 @@ export function normalizeTeamsHierarchy(teams: TTeam[]): TTeam[] {
     const combined = Array.from(new Set([...(t.subTeamIds ?? []), ...directChildren])).filter((id) =>
       teamIdSet.has(id)
     );
-    return {
-      ...t,
-      subTeamIds: combined,
-    };
+    return Object.assign(t, { subTeamIds: combined });
   });
 }
 

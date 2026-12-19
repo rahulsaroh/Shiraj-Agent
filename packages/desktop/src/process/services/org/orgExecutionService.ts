@@ -18,6 +18,9 @@
  * `org.approvalRequested` events; it executes nothing.
  */
 
+import { FOLDER_BOUND_CONVERSATION_ERROR, orgFolderBoundaryService } from './orgFolderBoundaryService';
+import { reserveVerification, CONFINED_BACKEND_ID } from './confined/verification';
+import { confinedRun, openRunSocket } from './confined/pipeClient';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildCreateConversationBody } from '@/common/adapter/apiModelMapper';
 import type { TProviderWithModel } from '@/common/config/storage';
@@ -44,12 +47,17 @@ import { ORG_RUNAWAY_CAPS } from './orgExecutionEngine';
 import { handbookService } from '../memberHandbook/handbookService';
 import { knowledgeRepoService } from '../knowledgeRepo/knowledgeRepoService';
 import {
+  buildDynamicKnowledgeCatalogHint,
+  matchKnowledgeReposFromDirective,
+} from '../knowledgeRepo/knowledgeRepoRouting';
+import {
   answerPermissionFrame,
   cancelCoreTurn,
   OrgTurnFrameTracker,
   parsePermissionFrame,
 } from './orgPermissionBroker';
 import { resolveEffectiveScope } from './orgScope';
+import { assertRunTokenBudget, recordTurnUsageFromFrame } from './orgTokenBudget';
 import { buildOrgSessionMcpServer } from './orgSessionMcp';
 import { orgStorageService, readAutoApproveMode } from './orgStorageService';
 import { resolveOrgTarget, type OrgResolvedTarget } from './orgTargetResolver';
@@ -291,36 +299,55 @@ async function buildDirectoryBlock(target: OrgResolvedTarget): Promise<string> {
   return lines.join('\n');
 }
 
-async function buildKnowledgeBlock(target: OrgResolvedTarget, conversationId?: string): Promise<string> {
+async function buildKnowledgeBlock(
+  target: OrgResolvedTarget,
+  conversationId?: string,
+  directive?: string
+): Promise<{ block: string; lockedRepoIds: string[] }> {
   try {
     const memberKey = `org:${target.agent.id}`;
     const memberAssign = knowledgeRepoService.getAssignment(memberKey);
     const projectAssign = target.projectId
       ? knowledgeRepoService.getAssignment(`project:${target.projectId}`)
       : undefined;
+    const allRepos = knowledgeRepoService.listRepos();
+    const matchedRepos = directive ? matchKnowledgeReposFromDirective(directive, allRepos) : [];
     const repoIds = Array.from(
       new Set([
         ...(memberAssign?.repoIds || []),
         ...(projectAssign?.repoIds || []),
         ...(target.project?.context?.repos || []),
+        ...matchedRepos.map((repo) => repo.id),
       ])
     ).filter(Boolean);
-    if (repoIds.length === 0) return '';
-    const result = await knowledgeRepoService.buildEffectiveInstructions({
-      memberKey,
-      conversationId,
-      memberName: target.agent.name,
-      repoIds,
-      whenToUseHint: memberAssign?.whenToUseHint || projectAssign?.whenToUseHint,
-    });
-    knowledgeRepoService.setAgentTaskRunning(repoIds, true);
-    return result.instructions || '';
+
+    const blocks: string[] = [];
+    if (repoIds.length > 0) {
+      const result = await knowledgeRepoService.buildEffectiveInstructions({
+        memberKey,
+        conversationId,
+        memberName: target.agent.name,
+        repoIds,
+        whenToUseHint: memberAssign?.whenToUseHint || projectAssign?.whenToUseHint,
+      });
+      knowledgeRepoService.setAgentTaskRunning(repoIds, true);
+      if (result.instructions) {
+        blocks.push(result.instructions);
+      }
+    }
+
+    const catalogHint = buildDynamicKnowledgeCatalogHint(allRepos, new Set(repoIds));
+    if (catalogHint) {
+      blocks.push(catalogHint);
+    }
+
+    return { block: blocks.join('\n\n'), lockedRepoIds: repoIds };
   } catch {
-    return '';
+    return { block: '', lockedRepoIds: [] };
   }
 }
 
-function releaseKnowledgeLocks(target: OrgResolvedTarget): void {
+function releaseKnowledgeLocks(target: OrgResolvedTarget, extraRepoIds: string[] = []): void {
   try {
     const memberAssign = knowledgeRepoService.getAssignment(`org:${target.agent.id}`);
     const projectAssign = target.projectId
@@ -331,6 +358,7 @@ function releaseKnowledgeLocks(target: OrgResolvedTarget): void {
         ...(memberAssign?.repoIds || []),
         ...(projectAssign?.repoIds || []),
         ...(target.project?.context?.repos || []),
+        ...extraRepoIds,
       ])
     ).filter(Boolean);
     if (repoIds.length) knowledgeRepoService.setAgentTaskRunning(repoIds, false);
@@ -369,9 +397,12 @@ export interface OrgDirectiveStepParams {
   signal: AbortSignal;
   directive: string;
   depth: number;
+  /** Explicit worker identity; set only by bounded worker spawns. */
+  workerProfile?: 'coordinator' | 'worker';
   projectId?: string;
   departmentId?: string;
   teamId?: string;
+  folderPath?: string;
   targetType?: OrgResolvedTarget['targetType'];
   targetId?: string;
   agentId?: string;
@@ -392,6 +423,7 @@ type ExecuteCoreTurnParams = {
   prompt: string;
   files?: Array<{ path: string; name?: string }>;
   runId: string;
+  projectId?: string;
   agentName: string;
   signal: AbortSignal;
   onDispatching?: () => Promise<void>;
@@ -409,8 +441,18 @@ type ExecuteCoreTurnParams = {
 async function executeCoreTurn(
   params: ExecuteCoreTurnParams
 ): Promise<{ summary: string; turnId: string | undefined }> {
-  const { conversationId, prompt, files, runId, agentName, signal, onDispatching, onDispatchRejected, onAcknowledged } =
-    params;
+  const {
+    conversationId,
+    prompt,
+    files,
+    runId,
+    projectId,
+    agentName,
+    signal,
+    onDispatching,
+    onDispatchRejected,
+    onAcknowledged,
+  } = params;
   const tracker = new OrgTurnFrameTracker();
   let activity: 'waitingForModel' | 'responding' | 'tool' | 'approval' | undefined;
   const reportActivity = (phase: NonNullable<typeof activity>, toolFrame?: Record<string, unknown>) => {
@@ -433,7 +475,10 @@ async function executeCoreTurn(
   let handleFrame!: (frame: Record<string, unknown>) => void;
   const listenerLifetime = new AbortController();
 
-  const socket = new WebSocket(orgBackendUrl('/ws').replace('http://', 'ws://').replace('https://', 'wss://'));
+  const active = confinedRun.getStore();
+  const socket = active
+    ? openRunSocket(active)
+    : new WebSocket(orgBackendUrl('/ws').replace('http://', 'ws://').replace('https://', 'wss://'));
   const socketReady = new Promise<void>((resolve, reject) => {
     socket.addEventListener('open', () => resolve(), { once: true });
     socket.addEventListener('error', () => reject(new Error('Organization backend stream connection failed')), {
@@ -467,7 +512,7 @@ async function executeCoreTurn(
       settle();
     };
     listenerLifetime.signal.addEventListener('abort', finish, { once: true });
-    socket.addEventListener('message', (event: MessageEvent) => {
+    socket.addEventListener('message', (event: { data: unknown }) => {
       let raw: Record<string, unknown>;
       try {
         raw = JSON.parse(String(event.data)) as Record<string, unknown>;
@@ -522,6 +567,7 @@ async function executeCoreTurn(
               conversationId,
               info,
               runId,
+              projectId,
               agentName,
               signal,
               autoApproveMode,
@@ -557,13 +603,32 @@ async function executeCoreTurn(
         reportActivity('tool', frame);
       }
       if (frame.type === 'thought' || frame.type === 'thinking') {
-        const thought = frame.data as { status?: string } | undefined;
-        if (thought?.status !== 'done') reportActivity('waitingForModel');
+        const thought = frame.data as
+          | { status?: string; subject?: string; description?: string; content?: string }
+          | undefined;
+        const thoughtText =
+          [thought?.subject, thought?.description, thought?.content]
+            .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+            .join(': ') || frameText(frame);
+        if (thought?.status !== 'done') {
+          activity = 'waitingForModel';
+          emitOrgEvent('org.directiveActivity', {
+            runId,
+            phase: 'thought',
+            text: thoughtText || undefined,
+          });
+        }
       }
       if (frame.type === 'content' || frame.type === 'text') {
         const text = frameText(frame);
         if (text) {
-          reportActivity('responding');
+          activity = 'responding';
+          emitOrgEvent('org.directiveActivity', {
+            runId,
+            phase: 'responding',
+            text,
+            replace: Boolean(frame.replace),
+          });
           const id = typeof frame.msg_id === 'string' ? frame.msg_id : '';
           const previous = frame.replace ? '' : (fragments.get(id) ?? '');
           fragments.set(id, previous + text);
@@ -573,6 +638,9 @@ async function executeCoreTurn(
       }
       if (frame.type === 'finish') {
         if (!turnId) turnId = frameTurnId(frame);
+        // The turn is the only thing that knows what it spent, so its counters
+        // are recorded here, attributed to the run that asked for the work.
+        void recordTurnUsageFromFrame(runId, turnId ?? null, frame);
         finish();
       }
     };
@@ -742,6 +810,9 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
     return { success: true, summary: prior.summary, resultPayload: prior };
   }
   let reconciledConversationId: string | undefined;
+  if (prior?.confined && prior.stage !== 'prepared') {
+    throw new Error('Interrupted confined turn cannot be reconciled against the shared backend');
+  }
   if (prior?.stage === 'acknowledged') {
     const reconciled = await reconcileAcknowledgedTurn(prior).catch((): undefined => undefined);
     if (!reconciled) {
@@ -793,7 +864,27 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
     throw err;
   });
 
-  const workspace = await resolveEffectiveScope(resolved.workspacePath);
+  const teamId = resolved.teamId ?? params.teamId;
+  let workspacePath = resolved.workspacePath;
+  if (teamId) {
+    const boundary = await orgFolderBoundaryService.getBoundary(teamId);
+    if (!boundary) throw new Error(`Team "${teamId}" has no persisted folder boundary.`);
+    workspacePath = params.folderPath ?? workspacePath ?? boundary.rootPath;
+    const folderValidation = await orgFolderBoundaryService.validatePath(teamId, workspacePath);
+    if (!folderValidation.valid) {
+      throw new Error(folderValidation.reason ?? `Folder is outside team "${teamId}" boundary.`);
+    }
+  }
+  if (!workspacePath) throw new Error('Organization execution has no authorized workspace folder.');
+  // Fail closed before any backend contact: an unconfined backend must never
+  // receive team work, because its native tools ignore the team folder.
+  if (teamId) {
+    const binding = await orgFolderBoundaryService.getBoundary(teamId);
+    if (!binding || !reserveVerification(teamId, params.runId, binding.rootPath)) {
+      await orgFolderBoundaryService.assertBackendConfinement(teamId, CONFINED_BACKEND_ID);
+    }
+  }
+  const workspace = await resolveEffectiveScope(workspacePath);
   const budget = enforceModelCallBudget({
     runId: params.runId,
     agentRole: resolved.mcpRole,
@@ -804,171 +895,207 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
   if (!budget.allowed) {
     throw new Error(budget.reason ?? 'Organization budget limit reached; directive paused before the model call.');
   }
+  // Same gate, same place: a run that has spent its recorded token budget is
+  // refused here, before the backend is contacted.
+  assertRunTokenBudget(await orgStorageService.getDriver(), params.runId);
 
-  const pinnedConversation = params.assistantId
-    ? undefined
-    : await lookupPinnedConversation(params.backendConversationId);
-  const resolvedAssistant = await resolveAssistantAndModel(
-    resolved,
-    params.assistantId ?? pinnedConversation?.assistantId,
-    params.assistantModel ?? pinnedConversation?.assistantModel
-  );
-  const targetSignature = {
-    targetType: resolved.targetType,
-    targetId: resolved.agent.id,
-    workspace,
-    assistantId: resolvedAssistant.assistantId,
-  };
-
-  let conversationId = reconciledConversationId ?? params.backendConversationId;
-  let createdNewConversation = false;
-  if (
-    !reconciledConversationId &&
-    prior?.conversationId &&
-    prior.workspace === workspace &&
-    prior.assistantId === resolvedAssistant.assistantId
-  ) {
-    conversationId = prior.conversationId;
-  }
-  if (conversationId && !prior) {
-    // Reused backend conversation: drop it ONLY when the backend definitively says it is gone.
-    // 'unknown' (timeout, 5xx, port not ready) keeps the session so history is not lost.
-    const probe = await probeCoreConversation(conversationId);
-    if (probe === 'missing') {
-      logger.warn(
-        `[orgExecution] backend conversation ${conversationId} is gone; starting a new one (history fallback will be used)`
-      );
-      conversationId = undefined;
-    }
-  }
-
-  const directoryBlock = await buildDirectoryBlock(resolved);
-  const knowledgeBlock = await buildKnowledgeBlock(resolved, conversationId);
-  const handbookBlock = (
-    await handbookService
-      .getInjectedBlock({
-        memberKey: `org:${resolved.agent.id}`,
-        conversationId,
-        model: resolvedAssistant.model?.use_model,
-      })
-      .catch((): null => null)
-  )?.promptBlock;
-
-  const finishTurn = async (result: {
-    conversationId: string;
-    turnId?: string;
-    summary: string;
-  }): Promise<{ success: boolean; summary: string; resultPayload: DispatchCheckpoint }> => {
-    const checkpoint: DispatchCheckpoint = {
-      stage: 'finished',
-      conversationId: result.conversationId,
-      workspace,
-      assistantId: resolvedAssistant.assistantId,
-      turnId: result.turnId,
-      summary: result.summary,
-      ...targetSignature,
-    };
-    await saveCheckpoint(params.runId, checkpoint);
-    return { success: true, summary: result.summary, resultPayload: checkpoint };
-  };
-
-  try {
-    if (!conversationId) {
-      const mcpServer = await buildOrgSessionMcpServer({
+  if (teamId) {
+    const { withTeamBackend } = await import('./confined/teamBackend');
+    return withTeamBackend(
+      {
+        teamId,
+        runId: params.runId,
         role: resolved.mcpRole,
         agentId: resolved.agent.id,
         deptId: resolved.deptId,
-        teamId: resolved.teamId,
         projectId: resolved.projectId,
-        deptWorkspacePath: resolved.workspacePath,
-        approvalPolicy: resolved.approvalPolicy,
-        runId: params.runId,
         depth: params.depth,
-      });
-      conversationId = await createCoreConversation({
-        name: `Org: ${resolved.agent.name}`,
-        assistantId: resolvedAssistant.assistantId,
-        isAcp: resolvedAssistant.isAcp,
-        runtimeModelId: resolvedAssistant.runtimeModelId,
-        thoughtLevel: resolvedAssistant.isAcp
-          ? (params.assistantThoughtLevel ?? pinnedConversation?.assistantThoughtLevel)
-          : undefined,
-        model: resolvedAssistant.model,
-        skillIds: resolvedAssistant.skillIds,
-        workspace,
-        sessionMcpServers: [mcpServer],
-        runId: params.runId,
-        projectId: resolved.projectId,
-        orgConversationId: params.backendConversationId,
-      });
-      createdNewConversation = true;
-    }
+        approvalPolicy: resolved.approvalPolicy,
+        workerProfile: params.workerProfile,
+      },
+      workspace,
+      dispatch
+    );
+  }
+  return dispatch();
 
-    const prepared: DispatchCheckpoint = {
-      stage: 'prepared',
-      conversationId,
+  async function dispatch() {
+    const pinnedConversation = params.assistantId
+      ? undefined
+      : await lookupPinnedConversation(params.backendConversationId);
+    const resolvedAssistant = await resolveAssistantAndModel(
+      resolved,
+      params.assistantId ?? pinnedConversation?.assistantId,
+      params.assistantModel ?? pinnedConversation?.assistantModel
+    );
+    if (teamId && resolvedAssistant.isAcp) {
+      throw new Error(FOLDER_BOUND_CONVERSATION_ERROR);
+    }
+    const targetSignature = {
+      ...(teamId ? { confined: true } : {}),
+      targetType: resolved.targetType,
+      targetId: resolved.agent.id,
       workspace,
       assistantId: resolvedAssistant.assistantId,
-      ...targetSignature,
     };
-    await saveCheckpoint(params.runId, prepared);
 
-    const systemPrefix =
-      createdNewConversation && resolvedAssistant.systemPrompt ? `${resolvedAssistant.systemPrompt}\n\n` : '';
-    const delegationBlock =
-      (params.depth ?? 0) === 0
-        ? 'For a request with multiple independent project subtasks, break it into small deliverables and use list_org to find eligible existing teammates. Call assign_parallel_tasks with two or three distinct teammates and give each a self-contained task. Keep concurrent edits in separate files or areas, and sequence dependent work. Review every result and integrate and verify the work before replying. If eligible teammates are unavailable or the request is simple, handle it through the usual workflow.'
-        : '';
-    const historyBlock =
-      createdNewConversation && params.historyFallback?.trim()
-        ? `[Earlier messages from this chat. The backend session was restarted, so this transcript is your only memory of the conversation. Treat the "${resolved.agent.name}:" lines as YOUR OWN previous replies. Resolve short user replies such as "yes", "1", "flip 2", "continue" against what you last offered here before asking the user to clarify.]\n${params.historyFallback.trim()}`
-        : '';
-    const prompt = [
-      systemPrefix,
-      historyBlock,
-      directoryBlock,
-      handbookBlock,
-      knowledgeBlock,
-      delegationBlock,
-      params.directive,
-    ]
-      .filter((part) => typeof part === 'string' && part.trim())
-      .join('\n\n');
-
-    const publishWork = (status: 'queued_next' | 'working' | 'idle' | 'error') =>
-      emitOrgEvent('org.networkWork', {
-        runId: params.runId,
-        entityId: resolved.agent.id,
-        departmentId: resolved.deptId,
-        projectId: resolved.projectId,
-        teamId: resolved.teamId,
-        status,
-      });
-    publishWork('queued_next');
-    let completed = false;
-    try {
-      const result = await executeCoreTurn({
-        conversationId,
-        prompt,
-        files: params.files,
-        runId: params.runId,
-        agentName: resolved.agent.name,
-        signal: params.signal,
-        onDispatching: () => saveCheckpoint(params.runId, { ...prepared, stage: 'dispatching' }),
-        onDispatchRejected: () => saveCheckpoint(params.runId, prepared),
-        onAcknowledged: async (turnId) => {
-          await saveCheckpoint(params.runId, { ...prepared, stage: 'acknowledged', turnId });
-          publishWork('working');
-        },
-      });
-      const resultPayload = await finishTurn({ conversationId, turnId: result.turnId, summary: result.summary });
-      completed = true;
-      return resultPayload;
-    } finally {
-      publishWork(completed || params.signal.aborted ? 'idle' : 'error');
+    let conversationId = teamId ? undefined : (reconciledConversationId ?? params.backendConversationId);
+    let createdNewConversation = false;
+    if (
+      !teamId &&
+      !reconciledConversationId &&
+      prior?.conversationId &&
+      prior.workspace === workspace &&
+      prior.assistantId === resolvedAssistant.assistantId
+    ) {
+      conversationId = prior.conversationId;
     }
-  } finally {
-    releaseKnowledgeLocks(resolved);
+    if (conversationId && !prior) {
+      // Reused backend conversation: drop it ONLY when the backend definitively says it is gone.
+      // 'unknown' (timeout, 5xx, port not ready) keeps the session so history is not lost.
+      const probe = await probeCoreConversation(conversationId);
+      if (probe === 'missing') {
+        logger.warn(
+          `[orgExecution] backend conversation ${conversationId} is gone; starting a new one (history fallback will be used)`
+        );
+        conversationId = undefined;
+      }
+    }
+
+    const directoryBlock = await buildDirectoryBlock(resolved);
+    const { block: knowledgeBlock, lockedRepoIds } = await buildKnowledgeBlock(
+      resolved,
+      conversationId,
+      params.directive
+    );
+    const handbookBlock = (
+      await handbookService
+        .getInjectedBlock({
+          memberKey: `org:${resolved.agent.id}`,
+          conversationId,
+          model: resolvedAssistant.model?.use_model,
+        })
+        .catch((): null => null)
+    )?.promptBlock;
+
+    const finishTurn = async (result: {
+      conversationId: string;
+      turnId?: string;
+      summary: string;
+    }): Promise<{ success: boolean; summary: string; resultPayload: DispatchCheckpoint }> => {
+      const checkpoint: DispatchCheckpoint = {
+        stage: 'finished',
+        conversationId: result.conversationId,
+        workspace,
+        assistantId: resolvedAssistant.assistantId,
+        turnId: result.turnId,
+        summary: result.summary,
+        ...targetSignature,
+      };
+      await saveCheckpoint(params.runId, checkpoint);
+      return { success: true, summary: result.summary, resultPayload: checkpoint };
+    };
+
+    try {
+      if (!conversationId) {
+        const mcpServer = await buildOrgSessionMcpServer({
+          role: resolved.mcpRole,
+          agentId: resolved.agent.id,
+          deptId: resolved.deptId,
+          teamId,
+          projectId: resolved.projectId,
+          deptWorkspacePath: workspacePath,
+          approvalPolicy: resolved.approvalPolicy,
+          runId: params.runId,
+          depth: params.depth,
+          workerProfile: params.workerProfile,
+        });
+        conversationId = await createCoreConversation({
+          name: `Org: ${resolved.agent.name}`,
+          assistantId: resolvedAssistant.assistantId,
+          isAcp: resolvedAssistant.isAcp,
+          runtimeModelId: resolvedAssistant.runtimeModelId,
+          thoughtLevel: resolvedAssistant.isAcp
+            ? (params.assistantThoughtLevel ?? pinnedConversation?.assistantThoughtLevel)
+            : undefined,
+          model: resolvedAssistant.model,
+          skillIds: resolvedAssistant.skillIds,
+          workspace,
+          sessionMcpServers: [mcpServer],
+          runId: params.runId,
+          projectId: resolved.projectId,
+          orgConversationId: params.backendConversationId,
+        });
+        createdNewConversation = true;
+      }
+
+      const prepared: DispatchCheckpoint = {
+        stage: 'prepared',
+        conversationId,
+        workspace,
+        assistantId: resolvedAssistant.assistantId,
+        ...targetSignature,
+      };
+      await saveCheckpoint(params.runId, prepared);
+
+      const systemPrefix =
+        createdNewConversation && resolvedAssistant.systemPrompt ? `${resolvedAssistant.systemPrompt}\n\n` : '';
+      const delegationBlock =
+        (params.depth ?? 0) === 0
+          ? 'For a request with multiple independent project subtasks, break it into small deliverables and use list_org to find eligible existing teammates. Call assign_parallel_tasks with two or three distinct teammates and give each a self-contained task. Keep concurrent edits in separate files or areas, and sequence dependent work. Review every result and integrate and verify the work before replying. If eligible teammates are unavailable or the request is simple, handle it through the usual workflow.'
+          : '';
+      const historyBlock =
+        createdNewConversation && params.historyFallback?.trim()
+          ? `[Earlier messages from this chat. The backend session was restarted, so this transcript is your only memory of the conversation. Treat the "${resolved.agent.name}:" lines as YOUR OWN previous replies. Resolve short user replies such as "yes", "1", "flip 2", "continue" against what you last offered here before asking the user to clarify.]\n${params.historyFallback.trim()}`
+          : '';
+      const prompt = [
+        systemPrefix,
+        historyBlock,
+        directoryBlock,
+        handbookBlock,
+        knowledgeBlock,
+        delegationBlock,
+        params.directive,
+      ]
+        .filter((part) => typeof part === 'string' && part.trim())
+        .join('\n\n');
+
+      const publishWork = (status: 'queued_next' | 'working' | 'idle' | 'error') =>
+        emitOrgEvent('org.networkWork', {
+          runId: params.runId,
+          entityId: resolved.agent.id,
+          departmentId: resolved.deptId,
+          projectId: resolved.projectId,
+          teamId: resolved.teamId,
+          status,
+        });
+      publishWork('queued_next');
+      let completed = false;
+      try {
+        const result = await executeCoreTurn({
+          conversationId,
+          prompt,
+          files: params.files,
+          runId: params.runId,
+          projectId: resolved.projectId ?? params.projectId,
+          agentName: resolved.agent.name,
+          signal: params.signal,
+          onDispatching: () => saveCheckpoint(params.runId, { ...prepared, stage: 'dispatching' }),
+          onDispatchRejected: () => saveCheckpoint(params.runId, prepared),
+          onAcknowledged: async (turnId) => {
+            await saveCheckpoint(params.runId, { ...prepared, stage: 'acknowledged', turnId });
+            publishWork('working');
+          },
+        });
+        const resultPayload = await finishTurn({ conversationId, turnId: result.turnId, summary: result.summary });
+        completed = true;
+        return resultPayload;
+      } finally {
+        publishWork(completed || params.signal.aborted ? 'idle' : 'error');
+      }
+    } finally {
+      releaseKnowledgeLocks(resolved, lockedRepoIds);
+    }
   }
 }
 
@@ -983,6 +1110,7 @@ export async function canResumeOrgDirective(runId: string): Promise<boolean> {
   const checkpoint = parseCheckpoint(run);
   if (!checkpoint) return false;
   if (checkpoint.stage === 'prepared' || checkpoint.stage === 'finished') return true;
+  if (checkpoint.confined) return false;
   if (checkpoint.stage === 'acknowledged') {
     return Boolean(await reconcileAcknowledgedTurn(checkpoint).catch((): undefined => undefined));
   }

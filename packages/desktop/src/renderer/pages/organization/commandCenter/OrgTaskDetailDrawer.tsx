@@ -61,7 +61,16 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
 }) => {
   const { t } = useTranslation();
   const { hierarchy, projects, members } = useOrgStore();
-  const { updateTask, getTaskEvents, validateDeliverables } = useOrgTasksStore();
+  const {
+    updateTask,
+    getTaskEvents,
+    validateDeliverables,
+    getExecutionStatus,
+    getConcurrencyStatus,
+    getBoundaryStatus,
+    cancelExecution,
+    unblockExecution,
+  } = useOrgTasksStore();
 
   const [events, setEvents] = useState<OrgTaskEvent[]>([]);
   const [eventsError, setEventsError] = useState<string | null>(null);
@@ -71,6 +80,13 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
   const [showBlockInput, setShowBlockInput] = useState(false);
   const [newDeliverablePath, setNewDeliverablePath] = useState('');
   const [newDeliverableLabel, setNewDeliverableLabel] = useState('');
+  const [execState, setExecState] = useState<{
+    runState?: string;
+    teamId?: string;
+    concurrency?: { currentRunning: number; maxConcurrent: number };
+    canEnforceBoundary?: boolean;
+  } | null>(null);
+  const [execBusy, setExecBusy] = useState(false);
 
   const allowedWorkspaces = useMemo(() => {
     const paths: string[] = [];
@@ -99,7 +115,50 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
     } else {
       setValidatedDeliverables([]);
     }
-  }, [visible, task, getTaskEvents, validateDeliverables, allowedWorkspaces]);
+
+    let active = true;
+    void (async () => {
+      try {
+        const status = (await getExecutionStatus(task.id)) as {
+          runState?: string;
+          teamId?: string;
+        } | null;
+        const resolvedTeamId = status?.teamId;
+        const [concurrency, boundary] = resolvedTeamId
+          ? await Promise.all([
+              getConcurrencyStatus(resolvedTeamId).catch((): null => null),
+              getBoundaryStatus({ teamId: resolvedTeamId, backendId: 'windows-appcontainer' }).catch((): null => null),
+            ])
+          : [null, null];
+        if (!active) return;
+        setExecState({
+          runState: status?.runState,
+          teamId: resolvedTeamId,
+          concurrency: concurrency
+            ? {
+                currentRunning: concurrency.activeCount,
+                maxConcurrent: concurrency.maxConcurrency ?? 3,
+              }
+            : undefined,
+          canEnforceBoundary: Boolean(boundary?.canEnforce),
+        });
+      } catch {
+        if (active) setExecState(null);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [
+    visible,
+    task,
+    getTaskEvents,
+    validateDeliverables,
+    allowedWorkspaces,
+    getExecutionStatus,
+    getConcurrencyStatus,
+    getBoundaryStatus,
+  ]);
 
   if (!task) return null;
 
@@ -255,7 +314,76 @@ export const OrgTaskDetailDrawer: React.FC<OrgTaskDetailDrawerProps> = ({
           <Button size='small' icon={<MessageOne size={14} />} onClick={() => onOpenChat(task)}>
             {t('team.organization.commandCenter.actions.openChat', { defaultValue: 'Open Chat' })}
           </Button>
+          {execState?.teamId && task.status !== 'completed' && task.status !== 'cancelled' && (
+            <Button
+              size='small'
+              status='danger'
+              loading={execBusy}
+              onClick={() => {
+                if (!execState.teamId) return;
+                setExecBusy(true);
+                void cancelExecution({
+                  taskId: task.id,
+                  teamId: execState.teamId,
+                  reason: 'Cancelled from Task Detail controls',
+                })
+                  .then(() => {
+                    Message.success(
+                      t('team.organization.commandCenter.executionCancelled', { defaultValue: 'Execution cancelled.' })
+                    );
+                    return updateTask({ id: task.id, status: 'cancelled' });
+                  })
+                  .catch((err) => Message.error(err instanceof Error ? err.message : String(err)))
+                  .finally(() => setExecBusy(false));
+              }}
+            >
+              {t('team.organization.commandCenter.actions.cancelExecution', { defaultValue: 'Cancel Run Tree' })}
+            </Button>
+          )}
+          {execState?.teamId && task.status === 'blocked' && (
+            <Button
+              size='small'
+              loading={execBusy}
+              onClick={() => {
+                if (!execState.teamId) return;
+                setExecBusy(true);
+                void unblockExecution({ taskId: task.id, teamId: execState.teamId })
+                  .then(() => {
+                    Message.success(
+                      t('team.organization.commandCenter.executionUnblocked', { defaultValue: 'Execution unblocked.' })
+                    );
+                    return updateTask({ id: task.id, status: 'in_progress' });
+                  })
+                  .catch((err) => Message.error(err instanceof Error ? err.message : String(err)))
+                  .finally(() => setExecBusy(false));
+              }}
+            >
+              {t('team.organization.commandCenter.actions.unblockExecution', { defaultValue: 'Unblock Run' })}
+            </Button>
+          )}
         </div>
+
+        {execState && (execState.runState || execState.concurrency) && (
+          <div className='p-10px rounded-8px border border-[var(--color-border-2)] bg-fill-1 flex items-center gap-8px flex-wrap text-xs'>
+            <span className='font-medium text-t-primary'>
+              {t('team.organization.commandCenter.runtimeLabel', { defaultValue: 'Runtime:' })}
+            </span>
+            {execState.runState && <Tag size='small'>{execState.runState}</Tag>}
+            {execState.concurrency && (
+              <Tag size='small' color='arcoblue'>
+                {execState.concurrency.currentRunning}/{execState.concurrency.maxConcurrent}{' '}
+                {t('team.organization.commandCenter.slotsLabel', { defaultValue: 'slots' })}
+              </Tag>
+            )}
+            {execState.teamId && (
+              <Tag size='small' color={execState.canEnforceBoundary ? 'green' : 'orange'}>
+                {execState.canEnforceBoundary
+                  ? t('team.organization.commandCenter.boundaryEnforced', { defaultValue: 'Boundary Enforced' })
+                  : t('team.organization.commandCenter.boundaryUnverified', { defaultValue: 'Boundary Unverified' })}
+              </Tag>
+            )}
+          </div>
+        )}
 
         {showBlockInput && (
           <div className='flex gap-8px'>

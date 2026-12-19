@@ -40,6 +40,7 @@
   "progressText": "{{completed}} of {{total}} completed",
   "queued": "Queued",
   "recurringTasks": "Recurring Tasks",
+  "runHistory": "运行历史",
   "running": "Running",
   "runNow": "Run Now",
   "schedules": "Schedules",
@@ -65,5 +66,14 @@
   "todayAtAGlance": "Today at a Glance",
   "totalScheduled": "Total Scheduled",
   "upcoming": "Upcoming",
-  "viewTask": "View Task"
+  "viewTask": "View Task",
+  "runsDesktopOnly": "组织运行仅在桌面应用中提供。WebUI 仅显示普通对话运行。",
+  "checkpoint": "检查点",
+  "delegationDepth": "委托深度",
+  "automation.openInVscode": "在 VS Code 中打开",
+  "automation.openInVscodeAtLine": "在 VS Code 中打开第 {{line}} 行",
+  "automation.openExternally": "在外部打开",
+  "pendingPermission": "待审批权限",
+  "planSummary": "已批准计划",
+  "openInVscodeAtLine": "Open in VS Code at line {{line}}"
 }

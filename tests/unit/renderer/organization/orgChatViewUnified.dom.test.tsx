@@ -307,6 +307,7 @@ describe('OrgChatView unified agent turn', () => {
     renderView();
 
     expect(screen.getByText('Thinking...')).toBeInTheDocument();
+    const activity = screen.getByRole('region', { name: 'Reply' });
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
     const [receiveFrame] = onResponseStreamMock.mock.lastCall as unknown as [(frame: IResponseMessage) => void];
     act(() =>
@@ -323,7 +324,7 @@ describe('OrgChatView unified agent turn', () => {
         },
       })
     );
-    expect(screen.getByText('git status --short')).toBeVisible();
+    expect(within(activity).getByText('git status --short')).toBeVisible();
   });
 
   it('keeps the project header, chat creation and permissions available when the project has a roster', async () => {
@@ -625,6 +626,17 @@ describe('OrgChatView unified agent turn', () => {
     render(<OrgMessageContent content='' activityText='Handing off to Project Lead…' scrollable streaming />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Handing off to Project Lead…');
+  });
+
+  it('keeps the live viewport mounted when tool details are collapsed', () => {
+    const { rerender } = render(<OrgMessageContent content='' streaming />);
+    const activity = screen.getByRole('region', { name: 'Reply' });
+    rerender(<OrgMessageContent content={'[Starting agent Root CEO...]\nFirst update.'} streaming />);
+    const toggle = within(activity).getByRole('button', { name: 'Used tools' });
+    fireEvent.click(toggle);
+    rerender(<OrgMessageContent content={'[Starting agent Root CEO...]\nA longer update.\n'.repeat(40)} streaming />);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('region', { name: 'Reply' })).toBe(activity);
   });
 
   it('keeps startup notices under Used tools in an existing reply', () => {

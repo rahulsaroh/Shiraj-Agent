@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Switch, Button, Tooltip, Message } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Refresh, Link, Unlock, Lock, Download, Wifi, CloseWifi, Setting } from '@icon-park/react';
+import { Copy, Refresh, Link, Wifi, CloseWifi } from '@icon-park/react';
 
 import { tailscale } from '@/common/adapter/ipcBridge';
 import type { ITailscaleStatus, ITailscalePeer } from '@/common/adapter/ipcBridge';
@@ -15,10 +15,10 @@ import type { ITailscaleStatus, ITailscalePeer } from '@/common/adapter/ipcBridg
 const TailscaleSection: React.FC = () => {
   const { t } = useTranslation();
   const [status, setStatus] = useState<ITailscaleStatus | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [peers, setPeers] = useState<ITailscalePeer[]>([]);
   const [installing, setInstalling] = useState(false);
-  const [connecting, setConnecting] = useState(false);
+  const [connecting] = useState(false);
   const [vpnOnly, setVpnOnly] = useState(false);
   const refreshTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -60,19 +60,6 @@ const TailscaleSection: React.FC = () => {
       Message.error(t('settings.webui.tailscale.installFailed'));
     } finally {
       setInstalling(false);
-    }
-  };
-
-  const handleConnect = async () => {
-    setConnecting(true);
-    try {
-      await tailscale.start.invoke();
-      await loadStatus();
-    } catch (error) {
-      console.error('[TailscaleSection] Connect error:', error);
-      Message.error(t('settings.webui.tailscale.connectFailed'));
-    } finally {
-      setConnecting(false);
     }
   };
 

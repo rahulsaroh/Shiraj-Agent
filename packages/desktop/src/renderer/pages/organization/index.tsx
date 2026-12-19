@@ -7,7 +7,7 @@
 import React, { useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { Button, Message } from '@arco-design/web-react';
-import { CloseSmall } from '@icon-park/react';
+import { CloseSmall, Github, Plus } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import { ipcBridge } from '@/common';
@@ -25,11 +25,11 @@ import { OrgMasterFolderModal } from './components/OrgMasterFolderModal';
 import { OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states';
 import { useOrgStore } from './store/useOrgStore';
 import { initTelemetryBridge } from './store/useOrgTelemetryStore';
-import { syncAssignmentRoster } from './store/orgBackendTeam';
+import { syncAssignmentRoster, syncDepartmentRoster, syncProjectRoster } from './store/orgBackendTeam';
 import { ORG_THEME_PALETTE } from './utils/orgTheme';
 import { flattenTeams } from './utils/orgCoherence';
 
-const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ conversationId }) => {
+export const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ conversationId }) => {
   const { hierarchy, conversations, openTeamChat, recordTeamChatPrompt } = useOrgStore();
   const { t } = useTranslation();
   const chat = conversations.find((item) => item.id === conversationId);
@@ -83,6 +83,7 @@ export const OrganizationPage: React.FC = () => {
     orgViewMode,
     hierarchy,
     projects,
+    members,
     conversations,
     selectedProjectId,
     selectedTeamId,
@@ -92,14 +93,32 @@ export const OrganizationPage: React.FC = () => {
     setSelectedConversationId,
     closeOpenConversation,
     recordTeamChatPrompt,
+    consultRepoTeamInProject,
     openChatError,
     clearOpenChatError,
   } = useOrgStore();
   const { t } = useTranslation();
+  const [consultingRepoTeamId, setConsultingRepoTeamId] = useState<string | null>(null);
   const selectedChat = conversations.find((chat) => chat.id === selectedConversationId);
   const orgTeam = hierarchy.departments
     .flatMap((department) => flattenTeams(department.teams))
     .find((team) => team.id === (selectedChat?.teamId || selectedTeamId));
+  const activeProject = useMemo(() => {
+    const projectId = selectedChat?.projectId || selectedProjectId;
+    return projectId ? projects.find((p) => p.id === projectId) : undefined;
+  }, [selectedChat?.projectId, selectedProjectId, projects]);
+  const orgDepartment = useMemo(() => {
+    if (activeProject || orgTeam) return undefined;
+    const deptId = selectedChat?.departmentId;
+    return deptId ? hierarchy.departments.find((d) => d.id === deptId) : undefined;
+  }, [activeProject, orgTeam, selectedChat?.departmentId, hierarchy.departments]);
+  const deptRepoTeams = useMemo(() => {
+    const deptId = activeProject?.departmentId || orgDepartment?.id;
+    if (!deptId) return [];
+    const dept = hierarchy.departments.find((d) => d.id === deptId);
+    if (!dept) return [];
+    return flattenTeams(dept.teams).filter((team) => Boolean(team.repoUrl));
+  }, [activeProject?.departmentId, orgDepartment?.id, hierarchy.departments]);
   const [masterModalDismissed, setMasterModalDismissed] = useState(false);
   const [actionError, setActionError] = useState<OrganizationErrorNotification | null>(null);
   React.useEffect(() => {
@@ -157,12 +176,27 @@ export const OrganizationPage: React.FC = () => {
   } = useSWR(activeBackendTeamId ? `team/${activeBackendTeamId}` : null, async () => {
     const team = await ipcBridge.team.get.invoke({ id: activeBackendTeamId! });
     if (!team?.id) throw new Error('Team is unavailable.');
-    return orgTeam ? syncAssignmentRoster(team, orgTeam) : team;
+    if (orgTeam) return syncAssignmentRoster(team, orgTeam);
+    if (activeProject) {
+      const projDept = hierarchy.departments.find((d) => d.id === activeProject.departmentId);
+      return syncProjectRoster(team, activeProject, projDept, members);
+    }
+    if (orgDepartment) return syncDepartmentRoster(team, orgDepartment);
+    return team;
   });
   const rosterVersion = orgTeam?.specialistMembers.map((member) => member.id).join(',');
+  const projectRosterVersion = activeProject
+    ? [...(activeProject.teamIds ?? []), ...(activeProject.memberIds ?? [])].join(',')
+    : '';
+  const deptRosterVersion = orgDepartment
+    ? flattenTeams(orgDepartment.teams)
+        .flatMap((team) => [team.teamLeadAgent?.id, ...(team.specialistMembers ?? []).map((m) => m.id)])
+        .filter(Boolean)
+        .join(',')
+    : '';
   React.useEffect(() => {
-    if (activeBackendTeamId && rosterVersion) void retryTeam();
-  }, [activeBackendTeamId, rosterVersion, retryTeam]);
+    if (activeBackendTeamId && (rosterVersion || projectRosterVersion || deptRosterVersion)) void retryTeam();
+  }, [activeBackendTeamId, rosterVersion, projectRosterVersion, deptRosterVersion, retryTeam]);
 
   const isCommandCenter = orgViewMode === 'command_center';
   const isSplitView = orgViewMode === 'split';
@@ -266,11 +300,81 @@ export const OrganizationPage: React.FC = () => {
             ) : selectedConversationId && !selectedChat?.backendTeamId ? (
               <OrgChatView />
             ) : activeBackendTeamId && backendTeam ? (
-              <TeamPage
-                key={backendTeam.id}
-                team={backendTeam}
-                onChatPromptSent={selectedChat ? (input) => recordTeamChatPrompt(selectedChat.id, input) : undefined}
-              />
+              <div className='flex flex-col h-full w-full min-h-0 min-w-0'>
+                {activeProject && deptRepoTeams.length > 0 && (
+                  <div className='flex items-center gap-8px px-12px py-6px border-b border-[var(--color-border-2)] bg-[var(--bg-2)] overflow-x-auto shrink-0'>
+                    <span className='flex items-center gap-4px text-xs font-medium text-t-secondary shrink-0'>
+                      <Github size={13} theme='outline' />
+                      {t('team.organization.departmentRepoTeams', { defaultValue: 'Repo Teams' })}:
+                    </span>
+                    {deptRepoTeams.map((repoTeam) => {
+                      const expectedHeadName =
+                        repoTeam.teamLeadAgent?.name && repoTeam.teamLeadAgent.name !== 'Team Lead'
+                          ? repoTeam.teamLeadAgent.name
+                          : `${repoTeam.name} Head`;
+                      const isAttached = backendTeam.assistants.some(
+                        (assistant) =>
+                          assistant.assistant_name.trim().toLowerCase() === expectedHeadName.trim().toLowerCase()
+                      );
+                      return (
+                        <div
+                          key={repoTeam.id}
+                          className='flex items-center gap-6px px-8px py-2px rounded-full border border-[var(--color-border-2)] bg-[var(--bg-1)] text-xs shrink-0'
+                          title={repoTeam.repoUrl}
+                        >
+                          <span className='font-medium text-t-primary'>{repoTeam.name}</span>
+                          {isAttached ? (
+                            <span className='text-[11px] text-success font-medium'>
+                              {t('team.organization.activeInParallel', { defaultValue: 'Active' })}
+                            </span>
+                          ) : (
+                            <Button
+                              type='text'
+                              size='mini'
+                              loading={consultingRepoTeamId === repoTeam.id}
+                              icon={<Plus size={11} theme='outline' />}
+                              className='!h-18px !px-4px !text-[11px] !text-primary'
+                              onClick={() => {
+                                setConsultingRepoTeamId(repoTeam.id);
+                                void consultRepoTeamInProject(activeProject.id, repoTeam.id)
+                                  .then(async ({ headName }) => {
+                                    await retryTeam();
+                                    Message.success(
+                                      t('team.organization.repoTeamConsulted', {
+                                        defaultValue: '{{name}} joined this project in parallel',
+                                        name: headName,
+                                      })
+                                    );
+                                  })
+                                  .catch((err: unknown) => {
+                                    Message.error(
+                                      t('team.organization.openChatFailed', {
+                                        defaultValue: 'Failed to open team chat: {{error}}',
+                                        error: err instanceof Error ? err.message : String(err),
+                                      })
+                                    );
+                                  })
+                                  .finally(() => setConsultingRepoTeamId(null));
+                              }}
+                            >
+                              {t('team.organization.consultInParallel', { defaultValue: 'Consult' })}
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className='flex-1 min-h-0 min-w-0 overflow-hidden'>
+                  <TeamPage
+                    key={backendTeam.id}
+                    team={backendTeam}
+                    onChatPromptSent={
+                      selectedChat ? (input) => recordTeamChatPrompt(selectedChat.id, input) : undefined
+                    }
+                  />
+                </div>
+              </div>
             ) : activeBackendTeamId && teamError ? (
               <OrgErrorState message={t('team.organization.openChatFailed')} onRetry={() => void retryTeam()} />
             ) : activeBackendTeamId ? (

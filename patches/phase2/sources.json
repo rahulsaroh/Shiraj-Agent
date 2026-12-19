@@ -1,0 +1,11 @@
+{
+  "aioncore-proto": {
+    "revision": "406aa9ff58d1ca3f69bbfe6767e2fc65b0d58bd3",
+    "sha256": "98a2f61dc513c67d6e6acb97ffb86375ac0a70cc956a20ef5a2d35f3c9c00ba7"
+  },
+  "aionrs-phase2": {
+    "revision": "8e61a90329fa9f67c4fdf7e97fe02c24dba33f75",
+    "sha256": "b3a4b6cbcf0cbff0723cc1e9da98ca4d1ab97a2bbe51e115719e33646a5193c5"
+  },
+  "binarySha256": "6d33daff08c4444eee7461b1163070c0a134988766d09510956338e210314cb4"
+}

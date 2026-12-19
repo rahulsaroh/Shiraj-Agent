@@ -427,5 +427,11 @@
     "sidebarNav": "サイドバーナビゲーション",
     "mainContent": "メインコンテンツ",
     "runCompleted": "実行完了：{{status}}"
-  }
+  },
+  "createWorktree": "ワークツリーを作成",
+  "removeWorktree": "ワークツリーを削除",
+  "restoreAll": "すべて復元",
+  "selectAll": "Select all",
+  "deselectAll": "Deselect all",
+  "conflict": "競合"
 }

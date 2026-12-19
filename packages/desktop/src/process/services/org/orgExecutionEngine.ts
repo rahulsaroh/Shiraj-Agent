@@ -12,6 +12,7 @@ import { MAX_DELEGATION_DEPTH, type OrgAgentModelConfig } from '@/types/organiza
 import { createLogger } from '@/common/utils/logger';
 import { emitOrgEvent } from './orgEventBus';
 import { orgRunManager, type OrgRunManager, type OrgRunStatus, type OrgDirectiveStatus } from './orgRunManager';
+import { orgTaskCancellationService, orgTaskStateMachine } from './orgTaskExecutionService';
 const logger = createLogger('orgExecutionEngine');
 
 /** Swappable run manager (production uses the singleton; tests inject an in-memory one). */
@@ -46,10 +47,15 @@ export interface OrgEngineContext {
   projectId?: string;
   departmentId?: string;
   teamId?: string;
+  folderPath?: string;
   priority?: 'low' | 'normal' | 'high' | 'urgent';
   /** R2: explicit execution target (CEO / department head / project head / team lead / member). */
   targetType?: 'ceo' | 'department_head' | 'project_head' | 'team_lead' | 'member';
   targetId?: string;
+  /** Parent directive id when this directive was delegated by another run. */
+  parentDirectiveId?: string;
+  /** Explicit worker identity; set only by bounded worker spawns, denies redelegation. */
+  workerProfile?: 'coordinator' | 'worker';
   /** Existing AionCore conversation to continue (history preserved by the backend). */
   backendConversationId?: string;
   /** Thread-level assistant/CLI override; wins over the agent default when set. */
@@ -71,6 +77,7 @@ export interface OrgEngineContext {
     projectId?: string;
     departmentId?: string;
     teamId?: string;
+    folderPath?: string;
     targetType?: OrgEngineContext['targetType'];
     targetId?: string;
     backendConversationId?: string;
@@ -82,6 +89,7 @@ export interface OrgEngineContext {
     historyFallback?: string;
     fromNodeId?: string;
     toNodeId?: string;
+    workerProfile?: OrgEngineContext['workerProfile'];
   }) => Promise<{ success: boolean; summary: string; resultPayload?: unknown }>;
 }
 
@@ -116,12 +124,12 @@ const runningDirectives = new Map<
   { identity: string; execution: Promise<OrgEngineResult>; cancellation: RunCancellation }
 >();
 
-function directiveIdentity(ctx: OrgEngineContext): string {
-  return JSON.stringify([
+function directiveIdentityFields(ctx: Partial<OrgEngineContext>): unknown[] {
+  return [
     ctx.fromNodeId,
     ctx.toNodeId,
     ctx.directive,
-    Math.max(0, ctx.depth),
+    Math.max(0, ctx.depth ?? 0),
     ctx.departmentId,
     ctx.projectId,
     ctx.teamId,
@@ -133,11 +141,33 @@ function directiveIdentity(ctx: OrgEngineContext): string {
     ctx.systemPrompt,
     ...(ctx.assistantModel ? [ctx.assistantModel] : []),
     ...(ctx.assistantThoughtLevel ? [{ thoughtLevel: ctx.assistantThoughtLevel }] : []),
-  ]);
+  ];
+}
+
+function directiveIdentity(ctx: OrgEngineContext): string {
+  return JSON.stringify(directiveIdentityFields(ctx));
 }
 
 function assertSameDirective(existing: string, incoming: string): void {
   if (existing !== incoming) throw new Error('Organization directive key is already bound to different work');
+}
+
+/**
+ * A persisted run and an incoming replay describe the same work when every field
+ * both sides state agrees. A field the replay leaves unstated cannot contradict
+ * what was stored — recorders do not persist every field the live context
+ * carried — so only a stated disagreement refuses the replay.
+ */
+function assertSamePersistedWork(persisted: Partial<OrgEngineContext>, incoming: OrgEngineContext): void {
+  const stored = directiveIdentityFields(persisted);
+  const replay = directiveIdentityFields(incoming);
+  for (const [index, storedField] of stored.entries()) {
+    const replayField = replay[index];
+    if (storedField == null || replayField == null) continue;
+    if (JSON.stringify(storedField) !== JSON.stringify(replayField)) {
+      throw new Error('Organization directive key is already bound to different work');
+    }
+  }
 }
 
 function checkConcurrency(): { allowed: boolean; runningCount: number } {
@@ -259,8 +289,8 @@ async function executeNewDirective(
   if (prior) {
     const directive = await runManager.getDirective(prior.directiveId);
     if (!directive) throw new Error('Organization run has no persisted directive');
-    assertSameDirective(
-      directiveIdentity({
+    assertSamePersistedWork(
+      {
         fromNodeId: directive.fromNodeId,
         toNodeId: directive.toNodeId,
         directive: directive.directive,
@@ -268,9 +298,11 @@ async function executeNewDirective(
         departmentId: prior.departmentId,
         projectId: prior.projectId,
         teamId: prior.teamId,
-        idempotencyKey: prior.idempotencyKey,
-      }),
-      directiveIdentity(ctx)
+        // The stored execution target is part of what the key is bound to.
+        targetType: directive.targetType as OrgEngineContext['targetType'],
+        targetId: directive.targetId,
+      },
+      ctx
     );
   }
   if (prior && (prior.status !== 'interrupted' || !ctx.runStep)) {
@@ -297,6 +329,7 @@ async function executeNewDirective(
     directive: ctx.directive,
     depth,
     priority: ctx.priority,
+    parentDirectiveId: ctx.parentDirectiveId,
     targetType: ctx.targetType,
     targetId: ctx.targetId,
     backendConversationId: ctx.backendConversationId,
@@ -333,6 +366,33 @@ async function executeNewDirective(
     };
   }
 
+  // Task state machine gates team-scoped runs only: transitionToRunning validates the
+  // folder boundary and acquires the team concurrency slot. The terminal transitions
+  // below release that same slot, so nothing is released here.
+  if (ctx.teamId) {
+    const transition = await orgTaskStateMachine
+      .transitionToRunning(runId, ctx.teamId, ctx.folderPath)
+      .catch((error: unknown) => ({ success: false, error: error instanceof Error ? error.message : String(error) }));
+    if (!transition.success) {
+      const summary = transition.error ?? 'Task could not start.';
+      await runManager.completeRun(runId, 'failed', { error: summary });
+      await runManager.updateDirectiveStatus(directiveId, 'failed');
+      emitProgress(runId, directiveId, 'failed', ctx.toNodeId, summary);
+      const blocked: OrgEngineResult = {
+        success: false,
+        directiveId,
+        runId,
+        depth,
+        status: 'failed',
+        summary,
+        logs: [logEntry(ctx.fromNodeId, ctx.toNodeId, summary, 'error', depth)],
+        stoppedByDepthLimit,
+      };
+      directiveResults.set(directiveId, { identity: directiveIdentity(ctx), result: blocked });
+      return blocked;
+    }
+  }
+
   emitProgress(runId, directiveId, 'running', ctx.toNodeId, 'Directive accepted; execution starting.');
   await runManager.updateRun(runId, { status: 'running' });
 
@@ -359,6 +419,7 @@ async function executeNewDirective(
       projectId: ctx.projectId,
       departmentId: ctx.departmentId,
       teamId: ctx.teamId,
+      folderPath: ctx.folderPath,
       targetType: ctx.targetType,
       targetId: ctx.targetId,
       backendConversationId: ctx.backendConversationId,
@@ -370,6 +431,7 @@ async function executeNewDirective(
       historyFallback: ctx.historyFallback,
       fromNodeId: ctx.fromNodeId,
       toNodeId: ctx.toNodeId,
+      workerProfile: ctx.workerProfile,
     });
     signal.throwIfAborted();
     success = step.success;
@@ -388,6 +450,14 @@ async function executeNewDirective(
   const finalStatus = signal.aborted ? 'cancelled' : success ? 'completed' : 'failed';
   await runManager.completeRun(runId, finalStatus, resultPayload);
   await runManager.updateDirectiveStatus(directiveId, finalStatus);
+
+  // Mirror the run's terminal state into the task state machine, which releases the
+  // concurrency slot acquired by transitionToRunning. Team-scoped only, matching the gate above.
+  if (ctx.teamId) {
+    if (finalStatus === 'completed') await orgTaskStateMachine.transitionToCompleted(runId, ctx.teamId);
+    else if (finalStatus === 'cancelled') await orgTaskStateMachine.transitionToCancelled(runId, ctx.teamId);
+    else await orgTaskStateMachine.transitionToFailed(runId, ctx.teamId, summary);
+  }
 
   emitProgress(runId, directiveId, finalStatus, ctx.toNodeId, summary);
 
@@ -415,8 +485,48 @@ async function executeNewDirective(
 export function cancelRun(runId: string): boolean {
   const running = runningDirectives.get(runId);
   if (!running || running.cancellation.finalizing) return false;
+
+  // Request cancellation through the org cancellation service (tracks reason, metadata)
+  void orgTaskCancellationService.requestCancellation(runId, 'user', 'user_requested');
+
   running.cancellation.controller.abort();
   return true;
+}
+
+/** How long a requested task stop waits for the executor to leave the run. */
+export const TASK_RUN_STOP_TIMEOUT_MS = 30_000;
+
+/**
+ * Stop the run that is executing a task and report whether the executor actually
+ * left it. A task's directive run is keyed `run-${taskId}`, and that run's
+ * promise settling is the acknowledgement nothing is still executing for the
+ * task — a database write cannot prove that, so a run that has not unwound
+ * reports `unconfirmed` and keeps its concurrency slot.
+ */
+export async function stopTaskRun(
+  taskId: string,
+  timeoutMs: number = TASK_RUN_STOP_TIMEOUT_MS
+): Promise<'exited' | 'unconfirmed'> {
+  const runId = `run-${taskId}`;
+  const running = runningDirectives.get(runId);
+  if (!running) return 'exited';
+
+  cancelRun(runId);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      running.execution.then(
+        () => 'exited' as const,
+        () => 'exited' as const
+      ),
+      new Promise<'unconfirmed'>((resolve) => {
+        timer = setTimeout(() => resolve('unconfirmed'), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /** True while at least one directive is active. */
@@ -480,6 +590,9 @@ export async function resumeRun(runId: string, runStep?: OrgEngineContext['runSt
     files: resumedFiles,
     systemPrompt: directive.systemPrompt,
     idempotencyKey: row.idempotencyKey,
+    // Bounded worker spawns persist a parent directive; the same identity
+    // applies on resume so redelegation stays denied for workers.
+    workerProfile: directive.parentDirectiveId ? 'worker' : undefined,
     runStep,
   });
 }

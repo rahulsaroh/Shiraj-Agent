@@ -339,8 +339,20 @@
     "networkReset": "重設",
     "networkCollapsed": "按兩下節點以展開",
     "networkEmpty": "找不到符合的項目",
-    "networkFilters": { "all": "全部", "department": "部門", "project": "專案", "team": "團隊", "member": "成員" },
-    "networkKinds": { "ceo": "CEO", "department": "部門", "project": "專案", "team": "團隊", "member": "成員" },
+    "networkFilters": {
+      "all": "全部",
+      "department": "部門",
+      "project": "專案",
+      "team": "團隊",
+      "member": "成員"
+    },
+    "networkKinds": {
+      "ceo": "CEO",
+      "department": "部門",
+      "project": "專案",
+      "team": "團隊",
+      "member": "成員"
+    },
     "loading": "Loading…",
     "errorTitle": "Something went wrong",
     "errorDescription": "We could not load this view. Your existing work is untouched.",
@@ -415,5 +427,11 @@
     "sidebarNav": "側邊欄導航",
     "mainContent": "主要內容",
     "runCompleted": "執行已完成：{{status}}"
-  }
+  },
+  "createWorktree": "建立工作目錄",
+  "removeWorktree": "移除工作目錄",
+  "restoreAll": "還原全部",
+  "selectAll": "Select all",
+  "deselectAll": "Deselect all",
+  "conflict": "衝突"
 }

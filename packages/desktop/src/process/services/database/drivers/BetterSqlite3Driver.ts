@@ -43,6 +43,18 @@ export class BetterSqlite3Driver implements ISqliteDriver {
     return this.db.transaction(fn);
   }
 
+  beginTransaction(): void {
+    this.db.exec('BEGIN');
+  }
+
+  commitTransaction(): void {
+    this.db.exec('COMMIT');
+  }
+
+  rollbackTransaction(): void {
+    this.db.exec('ROLLBACK');
+  }
+
   close(): void {
     this.db.close();
   }

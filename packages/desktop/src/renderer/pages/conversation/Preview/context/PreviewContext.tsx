@@ -407,13 +407,12 @@ const parsePersistedTabs = (value: unknown): PreviewTab[] => {
       // since writing goes through the ref. Keeping a tab that can neither dedup nor
       // save only postpones the confusion.
       .filter((tab) => !tab.metadata?.fileRef || isChatFileRef(tab.metadata.fileRef))
-      .map((tab) => ({
-        ...tab,
-        originalContent: typeof tab.originalContent === 'string' ? tab.originalContent : tab.content,
-        // Restore the unsaved state as it was stored. Forcing `false` here is what
-        // made a restored unsaved edit look saved.
-        isDirty: tab.isDirty === true,
-      }))
+      .map((tab) =>
+        Object.assign(tab, {
+          originalContent: typeof tab.originalContent === `string` ? tab.originalContent : tab.content,
+          isDirty: tab.isDirty === true,
+        })
+      )
   );
 };
 
@@ -1285,9 +1284,22 @@ export const PreviewProvider: React.FC<{ children: React.ReactNode }> = ({ child
     // 监听 IPC 事件（来自主进程，如 chrome-devtools MCP 导航）/ Listen to IPC event (from main process, e.g., chrome-devtools MCP navigation)
     const unsubscribeIpc = ipcBridge.preview.open.on(handleIpcPreviewOpen);
 
+    // Listen for live Excel automation open-file requests from the built-in Excel MCP server
+    const unsubscribeExcelOpen = window.electronAPI?.onExcelWorkspaceOpenFile?.((evt) => {
+      if (!evt?.filePath) return;
+      openPreview('', 'excel', {
+        title: evt.fileName || evt.filePath,
+        file_name: evt.fileName,
+        file_path: evt.filePath,
+        workspace: evt.workspace,
+        editable: true,
+      });
+    });
+
     return () => {
       emitter.off('preview.open', handleEmitterPreviewOpen);
       unsubscribeIpc();
+      unsubscribeExcelOpen?.();
     };
   }, [openPreview]);
 

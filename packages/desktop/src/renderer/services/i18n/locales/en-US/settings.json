@@ -1626,5 +1626,17 @@
     "tabLabel": "Rules",
     "title": "Remembered Approval Rules",
     "tool": "Tool"
-  }
+  },
+  "extensionsTitle": "Extensions",
+  "extensionsEmpty": "No extensions are loaded.",
+  "extensionPermissionNotGranted": "Not granted",
+  "extensionPermission": {
+    "safe": "Safe",
+    "moderate": "Moderate",
+    "dangerous": "Dangerous"
+  },
+  "extensionPermissionChanges": "Permission changes since last refresh",
+  "extensionPermissionGranted": "granted",
+  "extensionPermissionRevoked": "revoked",
+  "extensionPermissionRemoved": "removed"
 }

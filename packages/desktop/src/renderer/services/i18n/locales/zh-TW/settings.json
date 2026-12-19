@@ -1628,5 +1628,17 @@
     "tabLabel": "Rules",
     "title": "Remembered Approval Rules",
     "tool": "Tool"
-  }
+  },
+  "extensionsTitle": "擴充功能",
+  "extensionsEmpty": "未載入任何擴充功能。",
+  "extensionPermissionNotGranted": "未授權",
+  "extensionPermission": {
+    "safe": "安全",
+    "moderate": "中等",
+    "dangerous": "危險"
+  },
+  "extensionPermissionChanges": "Permission changes since last refresh",
+  "extensionPermissionGranted": "granted",
+  "extensionPermissionRevoked": "revoked",
+  "extensionPermissionRemoved": "removed"
 }

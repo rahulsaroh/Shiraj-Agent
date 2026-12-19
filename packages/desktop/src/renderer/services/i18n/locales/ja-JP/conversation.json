@@ -511,10 +511,22 @@
       "genericError": "音声入力に失敗しました。もう一度お試しください"
     },
     "jarvis": {
+      "compute": {
+        "label": "音声合成の処理方式",
+        "cpu": "CPU",
+        "auto": "自動（GPU 優先）",
+        "gpu": "GPU 優先（試験機能）",
+        "webgpu": "前回：WebGPU",
+        "wasm": "前回：CPU（WASM）",
+        "fallback": "前回：CPU に切り替え（WASM）",
+        "system": "前回：システム音声"
+      },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
       "autoSpeak": "Speak Replies (Kokoro)",
       "bargeIn": "Interrupt on Speak",
+      "waitForOver": "「Over」で送信",
+      "turnPause": "応答前の待ち時間",
       "adaptiveMemory": "Learn & Adapt",
       "voiceLabel": "Voice",
       "languageLabel": "Speech Language",
@@ -954,6 +966,10 @@
   "splitView": {
     "openSideBySide": "並べて開く",
     "closePane": "ペインを閉じる",
-    "maxPanesReached": "チャットは最大3件まで並べて表示できます"
+    "maxPanesReached": "チャットは最大3件まで並べて表示できます",
+    "blankCanvasHeader": "並べてチャット",
+    "blankCanvasTitle": "ここで開くチャットを選択",
+    "blankCanvasHint": "サイドバーからワークプレイスまたは組織のチャットをクリックすると、現在のチャットと並べて開きます。",
+    "addBlankPane": "並べて表示ペインを追加"
   }
 }

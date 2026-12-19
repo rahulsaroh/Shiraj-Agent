@@ -33,6 +33,7 @@ export type GuidSendDeps = {
   selectedAssistantId: string | null;
   selectedAssistantBackend: string;
   selectedMode: string;
+  workProject?: { backend: string; instructions: string; model: string | null; permissionMode: string | null };
   selectedAcpModel: string | null;
   selectedThoughtLevelValue?: string;
   current_model: TProviderWithModel | undefined;
@@ -80,6 +81,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     selectedAssistantId,
     selectedAssistantBackend,
     selectedMode,
+    workProject,
     selectedAcpModel,
     selectedThoughtLevelValue,
     current_model,
@@ -105,6 +107,15 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
       return;
     }
 
+    if (
+      workProject &&
+      (workProject.backend !== selectedAssistantBackend ||
+        (workProject.permissionMode !== null && workProject.permissionMode !== selectedMode) ||
+        (workProject.model !== null && workProject.model !== (selectedAcpModel ?? current_model?.use_model)))
+    ) {
+      Message.error(t('conversation.createFailed'));
+      return;
+    }
     const isCustomWorkspace = !!dir;
     const finalWorkspace = dir || '';
 
@@ -189,6 +200,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
             default_files: files.map(chatFileRefPath),
             workspace: finalWorkspace,
             custom_workspace: isCustomWorkspace,
+            context: workProject?.instructions || undefined,
             selected_mcp_server_ids: selectedUserMcpServerIdsToSend,
             selected_session_mcp_servers: selectedSessionMcpServersToSend,
           },
@@ -218,7 +230,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
         if (input.trim()) {
           const expandedInput = expandAntigravitySlashCommand(input);
           const initialMessage = {
-            input: expandedInput,
+            input: workProject?.instructions ? `${workProject.instructions}\n\n${expandedInput}` : expandedInput,
             files: files.length > 0 ? files : undefined,
           };
           sessionStorage.setItem(`aionrs_initial_message_${conversation.id}`, JSON.stringify(initialMessage));
@@ -243,6 +255,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
         extra: {
           workspace: finalWorkspace,
           custom_workspace: isCustomWorkspace,
+          context: workProject?.instructions || undefined,
           default_files: files.map(chatFileRefPath),
           selected_mcp_server_ids: selectedUserMcpServerIdsToSend,
           selected_session_mcp_servers:
@@ -273,7 +286,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
       if (input.trim()) {
         const expandedInput = expandAntigravitySlashCommand(input);
         const initialMessage = {
-          input: expandedInput,
+          input: workProject?.instructions ? `${workProject.instructions}\n\n${expandedInput}` : expandedInput,
           files: files.length > 0 ? files : undefined,
         };
         sessionStorage.setItem(`acp_initial_message_${conversation.id}`, JSON.stringify(initialMessage));
@@ -285,6 +298,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
       throw error;
     }
   }, [
+    workProject,
     input,
     files,
     dir,

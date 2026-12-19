@@ -496,10 +496,22 @@
       "genericError": "Sesli giriş başarısız oldu. Lütfen tekrar deneyin"
     },
     "jarvis": {
+      "compute": {
+        "label": "Konuşma sentezi işlem birimi",
+        "cpu": "CPU",
+        "auto": "Otomatik (GPU öncelikli)",
+        "gpu": "GPU kullanmayı tercih et (deneysel)",
+        "webgpu": "Son kullanılan: WebGPU",
+        "wasm": "Son kullanılan: CPU (WASM)",
+        "fallback": "Son kullanılan: CPU yedeği (WASM)",
+        "system": "Son kullanılan: sistem sesi"
+      },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
       "autoSpeak": "Speak Replies (Kokoro)",
       "bargeIn": "Interrupt on Speak",
+      "waitForOver": "“Over” denince gönder",
+      "turnPause": "Yanıtlamadan önce bekleme",
       "adaptiveMemory": "Learn & Adapt",
       "voiceLabel": "Voice",
       "languageLabel": "Speech Language",
@@ -956,6 +968,10 @@
   "splitView": {
     "openSideBySide": "Yan yana aç",
     "closePane": "Bölmeyi kapat",
-    "maxPanesReached": "En fazla 3 sohbeti yan yana görüntüleyebilirsiniz"
+    "maxPanesReached": "En fazla 3 sohbeti yan yana görüntüleyebilirsiniz",
+    "blankCanvasHeader": "Side-by-side chat",
+    "blankCanvasTitle": "Select a chat to open here",
+    "blankCanvasHint": "Click any chat from Workplace or Organization in the sidebar to open it side by side with your current chat.",
+    "addBlankPane": "Add side-by-side pane"
   }
 }
