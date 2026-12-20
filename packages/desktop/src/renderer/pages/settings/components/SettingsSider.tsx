@@ -8,6 +8,7 @@ import {
   Communication,
   Computer,
   Earth,
+  Finance,
   Inbox,
   Info,
   Lightning,
@@ -39,6 +40,7 @@ export const BUILTIN_TAB_IDS = [
   'appearance',
   'webui',
   'pet',
+  'costs',
   'system',
   'archived',
   'about',
@@ -136,6 +138,12 @@ const SettingsSider: React.FC<{ collapsed?: boolean; tooltipEnabled?: boolean }>
         path: 'webui',
       },
       pet: { id: 'pet', label: t('pet.desktopPet'), icon: <Cat />, path: 'pet' },
+      costs: {
+        id: 'costs',
+        label: t('costs.settings.navLabel', { defaultValue: 'Usage & Costs' }),
+        icon: <Finance />,
+        path: 'costs',
+      },
       system: { id: 'system', label: t('settings.system'), icon: <System />, path: 'system' },
       archived: {
         id: 'archived',

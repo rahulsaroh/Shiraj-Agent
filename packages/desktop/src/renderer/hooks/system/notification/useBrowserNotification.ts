@@ -17,6 +17,7 @@ import {
   truncateConversationName,
   type NotificationPermissionState,
 } from './browserNotificationCore';
+import { navigateToNotificationTarget } from './navigateToNotificationTarget';
 
 /**
  * WebUI-only: show a browser notification when an agent requests a
@@ -66,7 +67,7 @@ export const useBrowserNotification = (): void => {
           const notification = new Notification('Shiraj Agent', { body });
           notification.onclick = () => {
             window.focus();
-            if (conversationId) void navigate(`/conversation/${conversationId}`);
+            if (conversationId) navigateToNotificationTarget({ conversationId }, navigate);
             notification.close();
           };
         } catch (error) {

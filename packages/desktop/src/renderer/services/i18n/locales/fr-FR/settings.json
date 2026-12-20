@@ -419,6 +419,7 @@
   "customOpenAI": "Personnalisé (compatible OpenAI)",
   "platformCustom": "Personnalisé",
   "platformNewApi": "New API",
+  "platformNvidia": "NVIDIA NIM",
   "modelProtocol": "Protocole de requête",
   "modelProtocolTip": "Choisir le format de requête API pour ce modèle. La passerelle new-api routera vers l'upstream en utilisant le protocole sélectionné.",
   "configureModel": "Configurer le modèle",

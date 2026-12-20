@@ -19,6 +19,7 @@ import { electronPowerSaveBlocker } from '@/common/electronSafe';
 import type { PetSize } from '@process/pet/petTypes';
 import { createOrUpdateTray, destroyTray, setCloseToTrayEnabled } from '@process/utils/tray';
 import { readCloseToTraySetting, writeCloseToTraySetting } from '@process/utils/closeToTraySetting';
+import { detectRtkStatus, mainTokenOptimizer } from '@process/backend/tokenOptimization';
 
 type LanguageChangeListener = () => void;
 let _languageChangeListener: LanguageChangeListener | null = null;
@@ -129,5 +130,43 @@ export function initSystemSettingsBridge(): void {
   ipcBridge.systemSettings.setOrgBackgroundExecution.provider(async ({ enabled }) => {
     await ProcessConfig.set('org.backgroundExecution', enabled);
     setBackgroundExecutionBlocker(enabled);
+  });
+
+  // Centralized Token Optimization settings & telemetry (Workplace + Organization)
+  const storedTokenOpt = ProcessConfig.getSync('tokenOptimization.settings');
+  if (storedTokenOpt) {
+    mainTokenOptimizer.setSettings(storedTokenOpt);
+  }
+  // Probe RTK availability in the background so first shell call doesn't block
+  void detectRtkStatus().catch(() => {});
+
+  mainTokenOptimizer.subscribeEvents((event) => {
+    ipcBridge.tokenOptimization.eventRecorded.emit(event);
+  });
+
+  ipcBridge.tokenOptimization.getSettings.provider(async () => {
+    const persisted = await ProcessConfig.get('tokenOptimization.settings');
+    if (persisted) {
+      return mainTokenOptimizer.setSettings(persisted);
+    }
+    return mainTokenOptimizer.getSettings();
+  });
+
+  ipcBridge.tokenOptimization.setSettings.provider(async (patch) => {
+    const next = mainTokenOptimizer.setSettings(patch);
+    await ProcessConfig.set('tokenOptimization.settings', next);
+    return next;
+  });
+
+  ipcBridge.tokenOptimization.getRtkStatus.provider(async (params) => {
+    return detectRtkStatus({ forceRefresh: Boolean(params && params.forceRefresh) });
+  });
+
+  ipcBridge.tokenOptimization.getRecentEvents.provider(async () => {
+    return mainTokenOptimizer.getRecentEvents();
+  });
+
+  ipcBridge.tokenOptimization.clearEvents.provider(async () => {
+    mainTokenOptimizer.clearRecentEvents();
   });
 }

@@ -4,7 +4,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { isRootCeoConversation, resolveCeoWorkContext, resolveProjectHead } from '../utils/openOrgChat';
+import { resolveLocaleKey } from '@/common/utils';
+import AssistantSelectionArea from '@renderer/pages/guid/components/AssistantSelectionArea';
+import {
+  assignedProjectTeam,
+  hasProjectTeam,
+  newChatRuntime,
+  isRootCeoConversation,
+  resolveCeoWorkContext,
+  resolveProjectHead,
+} from '../utils/openOrgChat';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
@@ -50,9 +59,17 @@ import {
   buildAgentRuntimeModelInfo,
   buildAgentRuntimeThoughtLevelOption,
 } from '@/renderer/utils/model/agentRuntimeCatalog';
-import { isAionrsAssistant } from '@/common/types/agent/assistantTypes';
+import { assistantRuntimeKey, isAionrsAssistant } from '@/common/types/agent/assistantTypes';
 import { useConversationAssistants } from '@/renderer/pages/conversation/hooks/useConversationAssistants';
 import { resolveAssistantName } from '@/renderer/utils/model/assistantDisplay';
+import { estimateTurnTokenUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
+import type { TokenUsageData } from '@/common/config/storage';
+import { recordTokenUsageTurn } from '@/common/costs';
+import { SendBoxTokenEstimator } from '@/renderer/components/costs';
+import ContextUsageIndicator from '@/renderer/components/agent/ContextUsageIndicator';
+import { useAutoCompaction } from '@/renderer/hooks/agent/useAutoCompaction';
+import { useTokenOptimization } from '@/common/costs/optimization';
+import MessageTokenUsage from '@/renderer/pages/conversation/Messages/components/MessageTokenUsage';
 import { OrgCliSelector, OrgModelSelector } from './OrgModelSelector';
 import ErrorCard from '@/renderer/components/chat/ErrorCard';
 import { classifyChatError, isChatFailure } from '@/renderer/components/chat/chatError';
@@ -74,6 +91,7 @@ import {
 import { OrgMasterFolderModal } from './OrgMasterFolderModal';
 import { OrgProposalCard, type StructureProposalData } from './OrgProposalCard';
 import { OrgTeamChatHeader } from './teamChat/OrgTeamChatHeader';
+import { OrgTeamConfigModal } from '@/renderer/components/TeamConfigModal';
 import { OrgTeamChatSlot } from './teamChat/OrgTeamChatSlot';
 import { OrgChatHistoryPopover } from './teamChat/OrgChatHistoryPopover';
 import { OrgParallelTeamModal, type ParallelTeamRosterMember } from './teamChat/OrgParallelTeamModal';
@@ -90,6 +108,15 @@ import {
 } from '@/renderer/utils/workspace/workspaceEvents';
 import { OrgChatRightSidebar } from '../rightSidebar/OrgChatRightSidebar';
 import { handleUserAnswerAsk, type AskUserPayload } from '../store/orgAskUser';
+import SlashCommandMenu, { type SlashCommandMenuItem } from '@/renderer/components/chat/SlashCommandMenu';
+import { getFuzzyMatchIndices, useSlashCommandController } from '@/renderer/hooks/chat/useSlashCommandController';
+import type { SlashCommandItem } from '@/common/chat/slash/types';
+import { expandAntigravitySlashCommand, getAntigravitySlashCommands } from '@/common/chat/slash/antigravityCommands';
+import {
+  extractRectifications,
+  formatMemberRectificationBlock,
+  saveMemberRectifications,
+} from '@/renderer/utils/memberRectificationMemory';
 
 export type OrgPermissionOption = {
   option_id?: string;
@@ -164,6 +191,8 @@ type ActiveChatTurn = {
   thoughtText: string;
   content: string;
   tools: ToolMessage[];
+  tokenUsage?: TokenUsageData;
+  contextLimit?: number;
 };
 
 // A turn can outlive its chat pane or the Organization route.
@@ -218,6 +247,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     updateDepartment = async () => {},
     updateRootCeo,
     openDirectReportPane = () => ({ ok: false }),
+    saveTeamCliDefaults,
     openProjectTeamChat,
     openDepartmentTeamChat,
     autoApprovePermissions = 'off',
@@ -230,6 +260,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const pendingModelUpdates = useRef(new Set<string>());
   const [changingModelIds, setChangingModelIds] = useState<string[]>([]);
   const [isMasterModalOpen, setIsMasterModalOpen] = useState(false);
+  const [isTeamConfigModalOpen, setIsTeamConfigModalOpen] = useState(false);
   const [errorState, setErrorState] = useState<{ message: string; threadId: string } | null>(null);
   const [draftsByThreadId, setDraftsByThreadId] = useState<Record<string, string>>({});
   const [activeProposal, setActiveProposal] = useState<StructureProposalData | null>(null);
@@ -516,7 +547,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
     // 4. No model configured — return undefined so the UI can show a prompt
     return undefined;
-  }, [currentTargetAgent, hierarchy.rootCeo.ceoAgent.model, firstAvailableConfiguredModel]);
+  }, [activeProject, currentTargetAgent, hierarchy.rootCeo.ceoAgent.model, firstAvailableConfiguredModel]);
 
   const activeWorkspacePaths = useMemo(() => {
     const assignedPaths = activeProject?.workspacePaths?.length
@@ -1078,8 +1109,11 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const selectedAssistantId = activeConversation ? activeConversation.assistantId : draftAssistantId;
   const pinnedAssistant = presetAssistants.find((assistant) => assistant.id === selectedAssistantId);
   const runtimeCatalog = useManagedAgentRuntimeCatalog();
+  const pinnedBackend = pinnedAssistant ? assistantRuntimeKey(pinnedAssistant) : undefined;
   const pinnedRuntime = runtimeCatalog.find(
-    (agent) => pinnedAssistant?.agent_id && agent.id === pinnedAssistant.agent_id
+    (agent) =>
+      (pinnedAssistant?.agent_id && agent.id === pinnedAssistant.agent_id) ||
+      (pinnedBackend && (agent.backend === pinnedBackend || agent.id === pinnedBackend))
   );
   const cliModelOptions = useMemo(() => {
     if (!selectedAssistantId || isAionrsAssistant(pinnedAssistant)) return undefined;
@@ -1090,11 +1124,40 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   }, [selectedAssistantId, pinnedAssistant, pinnedRuntime]);
   const pinnedProviderModels =
     selectedAssistantId && isAionrsAssistant(pinnedAssistant) ? (pinnedAssistant?.models ?? []) : undefined;
+  const nativeModel = useMemo<OrgAgentModelConfig | undefined>(() => {
+    if (!cliModelOptions) return undefined;
+    const info = buildAgentRuntimeModelInfo(pinnedRuntime);
+    const model = cliModelOptions.find((option) => option.id === info?.current_model_id);
+    return model ? { modelId: model.id, modelName: model.label || model.id } : undefined;
+  }, [cliModelOptions, pinnedRuntime]);
   const composerModel = selectedAssistantId
-    ? activeConversation
-      ? activeConversation.assistantModel
-      : draftAssistantModel
+    ? ((activeConversation ? activeConversation.assistantModel : draftAssistantModel) ?? nativeModel)
     : currentAgentModel;
+  const ceoUsage = useMemo(() => {
+    if (!isCeoChat) return null;
+    const turns = activeConversation?.turnsTokenUsage ?? {};
+    const messageTurns = Object.fromEntries(
+      (activeConversation?.messages ?? []).flatMap((message) =>
+        message.tokenUsage ? [[message.id, message.tokenUsage] as const] : []
+      )
+    );
+    const history = Object.keys(turns).length ? turns : messageTurns;
+    const completed =
+      activeConversation?.cumulativeTokenUsage ??
+      (Object.keys(history).length ? sumTokenUsages(history) : activeConversation?.tokenUsage);
+    const live = activeTurn?.tokenUsage;
+    if (!live) return completed ?? null;
+    return completed ? sumTokenUsages({ completed, live }) : live;
+  }, [isCeoChat, activeConversation, activeTurn?.tokenUsage]);
+  const ceoUsageProps = {
+    conversationId: backendConversationId || undefined,
+    modelKey: JSON.stringify([selectedAssistantId, composerModel?.providerId, composerModel?.modelId]),
+    modelId: composerModel?.modelId,
+    modelName: composerModel?.modelName || composerModel?.modelId,
+    tokenUsage: activeTurn?.tokenUsage ?? activeConversation?.tokenUsage,
+    cumulativeUsage: ceoUsage,
+    contextLimit: activeTurn?.contextLimit ?? activeConversation?.contextLimit,
+  };
   const thoughtLevelCatalog = cliModelOptions ? buildAgentRuntimeThoughtLevelOption(pinnedRuntime) : null;
   const savedThoughtLevel = activeConversation ? activeConversation.assistantThoughtLevel : draftThoughtLevel;
   const cliThoughtLevel = thoughtLevelCatalog?.options.length
@@ -1106,10 +1169,17 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       }
     : null;
   const defaultCliLabel = t('team.organization.defaultCli');
-  const getCliLabel = (id: string | undefined) => {
-    const assistant = presetAssistants.find((item) => item.id === id);
-    return assistant ? resolveAssistantName(assistant, i18n.language) : id || defaultCliLabel;
-  };
+  const getCliLabel = useCallback(
+    (id: string | undefined) => {
+      const assistant = presetAssistants.find((item) => item.id === id);
+      return assistant ? resolveAssistantName(assistant, i18n.language) : id || defaultCliLabel;
+    },
+    [presetAssistants, i18n.language, defaultCliLabel]
+  );
+  const linkedId = currentTargetAgent.linkedAssistantId || currentTargetAgent.canonicalAgentId;
+  const defaultAssistant =
+    presetAssistants.find((item) => item.id === linkedId) ??
+    presetAssistants.find((item) => item.source === 'generated' && isAionrsAssistant(item));
 
   const selectCli = (assistantId: string | undefined) => {
     if (showWorking) return;
@@ -1142,7 +1212,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       currentAssistantId={selectedAssistantId}
       onSelectAssistant={onSelectAssistant}
       disabled={showWorking}
-      label={label}
+      label={label ?? (!selectedAssistantId && defaultAssistant ? getCliLabel(defaultAssistant.id) : undefined)}
     />
   );
   const supportsCliSwitch = !activeConversation?.backendTeamId && (isCeoChat || Boolean(activeProject || activeDept));
@@ -1283,6 +1353,39 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     [activeProject, activeProjectHead?.id, addOrgConversation, t, updateAgentModel, upsertOrgProject]
   );
 
+  const handleApplyMemberSessionMode = useCallback(
+    async (member: OrgAgentMember, conversation: OrgConversation | undefined, mode: string, modeOptionId = 'mode') => {
+      updateMember(member.id, { sessionMode: mode });
+      const backendConvId = conversation?.backendConversationId;
+      if (backendConvId) {
+        try {
+          if (activeTeam?.backendTeamId) {
+            await ipcBridge.team.setConfigOption.invoke({
+              team_id: activeTeam.backendTeamId,
+              conversation_id: backendConvId,
+              option_id: modeOptionId,
+              value: mode,
+            });
+          } else if (member.assistant_backend && member.assistant_backend !== 'aionrs') {
+            await ipcBridge.acpConversation.setConfigOption.invoke({
+              conversation_id: backendConvId,
+              option_id: modeOptionId,
+              value: mode,
+            });
+          }
+        } catch {
+          // Best-effort live sync; persisted member.sessionMode applies on next session start.
+        }
+      }
+      if (activeTeam?.backendTeamId && member.id === activeTeam.teamLeadAgent.id) {
+        void ipcBridge.team.setSessionMode
+          .invoke({ team_id: activeTeam.backendTeamId, session_mode: mode })
+          .catch(() => {});
+      }
+    },
+    [activeTeam?.backendTeamId, activeTeam?.teamLeadAgent.id, updateMember]
+  );
+
   const updatePinnedRuntime = (patch: Pick<OrgConversation, 'assistantModel' | 'assistantThoughtLevel'>) => {
     if (showWorking) return;
     if (!activeConversation) {
@@ -1339,6 +1442,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     [t]
   );
 
+  const projectWelcome = Boolean(
+    activeProject && !activeConversation?.backendTeamId && !messages.length && !showWorking
+  );
   const lastChatMessageIndex = messages.findLastIndex((message) => !message.cliSwitch);
 
   const canResumeInterruptedTask = useMemo(() => {
@@ -1369,7 +1475,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       overrideMessages?: OrgConversationMessage[],
       isAutoResume = false,
       newFiles?: ChatFileRef[],
-      switchedConversation?: OrgConversation
+      switchedConversation?: OrgConversation,
+      isCompactTurn = false
     ) => {
       const turnConversation = switchedConversation ?? activeConversation;
       if (turnConversation && activeChatTurns.has(turnConversation.id)) return;
@@ -1390,8 +1497,18 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
       const isCeoDirective = isCeoChat;
 
-      const resolvedModel =
-        currentAgentModel && currentAgentModel.modelId !== 'claude-3-7-sonnet'
+      const turnAssistantId = turnConversation ? turnConversation.assistantId : draftAssistantId;
+      const turnAssistantModel =
+        (turnConversation ? turnConversation.assistantModel : draftAssistantModel) ??
+        (turnAssistantId &&
+        turnAssistantId === selectedAssistantId &&
+        !turnConversation?.backendConversationId &&
+        !existingUserMessage
+          ? nativeModel
+          : undefined);
+      const resolvedModel = turnAssistantId
+        ? turnAssistantModel
+        : currentAgentModel && currentAgentModel.modelId !== 'claude-3-7-sonnet'
           ? currentAgentModel
           : currentTargetAgent.model?.modelId !== 'claude-3-7-sonnet'
             ? currentTargetAgent.model
@@ -1400,7 +1517,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       const targetAgent: OrgAgentMember = {
         ...currentTargetAgent,
         status: currentTargetAgent.status === 'error' ? 'working' : currentTargetAgent.status,
-        model: resolvedModel || currentTargetAgent.model,
+        model: turnAssistantId ? turnAssistantModel : resolvedModel || currentTargetAgent.model,
         assistant_backend:
           currentTargetAgent.assistant_backend === 'acp' &&
           (!resolvedModel || resolvedModel.modelId !== 'claude-3-7-sonnet')
@@ -1436,7 +1553,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         : t('team.organization.communicatingWithAgent', {
             defaultValue: 'Communicating with {{agent}} [Model: {{model}}]...',
             agent: targetAgent.name,
-            model: currentAgentModel?.modelName || currentAgentModel?.modelId || 'standard',
+            model: turnAssistantId
+              ? [
+                  getCliLabel(turnAssistantId),
+                  turnAssistantModel?.modelName || turnAssistantModel?.modelId || t('common.defaultModel'),
+                ].join(' · ')
+              : currentAgentModel?.modelName || currentAgentModel?.modelId || t('common.defaultModel'),
           });
 
       let promptToSend = prompt;
@@ -1450,7 +1572,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
       // Use existing user message or create new one
       const files = existingUserMessage?.files ?? newFiles;
-      const turnAssistantModel = turnConversation ? turnConversation.assistantModel : draftAssistantModel;
       const turnThoughtLevel = turnConversation ? turnConversation.assistantThoughtLevel : draftThoughtLevel;
       const userMessage: OrgConversationMessage = existingUserMessage ?? {
         id: `msg-${Date.now()}-u`,
@@ -1537,7 +1658,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         targetAgentName: targetAgent.name,
         targetAgentModel: targetAgent.model,
         backendConversationId: turnConversation?.backendConversationId,
-        assistantId: turnConversation ? turnConversation.assistantId : draftAssistantId,
+        tokenUsage: turnConversation?.tokenUsage,
+        turnsTokenUsage: turnConversation?.turnsTokenUsage,
+        cumulativeTokenUsage: turnConversation?.cumulativeTokenUsage,
+        contextLimit: turnConversation?.contextLimit,
+        tokensSaved: turnConversation?.tokensSaved,
+        assistantId: turnAssistantId,
         assistantModel: turnAssistantModel,
         assistantThoughtLevel: turnThoughtLevel,
         timestamp: Date.now(),
@@ -1619,6 +1745,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         let finalSynthesis = '';
         let capturedToolMessages: ToolMessage[] = [];
         let capturedDurationMs: number | undefined;
+        let capturedTokenUsage: TokenUsageData | undefined;
+        let capturedContextLimit: number | undefined;
+        let capturedTokensSaved: number | undefined;
         let createdEntitiesMsg: OrgConversationMessage | null = null;
 
         // Unified execution: CEO, project head, team lead and member all go
@@ -1675,6 +1804,18 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               if (event.data.toolMessages) {
                 capturedToolMessages = event.data.toolMessages;
                 updateTurn({ tools: capturedToolMessages });
+              }
+              break;
+            case 'usage':
+              if (event.data.tokenUsage) {
+                capturedTokenUsage = event.data.tokenUsage;
+                if (typeof event.data.contextLimit === 'number') {
+                  capturedContextLimit = event.data.contextLimit;
+                }
+                updateTurn({
+                  tokenUsage: capturedTokenUsage,
+                  ...(capturedContextLimit !== undefined ? { contextLimit: capturedContextLimit } : {}),
+                });
               }
               break;
             case 'text-delta':
@@ -1775,6 +1916,15 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               if (event.data.backendConversationId) {
                 lastBackendConvId = event.data.backendConversationId;
               }
+              if (event.data.tokenUsage) {
+                capturedTokenUsage = event.data.tokenUsage;
+              }
+              if (typeof event.data.contextLimit === 'number') {
+                capturedContextLimit = event.data.contextLimit;
+              }
+              if (typeof event.data.tokensSaved === 'number' && event.data.tokensSaved > 0) {
+                capturedTokensSaved = event.data.tokensSaved;
+              }
               break;
           }
         }
@@ -1783,25 +1933,69 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           return;
         }
 
+        const finalContent = finalSynthesis || accumulatedText;
+        const turnTokenUsage = capturedTokenUsage ?? estimateTurnTokenUsage(finalContent, promptToSend);
+        const agentMessageId = `msg-${Date.now()}-a`;
         const agentMessage: OrgConversationMessage = {
-          id: `msg-${Date.now()}-a`,
+          id: agentMessageId,
           sender: targetAgent.name,
           role: 'assistant',
-          content: finalSynthesis || accumulatedText,
+          content: finalContent,
           timestamp: Date.now(),
           ...(capturedToolMessages.length > 0 ? { toolMessages: capturedToolMessages } : {}),
           durationMs: capturedDurationMs ?? Date.now() - turnStartedAt,
+          tokenUsage: turnTokenUsage,
+          ...(isCompactTurn ? { isCompactionSummary: true } : {}),
         };
+
+        const updatedTurnsTokenUsage: Record<string, TokenUsageData> = {
+          ...interimConversation.turnsTokenUsage,
+          [agentMessageId]: turnTokenUsage,
+        };
+        const updatedCumulativeTokenUsage =
+          isCeoDirective && interimConversation.cumulativeTokenUsage
+            ? sumTokenUsages({ previous: interimConversation.cumulativeTokenUsage, [agentMessageId]: turnTokenUsage })
+            : sumTokenUsages(updatedTurnsTokenUsage);
+        const updatedContextLimit =
+          capturedContextLimit ?? interimConversation.contextLimit ?? turnConversation?.contextLimit;
+        const updatedTokensSaved =
+          (interimConversation.tokensSaved ?? turnConversation?.tokensSaved ?? 0) + (capturedTokensSaved ?? 0);
+
+        recordTokenUsageTurn({
+          conversationId: targetConvId,
+          turnId: agentMessageId,
+          owner: {
+            chat_title: interimConversation.title,
+            department_id: isCeoDirective ? undefined : (activeDept?.id ?? interimConversation.departmentId),
+            project_id: isCeoDirective ? undefined : (activeProject?.id ?? interimConversation.projectId),
+            team_id: isCeoDirective
+              ? undefined
+              : (turnConversation?.teamId ??
+                interimConversation.teamId ??
+                (activeProject?.teamIds?.length === 1 ? activeProject.teamIds[0] : undefined)),
+          },
+          provider: turnAssistantId || targetAgent.assistant_backend || 'organization',
+          model: turnAssistantModel?.modelId || resolvedModel?.modelId || targetAgent.model?.modelId || 'default',
+          usage: turnTokenUsage,
+        });
 
         const finalConversation: OrgConversation = {
           ...interimConversation,
-          summary: (finalSynthesis || accumulatedText).slice(0, 80),
+          summary: finalContent.slice(0, 80),
           departmentId: isCeoDirective ? undefined : activeDept?.id || interimConversation.departmentId,
           targetNodeId: isCeoDirective ? 'root-ceo' : activeDept?.id || interimConversation.targetNodeId,
           projectId: isCeoDirective ? undefined : activeProject?.id,
           teamId: isCeoDirective ? undefined : turnConversation?.teamId || activeProject?.teamIds?.[0],
-          backendConversationId:
-            lastBackendConvId || interimConversation.backendConversationId || turnConversation?.backendConversationId,
+          // Compaction clears the backend session so the next turn starts fresh
+          // seeded only with the concise summary, releasing accumulated context tokens.
+          backendConversationId: isCompactTurn
+            ? undefined
+            : lastBackendConvId || interimConversation.backendConversationId || turnConversation?.backendConversationId,
+          tokenUsage: turnTokenUsage,
+          turnsTokenUsage: updatedTurnsTokenUsage,
+          cumulativeTokenUsage: updatedCumulativeTokenUsage,
+          ...(updatedContextLimit !== undefined ? { contextLimit: updatedContextLimit } : {}),
+          ...(updatedTokensSaved > 0 ? { tokensSaved: updatedTokensSaved } : {}),
           messages: [...nextMessages, ...(createdEntitiesMsg ? [createdEntitiesMsg] : []), agentMessage],
         };
         saveTurnConversation(finalConversation);
@@ -1847,6 +2041,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     },
     [
       activeScope,
+      getCliLabel,
+      selectedAssistantId,
+      nativeModel,
       draftAssistantId,
       draftAssistantModel,
       draftThoughtLevel,
@@ -1937,6 +2134,24 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     );
   }, [activeConversation, isExecuting, isHaltedMessage, addOrgConversation, executeTurn]);
 
+  const clearActiveOrgConversation = useCallback(() => {
+    if (!activeConversation) return;
+    addOrgConversation({
+      ...activeConversation,
+      messages: [],
+      summary: '',
+      backendConversationId: undefined,
+      tokenUsage: undefined,
+      turnsTokenUsage: undefined,
+      cumulativeTokenUsage: undefined,
+      contextLimit: undefined,
+      tokensSaved: undefined,
+      timestamp: Date.now(),
+    });
+    setErrorState(null);
+    Message.success(t('messages.slash.cleared', { defaultValue: 'Conversation cleared' }));
+  }, [activeConversation, addOrgConversation, t]);
+
   const handleSendMessage = useCallback(
     async (overridePrompt?: string) => {
       const rawPrompt = typeof overridePrompt === 'string' ? overridePrompt : inputPrompt;
@@ -1952,17 +2167,193 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       if (typeof overridePrompt !== 'string') {
         setInputPrompt('');
       }
+
+      if (/^\/clear$/i.test(prompt)) {
+        attachments.clear();
+        clearActiveOrgConversation();
+        return;
+      }
+
+      if (/^\/new$/i.test(prompt)) {
+        attachments.clear();
+        handleNewConversation();
+        return;
+      }
+
+      const memberKey = `org:${currentTargetAgent.id}`;
+      const memberName = currentTargetAgent.name;
+
+      if (/^\/remember(?:\s+|$)/i.test(prompt)) {
+        attachments.clear();
+        const extracted = extractRectifications(prompt);
+        if (extracted.length > 0) {
+          saveMemberRectifications({ memberKey, memberName, rules: extracted });
+          Message.success(
+            t('messages.memory.saved', {
+              name: memberName,
+              defaultValue: `Saved to ${memberName}'s memory`,
+            })
+          );
+        } else {
+          Message.info(
+            t('messages.memory.usage', {
+              defaultValue: 'Usage: /remember <rule or correction to save>',
+            })
+          );
+        }
+        return;
+      }
+
+      // Automatically capture natural-language rectifications/corrections for this member
+      let newlySavedRules: string[] = [];
+      const detected = extractRectifications(prompt);
+      if (detected.length > 0) {
+        newlySavedRules = saveMemberRectifications({ memberKey, memberName, rules: detected });
+        if (newlySavedRules.length > 0) {
+          Message.success(
+            t('messages.memory.saved', {
+              name: memberName,
+              defaultValue: `Saved correction to ${memberName}'s memory`,
+            })
+          );
+        }
+      }
+
+      let finalPrompt = expandAntigravitySlashCommand(prompt);
+      const isCompactCommand = /^\/compact(?:\s+([\s\S]*))?$/i.test(prompt);
+      if (isCompactCommand) {
+        const extra = prompt.replace(/^\/compact\s*/i, '').trim();
+        finalPrompt = extra
+          ? `Summarize our conversation so far concisely (decisions, current state, pending work) with focus on: ${extra}`
+          : 'Summarize our conversation so far concisely (key decisions, files touched, current state, and next steps) so we can continue cleanly with compact context.';
+      }
+
+      const isFirstTurn = !activeConversation || activeConversation.messages.length === 0;
+      if (isFirstTurn || newlySavedRules.length > 0) {
+        const memoryBlock = formatMemberRectificationBlock({ memberKey, memberName });
+        if (memoryBlock) {
+          finalPrompt = `${memoryBlock}\n\n${finalPrompt}`;
+        }
+      }
+
       attachments.clear();
-      await executeTurn(prompt, undefined, undefined, false, attachments.files);
+      await executeTurn(finalPrompt, undefined, undefined, false, attachments.files, undefined, isCompactCommand);
     },
-    [inputPrompt, isExecuting, currentAgentModel, currentTargetAgent.id, executeTurn, attachments]
+    [
+      inputPrompt,
+      isExecuting,
+      currentAgentModel,
+      currentTargetAgent.id,
+      currentTargetAgent.name,
+      activeConversation,
+      clearActiveOrgConversation,
+      executeTurn,
+      attachments,
+      t,
+    ]
+  );
+
+  const { getConversationSavings } = useTokenOptimization();
+  const orgLedgerTokensSaved = activeConversation
+    ? Math.max(
+        activeConversation.tokensSaved ?? 0,
+        getConversationSavings(activeConversation.id) +
+          (activeConversation.backendConversationId
+            ? getConversationSavings(activeConversation.backendConversationId)
+            : 0)
+      )
+    : 0;
+
+  useAutoCompaction({
+    scope: 'organization',
+    conversationId: activeConversation?.id,
+    tokenUsage: activeTurn?.tokenUsage ?? activeConversation?.tokenUsage ?? null,
+    contextLimit: activeTurn?.contextLimit ?? activeConversation?.contextLimit ?? 0,
+    turnCount: Object.keys(activeConversation?.turnsTokenUsage ?? {}).length,
+    isBusy: showWorking,
+    onTriggerCompact: async () => {
+      await handleSendMessage('/compact');
+    },
+  });
+
+  const orgSlashCommands = useMemo<SlashCommandItem[]>(
+    () => [
+      {
+        name: 'clear',
+        description: t('messages.slash.clear', { defaultValue: 'Clear conversation context and start fresh' }),
+        kind: 'builtin',
+        source: 'builtin',
+        selectionBehavior: 'execute',
+      },
+      {
+        name: 'new',
+        description: t('messages.slash.newChat', { defaultValue: 'Start a new conversation' }),
+        kind: 'builtin',
+        source: 'builtin',
+        selectionBehavior: 'execute',
+      },
+      {
+        name: 'compact',
+        description: t('messages.slash.compact', { defaultValue: 'Summarize and compact conversation context' }),
+        kind: 'builtin',
+        source: 'builtin',
+        selectionBehavior: 'insert',
+      },
+      {
+        name: 'remember',
+        description: t('messages.slash.remember', {
+          defaultValue: 'Save a correction or preference to this member’s permanent memory',
+        }),
+        kind: 'builtin',
+        source: 'builtin',
+        selectionBehavior: 'insert',
+      },
+      ...getAntigravitySlashCommands(t),
+    ],
+    [t]
+  );
+
+  const orgSlashController = useSlashCommandController({
+    input: inputPrompt,
+    commands: orgSlashCommands,
+    onExecuteBuiltin: (name) => {
+      setInputPrompt('');
+      if (name === 'clear') {
+        clearActiveOrgConversation();
+      } else if (name === 'new') {
+        handleNewConversation();
+      }
+    },
+    onSelectTemplate: (name) => {
+      setInputPrompt(`/${name} `);
+    },
+  });
+
+  const orgSlashMenuItems = useMemo<SlashCommandMenuItem[]>(
+    () =>
+      orgSlashController.filteredCommands.map((command) => ({
+        key: command.name,
+        label: `/${command.name}`,
+        description: command.description,
+        badge: command.hint,
+        highlightIndices: orgSlashController.query
+          ? getFuzzyMatchIndices(command.name, orgSlashController.query)?.map((index) => index + 1)
+          : undefined,
+      })),
+    [orgSlashController.filteredCommands, orgSlashController.query]
   );
 
   const { compositionHandlers, createKeyDownHandler } = useCompositionInput();
-  const handleKeyDown = createKeyDownHandler(
+  const baseHandleKeyDown = createKeyDownHandler(
     () => void handleSendMessage(),
     (event) => continueNumberedList(event, handleInputChange)
   );
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (orgSlashController.onKeyDown(event)) {
+      return;
+    }
+    baseHandleKeyDown(event);
+  };
 
   const handleQuickPrompt = (text: string) => {
     setInputPrompt(text);
@@ -1971,10 +2362,20 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const handleNewConversation = () => {
     if (!activeProject && !isCeoChat && activeConversation?.type === 'agent_direct' && activeTargetAgent) {
       const isDeptHead = Boolean(activeDept && activeDept.departmentCeoAgent?.id === activeTargetAgent.id);
+      if (isDeptHead && activeDept?.cliDefaults) {
+        void openDepartmentTeamChat(
+          activeDept.id,
+          true,
+          undefined,
+          isSideBySidePane ? activeConversation.id : undefined
+        ).catch((error: unknown) => Message.error(t('team.organization.openChatFailed', { error: String(error) })));
+        return;
+      }
       const newConvId = isDeptHead
         ? `conv-dept-${activeDept!.id}-${Date.now()}`
         : `conv-direct-${activeTargetAgent.id}-${Date.now()}`;
       addOrgConversation({
+        ...newChatRuntime(activeConversation),
         id: newConvId,
         title: `Chat with ${activeTargetAgent.name}`,
         type: 'agent_direct',
@@ -2001,15 +2402,28 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       return;
     }
     if (activeProject) {
+      if (hasProjectTeam(activeProject, hierarchy, conversations)) {
+        void openProjectTeamChat(
+          activeProject.id,
+          true,
+          undefined,
+          isSideBySidePane ? activeConversation?.id : undefined
+        ).catch((error: unknown) => {
+          Message.error(t('team.organization.openChatFailed', { error: String(error) }));
+        });
+        return;
+      }
       const newConvId = `conv-proj-${activeProject.id}-${Date.now()}`;
       addOrgConversation({
+        ...newChatRuntime(activeConversation),
         id: newConvId,
         title: `${activeProject.name} - Chat`,
         type: 'team_execution',
-        sourceNodeId: activeProject.teamIds?.[0] || activeDept?.id || 'root-ceo',
-        targetNodeId: activeProject.teamIds?.[0] || activeDept?.id || 'root-ceo',
+        sourceNodeId: activeProject.id,
+        targetNodeId: activeProject.id,
+        targetAgentId: activeProjectHead?.id,
+        targetRole: 'project_head',
         projectId: activeProject.id,
-        teamId: activeProject.teamIds?.[0],
         timestamp: Date.now(),
         summary: '',
         messages: [],
@@ -2156,6 +2570,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           onOpenCanvas={() => setOrgViewMode(orgViewMode === 'split' ? 'chat' : 'split')}
           isCanvasOpen={orgViewMode === 'split'}
           onEditMember={(m) => setEditingMember(m)}
+          onOpenConfigModal={() => setIsTeamConfigModalOpen(true)}
         />
 
         <div className='relative flex flex-1 h-full w-full overflow-hidden min-h-0'>
@@ -2346,6 +2761,18 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         </div>
 
         <OrgMasterFolderModal visible={isMasterModalOpen} onClose={() => setIsMasterModalOpen(false)} />
+
+        {isTeamConfigModalOpen && (
+          <OrgTeamConfigModal
+            visible={isTeamConfigModalOpen}
+            team={activeTeam}
+            members={teamMembers}
+            getMemberConversation={getMemberConversation}
+            onApplyModel={handleSelectChatModel}
+            onApplySessionMode={handleApplyMemberSessionMode}
+            onClose={() => setIsTeamConfigModalOpen(false)}
+          />
+        )}
 
         {editingMember && (
           <OrgEntityEditModal
@@ -2639,6 +3066,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           </div>
 
           <div className='flex items-center gap-8px shrink-0'>
+            {isCeoChat && <SendBoxTokenEstimator {...ceoUsageProps} draftText='' position='bottom' />}
             {activeProject ? (
               <>
                 <Button
@@ -2821,13 +3249,13 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         {/* Message timeline */}
         <div
           ref={scrollRef}
-          className='flex-1 overflow-y-auto p-24px flex flex-col gap-18px min-h-0'
+          className={projectWelcome ? 'hidden' : 'flex-1 overflow-y-auto p-24px flex flex-col gap-18px min-h-0'}
           onScroll={(event) => {
             const chat = event.currentTarget;
             followChatScroll.current = chat.scrollHeight - chat.scrollTop - chat.clientHeight <= 24;
           }}
         >
-          {messages.length === 0 && !showWorking ? (
+          {projectWelcome ? null : messages.length === 0 && !showWorking ? (
             <div className='my-auto flex flex-col items-center justify-center max-w-560px mx-auto text-center gap-16px select-none py-32px'>
               <span className='size-64px rounded-20px bg-primary-light-1 flex items-center justify-center text-xl shadow-md border border-warning/30'>
                 {activeProject ? (
@@ -3045,13 +3473,20 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                             <OrgChatAttachments files={msg.files} workspacePath={activeWorkspacePath} />
                           </>
                         ) : (
-                          <OrgMessageContent
-                            workspacePath={activeWorkspacePath}
-                            content={displayContent}
-                            toolMessages={msg.toolMessages}
-                            durationMs={msg.durationMs}
-                            scrollable={isCeoChat && msg.role !== 'system'}
-                          />
+                          <>
+                            <OrgMessageContent
+                              workspacePath={activeWorkspacePath}
+                              content={displayContent}
+                              toolMessages={msg.toolMessages}
+                              durationMs={msg.durationMs}
+                              scrollable={isCeoChat && msg.role !== 'system'}
+                            />
+                            {msg.tokenUsage && (
+                              <div className='mt-6px'>
+                                <MessageTokenUsage tokenUsage={msg.tokenUsage} />
+                              </div>
+                            )}
+                          </>
                         )}
                         {msg.createdEntities && msg.createdEntities.length > 0 && (
                           <div className='mt-10px flex flex-wrap gap-6px'>
@@ -3349,10 +3784,23 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         </div>
 
         {/* Send Box */}
-        <div className={teamChatStyles.composer}>
-          <div className='max-w-860px mx-auto flex flex-col gap-8px'>
+        <div className={projectWelcome ? teamChatStyles.projectWelcome : teamChatStyles.composer}>
+          <div className='w-full max-w-860px mx-auto flex flex-col gap-8px'>
+            {projectWelcome && (
+              <>
+                <div className='text-2xl font-semibold text-t-primary text-center'>
+                  {t('conversation.welcome.title')}
+                </div>
+                <AssistantSelectionArea
+                  assistants={presetAssistants}
+                  selectedAssistantId={selectedAssistantId ?? defaultAssistant?.id}
+                  localeKey={resolveLocaleKey(i18n.language)}
+                  onSelectAssistant={selectCli}
+                />
+              </>
+            )}
             {/* Show a "Connect a model" prompt if no model is configured */}
-            {!currentAgentModel && (
+            {!currentAgentModel && !selectedAssistantId && (
               <div className='flex items-center gap-10px px-14px py-8px rounded-10px bg-warning-light-1 border border-warning/30 text-sm text-t-primary'>
                 <span className='flex-1'>
                   {t('team.organization.noModelConfigured', {
@@ -3369,6 +3817,22 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 </Button>
               </div>
             )}
+            <ContextUsageIndicator
+              key={activeConversation?.id ?? 'org-draft'}
+              tokenUsage={activeTurn?.tokenUsage ?? activeConversation?.tokenUsage ?? null}
+              cumulativeUsage={activeConversation?.cumulativeTokenUsage ?? null}
+              turnsUsage={activeConversation?.turnsTokenUsage}
+              context_limit={activeTurn?.contextLimit ?? activeConversation?.contextLimit ?? 0}
+              modelName={composerModel?.modelName || composerModel?.modelId}
+              providerName={selectedAssistantId ? getCliLabel(selectedAssistantId) : currentTargetAgent.name}
+              tokensSaved={orgLedgerTokensSaved > 0 ? orgLedgerTokensSaved : undefined}
+              onCompact={
+                activeConversation && activeConversation.messages.length >= 2
+                  ? () => void handleSendMessage('/compact')
+                  : undefined
+              }
+              compactDisabled={showWorking}
+            />
             <div className={teamChatStyles.inputRow}>
               <OrgChatAttachments
                 workspacePath={activeWorkspacePath}
@@ -3376,21 +3840,42 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 onRemove={attachments.remove}
                 isPasting={attachments.isPasting}
               />
-              <Input.TextArea
-                {...attachments.paste}
-                {...compositionHandlers}
-                rows={2}
-                value={inputPrompt}
-                onChange={handleInputChange}
-                onKeyDown={handleKeyDown}
-                placeholder={placeholderText}
-                className={teamChatStyles.composerInput}
-                autoFocus
-              />
+              <div className='relative'>
+                {orgSlashController.isOpen && (
+                  <div className='absolute bottom-full left-0 right-0 mb-6px z-50'>
+                    <SlashCommandMenu
+                      title={t('common.commandPalette.slashCommands.title', { defaultValue: 'Slash Commands' })}
+                      hint={t('common.commandPalette.shortcuts.slashCommandsDescription', {
+                        defaultValue: 'Type to filter commands',
+                      })}
+                      items={orgSlashMenuItems}
+                      activeIndex={orgSlashController.activeIndex}
+                      emptyText={t('common.noData', { defaultValue: 'No matching commands' })}
+                      onHoverItem={orgSlashController.setActiveIndex}
+                      onSelectItem={(item) => {
+                        const idx = orgSlashMenuItems.findIndex((i) => i.key === item.key);
+                        if (idx >= 0) orgSlashController.onSelectByIndex(idx);
+                      }}
+                    />
+                  </div>
+                )}
+                <Input.TextArea
+                  {...attachments.paste}
+                  {...compositionHandlers}
+                  rows={2}
+                  value={inputPrompt}
+                  onChange={handleInputChange}
+                  onKeyDown={handleKeyDown}
+                  placeholder={placeholderText}
+                  className={teamChatStyles.composerInput}
+                  autoFocus
+                />
+              </div>
 
               <div className={teamChatStyles.composerToolbar}>
                 <div className='flex items-center gap-6px flex-wrap min-w-0'>
-                  {supportsCliSwitch && renderCliSelector()}
+                  {isCeoChat && <SendBoxTokenEstimator {...ceoUsageProps} draftText={inputPrompt} />}
+                  {supportsCliSwitch && (!projectWelcome || !presetAssistants.length) && renderCliSelector()}
                   <OrgModelSelector
                     currentModel={composerModel}
                     runtimeModels={cliModelOptions}
@@ -3574,6 +4059,18 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 </div>
               </div>
             </div>
+            {projectWelcome && activeProject && (
+              <Button
+                type='text'
+                className='self-start max-w-full'
+                icon={<FolderClose />}
+                onClick={handleOpenWorkspaceFolder}
+              >
+                <span className='truncate' title={activeWorkspacePath ?? undefined}>
+                  {t('guid.workspace.workInProject')} · {activeProject.name}
+                </span>
+              </Button>
+            )}
           </div>
         </div>
 
@@ -3630,9 +4127,11 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
               if (parallelLaunchTarget === 'project' && activeProject) {
                 const projectHead =
+                  assignedProjectTeam(activeProject, dept)?.teamLeadAgent ||
                   (activeProject.memberIds?.[0]
                     ? (members ?? []).find((m) => m.id === activeProject.memberIds?.[0])
-                    : undefined) || dept?.departmentCeoAgent;
+                    : undefined) ||
+                  dept?.departmentCeoAgent;
                 const leaderId = projectHead?.id || `leader-${activeProject.id}`;
                 const leaderName =
                   projectHead && projectHead.id !== dept?.departmentCeoAgent?.id
@@ -3736,23 +4235,34 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               }
               return items;
             })()}
+            cliDefaults={parallelLaunchTarget === 'project' ? activeProject?.cliDefaults : activeDept?.cliDefaults}
             initialCliAssistantId={selectedAssistantId}
             hasExistingBackendTeam={Boolean(
               parallelLaunchTarget === 'project' ? activeProject?.backendTeamId : activeDept?.backendTeamId
             )}
             onCancel={() => setParallelLaunchTarget(null)}
+            onSave={async (settings) => {
+              const project = parallelLaunchTarget === 'project' ? activeProject : undefined;
+              const department = parallelLaunchTarget === 'department' ? activeDept : undefined;
+              if (project) await saveTeamCliDefaults('project', project.id, settings);
+              else if (department) await saveTeamCliDefaults('department', department.id, settings);
+              else throw new Error(t('common.saveFailed'));
+            }}
             onConfirm={async ({ cliOverrides, startFresh, assignments }) => {
               try {
                 for (const item of assignments) {
+                  const nextModel = item.model ? { modelId: item.model } : undefined;
                   if (item.teamId) {
                     updateTeamMember(item.teamId, item.id, {
                       linkedAssistantId: item.assistantId,
                       assistant_backend: item.backend,
+                      ...(nextModel ? { model: nextModel } : {}),
                     });
                   }
                   updateMember(item.id, {
                     linkedAssistantId: item.assistantId,
                     assistant_backend: item.backend,
+                    ...(nextModel ? { model: nextModel } : {}),
                   });
                   if (item.isLeader && activeDept && activeDept.departmentCeoAgent.id === item.id) {
                     await updateDepartment(activeDept.id, {
@@ -3760,6 +4270,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         ...activeDept.departmentCeoAgent,
                         linkedAssistantId: item.assistantId,
                         assistant_backend: item.backend,
+                        ...(nextModel ? { model: nextModel } : {}),
                       },
                     });
                   }

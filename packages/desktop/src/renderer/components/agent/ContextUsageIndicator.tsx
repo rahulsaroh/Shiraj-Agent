@@ -4,12 +4,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Button } from '@arco-design/web-react';
+import { Button, Tooltip } from '@arco-design/web-react';
 import { Down, Up } from '@icon-park/react';
 import React, { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TokenUsageCost, TokenUsageData } from '@/common/config/storage';
-import { sumTokenUsages } from '@/common/chat/tokenUsage';
+import { extractTokenMetrics, isContextOnlyUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
+import { estimateUsageCost } from '@/common/costs';
 import { formatCurrency, formatNumber } from '@/renderer/services/i18n/format';
 import { useConfig } from '@/renderer/hooks/config/useConfig';
 
@@ -20,6 +21,9 @@ type ContextUsageIndicatorProps = {
   turnsUsage?: Record<string, TokenUsageData>;
   modelName?: string;
   providerName?: string;
+  tokensSaved?: number;
+  onCompact?: () => void;
+  compactDisabled?: boolean;
   className?: string;
 };
 
@@ -34,6 +38,9 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
   turnsUsage,
   modelName,
   providerName,
+  tokensSaved,
+  onCompact,
+  compactDisabled = false,
   className = '',
 }) => {
   const { t, i18n } = useTranslation();
@@ -46,30 +53,51 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
   const history = useMemo(
     () =>
       Object.entries(turnsUsage ?? {}).flatMap(([id, turn]): Array<[string, TokenUsageData]> => {
-        if (!validCount(turn.total_tokens)) return [];
+        if (!validCount(turn.total_tokens) || isContextOnlyUsage(turn)) return [];
         if (turn.context_tokens === undefined) return [[id, turn]];
         const input = turn.breakdown?.input_tokens;
         const output = turn.breakdown?.output_tokens;
-        return validCount(input) && validCount(output) ? [[id, { ...turn, total_tokens: input + output }]] : [];
+        if (!validCount(input) || !validCount(output)) return [];
+        const metrics = extractTokenMetrics(turn);
+        return [[id, { ...turn, total_tokens: input + output + metrics.cache + metrics.thought }]];
       }),
     [turnsUsage]
   );
   const recordedUsage = useMemo(() => (history.length ? sumTokenUsages(Object.fromEntries(history)) : null), [history]);
   const recentHistory = history.slice(-24);
   const maxTokens = Math.max(1, ...recentHistory.map(([, usage]) => usage.total_tokens));
-  const contextOnly = Boolean(
-    tokenUsage?.context_tokens !== undefined && history.length === 0 && Object.keys(turnsUsage ?? {}).length > 0
+  const hasReportedBreakdown = (value: TokenUsageData | null | undefined): boolean =>
+    Boolean(value?.breakdown && Object.values(value.breakdown).some((count) => typeof count === 'number' && count > 0));
+  const contextOnly = Boolean(isContextOnlyUsage(tokenUsage) && history.length === 0);
+  const preferExactCumulative = Boolean(
+    !contextOnly &&
+    cumulativeUsage &&
+    !cumulativeUsage.estimated &&
+    !isContextOnlyUsage(cumulativeUsage) &&
+    hasReportedBreakdown(cumulativeUsage) &&
+    cumulativeUsage.total_tokens > 0 &&
+    (!recordedUsage || recordedUsage.estimated || cumulativeUsage.total_tokens > recordedUsage.total_tokens)
   );
-  const usage = recordedUsage ?? (contextOnly ? tokenUsage : (cumulativeUsage ?? tokenUsage));
+  const usage = preferExactCumulative
+    ? cumulativeUsage
+    : (recordedUsage ?? (contextOnly ? tokenUsage : (cumulativeUsage ?? tokenUsage)));
   if (showChatTokenUsage === false || !usage) return null;
 
-  const breakdown = usage.breakdown;
-  // Session cost is a running provider snapshot, not the sum of those snapshots.
-  const cost = tokenUsage?.cost;
-  const contextTokens = tokenUsage?.context_tokens;
+  const breakdown = contextOnly ? undefined : usage.breakdown;
+  // Session cost: prefer latest provider-reported snapshot (including explicit $0.00); otherwise estimate from model pricing.
+  const reportedCost = tokenUsage?.cost ?? usage.cost;
+  const hasReportedCost = Boolean(reportedCost && validCount(reportedCost.amount));
+  const estimatedCost = hasReportedCost ? null : estimateUsageCost(modelName, usage);
+  const cost = hasReportedCost
+    ? reportedCost
+    : estimatedCost
+      ? { amount: estimatedCost.amount, currency: estimatedCost.currency }
+      : undefined;
+  const isCostEstimated = !hasReportedCost && Boolean(estimatedCost?.estimated);
+  const contextTokens = tokenUsage?.context_tokens ?? cumulativeUsage?.context_tokens;
   const hasContext = validCount(contextTokens) && Number.isFinite(context_limit) && context_limit > 0;
   const percentage = hasContext ? (contextTokens / context_limit) * 100 : 0;
-  const estimated = usage.estimated || history.some(([, turn]) => turn.estimated);
+  const estimated = preferExactCumulative ? false : usage.estimated || history.some(([, turn]) => turn.estimated);
   const rows = [
     [t('conversation.contextUsage.input'), breakdown?.input_tokens],
     [t('conversation.contextUsage.output'), breakdown?.output_tokens],
@@ -116,18 +144,38 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
                 {t('conversation.contextUsage.contextWindow')} {formatPercentage(percentage, locale)}
               </span>
             )}
+            {validCount(tokensSaved) && tokensSaved > 0 && (
+              <span data-testid='context-usage-tokens-saved' className='text-success font-medium'>
+                {t('conversation.contextUsage.saved', { tokens: formatTokenCount(tokensSaved, locale) })}
+              </span>
+            )}
           </div>
           {estimated && <div className='text-t-secondary mt-3px'>{t('conversation.contextUsage.estimatedNotice')}</div>}
         </div>
-        <Button
-          type='text'
-          size='small'
-          aria-label={t('conversation.contextUsage.usageDetails')}
-          aria-expanded={expanded}
-          aria-controls={detailsId}
-          icon={expanded ? <Up aria-hidden /> : <Down aria-hidden />}
-          onClick={() => setExpanded((value) => !value)}
-        />
+        <div className='flex items-center gap-4px shrink-0'>
+          {onCompact && (
+            <Tooltip content={t('conversation.contextUsage.compactTooltip')}>
+              <Button
+                type='text'
+                size='mini'
+                disabled={compactDisabled}
+                data-testid='context-usage-compact-btn'
+                onClick={onCompact}
+              >
+                {t('conversation.contextUsage.compact')}
+              </Button>
+            </Tooltip>
+          )}
+          <Button
+            type='text'
+            size='small'
+            aria-label={t('conversation.contextUsage.usageDetails')}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            icon={expanded ? <Up aria-hidden /> : <Down aria-hidden />}
+            onClick={() => setExpanded((value) => !value)}
+          />
+        </div>
       </div>
       <div id={detailsId} hidden={!expanded} className='px-12px pb-12px max-h-320px overflow-y-auto'>
         <div className='border-t border-t-solid border-b-base pt-8px flex flex-col gap-8px'>
@@ -140,7 +188,13 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
             </div>
             <div className='text-t-secondary'>
               {t('conversation.contextUsage.recordedTurns', { count: history.length })}
-              {cost && validCount(cost.amount) && <span> · {formatCostAmount(cost, locale)}</span>}
+              {cost && validCount(cost.amount) && (
+                <span>
+                  {' '}
+                  · {isCostEstimated ? '≈ ' : ''}
+                  {formatCostAmount(cost, locale)}
+                </span>
+              )}
             </div>
           </div>
           {recentHistory.length > 0 && (
@@ -179,7 +233,7 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
             <dt>{t('conversation.contextUsage.sessionCost')}</dt>
             <dd className='m-0 text-end text-t-primary'>
               {cost && validCount(cost.amount)
-                ? formatCostAmount(cost, locale)
+                ? `${isCostEstimated ? '≈ ' : ''}${formatCostAmount(cost, locale)}`
                 : t('conversation.contextUsage.notReported')}
             </dd>
           </dl>

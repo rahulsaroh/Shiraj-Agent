@@ -2,6 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import os from 'node:os';
 import path from 'node:path';
 import { createInMemoryTestDb } from '../unit/pipeline/testDbHelper';
+
+vi.mock('@/process/services/database/drivers/BetterSqlite3Driver', async () => {
+  const { createInMemoryTestDb: createDb } = await import('../unit/pipeline/testDbHelper');
+  const TestDriver = function () {
+    return createDb();
+  } as unknown as typeof import('@/process/services/database/drivers/BetterSqlite3Driver').BetterSqlite3Driver;
+  return { BetterSqlite3Driver: TestDriver };
+});
+
 import { OrgProjectMigrationService, OrgMigrationOrchestrator } from '@process/services/org/orgTeamPermanenceService';
 import { OrgFolderBoundaryService } from '@process/services/org/orgFolderBoundaryService';
 import { orgStorageService } from '@process/services/org/orgStorageService';

@@ -6,6 +6,7 @@
 
 import type { SpeechToTextConfig } from '@/common/types/provider/speech';
 import type { Theme } from '@/common/theme/types';
+import type { TokenOptimizationSettings } from '@/common/costs/optimization';
 import { buildStorage } from '@/common/platform/storage';
 
 // 系统配置存储
@@ -94,6 +95,8 @@ export interface IConfigStorageRefer {
   // Desktop Pet: whether tool-call confirmations are routed to the pet's bubble
   // (true) or remain in the main chat window (false). Default true.
   'pet.confirmEnabled'?: boolean;
+  /** Centralized Token Optimization settings shared by Workplace and Organization. */
+  'tokenOptimization.settings'?: TokenOptimizationSettings;
 }
 
 /**

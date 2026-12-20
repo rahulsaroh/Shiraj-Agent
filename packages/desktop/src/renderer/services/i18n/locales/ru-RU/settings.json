@@ -424,6 +424,7 @@
   "customOpenAI": "Пользовательская (совместимая с OpenAI)",
   "platformCustom": "Пользовательская",
   "platformNewApi": "New API",
+  "platformNvidia": "NVIDIA NIM",
   "modelProtocol": "Протокол запроса",
   "modelProtocolTip": "Выберите формат API-запроса для этой модели. Шлюз new-api будет маршрутизировать к upstream с выбранным протоколом.",
   "configureModel": "Настроить модель",

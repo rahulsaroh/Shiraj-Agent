@@ -348,6 +348,9 @@ const Config: React.FC<PropsWithChildren> = ({ children }) => {
   );
 };
 
+const petAssistant = Boolean(window.electronAPI) && new URLSearchParams(window.location.search).get('pet') === 'jarvis';
+const PetAssistant = React.lazy(() => import('./pet/assistant/PetAssistant'));
+
 const Main = () => {
   const { ready } = useAuth();
   const [configReady, setConfigReady] = useState(false);
@@ -366,11 +369,19 @@ const Main = () => {
 
   useEffect(() => {
     if (!ready) return;
-    void repairAllCronJobTimeZonesOnce();
+    if (!petAssistant) void repairAllCronJobTimeZonesOnce();
   }, [ready]);
 
   if (!ready || !configReady) {
     return null;
+  }
+
+  if (petAssistant) {
+    return (
+      <React.Suspense fallback={<BackendStartingView />}>
+        <PetAssistant />
+      </React.Suspense>
+    );
   }
 
   return (

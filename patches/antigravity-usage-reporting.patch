@@ -1,0 +1,211 @@
+diff --git a/crates/aionui-ai-agent/src/session_agent.rs b/crates/aionui-ai-agent/src/session_agent.rs
+index d6d9d752..892c8d65 100644
+--- a/crates/aionui-ai-agent/src/session_agent.rs
++++ b/crates/aionui-ai-agent/src/session_agent.rs
+@@ -3746,7 +3746,7 @@ async fn persist_context_usage(
+     // The detail line must survive a reload too — the renderer reads `_meta` off
+     // the GET /usage snapshot exactly as it does off a live frame. Merged like
+     // `size`/`cost`: only replaced when the incoming turn actually reported one.
+-    if !breakdown.is_empty() {
++    if *input_tokens > 0 || *output_tokens > 0 || !breakdown.is_empty() {
+         usage.insert(
+             "_meta".into(),
+             serde_json::json!({
+@@ -4523,7 +4523,7 @@ fn translate_event(event: SessionEvent, conversation_id: &str, terminal_result_s
+             // useAcpMessage.ts `BREAKDOWN_KEYS`) and drops the line when none are
+             // present — so a backend that reports nothing simply has no line,
+             // rather than a row of zeros.
+-            if !breakdown.is_empty() {
++            if input_tokens > 0 || output_tokens > 0 || !breakdown.is_empty() {
+                 usage["_meta"] = serde_json::json!({
+                     "input_tokens": input_tokens,
+                     "output_tokens": output_tokens,
+diff --git a/crates/aionui-conversation/src/service.rs b/crates/aionui-conversation/src/service.rs
+index 601850df..49e87fe8 100644
+--- a/crates/aionui-conversation/src/service.rs
++++ b/crates/aionui-conversation/src/service.rs
+@@ -4544,6 +4544,25 @@ impl ConversationService {
+             .map_err(ConversationError::from)?
+             .config_options;
+ 
++        // A resumed ACP agent can report a different model from stale conversation metadata.
++        // Reconcile only a model explicitly reported in this conversation's model catalog.
++        if matches!(row.r#type.as_str(), "acp" | "antigravity")
++            && let Some(model) = config_options.iter()
++                .find(|option| option.category.as_deref() == Some("model") || option.id == "model")
++                .and_then(|option| {
++                    option.current_value.as_deref().filter(|value| {
++                        option.options.iter().any(|choice| choice.value == *value)
++                    })
++                })
++        {
++            let extra: serde_json::Value = serde_json::from_str(&row.extra).unwrap_or_default();
++            if extra.get("current_model_id").and_then(serde_json::Value::as_str) != Some(model) {
++                if let Err(err) = self.persist_confirmed_model(user_id, conversation_id, model).await {
++                    warn!(conversation_id, error = %ErrorChain(&err), "Failed to reconcile observed runtime model");
++                }
++            }
++        }
++
+         Ok(EnsureConversationRuntimeResponse {
+             recovered,
+             config_options,
+diff --git a/crates/aionui-conversation/src/service_ops.rs b/crates/aionui-conversation/src/service_ops.rs
+index ddf0e650..a3045cea 100644
+--- a/crates/aionui-conversation/src/service_ops.rs
++++ b/crates/aionui-conversation/src/service_ops.rs
+@@ -229,10 +229,12 @@ impl ConversationService {
+                 _ => None,
+             };
+             if let Some(updates) = updates {
+-                if let Err(err) = self
+-                    .persist_runtime_assistant_snapshot(user_id, conversation_id, updates)
+-                    .await
+-                {
++                let persisted = if category == "model" && response.confirmation == ConfigOptionConfirmation::Observed {
++                    self.persist_confirmed_model(user_id, conversation_id, &req.value).await
++                } else {
++                    self.persist_runtime_assistant_snapshot(user_id, conversation_id, updates).await
++                };
++                if let Err(err) = persisted {
+                     warn!(
+                         conversation_id,
+                         option_id,
+diff --git a/crates/aionui-conversation/src/service_test.rs b/crates/aionui-conversation/src/service_test.rs
+index c6018caf..234ce8ee 100644
+--- a/crates/aionui-conversation/src/service_test.rs
++++ b/crates/aionui-conversation/src/service_test.rs
+@@ -5222,6 +5222,9 @@ async fn set_config_option_persists_runtime_model_into_assistant_preference_when
+     assert_eq!(pref_after_model.last_permission_value.as_deref(), Some("legacy-mode"));
+     let snapshot_after_model = repo.get_assistant_snapshot("user_1", &conv.id).await.unwrap().unwrap();
+     assert_eq!(snapshot_after_model.resolved_model_id.as_deref(), Some("gpt-5.5"));
++    let saved = repo.get("user_1", &conv.id).await.unwrap().unwrap();
++    let extra: serde_json::Value = serde_json::from_str(&saved.extra).unwrap();
++    assert_eq!(extra["current_model_id"], json!("gpt-5.5"));
+ 
+     svc.set_config_option(
+         "user_1",
+diff --git a/crates/aionui-session/src/backend/acp_conn.rs b/crates/aionui-session/src/backend/acp_conn.rs
+index 237a77f6..98e8eb73 100644
+--- a/crates/aionui-session/src/backend/acp_conn.rs
++++ b/crates/aionui-session/src/backend/acp_conn.rs
+@@ -2009,9 +2009,10 @@ async fn map_update(
+             //    cost:{amount, currency}}. cost was previously DROPPED (hardcoded None)
+             //    + the per-direction split ignored. cost_usd is consumed downstream
+             //    (turn_finalizer). Read whichever fields are present.
+-            let input = update.get("inputTokens").and_then(Value::as_u64).unwrap_or(0);
+-            let output = update.get("outputTokens").and_then(Value::as_u64).unwrap_or(0);
+-            let total = update
++            // Antigravity sends the actual per-turn counters under vendor metadata.
++            let counters = update.pointer("/_meta/antigravity/turnUsage").unwrap_or(update);
++            let (input, output, breakdown) = acp_usage_counters(counters);
++            let total = counters
+                 .get("totalTokens")
+                 .and_then(Value::as_u64)
+                 .or_else(|| update.get("used").and_then(Value::as_u64))
+@@ -2022,12 +2023,8 @@ async fn map_update(
+                 output_tokens: output,
+                 total_tokens: total,
+                 cost_usd,
+-                // ACP spells the context window `size` (the UsageUpdate shape the
+-                // frontend indicator reads back as its denominator).
+                 context_window: update.get("size").and_then(Value::as_u64),
+-                // ACP's UsageUpdate carries no per-turn split, so the detail
+-                // line stays empty and the renderer omits it.
+-                breakdown: crate::event::UsageBreakdown::default(),
++                breakdown,
+             }]
+         }
+         "current_mode_update" => {
+@@ -2199,6 +2196,26 @@ fn map_plan_priority(s: Option<&str>) -> Option<crate::event::PlanPriority> {
+     }
+ }
+ 
++fn acp_usage_counters(usage: &Value) -> (u64, u64, crate::event::UsageBreakdown) {
++    let input = usage.get("inputTokens").and_then(Value::as_u64).unwrap_or(0);
++    let output = usage.get("outputTokens").and_then(Value::as_u64).unwrap_or(0);
++    let breakdown = crate::event::UsageBreakdown {
++        cached_read_tokens: usage.get("cachedReadTokens").and_then(Value::as_u64).unwrap_or(0),
++        cached_write_tokens: usage.get("cachedWriteTokens").and_then(Value::as_u64).unwrap_or(0),
++        thought_tokens: usage.get("thoughtTokens").and_then(Value::as_u64).unwrap_or(0),
++    };
++    // ACP usage totals may include cache and thought tokens in the directional
++    // totals (confirmed on Antigravity). Keep the billing buckets disjoint.
++    if usage.get("totalTokens").and_then(Value::as_u64) == Some(input.saturating_add(output)) {
++        return (
++            input.saturating_sub(breakdown.cached_read_tokens).saturating_sub(breakdown.cached_write_tokens),
++            output.saturating_sub(breakdown.thought_tokens),
++            breakdown,
++        );
++    }
++    (input, output, breakdown)
++}
++
+ /// Synthesize the terminal `TurnResult` from a `session/prompt` RESPONSE. This is
+ /// the ACP-specific terminal: the response's `stopReason` (success/limit/refusal/
+ /// cancelled) IS the turn outcome — there is no `turn/completed` notification.
+@@ -2215,8 +2232,7 @@ fn map_plan_priority(s: Option<&str>) -> Option<crate::event::PlanPriority> {
+ /// which lacks the per-direction split. None when no usage present or all-zero.
+ fn parse_acp_result_usage(frame: &Value) -> Option<SessionEvent> {
+     let usage = frame.get("result")?.get("usage")?;
+-    let input = usage.get("inputTokens").and_then(Value::as_u64).unwrap_or(0);
+-    let output = usage.get("outputTokens").and_then(Value::as_u64).unwrap_or(0);
++    let (input, output, breakdown) = acp_usage_counters(usage);
+     let total = usage
+         .get("totalTokens")
+         .and_then(Value::as_u64)
+@@ -2232,8 +2248,7 @@ fn parse_acp_result_usage(frame: &Value) -> Option<SessionEvent> {
+         cost_usd,
+         // ACP spells the context window `size` (see the notification path above).
+         context_window: usage.get("size").and_then(Value::as_u64),
+-        // ACP's end-of-turn usage carries no per-turn split either.
+-        breakdown: crate::event::UsageBreakdown::default(),
++        breakdown,
+     })
+ }
+ 
+@@ -4089,6 +4104,44 @@ mod tests {
+         }
+     }
+ 
++    #[tokio::test]
++    async fn antigravity_usage_update_retains_turn_counters() {
++        let current_model = Arc::new(Mutex::new(None));
++        let discovered = Arc::new(std::sync::Mutex::new(Discovered::default()));
++        let params = serde_json::json!({"update": {
++            "sessionUpdate": "usage_update", "used": 13588, "size": 1048576,
++            "_meta": {"antigravity": {"turnUsage": {
++                "inputTokens": 13567, "outputTokens": 21, "cachedReadTokens": 0,
++                "cachedWriteTokens": 0, "thoughtTokens": 19, "totalTokens": 13588
++            }}}
++        }});
++        let events = map_update(&params, &current_model, &discovered).await;
++        match events.first() {
++            Some(SessionEvent::UsageDelta { input_tokens, output_tokens, total_tokens, breakdown, context_window, .. }) => {
++                assert_eq!((*input_tokens, *output_tokens, *total_tokens), (13567, 2, 13588));
++                assert_eq!(breakdown.thought_tokens, 19);
++                assert_eq!(*context_window, Some(1048576));
++            }
++            other => panic!("expected UsageDelta, got {other:?}"),
++        }
++    }
++
++    #[test]
++    fn antigravity_terminal_usage_does_not_double_bill_cached_or_thought_tokens() {
++        let frame = serde_json::json!({"result": {"usage": {
++            "inputTokens": 13567, "outputTokens": 21, "cachedReadTokens": 12000,
++            "cachedWriteTokens": 0, "thoughtTokens": 19, "totalTokens": 13588
++        }}});
++        match parse_acp_result_usage(&frame) {
++            Some(SessionEvent::UsageDelta { input_tokens, output_tokens, total_tokens, breakdown, .. }) => {
++                assert_eq!((input_tokens, output_tokens, total_tokens), (1567, 2, 13588));
++                assert_eq!(breakdown.cached_read_tokens, 12000);
++                assert_eq!(breakdown.thought_tokens, 19);
++            }
++            other => panic!("expected UsageDelta, got {other:?}"),
++        }
++    }
++
+     /// The terminal session/prompt RESPONSE's result.usage → a UsageDelta (the
+     /// per-direction split that the streaming usage_update lacks). Was dropped.
+     #[test]

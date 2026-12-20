@@ -12,6 +12,7 @@
  * model/tool execution, approvals, budgets and run recovery.
  */
 
+import type { TokenUsageData } from '@/common/config/storage';
 import type { ChatFileRef } from '@/common/types/chatFile';
 import { chatFileRefPath } from '@/common/types/chatFile';
 import { hasRunningToolMessages, normalizeToolMessages } from '@/common/chat/normalizeToolCall';
@@ -20,6 +21,11 @@ import { composeMessage, transformMessage } from '@/common/chat/chatLib';
 import { createAsyncEventQueue } from '@/common/utils';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
 import { org } from '@/common/adapter/ipcBridge';
+import {
+  getTokenOptimizationSettings,
+  microcompactHistoryToolSummaries,
+  recordOptimizationEvent,
+} from '@/common/costs/optimization';
 import i18n from '@/renderer/services/i18n';
 import type {
   OrgAgentMember,
@@ -42,6 +48,7 @@ export type AgentTurnEventType =
   | 'text-delta'
   | 'step'
   | 'tool-activity'
+  | 'usage'
   | 'created-entities'
   | 'approval-request'
   | 'error'
@@ -56,6 +63,9 @@ export interface AgentTurnEvent {
     step?: { from: string; to: string; message: string };
     toolMessages?: ToolMessage[];
     durationMs?: number;
+    tokenUsage?: TokenUsageData;
+    contextLimit?: number;
+    tokensSaved?: number;
     createdEntities?: {
       departments?: import('@/types/organization').OrgDepartmentNode[];
       teams?: Array<{ departmentId: string; team: import('@/types/organization').OrgTeamNode }>;
@@ -291,15 +301,72 @@ export function excerptHistoryMessage(content: string, limit = HISTORY_MESSAGE_L
 export function buildHistoryFallback(
   messages: OrgConversationMessage[],
   agentName: string,
-  currentMessageId?: string
+  currentMessageId?: string,
+  conversationId?: string
 ): string {
-  return messages
+  // If the thread was compacted, start replay from the most recent compaction
+  // summary so older pre-compaction turns are not re-sent to the model.
+  let compactionStartIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].isCompactionSummary && messages[i].content?.trim()) {
+      compactionStartIndex = i;
+      break;
+    }
+  }
+  const sourceMessages = compactionStartIndex >= 0 ? messages.slice(compactionStartIndex) : messages;
+  const filtered = sourceMessages
     .filter((message, index, all) => {
       const isCurrent = currentMessageId ? message.id === currentMessageId : index === all.length - 1;
       return !isCurrent && ['user', 'assistant', 'ceo'].includes(message.role) && Boolean(message.content?.trim());
     })
-    .slice(-30)
-    .map((message) => `${message.role === 'user' ? 'User' : agentName}: ${excerptHistoryMessage(message.content)}`)
+    .slice(-30);
+
+  const optSettings = getTokenOptimizationSettings();
+  let toolSummaryMap: Map<string, string> | null = null;
+  if (optSettings.enabled && optSettings.microcompactEnabled) {
+    const compactedTools = microcompactHistoryToolSummaries(
+      filtered.map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        isCompactionSummary: m.isCompactionSummary,
+        toolMessages: normalizeToolMessages(m.toolMessages ?? []).map((tm) => ({
+          id: tm.key,
+          name: tm.name,
+          status: tm.status,
+          output: tm.output,
+        })),
+      })),
+      {
+        keepRecentToolResults: optSettings.keepRecentToolResults,
+        protectRecentErrors: optSettings.protectRecentErrors,
+      }
+    );
+    if (compactedTools.clearedCount > 0 && compactedTools.estimatedTokensSaved > 0) {
+      toolSummaryMap = compactedTools.summaryByMessageId;
+      recordOptimizationEvent({
+        scope: 'organization',
+        strategy: 'microcompact',
+        conversationId,
+        originalChars: compactedTools.originalChars,
+        optimizedChars: compactedTools.optimizedChars,
+        estimatedTokensSaved: compactedTools.estimatedTokensSaved,
+        detail: `Cleared ${compactedTools.clearedCount} outdated tool result(s)`,
+      });
+    }
+  }
+
+  return filtered
+    .map((message) => {
+      if (message.isCompactionSummary) {
+        return `[Compacted conversation summary]\n${excerptHistoryMessage(message.content, 4_000)}`;
+      }
+      const toolExcerpt = toolSummaryMap?.get(message.id);
+      const body = toolExcerpt
+        ? `${excerptHistoryMessage(message.content)}\n${excerptHistoryMessage(toolExcerpt, 1_200)}`
+        : excerptHistoryMessage(message.content);
+      return `${message.role === 'user' ? 'User' : agentName}: ${body}`;
+    })
     .join('\n\n')
     .slice(-24_000);
 }
@@ -364,6 +431,17 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
           publishActivity(i18n.t('team.organization.directiveHandingOff', { target: activity.target }));
         }
         break;
+      case 'usage':
+        if (activity.tokenUsage && typeof activity.tokenUsage === 'object') {
+          queue.push({
+            type: 'usage',
+            data: {
+              tokenUsage: activity.tokenUsage as TokenUsageData,
+              ...(typeof activity.contextLimit === 'number' ? { contextLimit: activity.contextLimit } : {}),
+            },
+          });
+        }
+        break;
     }
   });
 
@@ -385,9 +463,15 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
 
       // Prior local history is only needed when there is no reused backend
       // conversation (the backend then owns continuity). Main builds the
-      // directory/handbook/knowledge context itself from SQLite.
-      const historyFallback = buildHistoryFallback(conversation?.messages ?? [], agent.name, options.userMessageId);
-      const promptBlocks = [
+      // directory/handbook/knowledge context itself from SQLite and deduplicates
+      // unchanged sessionContext blocks on warm conversations.
+      const historyFallback = buildHistoryFallback(
+        conversation?.messages ?? [],
+        agent.name,
+        options.userMessageId,
+        conversation?.id
+      );
+      const sessionContextBlocks = [
         systemContext,
         conversation?.mode === 'organization'
           ? 'Organization staffing uses existing teammates assigned directly to projects. Use list_org to resolve people and projects, assign_member to staff a project, and assign_task to delegate.'
@@ -395,8 +479,8 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
         isCeo
           ? 'For department relocation use move_department, for consolidating departments use merge_departments, and for moving existing projects or teams between departments use transfer_project or transfer_team. If the user asks to resume a department move, call move_department with resume: true. If the user\'s message is a short reply ("yes", "1", "2", "flip 2", "do it", "continue"), first resolve it against the options or commands you offered in your most recent message. Execute that action. Only ask a clarifying question if your last message offered nothing matching. The desktop resumes its saved move and any unfinished workspace updates.'
           : '',
-        effectiveUserText,
       ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
+      const sessionContext = sessionContextBlocks.join('\n\n') || undefined;
 
       const fromNodeId =
         isCeo || target.type === 'ceo'
@@ -429,7 +513,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
         : await org.runDirective({
             fromNodeId,
             toNodeId: target.id,
-            directive: promptBlocks.join('\n\n'),
+            directive: effectiveUserText,
             depth: 0,
             projectId,
             departmentId,
@@ -450,6 +534,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
                 }))
               : undefined,
             systemPrompt: buildRoleSystemPrompt(options),
+            sessionContext,
             historyFallback: historyFallback || undefined,
             idempotencyKey,
           });
@@ -481,6 +566,9 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
           finalSynthesis: runResult.summary,
           backendConversationId: runResult.conversationId,
           durationMs: Date.now() - startedAt,
+          ...(runResult.tokenUsage ? { tokenUsage: runResult.tokenUsage } : {}),
+          ...(runResult.contextLimit !== undefined ? { contextLimit: runResult.contextLimit } : {}),
+          ...(runResult.tokensSaved ? { tokensSaved: runResult.tokensSaved } : {}),
         },
       });
     } catch (err) {

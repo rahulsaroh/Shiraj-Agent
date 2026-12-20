@@ -13,6 +13,7 @@ import { consumeCommandApprovalToken, consumeFileApprovalToken } from './orgAppr
 import { recordShellExecution } from './orgTelemetry';
 import { scanFolderCompact, type ScanFolderResult, type ScanFolderOptions } from './scanFolder';
 import { trackCommand, untrackCommand } from './orgRunningCommands';
+import { mainTokenOptimizer } from '@process/backend/tokenOptimization';
 
 export interface FolderScanEntry {
   name: string;
@@ -625,9 +626,13 @@ export class OrgFolderTools {
     // Maximum timeout capped at 5 minutes
     const MAX_TIMEOUT_MS = 5 * 60 * 1000;
     const timeout = Math.min(Math.max(1000, options?.timeoutMs ?? 60000), MAX_TIMEOUT_MS);
+    const rtkRewrite = await mainTokenOptimizer.prepareShellCommand(command);
+    const effectiveCommand = rtkRewrite.command;
     const isWin = process.platform === 'win32';
     const shellExe = isWin ? 'powershell.exe' : '/bin/sh';
-    const shellArgs = isWin ? ['-NoProfile', '-NonInteractive', '-Command', command] : ['-c', command];
+    const shellArgs = isWin
+      ? ['-NoProfile', '-NonInteractive', '-Command', effectiveCommand]
+      : ['-c', effectiveCommand];
 
     const minimalEnv = getMinimalEnv(cwd);
     const MAX_OUTPUT_BYTES = 1024 * 1024; // 1 MB cap
@@ -716,10 +721,20 @@ export class OrgFolderTools {
 
         untrackCommand(commandId);
 
-        resolve({
-          exitCode,
+        const optimized = mainTokenOptimizer.optimizeShellOutput({
           stdout,
           stderr,
+          exitCode,
+          command,
+          rtkRewritten: rtkRewrite.rewritten,
+          scope: 'organization',
+          runId: options?.projectId,
+        });
+
+        resolve({
+          exitCode,
+          stdout: optimized.stdout,
+          stderr: optimized.stderr,
           timedOut,
         });
       });

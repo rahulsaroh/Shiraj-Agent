@@ -30,12 +30,14 @@ const mockTranslate = (key: string, opts?: Record<string, unknown>): string => {
 vi.mock('@/renderer/services/i18n', () => ({
   default: {
     t: mockTranslate,
+    i18n: { language: 'en-US' },
   },
 }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: mockTranslate,
+    i18n: { language: 'en-US' },
   }),
 }));
 

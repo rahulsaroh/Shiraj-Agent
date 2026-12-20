@@ -7,7 +7,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('petHitAPI', {
-  dragStart: () => ipcRenderer.send('pet:drag-start'),
+  dragStart: (x: number, y: number) => ipcRenderer.send('pet:drag-start', x, y),
   dragEnd: () => ipcRenderer.send('pet:drag-end'),
   click: (data: { side: string; count: number }) => ipcRenderer.send('pet:click', data),
   contextMenu: () => ipcRenderer.send('pet:context-menu'),

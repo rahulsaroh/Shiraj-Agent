@@ -55,6 +55,37 @@ class GatewayServiceManager {
     return this.server;
   }
 
+  /**
+   * Resolve a requested gateway model or combo name (e.g. "Kilo" or "Account:model")
+   * to its actual upstream model ID for accurate pricing.
+   */
+  resolveModelForPricing(requestedModel: string): string | undefined {
+    const trimmed = requestedModel.trim();
+    if (!trimmed) return undefined;
+
+    // Prefer the most recent successful telemetry log for this requested model/combo
+    const recentLogs = this.store.getLogs(50, 0).logs;
+    const recentMatch = recentLogs.find(
+      (log) =>
+        log.status !== 'failed' &&
+        log.requestedModelOrCombo.toLowerCase() === trimmed.toLowerCase() &&
+        Boolean(log.resolvedModel)
+    );
+    if (recentMatch) {
+      return recentMatch.resolvedModel;
+    }
+
+    // Fall back to router target resolution (handles combos & "Account:model")
+    const { combo, targets } = this.router.resolveTargets(trimmed);
+    if (combo && targets.length > 0) {
+      return targets[0].model;
+    }
+    if (trimmed.includes(':') && targets.length > 0) {
+      return targets[0].model;
+    }
+    return undefined;
+  }
+
   getStatus(): GatewayStatus {
     const accounts = this.store.getAccounts();
     const combos = this.store.getCombos();

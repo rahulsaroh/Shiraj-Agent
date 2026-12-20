@@ -1318,5 +1318,32 @@
     "reopened": "Reopened",
     "reopenFailed": "Failed to reopen task",
     "selectReceiverAndMessage": "Select a target team"
+  },
+  "configModal": {
+    "openButtonTooltip": "Configure models & permissions for all teammates",
+    "title": "{{team}} — Models & Permissions",
+    "pendingChanges": "{{count}} teammate(s) modified",
+    "applyChanges": "Apply Changes",
+    "loadingOptions": "Loading teammate options...",
+    "noMembers": "No teammates found in this team.",
+    "bulkAssignTitle": "Bulk assign by CLI",
+    "allCompatibleClis": "All compatible CLIs ({{count}})",
+    "bulkModelPlaceholder": "Assign model to matching teammates...",
+    "bulkModePlaceholder": "Assign permission to matching teammates...",
+    "noBulkOptions": "No shared model or permission options available for the selected CLI.",
+    "bulkModelApplied": "Model staged for {{count}} teammates",
+    "bulkModeApplied": "Permission staged for {{count}} teammates",
+    "modified": "Modified",
+    "memberUnavailable": "Teammate is currently busy or starting",
+    "modeNotSupported": "Permission mode switching not available for this runtime",
+    "copyToSameCliTooltip": "Apply this model & permission to all {{cli}} teammates",
+    "copiedToSameCli": "Applied to {{count}} other {{cli}} teammates",
+    "alreadyMatchesSameCli": "All {{cli}} teammates already match this configuration",
+    "partialApplyError": "{{count}} teammate(s) could not be updated",
+    "applySuccess": "Updated {{count}} teammate(s)",
+    "applyFailed": "Failed to update team configuration",
+    "reset": "Reset",
+    "leaderRole": "Leader",
+    "teammateRole": "Teammate"
   }
 }

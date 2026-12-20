@@ -1,4 +1,6 @@
 import { ipcBridge } from '@/common';
+import { CostOwnerContext } from '@/renderer/components/costs/CostOwnerContext';
+import { getOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
 import { KnowledgeChip } from '@/renderer/components/knowledge';
 import { buildOrgTeamKnowledge } from '@renderer/pages/organization/store/orgTeamKnowledge';
 import type { ChatFileRef } from '@/common/types/chatFile';
@@ -112,6 +114,7 @@ type TeamChatViewProps = {
   agent_icon?: string;
   isLeader?: boolean;
   organizationTeam?: boolean;
+  assignedModel?: string;
   teamRunView?: TeamRunViewState;
   onTeamRunAck?: (ack: ITeamRunAck) => void;
   onRunStateStale?: () => Promise<TeamRunReconcileResult>;
@@ -133,6 +136,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
   agent_icon,
   isLeader,
   organizationTeam = false,
+  assignedModel,
   teamRunView = EMPTY_TEAM_RUN_VIEW,
   onTeamRunAck,
   onRunStateStale,
@@ -248,12 +252,25 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
           // a directed per-member attach (not warmupSession/ensure_session).
           onRetryStart: isRuntimeFailed ? buildTeamRetryStartHandler({ team_id, slot_id }) : undefined,
           onInterruptSend: interruptAndSend,
+          assignedModel: assignedModel && assignedModel !== 'default' ? assignedModel : undefined,
           // Focus coordination: the active tab owns its column's sendbox focus,
           // and focusing that sendbox syncs the active tab back.
           isActive: slot_id === activeSlotId,
           onFocus: () => switchTab(slot_id),
         }
       : undefined;
+  const org = organizationTeam && team_id ? getOrgStoreSnapshot() : undefined;
+  const chat = org?.conversations.find((item) => item.backendTeamId === team_id);
+  const project = org?.projects.find((item) => item.id === chat?.projectId || item.backendTeamId === team_id);
+  const owner = team_id
+    ? {
+        team_id: chat?.teamId ?? team_id,
+        chat_id: chat?.id ?? conversation.id,
+        chat_title: chat?.title ?? conversation.name,
+        project_id: chat?.projectId ?? project?.id ?? conversation.project_id,
+        department_id: chat?.departmentId ?? project?.departmentId,
+      }
+    : undefined;
   const content = (() => {
     if (isLegacyReadOnlyConversationType(conversation.type)) {
       return <LegacyReadOnlyConversation key={conversation.id} conversation={conversation} emptySlot={emptySlot} />;
@@ -314,7 +331,9 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
           />
         </div>
       )}
-      <Suspense fallback={<Spin loading className='flex flex-1 items-center justify-center' />}>{content}</Suspense>
+      <Suspense fallback={<Spin loading className='flex flex-1 items-center justify-center' />}>
+        <CostOwnerContext.Provider value={owner}>{content}</CostOwnerContext.Provider>
+      </Suspense>
     </div>
   );
 };

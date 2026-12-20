@@ -155,6 +155,14 @@ export const MODEL_PLATFORMS: PlatformConfig[] = [
     base_url: 'https://api.novita.ai/openai/v1',
   },
   {
+    name: 'NVIDIA NIM',
+    value: 'NVIDIA',
+    logo: null,
+    platform: 'custom',
+    base_url: 'https://integrate.api.nvidia.com/v1',
+    i18nKey: 'settings.platformNvidia',
+  },
+  {
     name: 'OpenRouter',
     value: 'OpenRouter',
     logo: buildLogoAssetUrl('ai-cloud/openrouter.svg'),

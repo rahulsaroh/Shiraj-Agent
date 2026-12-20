@@ -1316,5 +1316,32 @@
     "reopened": "Reopened",
     "reopenFailed": "Failed to reopen task",
     "selectReceiverAndMessage": "Select a target team"
+  },
+  "configModal": {
+    "openButtonTooltip": "全メンバーのモデルと権限を一括設定",
+    "title": "{{team}} — モデルと権限",
+    "pendingChanges": "{{count}} 人のメンバーを変更済み",
+    "applyChanges": "変更を適用",
+    "loadingOptions": "メンバー設定を読み込み中...",
+    "noMembers": "このチームにメンバーがいません。",
+    "bulkAssignTitle": "CLI ごとに一括割り当て",
+    "allCompatibleClis": "互換性のある全 CLI ({{count}})",
+    "bulkModelPlaceholder": "一致するメンバーにモデルを割り当て...",
+    "bulkModePlaceholder": "一致するメンバーに権限を割り当て...",
+    "noBulkOptions": "選択した CLI に利用可能な共通モデルまたは権限オプションがありません。",
+    "bulkModelApplied": "{{count}} 人のメンバーにモデルを設定しました",
+    "bulkModeApplied": "{{count}} 人のメンバーに権限を設定しました",
+    "modified": "変更済み",
+    "memberUnavailable": "メンバーは処理中または起動中です",
+    "modeNotSupported": "このランタイムでは権限モードの切り替えに対応していません",
+    "copyToSameCliTooltip": "このモデルと権限をすべての {{cli}} メンバーに適用",
+    "copiedToSameCli": "他の {{count}} 人の {{cli}} メンバーに適用しました",
+    "alreadyMatchesSameCli": "すべての {{cli}} メンバーはすでにこの設定です",
+    "partialApplyError": "{{count}} 人のメンバーを更新できませんでした",
+    "applySuccess": "{{count}} 人のメンバーを更新しました",
+    "applyFailed": "チーム設定の更新に失敗しました",
+    "reset": "リセット",
+    "leaderRole": "リーダー",
+    "teammateRole": "メンバー"
   }
 }

@@ -8,6 +8,7 @@ import { ipcBridge } from '@/common';
 import type { IConversationMcpStatus } from '@/common/config/storage';
 import AgentModeSelector from '@/renderer/components/agent/AgentModeSelector';
 import ContextUsageIndicator from '@/renderer/components/agent/ContextUsageIndicator';
+import { SendBoxTokenEstimator } from '@/renderer/components/costs';
 import CommandQueuePanel from '@/renderer/components/chat/CommandQueuePanel';
 import MobileActionSheet, {
   type MobileActionSheetEntry,
@@ -20,6 +21,8 @@ import FileAttachButton from '@/renderer/components/media/FileAttachButton';
 import FilePreview from '@/renderer/components/media/FilePreview';
 import HorizontalFileList from '@/renderer/components/media/HorizontalFileList';
 import { classifyConfigSetError, useAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
+import { useAutoCompaction } from '@/renderer/hooks/agent/useAutoCompaction';
+import { useTokenOptimization } from '@/common/costs/optimization';
 import { useConversationContextSafe } from '@/renderer/hooks/context/ConversationContext';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import { useAutoTitle } from '@/renderer/hooks/chat/useAutoTitle';
@@ -818,6 +821,25 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
     [effectiveHandleStop, prioritize]
   );
   const sendBoxWidthClass = getChatSurfaceWidthClass();
+  const { getConversationSavings } = useTokenOptimization();
+  const workplaceTokensSaved = getConversationSavings(conversation_id);
+  const aionrsTurnCount = Object.keys(messageState.turnsTokenUsage ?? {}).length;
+  const { buildCompactPrompt } = useAutoCompaction({
+    scope: 'workplace',
+    conversationId: conversation_id,
+    tokenUsage,
+    contextLimit: current_model?.context_limit ?? 0,
+    turnCount: aionrsTurnCount,
+    isBusy: Boolean(teamRuntime?.loading ?? isBusy),
+    slashCommands: slash_commands,
+    onTriggerCompact: async (prompt) => {
+      await onSendHandler(prompt);
+    },
+  });
+  const handleManualCompact = useCallback(() => {
+    const { prompt } = buildCompactPrompt();
+    void onSendHandler(prompt);
+  }, [buildCompactPrompt, onSendHandler]);
 
   return (
     <div className={`${sendBoxWidthClass} flex flex-col mt-auto mb-16px`}>
@@ -841,8 +863,11 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
         cumulativeUsage={cumulativeTokenUsage}
         turnsUsage={messageState.turnsTokenUsage}
         context_limit={current_model?.context_limit ?? 0}
-        modelName={current_model?.use_model}
+        modelName={messageState.resolvedModel || current_model?.use_model}
         providerName={current_model?.name}
+        tokensSaved={workplaceTokensSaved > 0 ? workplaceTokensSaved : undefined}
+        onCompact={aionrsTurnCount >= 1 && Boolean(current_model?.use_model) ? handleManualCompact : undefined}
+        compactDisabled={Boolean(teamRuntime?.loading ?? isBusy)}
       />
       <ThoughtDisplay
         thought={thought}
@@ -907,9 +932,20 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
           />
         }
         rightTools={
-          <div className='flex items-center gap-8px min-w-0'>
+          <div className='flex flex-wrap items-center gap-x-6px gap-y-4px min-w-0 max-w-full'>
+            <SendBoxTokenEstimator
+              conversationId={conversation_id}
+              modelKey={current_model ? `${current_model.id}::${current_model.use_model}` : undefined}
+              modelId={messageState.resolvedModel || current_model?.use_model}
+              draftText={content}
+              modelName={current_model?.use_model || current_model?.name}
+              tokenUsage={tokenUsage}
+              cumulativeUsage={cumulativeTokenUsage}
+              turnsUsage={messageState.turnsTokenUsage}
+              contextLimit={current_model?.context_limit ?? 0}
+            />
             {!isMobile && (
-              <div className='min-w-0 max-w-180px [&_button]:max-w-full [&_button_span]:truncate'>
+              <div className='min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
                 <AionrsModelSelector
                   selection={modelSelection}
                   disabled={runtimeConfig.isConfigOptionBlocked?.('model') ?? false}
@@ -919,21 +955,23 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
                 />
               </div>
             )}
-            <AgentModeSelector
-              backend='aionrs'
-              conversation_id={conversation_id}
-              compact
-              initialMode={session_mode}
-              dynamicModes={dynamicModes}
-              compactLeadingIcon={<Shield theme='outline' size='14' fill={iconColors.secondary} />}
-              modeLabelFormatter={(mode) => t(`agentMode.${mode.value}`, { defaultValue: mode.label })}
-              compactLabelPrefix={t('agentMode.permission')}
-              hideCompactLabelPrefixOnMobile
-              onModeChanged={propagateMode}
-              beforeRuntimeSync={prepareRuntimeConfig}
-              beforeRuntimeSet={teamPermission?.warmupSession}
-              configOptionsPort={teamPermission?.configOptionsPort}
-            />
+            <div className='min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
+              <AgentModeSelector
+                backend='aionrs'
+                conversation_id={conversation_id}
+                compact
+                initialMode={session_mode}
+                dynamicModes={dynamicModes}
+                compactLeadingIcon={<Shield theme='outline' size='14' fill={iconColors.secondary} />}
+                modeLabelFormatter={(mode) => t(`agentMode.${mode.value}`, { defaultValue: mode.label })}
+                compactLabelPrefix={t('agentMode.permission')}
+                hideCompactLabelPrefixOnMobile
+                onModeChanged={propagateMode}
+                beforeRuntimeSync={prepareRuntimeConfig}
+                beforeRuntimeSet={teamPermission?.warmupSession}
+                configOptionsPort={teamPermission?.configOptionsPort}
+              />
+            </div>
           </div>
         }
         prefix={

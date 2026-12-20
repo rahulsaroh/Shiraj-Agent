@@ -146,7 +146,7 @@ const GuidInputCard: React.FC<GuidInputCardProps> = ({
             ))}
           </div>
         )}
-        <UploadProgressBar source='sendbox' />
+        <UploadProgressBar source='sendbox' conversationId={null} />
         {actionRow}
         {slashCommandMenu && <div className='absolute start-0 end-0 top-[calc(100%+4px)] z-70'>{slashCommandMenu}</div>}
       </div>

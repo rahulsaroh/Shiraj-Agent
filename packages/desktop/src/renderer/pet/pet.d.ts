@@ -5,7 +5,7 @@ interface PetAPI {
 }
 
 interface PetHitAPI {
-  dragStart: () => void;
+  dragStart: (x: number, y: number) => void;
   dragEnd: () => void;
   click: (data: { side: string; count: number }) => void;
   contextMenu: () => void;

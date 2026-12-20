@@ -5,6 +5,23 @@ import type {
   AcpConfigOptionsPort,
 } from '@/renderer/hooks/agent/useAcpConfigOptions';
 
+// Only a newly provisioned team has a launch action. Reopening history must
+// never overwrite a later model switch made in the chat itself.
+const launchActions = new Map<string, () => Promise<void>>();
+
+/** Register the model checks to run once the new team's member runtimes exist. */
+export function onTeamModelsReady(teamId: string, apply: () => Promise<void>): void {
+  launchActions.set(teamId, apply);
+}
+
+/** Consume a pending launch once, even when multiple panes ensure the same team. */
+export async function applyLaunchModels(teamId: string): Promise<void> {
+  const apply = launchActions.get(teamId);
+  if (!apply) return;
+  launchActions.delete(teamId);
+  await apply();
+}
+
 type TeamConfigOptionsLoad = (conversation_id: string) => Promise<AcpConfigOptionDto[] | null>;
 
 /**

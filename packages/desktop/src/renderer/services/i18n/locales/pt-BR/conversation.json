@@ -655,7 +655,10 @@
     "replyTokens": "Tokens de resposta",
     "chatTotal": "Total do chat",
     "sessionTotal": "Total da janela de chat",
-    "contextWindow": "Janela de contexto"
+    "contextWindow": "Janela de contexto",
+    "saved": "{{tokens}} economizados",
+    "compact": "Compactar",
+    "compactTooltip": "Resumir e redefinir o contexto do backend para liberar tokens sem perder decisões importantes"
   },
   "skill_generator": {
     "title": "Gerar Habilidade/Regra",

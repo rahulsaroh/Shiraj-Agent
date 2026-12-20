@@ -48,6 +48,11 @@ export type DispatchCheckpoint = {
   conversationId: string;
   workspace: string;
   assistantId: string;
+  pinnedRuntime?: {
+    assistantId: string;
+    assistantModel?: { modelId: string; providerId?: string };
+    assistantThoughtLevel?: string;
+  };
   turnId?: string;
   summary?: string;
   targetType?: string;

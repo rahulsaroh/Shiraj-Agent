@@ -6,6 +6,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ipcBridge } from '@/common';
+import { Message } from '@arco-design/web-react';
+import i18next from 'i18next';
+import { applyLaunchModels } from './teamConfigOptions';
 import type {
   ITeamAgentRuntimeStatusEvent,
   ITeamSessionStatusChangedEvent,
@@ -102,7 +105,11 @@ export function useTeamWarmup(team_id: string): TeamWarmupState {
     }
     ipcBridge.team.ensureSession
       .invoke({ team_id })
-      .then(() => {
+      .then(async () => {
+        await applyLaunchModels(team_id).catch((error: unknown) => {
+          console.warn('[useTeamWarmup] Model switch failed', error);
+          Message.error(i18next.t('agent.model.switchFailed'));
+        });
         warmedUpTeamIds.add(team_id);
         if (!cancelled) setPhase('ready');
       })

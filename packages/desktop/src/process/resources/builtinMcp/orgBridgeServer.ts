@@ -15,6 +15,7 @@ import { getDataPath } from '@process/utils';
 import { assertWithinScope } from '@process/services/org/pathGuard';
 import { getMasterRoot, resolveEffectiveScope } from '@process/services/org/orgScope';
 import { scanFolderCompact } from '@process/services/org/scanFolder';
+import { executeUpdateTeamConfig, type UpdateTeamConfigArgs } from '@process/services/org/teamConfigTool';
 import {
   cloneGitHubSkillSource,
   cleanupGitHubSkillSource,
@@ -37,6 +38,7 @@ import { readAutoApproveMode } from '@process/services/org/orgStorageService';
 import { readOrgDirectory } from '@process/services/org/orgDirectory';
 import { bridge } from '@/common/platform/bridge';
 import { orgMobilePushService } from '@process/services/org/orgMobilePush';
+import { mainTokenOptimizer } from '@process/backend/tokenOptimization';
 
 const EXECUTION_TOOLS = new Set(['list_dir', 'read_file', 'write_file', 'run_shell']);
 
@@ -744,6 +746,7 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'coach_member',
       'rule_history',
       'update_member',
+      'update_team_config',
       'attach_github_knowledge',
       'import_github_skills',
       'list_knowledge_repos',
@@ -790,6 +793,7 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'coach_member',
       'rule_history',
       'update_member',
+      'update_team_config',
       'attach_github_knowledge',
       'import_github_skills',
       'list_knowledge_repos',
@@ -950,7 +954,16 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     }
 
     if (result.success) {
-      return { success: true, result: result };
+      const optimized = mainTokenOptimizer.optimizeToolPayload({
+        toolName: tool,
+        args,
+        result,
+        isError: typeof result.exitCode === 'number' && result.exitCode !== 0,
+        scope: 'organization',
+        sessionKey: runId || projectId || agentId || 'org-exec',
+        runId,
+      });
+      return { success: true, result: optimized.result };
     }
     return {
       success: false,
@@ -1040,9 +1053,20 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       maxEntries: typeof args.maxEntries === 'number' ? args.maxEntries : undefined,
       allowedScope,
     });
+    const optimizedTree =
+      scanResult.success && scanResult.tree
+        ? mainTokenOptimizer.optimizeToolPayload({
+            toolName: 'scan_folder',
+            args,
+            result: scanResult.tree,
+            scope: 'organization',
+            sessionKey: runId || projectId || agentId || 'org-scan',
+            runId,
+          }).result
+        : undefined;
     return {
       success: scanResult.success,
-      result: scanResult.success ? scanResult.tree : undefined,
+      result: optimizedTree,
       error: scanResult.error,
     };
   }
@@ -1273,6 +1297,18 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       return { success: false, error: 'ask_user requires "question".' };
     }
     broadcastOrgLiveStep({ step: `Asking user: ${args.question}`, tool, args });
+  }
+
+  if (tool === 'update_team_config') {
+    broadcastOrgLiveStep({ step: 'Updating team models/permissions', tool, args });
+    try {
+      return await executeUpdateTeamConfig(args as UpdateTeamConfigArgs, { teamId });
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
 
   // Execute org-state tools in the main process (SQLite-backed)

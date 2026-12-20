@@ -20,15 +20,13 @@ import { useResizableSplit } from '@/renderer/hooks/ui/useResizableSplit';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { SessionCostBadge } from '@/renderer/components/costs';
 import useSWR from 'swr';
 import { emitter } from '../../../utils/emitter';
 import AcpChat from '../platforms/acp/AcpChat';
 import ChatLayout from './ChatLayout';
 import ChatSlider from './ChatSlider.tsx';
 import { ChatHeaderActions } from './ChatHeaderActions';
-import AcpModelSelector from '@/renderer/components/agent/AcpModelSelector';
-import GoogleModelSelector from '../platforms/gemini/GoogleModelSelector';
-import AionrsModelSelector from '../platforms/aionrs/AionrsModelSelector';
 import AcpRuntimeRestartButton from '@/renderer/components/agent/AcpRuntimeRestartButton';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
 import { getConversationCreateErrorMessage } from '@/renderer/pages/conversation/utils/conversationCreateError';
@@ -40,15 +38,7 @@ import { resolveConversationBackend } from '../utils/conversationAssistantIdenti
 import LegacyReadOnlyConversation from '../platforms/legacy/LegacyReadOnlyConversation';
 import SingleChatEmptyState from './SingleChatEmptyState';
 import { useActiveLease } from '../hooks/useActiveLease';
-import { classifyConfigSetError, useAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
-
-const configErrorMessageKey = (error: unknown) => {
-  const errorKind = classifyConfigSetError(error);
-  if (errorKind === 'command_ack') return 'agent.config.commandAck';
-  if (errorKind === 'confirmation_timeout') return 'agent.config.timeout';
-  if (errorKind === 'config_update_in_progress') return 'agent.config.busy';
-  return 'agent.config.failed';
-};
+import { useAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
 
 const _AssociatedConversation: React.FC<{ conversation_id: string }> = ({ conversation_id }) => {
   const { data } = useSWR(['getAssociateConversation', conversation_id], () =>
@@ -183,30 +173,6 @@ const AionrsConversationPanel: React.FC<{
   const cronJobId = resolveCronJobId(conversation.extra);
   const { info: presetAssistantInfo } = usePresetAssistantInfo(conversation);
   const aionrsAssistantId = presetAssistantInfo?.assistantId;
-  const layout = useLayoutContext();
-  // Mobile: model selection moved into the sendbox `+` action sheet to free up
-  // header space; the dropdown stays available on desktop and tablets ≥768px.
-  const isMobile = Boolean(layout?.isMobile);
-  const { t } = useTranslation();
-  const runtimeConfig = useAcpConfigOptions({
-    conversation_id: conversation.id,
-    enabled: !isMobile,
-  });
-
-  const handleThoughtLevelSetOption = useCallback(
-    async (optionId: string, value: string) => {
-      try {
-        const result = await runtimeConfig.setConfigOption(optionId, value);
-        Message.success(t('agent.thoughtLevel.switchSuccess'));
-        return result;
-      } catch (error) {
-        Message.error(t(configErrorMessageKey(error)));
-        throw error;
-      }
-    },
-    [runtimeConfig, t]
-  );
-
   const [isBrowserOpen, setIsBrowserOpen] = useState<boolean>(false);
   const { splitRatio: browserWidthPx, createDragHandle: createBrowserDragHandle } = useResizableSplit({
     unit: 'px',
@@ -223,14 +189,6 @@ const AionrsConversationPanel: React.FC<{
     headerExtra: (
       <div className='flex items-center gap-8px'>
         <CronJobManager conversation_id={conversation.id} cron_job_id={cronJobId} />
-        {!isMobile && (
-          <AionrsModelSelector
-            selection={modelSelection}
-            thoughtLevel={runtimeConfig.thoughtLevel}
-            setStatus={runtimeConfig.setStatus}
-            onSetThoughtLevel={handleThoughtLevelSetOption}
-          />
-        )}
         <ChatHeaderActions
           conversation={conversation}
           isBrowserOpen={isBrowserOpen}
@@ -328,7 +286,6 @@ const ChatConversation: React.FC<{
    */
   embedded?: boolean;
 }> = ({ conversation, hideSendBox, embedded }) => {
-  const [runtimeReadyConversationId, setRuntimeReadyConversationId] = useState<string | null>(null);
   const [isBrowserOpen, setIsBrowserOpen] = useState<boolean>(false);
   const { splitRatio: browserWidthPx, createDragHandle: createBrowserDragHandle } = useResizableSplit({
     unit: 'px',
@@ -338,12 +295,7 @@ const ChatConversation: React.FC<{
     storageKey: 'aionui-chat-browser-width-px',
   });
   const { t } = useTranslation();
-  // Stable identity: the selector reports readiness from an effect keyed on this
-  // callback, so an inline arrow would re-run it on every render.
-  const handleRuntimeReadyChange = useCallback(
-    (ready: boolean) => setRuntimeReadyConversationId(ready ? (conversation?.id ?? null) : null),
-    [conversation?.id]
-  );
+  const navigate = useNavigate();
   useActiveLease({ type: 'conversation', id: conversation?.id });
   const isAionrsConversation = conversation?.type === 'aionrs';
   const isLegacyReadOnlyConversation = isLegacyReadOnlyConversationType(conversation?.type);
@@ -359,6 +311,11 @@ const ChatConversation: React.FC<{
   const { info: presetAssistantInfo, isLoading: isLoadingPreset } = usePresetAssistantInfo(acpConversation);
   const acpAssistantId = presetAssistantInfo?.assistantId;
   const resolvedConversationBackend = resolveConversationBackend(conversation, presetAssistantInfo?.backend);
+  const { isRuntimeReady } = useAcpConfigOptions({
+    conversation_id: conversation?.id ?? '',
+    backend: resolvedConversationBackend,
+    enabled: conversation?.type === 'acp' && !isMobile,
+  });
 
   const conversationAgentName = (conversation?.extra as { agent_name?: string } | undefined)?.agent_name;
   const assistantDisplayName = presetAssistantInfo?.name || conversationAgentName;
@@ -391,6 +348,7 @@ const ChatConversation: React.FC<{
             conversation_id={conversation.id}
             workspace={conversation.extra?.workspace}
             backend={resolvedConversationBackend || 'claude'}
+            initialModelId={conversation.extra?.current_model_id}
             session_mode={conversation.extra?.session_mode}
             agent_name={assistantDisplayName}
             cron_job_id={cronJobId}
@@ -429,39 +387,6 @@ const ChatConversation: React.FC<{
     );
   }, [t]);
 
-  // For ACP/Codex conversations, use AcpModelSelector that can show/switch models.
-  // For other conversations, show disabled model selector.
-  // Mobile: model selection moves into the sendbox `+` action sheet, so the
-  // header selector is suppressed to free up vertical space.
-  const modelSelector = useMemo(() => {
-    if (!conversation || isAionrsConversation) return undefined;
-    if (isMobile) return undefined;
-    if (isLegacyReadOnlyConversation) return undefined;
-    // Antigravity included: the backend discovers agy's model list and writes it
-    // into the same catalog the ACP picker reads, so it must not fall through to
-    // the disabled selector below.
-    if (conversation.type === 'acp' || conversation.type === 'antigravity') {
-      const extra = conversation.extra as { current_model_id?: string };
-      return (
-        <AcpModelSelector
-          conversation_id={conversation.id}
-          backend={resolvedConversationBackend}
-          initialModelId={extra.current_model_id}
-          onRuntimeReadyChange={handleRuntimeReadyChange}
-          waitForWarmup
-        />
-      );
-    }
-    return <GoogleModelSelector disabled={true} />;
-  }, [
-    conversation,
-    isAionrsConversation,
-    isMobile,
-    isLegacyReadOnlyConversation,
-    resolvedConversationBackend,
-    handleRuntimeReadyChange,
-  ]);
-
   if (conversation && conversation.type === 'aionrs') {
     return (
       <AionrsConversationPanel
@@ -490,15 +415,19 @@ const ChatConversation: React.FC<{
     <div className='flex items-center gap-8px'>
       {conversation && (
         <div className='shrink-0'>
+          <SessionCostBadge conversationId={conversation.id} onClick={() => void navigate('/settings/costs')} />
+        </div>
+      )}
+      {conversation && (
+        <div className='shrink-0'>
           <CronJobManager conversation_id={conversation.id} cron_job_id={cronJobId} />
         </div>
       )}
-      {modelSelector && <div className='shrink-0'>{modelSelector}</div>}
       {conversation && conversation.type === 'acp' && !isMobile && !isLegacyReadOnlyConversation && (
         <div className='shrink-0'>
           <AcpRuntimeRestartButton
             conversation_id={conversation.id}
-            availability={runtimeReadyConversationId === conversation.id ? 'ready' : 'initializing'}
+            availability={isRuntimeReady ? 'ready' : 'initializing'}
           />
         </div>
       )}

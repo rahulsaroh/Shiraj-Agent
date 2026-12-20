@@ -15,6 +15,9 @@ export type AgentRuntimeCatalog = {
   available_commands?: unknown;
   config_options?: unknown;
   handshake?: {
+    config_options?: unknown;
+    available_models?: unknown;
+    available_modes?: unknown;
     available_commands?: unknown;
   };
 };
@@ -157,7 +160,9 @@ export function buildAgentRuntimeModelInfo(agent: AgentRuntimeCatalog | null | u
 
   return (
     buildModelInfoFromConfigOptions(normalizeConfigOptions(agent.config_options)) ??
-    buildModelInfoFromPayload(agent.available_models)
+    buildModelInfoFromConfigOptions(normalizeConfigOptions(agent.handshake?.config_options)) ??
+    buildModelInfoFromPayload(agent.available_models) ??
+    buildModelInfoFromPayload(agent.handshake?.available_models)
   );
 }
 
@@ -225,8 +230,16 @@ export function buildAgentRuntimeModeState(agent: AgentRuntimeCatalog | null | u
   const fromConfigOptions = buildModeStateFromConfigOptions(normalizeConfigOptions(agent.config_options));
   if (fromConfigOptions.options.length > 0) return fromConfigOptions;
 
+  const fromHandshakeConfigOptions = buildModeStateFromConfigOptions(
+    normalizeConfigOptions(agent.handshake?.config_options)
+  );
+  if (fromHandshakeConfigOptions.options.length > 0) return fromHandshakeConfigOptions;
+
   const fromTopLevelModes = buildModeStateFromPayload(agent.available_modes);
   if (fromTopLevelModes.options.length > 0) return fromTopLevelModes;
+
+  const fromHandshakeModes = buildModeStateFromPayload(agent.handshake?.available_modes);
+  if (fromHandshakeModes.options.length > 0) return fromHandshakeModes;
 
   return { options: [] };
 }
@@ -235,10 +248,16 @@ export function buildAgentRuntimeThoughtLevelOption(
   agent: AgentRuntimeCatalog | null | undefined
 ): AgentRuntimeDerivedOption | null {
   if (!agent) return null;
-  return buildSelectOptionFromConfigOptions(normalizeConfigOptions(agent.config_options), 'thought_level', [
-    'thought_level',
-    'reasoning_effort',
-  ]);
+  return (
+    buildSelectOptionFromConfigOptions(normalizeConfigOptions(agent.config_options), 'thought_level', [
+      'thought_level',
+      'reasoning_effort',
+    ]) ??
+    buildSelectOptionFromConfigOptions(normalizeConfigOptions(agent.handshake?.config_options), 'thought_level', [
+      'thought_level',
+      'reasoning_effort',
+    ])
+  );
 }
 
 export function buildAgentRuntimeSlashCommands(agent: AgentRuntimeCatalog | null | undefined): SlashCommandItem[] {

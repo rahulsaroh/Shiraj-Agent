@@ -649,7 +649,10 @@
     "replyTokens": "Tokens de réponse",
     "chatTotal": "Total du chat",
     "sessionTotal": "Total de la fenêtre de chat",
-    "contextWindow": "Fenêtre de contexte"
+    "contextWindow": "Fenêtre de contexte",
+    "saved": "{{tokens}} économisés",
+    "compact": "Compacter",
+    "compactTooltip": "Résumer et réinitialiser le contexte pour libérer des jetons sans perdre les décisions clés"
   },
   "skill_generator": {
     "title": "Générer une compétence/règle",

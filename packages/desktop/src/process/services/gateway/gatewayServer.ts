@@ -12,8 +12,76 @@ import {
   convertAnthropicToOpenAiResponse,
   type AnthropicStreamState,
 } from './anthropicAdapter';
+import { estimateUsageCost } from '@/common/costs/priceTable';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('gatewayServer');
+
+type ParsedUsageMetrics = {
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  cacheWriteTokens: number;
+  thoughtTokens: number;
+  providerCost?: number;
+};
+
+function mergeUsageObject(target: ParsedUsageMetrics, raw: Record<string, unknown>): void {
+  const prompt = Number(raw.prompt_tokens ?? raw.input_tokens);
+  if (Number.isFinite(prompt) && prompt > 0) target.promptTokens = prompt;
+
+  const completion = Number(raw.completion_tokens ?? raw.output_tokens);
+  if (Number.isFinite(completion) && completion > 0) target.completionTokens = completion;
+
+  const promptDetails = raw.prompt_tokens_details as Record<string, unknown> | undefined;
+  const cached = Number(promptDetails?.cached_tokens ?? raw.cache_read_input_tokens ?? raw.cached_tokens);
+  if (Number.isFinite(cached) && cached > 0) target.cachedTokens = cached;
+
+  const cacheWrite = Number(raw.cache_creation_input_tokens ?? promptDetails?.cache_write_tokens);
+  if (Number.isFinite(cacheWrite) && cacheWrite > 0) target.cacheWriteTokens = cacheWrite;
+
+  const completionDetails = raw.completion_tokens_details as Record<string, unknown> | undefined;
+  const thought = Number(completionDetails?.reasoning_tokens ?? raw.reasoning_tokens ?? raw.thought_tokens);
+  if (Number.isFinite(thought) && thought > 0) target.thoughtTokens = thought;
+
+  const cost = Number(raw.cost ?? raw.total_cost);
+  if (Number.isFinite(cost) && cost >= 0) target.providerCost = cost;
+}
+
+function readHeaderCost(headers: Headers): number | undefined {
+  for (const key of ['x-cost', 'x-openrouter-cost', 'x-usage-cost']) {
+    const val = headers.get(key);
+    if (val !== null) {
+      const parsed = Number(val);
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    }
+  }
+  return undefined;
+}
+
+function resolveTelemetryCost(
+  targetModel: string,
+  metrics: ParsedUsageMetrics,
+  isAnthropic: boolean
+): { amount: number; currency: string } | undefined {
+  if (metrics.providerCost !== undefined) {
+    return { amount: metrics.providerCost, currency: 'USD' };
+  }
+  const uncachedInput =
+    !isAnthropic && metrics.cachedTokens > 0 && metrics.promptTokens >= metrics.cachedTokens
+      ? metrics.promptTokens - metrics.cachedTokens
+      : metrics.promptTokens;
+  const est = estimateUsageCost(targetModel, {
+    total_tokens: uncachedInput + metrics.completionTokens + metrics.cachedTokens + metrics.cacheWriteTokens,
+    breakdown: {
+      input_tokens: uncachedInput,
+      output_tokens: metrics.completionTokens,
+      ...(metrics.cachedTokens > 0 ? { cached_read_tokens: metrics.cachedTokens } : {}),
+      ...(metrics.cacheWriteTokens > 0 ? { cached_write_tokens: metrics.cacheWriteTokens } : {}),
+      ...(metrics.thoughtTokens > 0 ? { thought_tokens: metrics.thoughtTokens } : {}),
+    },
+  });
+  return est ? { amount: est.amount, currency: est.currency } : undefined;
+}
 
 export class GatewayServer {
   private server: http.Server | null = null;
@@ -113,22 +181,40 @@ export class GatewayServer {
 
               // If streaming requested, pipe upstream stream
               if (reqBody.stream) {
-                const { response, targetAccount, targetModel, isAnthropic } = await this.router.executeChat(reqBody);
+                const { response, targetAccount, targetModel, isAnthropic, fallbackAttempts, status } =
+                  await this.router.executeChat(reqBody);
                 res.writeHead(200, {
                   'Content-Type': 'text/event-stream',
                   'Cache-Control': 'no-cache',
                   Connection: 'keep-alive',
                 });
 
-                let totalPromptTokens = 0;
-                let totalCompletionTokens = 0;
-                let totalCachedTokens = 0;
-                let thoughtTokens = 0;
+                const metrics: ParsedUsageMetrics = {
+                  promptTokens: 0,
+                  completionTokens: 0,
+                  cachedTokens: 0,
+                  cacheWriteTokens: 0,
+                  thoughtTokens: 0,
+                  providerCost: readHeaderCost(response.headers),
+                };
                 let streamedChars = 0;
 
                 if (response.body) {
                   const reader = response.body.getReader();
                   const decoder = new TextDecoder();
+
+                  const parseOpenAiSseLine = (rawLine: string) => {
+                    const line = rawLine.trim();
+                    if (!line.startsWith('data:') || line.includes('[DONE]')) return;
+                    try {
+                      const parsed = JSON.parse(line.slice(5).trim()) as { usage?: Record<string, unknown> };
+                      if (parsed.usage && typeof parsed.usage === 'object') {
+                        mergeUsageObject(metrics, parsed.usage);
+                      }
+                    } catch {
+                      // Non-json SSE data line
+                    }
+                  };
 
                   try {
                     if (isAnthropic) {
@@ -158,12 +244,19 @@ export class GatewayServer {
                           });
                         }
                       }
-                      totalPromptTokens = anthropicState.inputTokens;
-                      totalCompletionTokens = anthropicState.outputTokens;
-                      totalCachedTokens = anthropicState.cachedTokens;
-                      thoughtTokens = anthropicState.thoughtTokens;
+                      if (buffer.trim()) {
+                        transformAnthropicSseLine(buffer, anthropicState, (chunk) => {
+                          streamedChars += chunk.length;
+                          res.write(chunk);
+                        });
+                      }
+                      metrics.promptTokens = anthropicState.inputTokens;
+                      metrics.completionTokens = anthropicState.outputTokens;
+                      metrics.cachedTokens = anthropicState.cachedTokens;
+                      metrics.thoughtTokens = anthropicState.thoughtTokens;
                     } else {
-                      // Standard OpenAI stream
+                      // Standard OpenAI-compatible SSE stream with proper line buffering
+                      let sseBuffer = '';
                       while (true) {
                         // oxlint-disable-next-line eslint/no-await-in-loop
                         const { done, value } = await reader.read();
@@ -173,25 +266,17 @@ export class GatewayServer {
                         streamedChars += textChunk.length;
                         res.write(textChunk);
 
-                        const lines = textChunk.split('\n');
+                        sseBuffer += textChunk;
+                        const lines = sseBuffer.split('\n');
+                        sseBuffer = lines.pop() || '';
                         for (const line of lines) {
-                          if (line.startsWith('data: ') && !line.includes('[DONE]')) {
-                            try {
-                              const parsed = JSON.parse(line.slice(6));
-                              if (parsed.usage) {
-                                totalPromptTokens = parsed.usage.prompt_tokens || totalPromptTokens;
-                                totalCompletionTokens = parsed.usage.completion_tokens || totalCompletionTokens;
-                                totalCachedTokens =
-                                  parsed.usage.prompt_tokens_details?.cached_tokens ||
-                                  parsed.usage.cached_tokens ||
-                                  totalCachedTokens;
-                                thoughtTokens =
-                                  parsed.usage.completion_tokens_details?.reasoning_tokens || thoughtTokens;
-                              }
-                            } catch {
-                              // Non-json SSE data line
-                            }
-                          }
+                          parseOpenAiSseLine(line);
+                        }
+                      }
+                      const trailing = sseBuffer + decoder.decode();
+                      if (trailing.trim()) {
+                        for (const line of trailing.split('\n')) {
+                          parseOpenAiSseLine(line);
                         }
                       }
                     }
@@ -200,10 +285,10 @@ export class GatewayServer {
                   }
 
                   // If usage wasn't reported by upstream, estimate roughly
-                  if (totalPromptTokens === 0 && totalCompletionTokens === 0) {
+                  if (metrics.promptTokens === 0 && metrics.completionTokens === 0) {
                     const promptStr = JSON.stringify(reqBody.messages || '');
-                    totalPromptTokens = Math.max(1, Math.round(promptStr.length / 4));
-                    totalCompletionTokens = Math.max(1, Math.round(streamedChars / 4));
+                    metrics.promptTokens = Math.max(1, Math.round(promptStr.length / 4));
+                    metrics.completionTokens = Math.max(1, Math.round(streamedChars / 4));
                   }
 
                   this.router.logExecution({
@@ -211,16 +296,19 @@ export class GatewayServer {
                     reqModel: reqBody.model,
                     resolvedAccount: targetAccount,
                     resolvedModel: targetModel,
-                    fallbackAttempts: [],
+                    fallbackAttempts,
                     tokens: {
-                      promptTokens: totalPromptTokens,
-                      completionTokens: totalCompletionTokens,
-                      cachedTokens: totalCachedTokens,
-                      thoughtTokens,
-                      totalTokens: totalPromptTokens + totalCompletionTokens,
+                      promptTokens: metrics.promptTokens,
+                      completionTokens: metrics.completionTokens,
+                      cachedTokens: metrics.cachedTokens,
+                      ...(metrics.cachedTokens > 0 ? { cacheReadTokens: metrics.cachedTokens } : {}),
+                      ...(metrics.cacheWriteTokens > 0 ? { cacheWriteTokens: metrics.cacheWriteTokens } : {}),
+                      thoughtTokens: metrics.thoughtTokens,
+                      totalTokens: metrics.promptTokens + metrics.completionTokens,
                     },
                     statusCode: 200,
-                    status: 'success',
+                    status,
+                    costEstimate: resolveTelemetryCost(targetModel, metrics, isAnthropic),
                   });
                 } else {
                   res.end();
@@ -229,25 +317,27 @@ export class GatewayServer {
               }
 
               // Non-streaming request
-              const { response, targetAccount, targetModel, isAnthropic } = await this.router.executeChat(reqBody);
+              const { response, targetAccount, targetModel, isAnthropic, fallbackAttempts, status } =
+                await this.router.executeChat(reqBody);
               const rawData = await response.json();
               const data = isAnthropic
                 ? convertAnthropicToOpenAiResponse(rawData as Record<string, unknown>, targetModel)
                 : rawData;
 
-              let promptTokens = 0;
-              let completionTokens = 0;
-              let cachedTokens = 0;
-              let thoughtTokens = 0;
+              const metrics: ParsedUsageMetrics = {
+                promptTokens: 0,
+                completionTokens: 0,
+                cachedTokens: 0,
+                cacheWriteTokens: 0,
+                thoughtTokens: 0,
+                providerCost: readHeaderCost(response.headers),
+              };
 
               if (data && typeof data === 'object' && 'usage' in data) {
-                const u = (data as { usage: Record<string, unknown> }).usage;
-                promptTokens = Number(u.prompt_tokens) || 0;
-                completionTokens = Number(u.completion_tokens) || 0;
-                const details = u.prompt_tokens_details as Record<string, unknown> | undefined;
-                cachedTokens = Number(details?.cached_tokens || u.cached_tokens) || 0;
-                const cDetails = u.completion_tokens_details as Record<string, unknown> | undefined;
-                thoughtTokens = Number(cDetails?.reasoning_tokens) || 0;
+                const u = (data as { usage?: Record<string, unknown> }).usage;
+                if (u && typeof u === 'object') {
+                  mergeUsageObject(metrics, u);
+                }
               }
 
               this.router.logExecution({
@@ -255,16 +345,19 @@ export class GatewayServer {
                 reqModel: reqBody.model,
                 resolvedAccount: targetAccount,
                 resolvedModel: targetModel,
-                fallbackAttempts: [],
+                fallbackAttempts,
                 tokens: {
-                  promptTokens,
-                  completionTokens,
-                  cachedTokens,
-                  thoughtTokens,
-                  totalTokens: promptTokens + completionTokens,
+                  promptTokens: metrics.promptTokens,
+                  completionTokens: metrics.completionTokens,
+                  cachedTokens: metrics.cachedTokens,
+                  ...(metrics.cachedTokens > 0 ? { cacheReadTokens: metrics.cachedTokens } : {}),
+                  ...(metrics.cacheWriteTokens > 0 ? { cacheWriteTokens: metrics.cacheWriteTokens } : {}),
+                  thoughtTokens: metrics.thoughtTokens,
+                  totalTokens: metrics.promptTokens + metrics.completionTokens,
                 },
                 statusCode: response.status,
-                status: 'success',
+                status,
+                costEstimate: resolveTelemetryCost(targetModel, metrics, isAnthropic),
               });
 
               res.writeHead(response.status, { 'Content-Type': 'application/json' });

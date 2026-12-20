@@ -18,7 +18,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 type UseAcpModelInfoArgs = {
   conversation_id: string;
   backend?: string;
+  useBackendFallback?: boolean;
   initialModelId?: string;
+  fallbackModelInfo?: AcpModelInfo | null;
   prepareRuntime?: () => Promise<void>;
   prepareSetRuntime?: () => Promise<void>;
   configOptionsPort?: AcpConfigOptionsPort;
@@ -67,8 +69,10 @@ function normalizeInitialModel(info: AcpModelInfo, initialModelId?: string): Acp
 
 export const useAcpModelInfo = ({
   conversation_id,
-  backend: _backend,
+  backend,
+  useBackendFallback = false,
   initialModelId,
+  fallbackModelInfo,
   prepareRuntime,
   prepareSetRuntime,
   configOptionsPort,
@@ -78,6 +82,8 @@ export const useAcpModelInfo = ({
 }: UseAcpModelInfoArgs): UseAcpModelInfoResult => {
   const runtimeConfig = useAcpConfigOptions({
     conversation_id,
+    backend,
+    useBackendFallback,
     prepareRuntime,
     prepareSetRuntime,
     configOptionsPort,
@@ -136,17 +142,28 @@ export const useAcpModelInfo = ({
     return ipcBridge.acpConversation.responseStream.on(handler);
   }, [conversation_id, enabled, initialModelId]);
 
-  const model_info = configModelInfo ?? legacyModelInfo ?? persistedModelInfo;
+  const normalizedFallbackModelInfo = useMemo<AcpModelInfo | null>(() => {
+    if (!fallbackModelInfo || fallbackModelInfo.available_models.length === 0) return null;
+    // A catalog default belongs to the CLI, not to this particular conversation.
+    if (initialModelId) {
+      const label = fallbackModelInfo.available_models.find((item) => item.id === initialModelId)?.label;
+      return { ...fallbackModelInfo, current_model_id: initialModelId, current_model_label: label || initialModelId };
+    }
+    return fallbackModelInfo;
+  }, [fallbackModelInfo, initialModelId]);
+
+  const model_info = configModelInfo ?? legacyModelInfo ?? normalizedFallbackModelInfo ?? persistedModelInfo;
+  const effectiveModelOptionId = model?.id ?? (normalizedFallbackModelInfo ? 'model' : null);
 
   const selectModel = useCallback(
     (model_id: string) => {
-      if (!enabled || !model) return;
+      if (!enabled || !effectiveModelOptionId) return;
       // Only the switch itself decides success/failure. The rejection handler is
       // passed to `then` rather than chained as `catch` so it can ONLY see a
       // failure from `setConfigOption` — never one from `onSelectModelSuccess`.
       // Once the runtime has switched, reporting a failure would tell the user
       // the opposite of what happened.
-      void setConfigOption(model.id, model_id)
+      void setConfigOption(effectiveModelOptionId, model_id)
         .then(
           () => onSelectModelSuccess?.(model_id),
           (error) => onSelectModelFailed?.(model_id, error)
@@ -156,17 +173,20 @@ export const useAcpModelInfo = ({
         // escape would surface as an unhandled rejection.
         .catch(() => {});
     },
-    [enabled, model, onSelectModelFailed, onSelectModelSuccess, setConfigOption]
+    [enabled, effectiveModelOptionId, onSelectModelFailed, onSelectModelSuccess, setConfigOption]
   );
 
   return {
     model_info,
     isRuntimeReady: runtimeConfig.isRuntimeReady,
     canSwitch: Boolean(
-      configModelInfo && configModelInfo.available_models.length > 0 && model && !isConfigOptionBlocked(model.id)
+      effectiveModelOptionId &&
+      model_info &&
+      model_info.available_models.length > 0 &&
+      !isConfigOptionBlocked(effectiveModelOptionId)
     ),
     isLoading: !model_info && isLoading,
-    isSetting: setStatus.state === 'setting' && setStatus.optionId === model?.id,
+    isSetting: setStatus.state === 'setting' && setStatus.optionId === effectiveModelOptionId,
     selectModel,
     thoughtLevel,
     setStatus,

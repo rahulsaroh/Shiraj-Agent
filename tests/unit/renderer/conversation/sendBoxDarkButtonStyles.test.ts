@@ -46,4 +46,32 @@ describe('SendBox action button styles', () => {
     expect(tsx).toContain("type='text'");
     expect(tsx).not.toContain('<ArrowUp');
   });
+
+  it('keeps toolbar tools, selectors, and actions visible in narrow chatboxes', () => {
+    const cssWithoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const getExactRuleBody = (selector: string): string => {
+      const rules = cssWithoutComments.match(/[^{}]+\{[^}]+\}/g) ?? [];
+      const rule = rules.find((candidate) =>
+        candidate
+          .slice(0, candidate.indexOf('{'))
+          .split(',')
+          .some((part) => part.trim() === selector)
+      );
+      return rule?.slice(rule.indexOf('{') + 1, -1) ?? '';
+    };
+
+    const containerBody = getExactRuleBody('.sendbox-toolbar-container');
+    const toolbarBody = getExactRuleBody('.sendbox-toolbar');
+    const toolsBody = getExactRuleBody('.sendbox-tools');
+    const rightToolsBody = getExactRuleBody('.sendbox-right-tools');
+
+    expect(containerBody).toContain('container-type: inline-size');
+    expect(toolbarBody).toContain('flex-wrap: wrap');
+    expect(toolsBody).toContain('flex-shrink: 0');
+    expect(rightToolsBody).toContain('flex-wrap: wrap');
+    expect(css).toContain('@container (max-width: 520px)');
+    expect(css).toContain('order: -1');
+    expect(tsx).toContain('sendbox-toolbar-container');
+    expect(tsx).toContain('sendbox-right-tools');
+  });
 });

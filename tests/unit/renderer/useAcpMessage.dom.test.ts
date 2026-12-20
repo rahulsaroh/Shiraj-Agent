@@ -11,6 +11,7 @@ import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conve
 import { resetConversationTurnClockForTests } from '@/renderer/pages/conversation/utils/conversationTurnClock';
 import { resetEnsureConversationRuntimeStateForTests } from '@/renderer/pages/conversation/utils/ensureConversationRuntime';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
+import { estimateUsageCost } from '@/common/costs/priceTable';
 
 const {
   addOrUpdateMessageMock,
@@ -500,7 +501,7 @@ describe('useAcpMessage', () => {
     });
     expect(result.current.tokenUsage).toEqual({ total_tokens: 90_000, context_tokens: 90_000 });
     expect(result.current.turnsTokenUsage['usage-1']).toEqual({ total_tokens: 90_000, context_tokens: 90_000 });
-    expect(result.current.cumulativeTokenUsage).toEqual({ total_tokens: 90_000 });
+    expect(result.current.cumulativeTokenUsage).toEqual({ total_tokens: 90_000, context_tokens: 90_000 });
   });
 
   it('survives a failing usage snapshot request without touching indicator state', async () => {
@@ -653,6 +654,46 @@ describe('tokenUsageFromAcpUsage', () => {
   it('omits cost and breakdown when the payload carries neither', () => {
     const usage = tokenUsageFromAcpUsage({ used: 12_600 });
     expect(usage).toEqual({ total_tokens: 12_600, context_tokens: 12_600 });
+  });
+
+  it('treats Antigravity context occupancy with placeholder zero counters as context only', () => {
+    expect(tokenUsageFromAcpUsage({ used: 53_876, input_tokens: 0, output_tokens: 0 })).toEqual({
+      total_tokens: 53_876,
+      context_tokens: 53_876,
+    });
+  });
+
+  it('reads explicit camel-case counters alongside ACP metadata', () => {
+    expect(tokenUsageFromAcpUsage({ used: 1_000, inputTokens: 900, outputTokens: 100, _meta: {} }).breakdown).toEqual({
+      input_tokens: 900,
+      output_tokens: 100,
+    });
+  });
+
+  it('decodes the Antigravity turnUsage metadata observed on the live CLI', () => {
+    const usage = tokenUsageFromAcpUsage({
+      used: 13_588,
+      _meta: {
+        antigravity: {
+          turnUsage: {
+            inputTokens: 13_567,
+            outputTokens: 21,
+            cachedReadTokens: 0,
+            cachedWriteTokens: 0,
+            thoughtTokens: 19,
+            totalTokens: 13_588,
+          },
+        },
+      },
+    });
+    expect(usage.breakdown).toEqual({
+      input_tokens: 13_567,
+      output_tokens: 2,
+      cached_read_tokens: 0,
+      cached_write_tokens: 0,
+      thought_tokens: 19,
+    });
+    expect(estimateUsageCost('gemini-4-neon-high', usage)?.amount).toBe(0.041016);
   });
 
   it('preserves a reported zero cost so free usage is distinguishable from unknown cost', () => {

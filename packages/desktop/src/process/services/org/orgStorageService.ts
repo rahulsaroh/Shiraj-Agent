@@ -171,6 +171,7 @@ function serializeProjectContext(project: OrgProject): string | null {
     ...(project.approvalPolicy ? { approvalPolicy: project.approvalPolicy } : {}),
     ...(project.allowlist?.length ? { allowlist: project.allowlist } : {}),
     ...(project.memberSources ? { memberSources: project.memberSources } : {}),
+    ...(project.cliDefaults ? { cliDefaults: project.cliDefaults } : {}),
     ...(project.backendTeamId ? { backendTeamId: project.backendTeamId } : {}),
     ...(project.leadAssistantId ? { leadAssistantId: project.leadAssistantId } : {}),
     ...(project.model ? { model: project.model } : {}),
@@ -485,6 +486,7 @@ export class OrgStorageService {
       return rows.map((r): OrgProject => {
         const context = r.context
           ? (JSON.parse(r.context) as OrgProject['context'] & {
+              cliDefaults?: OrgProject['cliDefaults'];
               backendTeamId?: string;
               leadAssistantId?: string;
               model?: OrgProject['model'];
@@ -513,6 +515,7 @@ export class OrgStorageService {
             approvalPolicy: context?.approvalPolicy,
             allowlist: context?.allowlist,
           },
+          context?.cliDefaults ? { cliDefaults: context.cliDefaults } : {},
           context?.backendTeamId ? { backendTeamId: context.backendTeamId } : {},
           context?.leadAssistantId ? { leadAssistantId: context.leadAssistantId } : {},
           context?.model ? { model: context.model } : {},

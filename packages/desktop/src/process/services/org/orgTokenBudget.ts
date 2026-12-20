@@ -17,6 +17,8 @@
  * one turn count twice.
  */
 
+import crypto from 'node:crypto';
+import type { TokenUsageBreakdown, TokenUsageData } from '@/common/config/storage';
 import { createLogger } from '@/common/utils/logger';
 import type { ISqliteDriver } from '../database/drivers/ISqliteDriver';
 import { orgStorageService } from './orgStorageService';
@@ -176,4 +178,182 @@ export async function recordTurnUsageFromFrame(
   } catch (err) {
     logger.warn(`[orgTokenBudget] Could not record usage for turn ${turnId} of run ${runId}:`, err);
   }
+}
+
+export type ExtractedFrameUsage = {
+  usage: TokenUsageData;
+  contextLimit?: number;
+};
+
+/**
+ * Extract UI-ready `TokenUsageData` and optional `contextLimit` from either an
+ * `acp_context_usage` frame or a `finish` frame (ACP or Aionrs format).
+ */
+export function extractTokenUsageFromFrame(frame: Record<string, unknown>): ExtractedFrameUsage | null {
+  const data = frame.data as Record<string, unknown> | undefined;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+
+  const usageObj =
+    data.usage && typeof data.usage === 'object' && !Array.isArray(data.usage)
+      ? (data.usage as Record<string, unknown>)
+      : data;
+
+  const used =
+    typeof usageObj.used === 'number' && Number.isFinite(usageObj.used) && usageObj.used >= 0
+      ? usageObj.used
+      : undefined;
+  const size =
+    typeof usageObj.size === 'number' && Number.isFinite(usageObj.size) && usageObj.size > 0
+      ? usageObj.size
+      : undefined;
+
+  const counters = turnTokenCountersFromFrame(frame);
+  const rawTotal =
+    typeof usageObj.total_tokens === 'number' && Number.isFinite(usageObj.total_tokens) && usageObj.total_tokens >= 0
+      ? usageObj.total_tokens
+      : undefined;
+
+  if (used === undefined && !counters && rawTotal === undefined) return null;
+
+  const breakdown: TokenUsageBreakdown = {};
+  if (counters) {
+    if (counters.inputTokens > 0) breakdown.input_tokens = counters.inputTokens;
+    if (counters.outputTokens > 0) breakdown.output_tokens = counters.outputTokens;
+    if (counters.cachedReadTokens > 0) breakdown.cached_read_tokens = counters.cachedReadTokens;
+    if (counters.cachedWriteTokens > 0) breakdown.cached_write_tokens = counters.cachedWriteTokens;
+    if (counters.cachedTokens > 0) breakdown.cached_tokens = counters.cachedTokens;
+    if (counters.thoughtTokens > 0) breakdown.thought_tokens = counters.thoughtTokens;
+  }
+
+  const totalTokens = used ?? rawTotal ?? (counters ? counters.inputTokens + counters.outputTokens : 0);
+
+  const usage: TokenUsageData = {
+    total_tokens: totalTokens,
+    ...(used !== undefined ? { context_tokens: used } : {}),
+    ...(Object.keys(breakdown).length > 0 ? { breakdown } : {}),
+  };
+
+  const rawCost = usageObj.cost as { amount?: unknown; currency?: unknown } | undefined;
+  if (rawCost && typeof rawCost.amount === 'number' && Number.isFinite(rawCost.amount) && rawCost.amount >= 0) {
+    usage.cost = {
+      amount: rawCost.amount,
+      currency: typeof rawCost.currency === 'string' && rawCost.currency ? rawCost.currency : 'USD',
+    };
+  }
+
+  return {
+    usage,
+    ...(size !== undefined ? { contextLimit: size } : {}),
+  };
+}
+
+type ContextBlockMap = {
+  directory?: string;
+  sessionContext?: string;
+  delegation?: string;
+};
+
+type CachedContextHashes = {
+  directory?: string;
+  sessionContext?: string;
+  delegationSent?: boolean;
+};
+
+const MAX_TRACKED_CONVERSATIONS = 500;
+const conversationContextHashes = new Map<string, CachedContextHashes>();
+
+function hashBlock(text: string): string {
+  return crypto.createHash('sha256').update(text).digest('hex');
+}
+
+function setBoundedEntry(conversationId: string, entry: CachedContextHashes): void {
+  if (conversationContextHashes.has(conversationId)) {
+    conversationContextHashes.delete(conversationId);
+  } else if (conversationContextHashes.size >= MAX_TRACKED_CONVERSATIONS) {
+    const oldestKey = conversationContextHashes.keys().next().value;
+    if (oldestKey !== undefined) conversationContextHashes.delete(oldestKey);
+  }
+  conversationContextHashes.set(conversationId, entry);
+}
+
+/** Reset cached context hashes for a conversation (or all conversations in tests). */
+export function clearConversationContextHashes(conversationId?: string): void {
+  if (conversationId) conversationContextHashes.delete(conversationId);
+  else conversationContextHashes.clear();
+}
+
+/**
+ * Deduplicate static/unchanged Organization context blocks on reused backend
+ * sessions. Full blocks are always sent on a new conversation or whenever a
+ * block's content changes, preserving full model quality while avoiding
+ * redundant input tokens on warm turns.
+ */
+export function filterUnchangedContextBlocks(params: {
+  conversationId: string;
+  createdNewConversation: boolean;
+  blocks: ContextBlockMap;
+}): {
+  directory: string;
+  sessionContext: string;
+  delegation: string;
+  tokensSaved: number;
+} {
+  const { conversationId, createdNewConversation, blocks } = params;
+  const directory = blocks.directory?.trim() ?? '';
+  const sessionContext = blocks.sessionContext?.trim() ?? '';
+  const delegation = blocks.delegation?.trim() ?? '';
+
+  if (createdNewConversation) {
+    const entry: CachedContextHashes = {
+      ...(directory ? { directory: hashBlock(directory) } : {}),
+      ...(sessionContext ? { sessionContext: hashBlock(sessionContext) } : {}),
+      ...(delegation ? { delegationSent: true } : {}),
+    };
+    setBoundedEntry(conversationId, entry);
+    return { directory, sessionContext, delegation, tokensSaved: 0 };
+  }
+
+  const prev = conversationContextHashes.get(conversationId) ?? {};
+  const next: CachedContextHashes = { ...prev };
+  let savedChars = 0;
+
+  let outDirectory = directory;
+  if (directory) {
+    const dirHash = hashBlock(directory);
+    if (prev.directory === dirHash) {
+      outDirectory = '';
+      savedChars += directory.length;
+    } else {
+      next.directory = dirHash;
+    }
+  }
+
+  let outSessionContext = sessionContext;
+  if (sessionContext) {
+    const ctxHash = hashBlock(sessionContext);
+    if (prev.sessionContext === ctxHash) {
+      outSessionContext = '';
+      savedChars += sessionContext.length;
+    } else {
+      next.sessionContext = ctxHash;
+    }
+  }
+
+  let outDelegation = delegation;
+  if (delegation) {
+    if (prev.delegationSent) {
+      outDelegation = '';
+      savedChars += delegation.length;
+    } else {
+      next.delegationSent = true;
+    }
+  }
+
+  setBoundedEntry(conversationId, next);
+  return {
+    directory: outDirectory,
+    sessionContext: outSessionContext,
+    delegation: outDelegation,
+    tokensSaved: savedChars > 0 ? Math.ceil(savedChars / 4) : 0,
+  };
 }

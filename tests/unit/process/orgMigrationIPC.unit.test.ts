@@ -1,4 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('@/process/services/database/drivers/BetterSqlite3Driver', async () => {
+  const { createInMemoryTestDb } = await import('../pipeline/testDbHelper');
+  const TestDriver = function () {
+    return createInMemoryTestDb();
+  } as unknown as typeof import('@/process/services/database/drivers/BetterSqlite3Driver').BetterSqlite3Driver;
+  return { BetterSqlite3Driver: TestDriver };
+});
+
 import { orgStorageService } from '../../../packages/desktop/src/process/services/org/orgStorageService';
 import { orgTeamService } from '../../../packages/desktop/src/process/services/org/orgTeamService';
 

@@ -32,6 +32,7 @@ import { LayoutContext } from '@renderer/hooks/context/LayoutContext';
 import { NavigationHistoryProvider } from '@renderer/hooks/context/NavigationHistoryContext';
 import { useDeepLink } from '@renderer/hooks/system/useDeepLink';
 import { useOrgTelegramBridge } from '@renderer/hooks/system/useOrgTelegramBridge';
+import { useTokenOptimizationSync } from '@renderer/hooks/agent/useAutoCompaction';
 import { useNotificationClick } from '@renderer/hooks/system/notification/useNotificationClick';
 import { useBrowserNotification } from '@renderer/hooks/system/notification/useBrowserNotification';
 import { useDesktopTurnNotification } from '@renderer/hooks/system/notification/useDesktopTurnNotification';
@@ -43,7 +44,6 @@ import { IS_DISCONTINUED_BUILD } from '@/renderer/utils/discontinuedBuild';
 import UpdateMigrationDialog from '@/renderer/components/settings/UpdateMigrationDialog';
 import { KeyboardShortcutMapModal } from '@renderer/components/layout/KeyboardShortcutMapModal';
 import { DesktopControlApprovalModal } from '@renderer/components/desktopControl';
-import { HandyDictationOverlay } from '@renderer/components/voice';
 import '@renderer/styles/layout.css';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('Layout');
@@ -213,6 +213,7 @@ const Layout: React.FC<{
   useDebug();
   useDeepLink();
   useOrgTelegramBridge();
+  useTokenOptimizationSync();
   useNotificationClick();
   useBrowserNotification();
   useDesktopTurnNotification();
@@ -657,7 +658,6 @@ const Layout: React.FC<{
               />
             )}
           </ArcoLayout>
-          <HandyDictationOverlay />
         </div>
         <KeyboardShortcutMapModal />
         <DesktopControlApprovalModal />

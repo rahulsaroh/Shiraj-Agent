@@ -1316,5 +1316,32 @@
     "reopened": "Reopened",
     "reopenFailed": "Failed to reopen task",
     "selectReceiverAndMessage": "Select a target team"
+  },
+  "configModal": {
+    "openButtonTooltip": "統一設定所有成員的模型與權限",
+    "title": "{{team}} — 模型與權限",
+    "pendingChanges": "已修改 {{count}} 名成員",
+    "applyChanges": "套用變更",
+    "loadingOptions": "正在載入成員選項...",
+    "noMembers": "此團隊尚無成員。",
+    "bulkAssignTitle": "依 CLI 批次指派",
+    "allCompatibleClis": "所有相容 CLI ({{count}})",
+    "bulkModelPlaceholder": "為符合的成員指派模型...",
+    "bulkModePlaceholder": "為符合的成員指派權限...",
+    "noBulkOptions": "所選 CLI 沒有可用的共用模型或權限選項。",
+    "bulkModelApplied": "已為 {{count}} 名成員暫存模型",
+    "bulkModeApplied": "已為 {{count}} 名成員暫存權限",
+    "modified": "已修改",
+    "memberUnavailable": "成員目前忙碌或正在啟動中",
+    "modeNotSupported": "此執行階段不支援切換權限模式",
+    "copyToSameCliTooltip": "將此模型與權限套用至所有 {{cli}} 成員",
+    "copiedToSameCli": "已套用至其他 {{count}} 名 {{cli}} 成員",
+    "alreadyMatchesSameCli": "所有 {{cli}} 成員皆已符合此設定",
+    "partialApplyError": "有 {{count}} 名成員無法更新",
+    "applySuccess": "已更新 {{count}} 名成員",
+    "applyFailed": "更新團隊設定失敗",
+    "reset": "重設",
+    "leaderRole": "負責人",
+    "teammateRole": "成員"
   }
 }

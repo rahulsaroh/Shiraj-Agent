@@ -17,6 +17,34 @@ export interface FormattedTokenMetrics {
   cost?: TokenUsageCost;
 }
 
+/** ACP sometimes exposes only context occupancy, with placeholder zero counters. */
+export function isContextOnlyUsage(usage: TokenUsageData | null | undefined): boolean {
+  return Boolean(
+    usage &&
+    usage.context_tokens !== undefined &&
+    usage.context_tokens > 0 &&
+    usage.context_tokens === usage.total_tokens &&
+    !Object.values(usage.breakdown ?? {}).some((value) => typeof value === 'number' && value > 0)
+  );
+}
+
+/** Aggregate ACP turns from their reported billing counters, excluding context-only snapshots. */
+export function sumAcpTurnUsages(turns: Record<string, TokenUsageData>): TokenUsageData {
+  const billable = Object.entries(turns).filter(([, usage]) => !isContextOnlyUsage(usage));
+  if (billable.length === 0) {
+    return Object.values(turns).at(-1) ?? { total_tokens: 0 };
+  }
+  return sumTokenUsages(
+    Object.fromEntries(
+      billable.map(([id, usage]) => {
+        if (usage.context_tokens === undefined) return [id, usage];
+        const metrics = extractTokenMetrics(usage);
+        return [id, { ...usage, total_tokens: metrics.input + metrics.output + metrics.cache + metrics.thought }];
+      })
+    )
+  );
+}
+
 /**
  * Extract numerical token counters and cost from a TokenUsageData object,
  * normalizing different caching formats (cache_read_tokens, cache_write_tokens, cached_tokens).

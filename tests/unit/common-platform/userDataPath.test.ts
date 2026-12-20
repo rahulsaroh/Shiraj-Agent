@@ -30,6 +30,7 @@ describe('userDataPath (Portable storage)', () => {
   const tempTestDir = path.join(process.cwd(), 'temp', 'userDataPath-test-' + Date.now());
   const originalAppData = process.env.APPDATA;
   const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+  const originalSharedUserData = process.env.AIONUI_SHARED_USER_DATA;
 
   beforeEach(() => {
     resetConfiguredUserDataDirForTesting();
@@ -44,6 +45,7 @@ describe('userDataPath (Portable storage)', () => {
     delete process.env.AIONUI_E2E_TEST;
     delete process.env.AIONUI_E2E_USER_DATA_DIR;
     delete process.env.AIONUI_PORTABLE;
+    delete process.env.AIONUI_SHARED_USER_DATA;
     delete process.env.PORTABLE_EXECUTABLE_DIR;
   });
 
@@ -58,6 +60,11 @@ describe('userDataPath (Portable storage)', () => {
       delete process.env.XDG_CONFIG_HOME;
     } else {
       process.env.XDG_CONFIG_HOME = originalXdgConfigHome;
+    }
+    if (originalSharedUserData === undefined) {
+      delete process.env.AIONUI_SHARED_USER_DATA;
+    } else {
+      process.env.AIONUI_SHARED_USER_DATA = originalSharedUserData;
     }
     try {
       if (fs.existsSync(tempTestDir)) {

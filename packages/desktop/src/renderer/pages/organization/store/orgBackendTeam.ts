@@ -5,8 +5,18 @@
  */
 
 import { ipcBridge } from '@/common';
+import { mutate } from 'swr';
+import { isBackendHttpError } from '@/common/adapter/httpBridge';
+import { onTeamModelsReady } from '@renderer/pages/team/hooks/teamConfigOptions';
+import { findConfigOption, publishTeamModelChange } from '@renderer/hooks/agent/useAcpConfigOptions';
 import type { TeamAssistant, TTeam } from '@/common/types/team/teamTypes';
-import type { OrgAgentMember, OrgDepartmentNode, OrgProject, OrgTeamNode } from '@/types/organization';
+import type {
+  OrgAgentMember,
+  OrgDepartmentNode,
+  OrgProject,
+  OrgTeamCliOverrides,
+  OrgTeamNode,
+} from '@/types/organization';
 import { flattenTeams } from '../utils/orgCoherence';
 import { teamRoster } from '../utils/orgRoster';
 import { getAssignmentSlots, saveAssignmentSlots } from './useOrgStore';
@@ -16,16 +26,7 @@ import { resolveDefaultTeamAgentModel } from '@renderer/pages/team/components/te
 import { resolveCurrentUserId } from '@renderer/hooks/system/currentUserId';
 import { authorizeOrgWorkspaceFolder } from '../utils/orgPathUtils';
 
-export type OrgMemberCliOverride = {
-  assistantId?: string;
-  backend?: string;
-};
-
-export type OrgTeamCliOverrides = {
-  leaderAssistantId?: string;
-  leaderBackend?: string;
-  byMemberId?: Record<string, OrgMemberCliOverride>;
-};
+export type { OrgMemberCliOverride, OrgTeamCliOverrides } from '@/types/organization';
 
 export type CreateProjectBackendTeamParams = {
   name: string;
@@ -35,9 +36,84 @@ export type CreateProjectBackendTeamParams = {
   preferredAssistantId?: string;
   preferredBackend?: string;
   preferredModel?: string | import('@/types/organization').OrgAgentModelConfig;
+  explicitModel?: string;
+  sessionMode?: string;
   masterRoot?: string | null;
   userId?: string;
 };
+
+// Older generated assistant records may have only a bare runtime ID.
+function teamRuntimeKey(assistant: Assistant): string {
+  return assistantRuntimeKey(assistant) || (assistant.id.startsWith('bare:') ? assistant.id.slice(5) : '');
+}
+
+/** Switch models on existing slots without replacing a CLI, conversation or team. */
+export async function applyOrgTeamModels(team: TTeam, settings: OrgTeamCliOverrides): Promise<void> {
+  const failures: unknown[] = [];
+  for (const slot of team.assistants) {
+    const choice =
+      slot.role === 'leader'
+        ? { assistantId: settings.leaderAssistantId, backend: settings.leaderBackend, model: settings.leaderModel }
+        : (settings.byMemberId?.[slot.slot_id] ?? settings.byMemberName?.[slot.assistant_name.trim().toLowerCase()]);
+    const model = choice?.model?.trim();
+    if (!model || !choice || model === 'default') continue;
+    // A different CLI requires a new runtime. Save its preference for the next launch only.
+    if (
+      !(choice.assistantId && choice.assistantId === slot.assistant_id) &&
+      !(choice.backend && choice.backend === slot.assistant_backend)
+    )
+      continue;
+    try {
+      const conversation_id = slot.conversation_id;
+      const target = { team_id: team.id, conversation_id };
+      if (slot.assistant_backend === 'aionrs' || choice.backend === 'aionrs') {
+        const conversation = await ipcBridge.conversation.get.invoke({ id: conversation_id });
+        if (conversation?.type !== 'aionrs') throw new Error('missing_team_conversation');
+        if (conversation.model?.use_model !== model) {
+          const providers = await ipcBridge.mode.listProviders.invoke();
+          const available = providers.filter(
+            (p) => p.enabled !== false && p.models?.includes(model) && p.model_enabled?.[model] !== false
+          );
+          const provider = available.find((p) => p.id === conversation.model?.id) ?? available[0];
+          if (
+            !provider ||
+            !(await ipcBridge.conversation.update.invoke({
+              id: conversation_id,
+              updates: { model: { ...provider, use_model: model } },
+            }))
+          ) {
+            throw new Error('model_update_failed');
+          }
+          await mutate(['team-conversation', conversation_id]);
+        }
+      } else {
+        const snapshot = await ipcBridge.team.getConfigOptions.invoke(target).catch((error: unknown): null => {
+          // A dormant teammate has no live options. Persist its next model without waking it.
+          if (isBackendHttpError(error) && error.code === 'TEAM_RUNTIME_NOT_READY') return null;
+          throw error;
+        });
+        const option = findConfigOption(snapshot?.config_options, 'model', ['model']);
+        if (option && option.current_value !== model) {
+          const response = await ipcBridge.team.setConfigOption.invoke({
+            ...target,
+            option_id: option.id,
+            value: model,
+          });
+          await publishTeamModelChange(conversation_id, option.id, model, response);
+          continue;
+        }
+        // Refresh even when the runtime already matches but the open picker is stale.
+        await mutate(['acp-config-options', conversation_id], snapshot?.config_options ?? null, { revalidate: false });
+      }
+      if (slot.model !== model) {
+        await ipcBridge.team.updateAgentModel.invoke({ team_id: team.id, slot_id: slot.slot_id, model_id: model });
+      }
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'team_model_switch_failed');
+}
 
 function isNetworkRefused(err: unknown): boolean {
   if (!err) return false;
@@ -76,7 +152,7 @@ export async function pickLeadAssistant(preferredAssistantId?: string, preferred
   const candidates = teamEligible.length > 0 ? teamEligible : assistants;
 
   if (preferredBackend && preferredBackend !== 'settings') {
-    const match = candidates.find((assistant) => assistantRuntimeKey(assistant) === preferredBackend);
+    const match = candidates.find((assistant) => teamRuntimeKey(assistant) === preferredBackend);
     if (!match) throw new Error(`No enabled assistant available for ${preferredBackend}.`);
     return match;
   }
@@ -115,9 +191,11 @@ export async function createProjectBackendTeam(params: CreateProjectBackendTeamP
   const authorizedPath = check.resolvedPath || trimmedPath;
 
   const lead = await pickLeadAssistant(params.preferredAssistantId, params.preferredBackend);
-  const leadBackend = assistantRuntimeKey(lead);
+  const leadBackend = teamRuntimeKey(lead);
   let model: string;
-  if (leadBackend === 'aionrs' && params.preferredModel) {
+  if (params.explicitModel?.trim()) {
+    model = params.explicitModel.trim();
+  } else if (leadBackend === 'aionrs' && params.preferredModel) {
     model = typeof params.preferredModel === 'string' ? params.preferredModel : params.preferredModel.modelId;
   } else {
     model = await resolveDefaultTeamAgentModel({
@@ -161,6 +239,12 @@ export async function createProjectBackendTeam(params: CreateProjectBackendTeamP
     throw new Error(`Failed to create team backend: ${result.message || 'Team creation rejected by backend'}`);
   }
 
+  if (params.sessionMode?.trim()) {
+    await ipcBridge.team.setSessionMode
+      .invoke({ team_id: result.id, session_mode: params.sessionMode.trim() })
+      .catch(() => {});
+  }
+
   return result.id;
 }
 
@@ -186,7 +270,61 @@ export function assignmentSlotForMember(
         member.canonicalAgentId === slot.assistant_id ||
         member.canonicalAgentId === `canonical-${slot.assistant_id}`)
   );
-  return matches.length === 1 ? matches[0] : undefined;
+  return matches.length > 0 ? matches[matches.length - 1] : undefined;
+}
+
+const dedupeInFlight = new Map<string, Promise<TTeam>>();
+
+/**
+ * Remove duplicate non-leader slots sharing the same normalized `assistant_name`,
+ * keeping the most recently added slot for each name.
+ */
+export function deduplicateTeamAgents(team: TTeam): Promise<TTeam> {
+  const grouped = new Map<string, TeamAssistant[]>();
+  for (const slot of team.assistants) {
+    if (slot.role === 'leader') continue;
+    const key = slot.assistant_name.trim().toLowerCase();
+    if (!key) continue;
+    const list = grouped.get(key) ?? [];
+    list.push(slot);
+    grouped.set(key, list);
+  }
+
+  const duplicateSlotIds: string[] = [];
+  for (const slots of grouped.values()) {
+    if (slots.length <= 1) continue;
+    // Keep the newest (last) slot so recent CLI reassignments are preserved.
+    for (let i = 0; i < slots.length - 1; i++) {
+      duplicateSlotIds.push(slots[i].slot_id);
+    }
+  }
+
+  if (duplicateSlotIds.length === 0) {
+    return Promise.resolve(team);
+  }
+
+  const pending = dedupeInFlight.get(team.id);
+  if (pending) return pending;
+
+  const operation = (async () => {
+    const removed = new Set<string>();
+    for (const slotId of duplicateSlotIds) {
+      try {
+        await ipcBridge.team.removeAgent.invoke({ team_id: team.id, slot_id: slotId });
+        removed.add(slotId);
+      } catch (err) {
+        console.warn(`[orgBackendTeam] Failed to remove duplicate slot '${slotId}' from team '${team.id}':`, err);
+      }
+    }
+    return {
+      ...team,
+      assistants: team.assistants.filter((slot) => !removed.has(slot.slot_id)),
+    };
+  })();
+
+  dedupeInFlight.set(team.id, operation);
+  void operation.finally(() => dedupeInFlight.delete(team.id)).catch(() => {});
+  return operation;
 }
 
 const rosterUpdates = new Map<string, Promise<TTeam>>();
@@ -292,7 +430,7 @@ export async function attachRepoTeamHeadToBackendTeam(backendTeamId: string, rep
     (leaderSlotModel && leaderSlotModel !== 'default' ? leaderSlotModel : undefined) ||
     (await resolveDefaultTeamAgentModel({
       assistant_id: leadAssistant.id,
-      assistant_backend: assistantRuntimeKey(leadAssistant),
+      assistant_backend: teamRuntimeKey(leadAssistant),
     }));
   const created = await ipcBridge.team.addAgent.invoke({
     team_id: existing.id,
@@ -326,6 +464,7 @@ export function syncDepartmentRoster(
   if (pending) return pending;
   const operation = (async () => {
     const result = { ...assignment, assistants: [...assignment.assistants] };
+    const bySlot = { ...cliOverrides?.byMemberId };
     const seenNames = new Set(result.assistants.map((a) => a.assistant_name.trim().toLowerCase()));
     const allTeams = flattenTeams(department.teams);
     const candidates: Array<{ member: OrgAgentMember; teamName: string }> = [];
@@ -360,7 +499,7 @@ export function syncDepartmentRoster(
     for (const { member } of candidates) {
       const normName = member.name.trim().toLowerCase();
       if (!normName || seenNames.has(normName)) continue;
-      const override = cliOverrides?.byMemberId?.[member.id];
+      const override = cliOverrides?.byMemberId?.[member.id] ?? cliOverrides?.byMemberName?.[normName];
       let resolvedAssistant: Assistant;
       try {
         resolvedAssistant = await pickLeadAssistant(
@@ -370,8 +509,9 @@ export function syncDepartmentRoster(
       } catch {
         resolvedAssistant = await pickLeadAssistant();
       }
-      const resolvedBackend = assistantRuntimeKey(resolvedAssistant);
+      const resolvedBackend = teamRuntimeKey(resolvedAssistant);
       const resolvedModel =
+        override?.model?.trim() ||
         (resolvedBackend === 'aionrs' ? member.model?.modelId || deptDefaultModel : undefined) ||
         (await resolveDefaultTeamAgentModel({
           assistant_id: resolvedAssistant.id,
@@ -387,10 +527,13 @@ export function syncDepartmentRoster(
         },
       });
       if (created?.slot_id) {
+        if (override) bySlot[created.slot_id] = override;
         result.assistants.push(created);
         seenNames.add(normName);
       }
     }
+    if (cliOverrides)
+      onTeamModelsReady(result.id, () => applyOrgTeamModels(result, { ...cliOverrides, byMemberId: bySlot }));
     return result;
   })();
   rosterUpdates.set(assignment.id, operation);
@@ -413,6 +556,7 @@ export function syncProjectRoster(
   if (pending) return pending;
   const operation = (async () => {
     const result = { ...assignment, assistants: [...assignment.assistants] };
+    const bySlot = { ...cliOverrides?.byMemberId };
     const seenNames = new Set(result.assistants.map((a) => a.assistant_name.trim().toLowerCase()));
     const candidates: OrgAgentMember[] = [];
     const seenIds = new Set<string>();
@@ -458,7 +602,7 @@ export function syncProjectRoster(
     for (const member of candidates) {
       const normName = member.name.trim().toLowerCase();
       if (!normName || seenNames.has(normName)) continue;
-      const override = cliOverrides?.byMemberId?.[member.id];
+      const override = cliOverrides?.byMemberId?.[member.id] ?? cliOverrides?.byMemberName?.[normName];
       let resolvedAssistant: Assistant;
       try {
         resolvedAssistant = await pickLeadAssistant(
@@ -468,8 +612,9 @@ export function syncProjectRoster(
       } catch {
         resolvedAssistant = await pickLeadAssistant();
       }
-      const resolvedBackend = assistantRuntimeKey(resolvedAssistant);
+      const resolvedBackend = teamRuntimeKey(resolvedAssistant);
       const resolvedModel =
+        override?.model?.trim() ||
         (resolvedBackend === 'aionrs' ? member.model?.modelId || fallbackModel : undefined) ||
         (await resolveDefaultTeamAgentModel({
           assistant_id: resolvedAssistant.id,
@@ -485,10 +630,13 @@ export function syncProjectRoster(
         },
       });
       if (created?.slot_id) {
+        if (override) bySlot[created.slot_id] = override;
         result.assistants.push(created);
         seenNames.add(normName);
       }
     }
+    if (cliOverrides)
+      onTeamModelsReady(result.id, () => applyOrgTeamModels(result, { ...cliOverrides, byMemberId: bySlot }));
     return result;
   })();
   rosterUpdates.set(assignment.id, operation);

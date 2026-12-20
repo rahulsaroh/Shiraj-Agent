@@ -149,7 +149,9 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
   const activeDisplayLabel = useMemo(() => {
     if (runtimeModels) {
       const selected = runtimeModels.find((model) => model.id === currentModel?.modelId);
-      return selected?.label || selected?.id || t('common.defaultModel');
+      return (
+        selected?.label || selected?.id || currentModel?.modelName || currentModel?.modelId || t('common.defaultModel')
+      );
     }
     if (!currentModel?.modelId) {
       return allowedProviderModels

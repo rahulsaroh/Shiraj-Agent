@@ -419,6 +419,7 @@
   "customOpenAI": "カスタム（OpenAI互換）",
   "platformCustom": "カスタム",
   "platformNewApi": "New API",
+  "platformNvidia": "NVIDIA NIM",
   "modelProtocol": "リクエストプロトコル",
   "modelProtocolTip": "このモデルのAPIリクエスト形式を選択します。new-apiゲートウェイは選択されたプロトコルでアップストリームにルーティングします。",
   "configureModel": "モデルを設定",

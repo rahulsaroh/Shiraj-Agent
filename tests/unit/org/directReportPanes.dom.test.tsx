@@ -161,12 +161,19 @@ describe('direct-report roster derivation', () => {
     expect(first.target).toEqual({ type: 'department_head', id: dept.id });
   });
 
-  it('lists team heads as the department-head direct reports', () => {
+  it('lists team heads and team specialists as the department-head direct reports', () => {
     const hierarchy = seedHierarchy();
     const dept = hierarchy.departments[1];
     const roster = buildDirectReportRoster(hierarchy, { type: 'department_head', id: dept.id });
     expect(roster?.kind).toBe('team_heads');
-    expect(roster?.entries).toHaveLength(dept.teams.length);
+    const expectedIds = new Set<string>();
+    const collect = (team: (typeof dept.teams)[number]) => {
+      if (team.teamLeadAgent) expectedIds.add(team.teamLeadAgent.id);
+      for (const specialist of team.specialistMembers ?? []) expectedIds.add(specialist.id);
+      for (const subTeam of team.subTeams ?? []) collect(subTeam);
+    };
+    for (const team of dept.teams) collect(team);
+    expect(roster?.entries).toHaveLength(expectedIds.size);
     const first = roster!.entries[0];
     expect(first.agent.id).toBe(dept.teams[0].teamLeadAgent.id);
     expect(first.target).toEqual({ type: 'member', id: dept.teams[0].teamLeadAgent.id });
@@ -258,8 +265,9 @@ describe('direct-report panes', () => {
     act(() => {
       result.current.openDirectReportPane({ type: 'member', id: team.teamLeadAgent.id });
     });
-    expect(result.current.openConversationIds).toHaveLength(3);
-    expect(result.current.openConversationIds[0]).toBe('conv-ceo-test');
+    // Opening a department teammate drops the unrelated Root CEO pane so department + teammate sit side-by-side.
+    expect(result.current.openConversationIds).toHaveLength(2);
+    expect(result.current.openConversationIds[0]).toBe(deptConvId);
     expect(result.current.openConversationIds).toContain(deptConvId);
     const teamConvId = result.current.selectedConversationId!;
     const teamConv = result.current.conversations.find((c) => c.id === teamConvId);
@@ -455,12 +463,12 @@ describe('openChat pane visibility', () => {
     const teamConvId = result.current.selectedConversationId!;
     expect(result.current.openConversationIds).toEqual([deptConvId, teamConvId]);
 
-    // Refocusing a chat that is already open beside others keeps every pane.
+    // Normal chat selection via openChat focuses the selected chat as the single active pane.
     act(() => {
       result.current.openChat({ type: 'department_head', id: dept.id });
     });
     expect(result.current.selectedConversationId).toBe(deptConvId);
-    expect(result.current.openConversationIds).toEqual([deptConvId, teamConvId]);
+    expect(result.current.openConversationIds).toEqual([deptConvId]);
     expect(result.current.openConversationIds).toContain(result.current.selectedConversationId);
   });
 });

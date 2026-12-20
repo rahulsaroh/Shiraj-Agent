@@ -26,12 +26,13 @@ import { OrgParallelTeamModal, type ParallelTeamRosterMember } from './component
 import { OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states';
 import { useOrgStore } from './store/useOrgStore';
 import { initTelemetryBridge } from './store/useOrgTelemetryStore';
-import { syncAssignmentRoster, syncDepartmentRoster, syncProjectRoster } from './store/orgBackendTeam';
+import { applyOrgTeamModels, deduplicateTeamAgents } from './store/orgBackendTeam';
 import { ORG_THEME_PALETTE } from './utils/orgTheme';
 import { flattenTeams } from './utils/orgCoherence';
 
 export const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ conversationId }) => {
-  const { hierarchy, conversations, openTeamChat, recordTeamChatPrompt } = useOrgStore();
+  const { hierarchy, conversations, openTeamChat, openProjectTeamChat, openDepartmentTeamChat, recordTeamChatPrompt } =
+    useOrgStore();
   const { t } = useTranslation();
   const chat = conversations.find((item) => item.id === conversationId);
   const orgTeam = hierarchy.departments
@@ -46,7 +47,7 @@ export const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ co
   } = useSWR(backendTeamId ? `team/${backendTeamId}` : null, async () => {
     const team = await ipcBridge.team.get.invoke({ id: backendTeamId! });
     if (!team?.id) throw new Error('Team is unavailable.');
-    return orgTeam ? syncAssignmentRoster(team, orgTeam) : team;
+    return deduplicateTeamAgents(team);
   });
 
   if (!backendTeamId) {
@@ -58,13 +59,27 @@ export const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ co
         key={backendTeam.id}
         team={backendTeam}
         onNewChat={
-          orgTeam && !chat?.projectId
+          chat?.projectId
             ? () => {
-                void openTeamChat(orgTeam.id, true, conversationId).catch((error: unknown) => {
+                void openProjectTeamChat(chat.projectId!, true, undefined, conversationId).catch((error: unknown) => {
                   Message.error(t('team.organization.openChatFailed', { error: String(error) }));
                 });
               }
-            : undefined
+            : orgTeam
+              ? () => {
+                  void openTeamChat(orgTeam.id, true, conversationId).catch((error: unknown) => {
+                    Message.error(t('team.organization.openChatFailed', { error: String(error) }));
+                  });
+                }
+              : chat?.departmentId && !chat.teamId
+                ? () => {
+                    void openDepartmentTeamChat(chat.departmentId!, true, undefined, conversationId).catch(
+                      (error: unknown) => {
+                        Message.error(t('team.organization.openChatFailed', { error: String(error) }));
+                      }
+                    );
+                  }
+                : undefined
         }
         onChatPromptSent={chat ? (input) => recordTeamChatPrompt(chat.id, input) : undefined}
       />
@@ -100,6 +115,7 @@ export const OrganizationPage: React.FC = () => {
     setSelectedConversationId,
     closeOpenConversation,
     recordTeamChatPrompt,
+    saveTeamCliDefaults,
     openProjectTeamChat,
     openDepartmentTeamChat,
     updateMember = () => {},
@@ -189,13 +205,7 @@ export const OrganizationPage: React.FC = () => {
   } = useSWR(activeBackendTeamId ? `team/${activeBackendTeamId}` : null, async () => {
     const team = await ipcBridge.team.get.invoke({ id: activeBackendTeamId! });
     if (!team?.id) throw new Error('Team is unavailable.');
-    if (orgTeam) return syncAssignmentRoster(team, orgTeam);
-    if (activeProject) {
-      const projDept = hierarchy.departments.find((d) => d.id === activeProject.departmentId);
-      return syncProjectRoster(team, activeProject, projDept, members);
-    }
-    if (orgDepartment) return syncDepartmentRoster(team, orgDepartment);
-    return team;
+    return deduplicateTeamAgents(team);
   });
   const rosterVersion = orgTeam?.specialistMembers.map((member) => member.id).join(',');
   const projectRosterVersion = activeProject
@@ -382,6 +392,18 @@ export const OrganizationPage: React.FC = () => {
                   <TeamPage
                     key={backendTeam.id}
                     team={backendTeam}
+                    onNewChat={
+                      activeProject || orgDepartment
+                        ? () => {
+                            const pending = activeProject
+                              ? openProjectTeamChat(activeProject.id, true)
+                              : openDepartmentTeamChat(orgDepartment!.id, true);
+                            void pending.catch((error: unknown) => {
+                              Message.error(t('team.organization.openChatFailed', { error: String(error) }));
+                            });
+                          }
+                        : undefined
+                    }
                     headerExtra={
                       activeProject || orgDepartment ? (
                         <Tooltip
@@ -406,64 +428,91 @@ export const OrganizationPage: React.FC = () => {
                 {(activeProject || orgDepartment) && (
                   <OrgParallelTeamModal
                     visible={assignClisVisible}
+                    cliDefaults={activeProject?.cliDefaults ?? orgDepartment?.cliDefaults}
                     title={activeProject?.name || orgDepartment?.name || backendTeam.name}
-                    roster={backendTeam.assistants.map((slot): ParallelTeamRosterMember => {
-                      const normName = slot.assistant_name.trim().toLowerCase();
-                      const dept = activeProject
-                        ? hierarchy.departments.find((d) => d.id === activeProject.departmentId)
-                        : orgDepartment;
-                      const deptTeams = dept ? flattenTeams(dept.teams) : [];
-                      let matchedMember = members.find((m) => m.name.trim().toLowerCase() === normName);
-                      let matchedTeamId = matchedMember?.assignedTeamIds?.[0];
-                      if (!matchedMember) {
-                        for (const team of deptTeams) {
-                          const spec = (team.specialistMembers ?? []).find(
-                            (m) => m.name.trim().toLowerCase() === normName
-                          );
-                          if (spec) {
-                            matchedMember = spec;
-                            matchedTeamId = team.id;
-                            break;
-                          }
-                          if (team.teamLeadAgent?.name.trim().toLowerCase() === normName) {
-                            matchedMember = team.teamLeadAgent;
-                            matchedTeamId = team.id;
-                            break;
+                    roster={(() => {
+                      const seenRosterNames = new Set<string>();
+                      const items: ParallelTeamRosterMember[] = [];
+                      for (const slot of backendTeam.assistants) {
+                        const normName = slot.assistant_name.trim().toLowerCase();
+                        if (!normName || seenRosterNames.has(normName)) continue;
+                        seenRosterNames.add(normName);
+                        const dept = activeProject
+                          ? hierarchy.departments.find((d) => d.id === activeProject.departmentId)
+                          : orgDepartment;
+                        const deptTeams = dept ? flattenTeams(dept.teams) : [];
+                        let matchedMember = members.find((m) => m.name.trim().toLowerCase() === normName);
+                        let matchedTeamId = matchedMember?.assignedTeamIds?.[0];
+                        if (!matchedMember) {
+                          for (const team of deptTeams) {
+                            const spec = (team.specialistMembers ?? []).find(
+                              (m) => m.name.trim().toLowerCase() === normName
+                            );
+                            if (spec) {
+                              matchedMember = spec;
+                              matchedTeamId = team.id;
+                              break;
+                            }
+                            if (team.teamLeadAgent?.name.trim().toLowerCase() === normName) {
+                              matchedMember = team.teamLeadAgent;
+                              matchedTeamId = team.id;
+                              break;
+                            }
                           }
                         }
+                        if (!matchedMember && dept?.departmentCeoAgent?.name.trim().toLowerCase() === normName) {
+                          matchedMember = dept.departmentCeoAgent;
+                        }
+                        items.push({
+                          id: matchedMember?.id || slot.slot_id,
+                          name: slot.assistant_name,
+                          roleLabel:
+                            slot.role === 'leader'
+                              ? 'Leader'
+                              : matchedMember?.title || matchedMember?.role || 'Teammate',
+                          isLeader: slot.role === 'leader',
+                          teamId: matchedTeamId,
+                          member: matchedMember,
+                          defaultAssistantId: matchedMember?.linkedAssistantId || slot.assistant_id,
+                          defaultBackend: matchedMember?.assistant_backend || slot.assistant_backend,
+                          defaultModel: slot.model || matchedMember?.model?.modelId,
+                          defaultSessionMode: backendTeam.session_mode,
+                        });
                       }
-                      if (!matchedMember && dept?.departmentCeoAgent?.name.trim().toLowerCase() === normName) {
-                        matchedMember = dept.departmentCeoAgent;
-                      }
-                      return {
-                        id: matchedMember?.id || slot.slot_id,
-                        name: slot.assistant_name,
-                        roleLabel:
-                          slot.role === 'leader' ? 'Leader' : matchedMember?.title || matchedMember?.role || 'Teammate',
-                        isLeader: slot.role === 'leader',
-                        teamId: matchedTeamId,
-                        member: matchedMember,
-                        defaultAssistantId: matchedMember?.linkedAssistantId || slot.assistant_id,
-                        defaultBackend: matchedMember?.assistant_backend || slot.assistant_backend,
-                      };
-                    })}
+                      return items;
+                    })()}
                     hasExistingBackendTeam
                     onCancel={() => setAssignClisVisible(false)}
+                    onSave={async (settings) => {
+                      const project = activeProject;
+                      const department = orgDepartment;
+                      if (project) await saveTeamCliDefaults('project', project.id, settings);
+                      else if (department) await saveTeamCliDefaults('department', department.id, settings);
+                      else throw new Error(t('common.saveFailed'));
+                      try {
+                        await applyOrgTeamModels(backendTeam, settings);
+                      } finally {
+                        await retryTeam();
+                      }
+                    }}
                     onConfirm={async ({ cliOverrides, startFresh, assignments }) => {
                       try {
                         const dept = activeProject
                           ? hierarchy.departments.find((d) => d.id === activeProject.departmentId)
                           : orgDepartment;
                         for (const item of assignments) {
+                          const nextModel = item.model ? { modelId: item.model } : undefined;
                           if (item.teamId) {
                             updateTeamMember(item.teamId, item.id, {
                               linkedAssistantId: item.assistantId,
                               assistant_backend: item.backend,
+                              ...(nextModel ? { model: nextModel } : {}),
                             });
                           }
                           updateMember(item.id, {
                             linkedAssistantId: item.assistantId,
                             assistant_backend: item.backend,
+                            ...(nextModel ? { model: nextModel } : {}),
                           });
                           if (item.isLeader && dept && dept.departmentCeoAgent.id === item.id) {
                             await updateDepartment(dept.id, {
@@ -471,6 +520,7 @@ export const OrganizationPage: React.FC = () => {
                                 ...dept.departmentCeoAgent,
                                 linkedAssistantId: item.assistantId,
                                 assistant_backend: item.backend,
+                                ...(nextModel ? { model: nextModel } : {}),
                               },
                             });
                           }
@@ -481,7 +531,10 @@ export const OrganizationPage: React.FC = () => {
                           await openDepartmentTeamChat(orgDepartment.id, startFresh, cliOverrides);
                         }
                         setAssignClisVisible(false);
-                        await retryTeam();
+                        if (!startFresh) {
+                          await applyOrgTeamModels(backendTeam, cliOverrides);
+                          await retryTeam();
+                        }
                       } catch (err: unknown) {
                         Message.error(
                           t('team.organization.openChatFailed', {

@@ -140,6 +140,9 @@ vi.mock('@/renderer/components/media/FilePreview', () => ({ default: () => null 
 vi.mock('@/renderer/components/media/HorizontalFileList', () => ({
   default: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
 }));
+vi.mock('@/renderer/components/costs', () => ({
+  SendBoxTokenEstimator: () => null,
+}));
 vi.mock('@/renderer/hooks/agent/useAcpConfigOptions', () => ({
   classifyConfigSetError: () => 'unknown',
   useAcpConfigOptions: () => ({

@@ -128,6 +128,25 @@ export function revalidateAcpConfigOptions(conversation_id: string): Promise<Acp
   return swrMutate(getRuntimeConfigOptionsKey(conversation_id));
 }
 
+/** Publish a team model switch made outside the chat picker to that conversation only. */
+export async function publishTeamModelChange(
+  conversationId: string,
+  optionId: string,
+  value: string,
+  response: SetConfigOptionResponse
+): Promise<void> {
+  if (response.confirmation === 'pending_next_turn') {
+    markPending(conversationId, optionId, value);
+  } else if (hasObservedValue(response, optionId, value)) {
+    resolvePendingFromSnapshot(conversationId, response.config_options);
+  } else {
+    throw new Error('config_not_observed');
+  }
+  if (response.config_options) {
+    await swrMutate(getRuntimeConfigOptionsKey(conversationId), response.config_options, { revalidate: false });
+  }
+}
+
 export type AcpConfigOptionLoad = (conversation_id: string) => Promise<AcpConfigOptionDto[] | null | undefined>;
 
 export type AcpConfigOptionSetter = (
@@ -266,14 +285,51 @@ function fetchConfigOptionsOnce(
   return promise;
 }
 
+const backendConfigOptionsCache = new Map<string, AcpConfigOptionDto[]>();
+const backendConfigOptionsListeners = new Map<string, Set<() => void>>();
+
+function recordBackendConfigOptions(
+  backend: string | undefined,
+  options: AcpConfigOptionDto[] | null | undefined
+): void {
+  if (!backend || !options?.length) return;
+  backendConfigOptionsCache.set(backend, options);
+  backendConfigOptionsListeners.get(backend)?.forEach((listener) => listener());
+}
+
+function getBackendConfigOptions(backend: string | undefined): AcpConfigOptionDto[] | null {
+  if (!backend) return null;
+  return backendConfigOptionsCache.get(backend) ?? null;
+}
+
+function subscribeBackendConfigOptions(backend: string | undefined, listener: () => void): () => void {
+  if (!backend) return () => {};
+  const listeners = backendConfigOptionsListeners.get(backend) ?? new Set<() => void>();
+  listeners.add(listener);
+  backendConfigOptionsListeners.set(backend, listeners);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) backendConfigOptionsListeners.delete(backend);
+  };
+}
+
+export function resetBackendConfigOptionsCacheForTests(): void {
+  backendConfigOptionsCache.clear();
+  backendConfigOptionsListeners.clear();
+}
+
 export function useAcpConfigOptions({
   conversation_id,
+  backend,
+  useBackendFallback = false,
   prepareRuntime,
   prepareSetRuntime,
   configOptionsPort = conversationConfigOptionsPort,
   enabled = true,
 }: {
   conversation_id: string;
+  backend?: string;
+  useBackendFallback?: boolean;
   prepareRuntime?: () => Promise<void>;
   prepareSetRuntime?: () => Promise<void>;
   configOptionsPort?: AcpConfigOptionsPort;
@@ -308,10 +364,28 @@ export function useAcpConfigOptions({
     }
   );
   const configOptions = enabled ? (snapshotData ?? null) : null;
+  const subscribeBackendSnapshot = useCallback(
+    (listener: () => void) => (useBackendFallback ? subscribeBackendConfigOptions(backend, listener) : () => {}),
+    [backend, useBackendFallback]
+  );
+  const getBackendSnapshot = useCallback(
+    () => (useBackendFallback ? getBackendConfigOptions(backend) : null),
+    [backend, useBackendFallback]
+  );
+  const backendFallbackOptions = useSyncExternalStore(subscribeBackendSnapshot, getBackendSnapshot, getBackendSnapshot);
+  const effectiveConfigOptions =
+    configOptions && configOptions.length > 0
+      ? configOptions
+      : useBackendFallback
+        ? backendFallbackOptions
+        : configOptions;
 
   useEffect(() => {
-    optionsRef.current = configOptions;
-  }, [configOptions]);
+    optionsRef.current = effectiveConfigOptions;
+    if (configOptions && configOptions.length > 0) {
+      recordBackendConfigOptions(backend, configOptions);
+    }
+  }, [backend, configOptions, effectiveConfigOptions]);
 
   useEffect(() => {
     setSetStatus(getConversationSetStatus(conversation_id));
@@ -326,9 +400,12 @@ export function useAcpConfigOptions({
   const replaceSnapshot = useCallback(
     (next: AcpConfigOptionDto[]) => {
       optionsRef.current = next;
+      if (next.length > 0) {
+        recordBackendConfigOptions(backend, next);
+      }
       void mutate(next, false);
     },
-    [mutate]
+    [backend, mutate]
   );
 
   const isConfigOptionBlocked = useCallback(
@@ -434,14 +511,14 @@ export function useAcpConfigOptions({
   }, [conversation_id, enabled, reload, replaceSnapshot]);
 
   return {
-    configOptions,
+    configOptions: effectiveConfigOptions,
     isRuntimeReady: enabled && loadedRuntimeGeneration === runtimeGenerationRef.current,
-    isLoading: enabled && !configOptions && (isLoading || isReloading),
+    isLoading: enabled && !effectiveConfigOptions?.length && (isLoading || isReloading),
     setStatus,
     pendingValues,
-    mode: deriveSelectOption(configOptions, 'mode', ['mode']),
-    model: deriveSelectOption(configOptions, 'model', ['model']),
-    thoughtLevel: deriveSelectOption(configOptions, 'thought_level', ['thought_level', 'reasoning_effort']),
+    mode: deriveSelectOption(effectiveConfigOptions, 'mode', ['mode']),
+    model: deriveSelectOption(effectiveConfigOptions, 'model', ['model']),
+    thoughtLevel: deriveSelectOption(effectiveConfigOptions, 'thought_level', ['thought_level', 'reasoning_effort']),
     reload,
     setConfigOption,
     isConfigOptionBlocked,

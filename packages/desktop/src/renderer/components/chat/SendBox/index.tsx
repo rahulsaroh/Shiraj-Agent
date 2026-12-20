@@ -52,6 +52,11 @@ import { chatFileRefKey } from '@/common/types/chatFile';
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import { buildSkillSlashCommands, mergeSlashCommands } from '@/common/chat/slash/mergeSlashCommands';
 import { expandAntigravitySlashCommand, getAntigravitySlashCommands } from '@/common/chat/slash/antigravityCommands';
+import {
+  extractRectifications,
+  formatMemberRectificationBlock,
+  saveMemberRectifications,
+} from '@/renderer/utils/memberRectificationMemory';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
@@ -514,7 +519,7 @@ const SendBox: React.FC<{
     conversation_id: conversationContext?.conversation_id,
   });
 
-  const { isUploading } = useUploadState('sendbox');
+  const { isUploading } = useUploadState('sendbox', conversationContext?.conversation_id ?? null);
   // Bind sendbox uploads to the current conversation's lifecycle: switching
   // conversations or unmounting the SendBox aborts anything still in flight.
   useAbortUploadsOnConversationChange(conversationContext?.conversation_id, 'sendbox');
@@ -624,9 +629,37 @@ const SendBox: React.FC<{
       // The `name === 'export'` branch below and the conversationExport hook are
       // kept intact for a future per-platform re-enable.
     }
+    const existingNames = new Set((slash_commands ?? []).map((cmd) => cmd.name.toLowerCase()));
+    if (!existingNames.has('clear')) {
+      commands.push({
+        name: 'clear',
+        description: t('messages.slash.clear', { defaultValue: 'Clear conversation context and start fresh' }),
+        kind: 'builtin',
+        source: 'builtin',
+        selectionBehavior: 'insert',
+      });
+    }
+    if (!existingNames.has('compact')) {
+      commands.push({
+        name: 'compact',
+        description: t('messages.slash.compact', { defaultValue: 'Summarize and compact conversation context' }),
+        kind: 'builtin',
+        source: 'builtin',
+        selectionBehavior: 'insert',
+      });
+    }
+    commands.push({
+      name: 'remember',
+      description: t('messages.slash.remember', {
+        defaultValue: 'Save a correction or preference to this member’s permanent memory',
+      }),
+      kind: 'builtin',
+      source: 'builtin',
+      selectionBehavior: 'insert',
+    });
     commands.push(...getAntigravitySlashCommands(t));
     return commands;
-  }, [conversationContext?.conversation_id, enableBtw, onSlashBuiltinCommand, t]);
+  }, [conversationContext?.conversation_id, enableBtw, onSlashBuiltinCommand, slash_commands, t]);
 
   // Skills loaded into this conversation are also invokable via slash. We reuse
   // the global skills index (shared SWR key `skills-index`) purely to attach a
@@ -1622,7 +1655,86 @@ const SendBox: React.FC<{
     clearDomSnippets();
     setReplyQuote(null);
 
-    const expandedMessage = expandAntigravitySlashCommand(finalMessage);
+    const memberName = conversationContext?.memberName;
+    const memberKey = conversationContext?.memberKey;
+    const trimmedFinal = finalMessage.trim();
+
+    // Handle explicit `/remember <rule>` without an unnecessary LLM round-trip
+    if (/^\/remember(?:\s+|$)/i.test(trimmedFinal)) {
+      const extracted = extractRectifications(trimmedFinal);
+      if (extracted.length > 0 && (memberKey || memberName || conversationContext?.assistantId)) {
+        saveMemberRectifications({
+          memberKey:
+            memberKey ||
+            (conversationContext?.assistantId ? `assistant:${conversationContext.assistantId}` : undefined),
+          memberName: memberName || conversationContext?.assistantId,
+          rules: extracted,
+        });
+        Message.success(
+          t('messages.memory.saved', {
+            name: memberName || 'assistant',
+            defaultValue: `Saved to ${memberName || 'assistant'}'s memory`,
+          })
+        );
+      } else {
+        Message.info(
+          t('messages.memory.usage', {
+            defaultValue: 'Usage: /remember <rule or correction to save>',
+          })
+        );
+      }
+      setIsLoading(false);
+      return;
+    }
+
+    // Automatically capture natural-language rectifications/corrections for teammates
+    const memoryMemberKey =
+      memberKey || (conversationContext?.assistantId ? `assistant:${conversationContext.assistantId}` : undefined);
+    const memoryMemberName = memberName;
+    let newlySavedRules: string[] = [];
+    if (memoryMemberName || memoryMemberKey) {
+      const detected = extractRectifications(trimmedFinal);
+      if (detected.length > 0) {
+        newlySavedRules = saveMemberRectifications({
+          memberKey: memoryMemberKey,
+          memberName: memoryMemberName,
+          rules: detected,
+        });
+        if (newlySavedRules.length > 0) {
+          Message.success(
+            t('messages.memory.saved', {
+              name: memoryMemberName || 'assistant',
+              defaultValue: `Saved correction to ${memoryMemberName || 'assistant'}'s memory`,
+            })
+          );
+        }
+      }
+    }
+
+    // Fallback expansion for /clear and /compact when the active CLI doesn't natively handle them
+    const hasNativeClear = (slash_commands ?? []).some((cmd) => cmd.name.toLowerCase() === 'clear');
+    const hasNativeCompact = (slash_commands ?? []).some((cmd) => cmd.name.toLowerCase() === 'compact');
+    let expandedMessage = expandAntigravitySlashCommand(finalMessage);
+    if (!hasNativeClear && /^\/clear$/i.test(trimmedFinal)) {
+      expandedMessage =
+        'Ignore prior task state in this thread and start fresh from this point forward. Confirm ready in one short sentence.';
+    } else if (!hasNativeCompact && /^\/compact(?:\s+([\s\S]*))?$/i.test(trimmedFinal)) {
+      const extra = trimmedFinal.replace(/^\/compact\s*/i, '').trim();
+      expandedMessage = extra
+        ? `Summarize our conversation so far concisely (decisions, current state, pending work) with focus on: ${extra}`
+        : 'Summarize our conversation so far concisely (key decisions, files touched, current state, and next steps) so we can continue cleanly with compact context.';
+    }
+
+    // Prepend remembered corrections on the first message of a session or when new rules were just saved
+    if ((memoryMemberName || memoryMemberKey) && (messageList.length === 0 || newlySavedRules.length > 0)) {
+      const memoryBlock = formatMemberRectificationBlock({
+        memberKey: memoryMemberKey,
+        memberName: memoryMemberName,
+      });
+      if (memoryBlock) {
+        expandedMessage = `${memoryBlock}\n\n${expandedMessage}`;
+      }
+    }
 
     onSend(expandedMessage)
       .then((result) => {
@@ -2116,7 +2228,7 @@ const SendBox: React.FC<{
             </div>
           )}
         </div>
-        <UploadProgressBar source='sendbox' />
+        <UploadProgressBar source='sendbox' conversationId={conversationContext?.conversation_id ?? null} />
         <div
           className={isSingleLine ? 'flex items-center gap-2 w-full min-w-0 overflow-hidden' : 'w-full overflow-hidden'}
         >
@@ -2227,26 +2339,28 @@ const SendBox: React.FC<{
           )}
         </div>
         {!isSingleLine && (
-          <div className='flex items-center justify-between gap-2 w-full'>
-            <div
-              className={
-                isMobileCompact
-                  ? 'flex-shrink-0 sendbox-tools sendbox-tools-mobile-compact'
-                  : isMobile
-                    ? 'sendbox-tools sendbox-tools-scroll-mobile'
-                    : 'sendbox-tools'
-              }
-            >
-              <span className='sendbox-left-tool-group'>
-                {renderedTools}
-                {draftActionButton}
-              </span>
-            </div>
-            <div className='sendbox-actions flex items-center gap-1'>
-              {renderedRightTools}
-              {renderedSpeechButton}
-              {sendButtonPrefix}
-              {renderActionButtons()}
+          <div className='sendbox-toolbar-container w-full min-w-0'>
+            <div className='sendbox-toolbar'>
+              <div
+                className={
+                  isMobileCompact
+                    ? 'flex-shrink-0 sendbox-tools sendbox-tools-mobile-compact'
+                    : isMobile
+                      ? 'sendbox-tools sendbox-tools-scroll-mobile'
+                      : 'sendbox-tools'
+                }
+              >
+                <span className='sendbox-left-tool-group'>
+                  {renderedTools}
+                  {draftActionButton}
+                </span>
+              </div>
+              {renderedRightTools && <div className='sendbox-right-tools'>{renderedRightTools}</div>}
+              <div className='sendbox-actions flex items-center gap-1'>
+                {renderedSpeechButton}
+                {sendButtonPrefix}
+                {renderActionButtons()}
+              </div>
             </div>
           </div>
         )}

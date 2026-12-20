@@ -13,6 +13,29 @@ import type {
   OrgTeamNode,
 } from '@/types/organization';
 import type { OrgChatTarget } from './agentTurn';
+import { flattenTeams } from './orgCoherence';
+
+/** Resolve only teams explicitly assigned to this project, in assignment order. */
+export function assignedProjectTeam(project: OrgProject, department?: OrgDepartmentNode) {
+  const teams = flattenTeams(department?.teams ?? []);
+  for (const id of project.teamIds ?? []) {
+    const team = teams.find((item) => item.id === id && item.teamLeadAgent);
+    if (team) return team;
+  }
+  return undefined;
+}
+
+export function hasProjectTeam(project: OrgProject, hierarchy: OrgHierarchy, conversations: OrgConversation[]) {
+  return Boolean(
+    project.cliDefaults ||
+    project.backendTeamId ||
+    conversations.some((chat) => chat.projectId === project.id && chat.backendTeamId && chat.mode !== 'workplace') ||
+    assignedProjectTeam(
+      project,
+      hierarchy.departments.find((dept) => dept.id === project.departmentId)
+    )
+  );
+}
 
 export interface ResolvedChatTarget {
   agent: OrgAgentMember;
@@ -123,6 +146,13 @@ export function resolveProjectHead(project: OrgProject, hierarchy: OrgHierarchy)
   };
 }
 
+/** Carry the CLI settings alone into a fresh conversation for the same head. */
+export function newChatRuntime(previous?: OrgConversation) {
+  if (!previous?.assistantId || previous.backendTeamId) return {};
+  const { assistantId, assistantModel, assistantThoughtLevel } = previous;
+  return { assistantId, assistantModel, assistantThoughtLevel };
+}
+
 export function resolveOrgChatTarget(
   target: OrgChatTarget,
   hierarchy: OrgHierarchy,
@@ -162,10 +192,13 @@ export function resolveOrgChatTarget(
     if (!dept) return { error: t('team.organization.agentNotFound', { defaultValue: 'Agent could not be resolved' }) };
     const agent = dept.departmentCeoAgent || dept.pmAgent;
     if (!agent) return { error: t('team.organization.agentNotFound', { defaultValue: 'Agent could not be resolved' }) };
-    const existing = target.createNew
-      ? undefined
-      : findLatestThread(conversations, (c) => c.targetAgentId === agent.id && !c.projectId);
+    const latest = findLatestThread(
+      conversations,
+      (c) => c.targetAgentId === agent.id && !c.projectId && !c.backendTeamId && (!c.mode || c.mode === activeScope)
+    );
+    const existing = target.createNew ? undefined : latest;
     const conv: OrgConversation = existing ?? {
+      ...newChatRuntime(latest),
       id: `conv-dept-${dept.id}-${now}`,
       title: t('team.organization.newChat', { defaultValue: 'New chat' }),
       type: 'agent_direct',
@@ -196,17 +229,18 @@ export function resolveOrgChatTarget(
     const dept = hierarchy.departments.find((item) => item.id === project.departmentId);
     const agent = resolveProjectHead(project, hierarchy);
 
-    const existing = target.createNew
-      ? undefined
-      : findLatestThread(
-          conversations,
-          (c) =>
-            !c.backendTeamId &&
-            c.projectId === project.id &&
-            (c.targetAgentId === agent.id || c.type === 'team_execution')
-        );
+    const latest = findLatestThread(
+      conversations,
+      (c) =>
+        (!c.mode || c.mode === activeScope) &&
+        !c.backendTeamId &&
+        c.projectId === project.id &&
+        (c.targetAgentId === agent.id || c.type === 'team_execution')
+    );
+    const existing = target.createNew ? undefined : latest;
     const conv: OrgConversation = {
       ...(existing ?? {
+        ...newChatRuntime(latest?.targetAgentId && latest.targetAgentId !== agent.id ? undefined : latest),
         id: `conv-proj-${project.id}-${now}`,
         title: t('team.organization.newChat', { defaultValue: 'New chat' }),
         timestamp: now,

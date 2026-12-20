@@ -419,6 +419,7 @@
   "customOpenAI": "سفارشی (سازگار با OpenAI)",
   "platformCustom": "سفارشی",
   "platformNewApi": "API جدید",
+  "platformNvidia": "NVIDIA NIM",
   "modelProtocol": "پروتکل درخواست",
   "modelProtocolTip": "فرمت درخواست API برای این مدل را انتخاب کنید. دروازه new-api با پروتکل انتخاب‌شده به آپ‌استریم هدایت می‌کند.",
   "configureModel": "پیکربندی مدل",

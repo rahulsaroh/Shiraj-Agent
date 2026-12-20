@@ -8,12 +8,12 @@ import {
   Peoples,
   Plus,
   Right,
-  Finance,
+  SettingConfig,
   Workbench,
 } from '@icon-park/react';
-import { getSpendToday, formatCost } from '@/common/costs';
+import { SessionCostBadge } from '@/renderer/components/costs';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import useSWR, { useSWRConfig } from 'swr';
@@ -29,7 +29,7 @@ import BrowserPanel from '@/renderer/pages/conversation/components/BrowserPanel'
 import { ResizableChatPane, useResizableSplit } from '@/renderer/hooks/ui/useResizableSplit';
 import { Browser } from '@icon-park/react';
 import { useTeamPendingPermissions } from './hooks/useTeamPendingPermissions';
-import type { AcpWarmupStatus } from '@/renderer/components/agent/AcpModelSelector';
+import AcpModelSelector, { type AcpWarmupStatus } from '@/renderer/components/agent/AcpModelSelector';
 import AcpRuntimeRestartButton, { useAcpRuntimeRestart } from '@/renderer/components/agent/AcpRuntimeRestartButton';
 import { CronJobManager } from '@/renderer/pages/cron';
 import { resolveCronJobId } from '@/renderer/pages/cron/cronUtils';
@@ -49,7 +49,7 @@ import { TeamWatchdogToggle, useTeamWatchdog } from './watchdog';
 import { useTeamWarmup, type TeamWarmupMemberState, type TeamWarmupPhase } from './hooks/useTeamWarmup';
 import { TeamTabsProvider, useTeamTabs } from './hooks/TeamTabsContext';
 import { TeamIdentityProvider } from './identity/TeamIdentityContext';
-import { TeamPermissionProvider } from './hooks/TeamPermissionContext';
+import { TeamPermissionProvider, useTeamPermission } from './hooks/TeamPermissionContext';
 import { useTeamSession } from './hooks/useTeamSession';
 import { useTeamRunView, type TeamRunViewState } from './hooks/useTeamRunView';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
@@ -67,6 +67,7 @@ import {
   useOrgStore,
 } from '@/renderer/pages/organization/store/useOrgStore';
 import { getDescendantTeamIds } from './utils/teamStorage';
+import { TeamPageConfigModal } from '@/renderer/components/TeamConfigModal';
 
 const MoveToOrgModal = React.lazy(() => import('@/renderer/pages/organization/move/MoveToOrgModal'));
 
@@ -347,6 +348,9 @@ const TeamAgentControls: React.FC<{
 }) => {
   const { t } = useTranslation();
 
+  const isMobile = useLayoutContext()?.isMobile;
+  const permission = useTeamPermission();
+  const memberStatus = warmupStatus ?? (!warmupDisabled && fallbackAvailability === 'ready' ? 'ready' : 'dormant');
   const { data: fetchedConversation, mutate: mutateConversation } = useSWR(
     !propConversation && assistant.conversation_id ? ['team-conversation', assistant.conversation_id] : null,
     () => getConversationOrNull(assistant.conversation_id)
@@ -393,6 +397,23 @@ const TeamAgentControls: React.FC<{
             disabledReason={
               restartDisabled ? t(contextResetAvailabilityMessageKey(runtimeActionAvailability)) : undefined
             }
+          />
+        </div>
+      )}
+      {!isMobile && assistant.conversation_id && !isAionrs && isAcpLike && !isLeader && (
+        <div className='min-w-0 max-w-160px truncate'>
+          <AcpModelSelector
+            conversation_id={assistant.conversation_id}
+            backend={assistant.assistant_backend}
+            initialModelId={assistant.model === 'default' ? undefined : assistant.model}
+            configOptionsPort={permission?.configOptionsPort}
+            prepareSetRuntime={permission?.warmupSession}
+            warmup={{
+              status: memberStatus,
+              trigger: warmupDisabled
+                ? undefined
+                : () => ipcBridge.team.attachAgent.invoke({ team_id, slot_id: assistant.slot_id }),
+            }}
           />
         </div>
       )}
@@ -517,6 +538,7 @@ const AssistantChatSlot: React.FC<{
             <TeamChatView
               conversation={conversation as TChatConversation}
               organizationTeam={organizationTeam}
+              assignedModel={organizationTeam ? assistant.model : undefined}
               team_id={team_id}
               slot_id={assistant.slot_id}
               assistant_name={assistant.assistant_name}
@@ -563,6 +585,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     selectedProjectId,
   } = useOrgStore();
   const [isMoveToOrgVisible, setIsMoveToOrgVisible] = useState(false);
+  const [isTeamConfigVisible, setIsTeamConfigVisible] = useState(false);
   const isWorkplaceTeam = useMemo(() => {
     if (team.mode) return team.mode === 'workplace';
     if (orgActiveScope === 'organization') return false;
@@ -578,8 +601,27 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     [allTeams, team.parentId]
   );
   useActiveLease({ type: 'team', id: team.id });
+  const location = useLocation();
   const { assistants, activeSlotId, switchTab, colorOf, colorOfConversation, statusMap } = useTeamTabs();
+  const appliedNotificationConvRef = useRef<string | null>(null);
   const [, messageContext] = Message.useMessage({ maxCount: 1 });
+
+  // Focus the specific teammate slot when arriving from a notification click (?conversationId=...).
+  useEffect(() => {
+    const targetConversationId = new URLSearchParams(location.search).get('conversationId');
+    if (!targetConversationId) {
+      appliedNotificationConvRef.current = null;
+      return;
+    }
+    const key = `${team.id}:${targetConversationId}`;
+    if (appliedNotificationConvRef.current === key) return;
+    const matched = assistants.find((assistant) => assistant.conversation_id === targetConversationId);
+    if (!matched) return;
+    appliedNotificationConvRef.current = key;
+    if (matched.slot_id !== activeSlotId) {
+      switchTab(matched.slot_id);
+    }
+  }, [activeSlotId, assistants, location.search, switchTab, team.id]);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const assistantRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -945,36 +987,10 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
           onRenameTitle={onRenameTeam}
           headerExtra={
             <div className='flex items-center gap-10px'>
-              {/* Today's Spend Badge */}
-              {!isWorkplaceTeam &&
-                (() => {
-                  const todaySpend = getSpendToday(team.id);
-                  const spendLabel = todaySpend.hasUnknown
-                    ? `Today: ~${formatCost(todaySpend.totalSpend)}*`
-                    : `Today: ${formatCost(todaySpend.totalSpend)}`;
-                  return (
-                    <Tooltip
-                      content={
-                        todaySpend.hasUnknown
-                          ? t('costs.todayTooltipUnknown', {
-                              defaultValue: "Today's estimated spend for this team (*includes unknown CLI agent calls)",
-                            })
-                          : t('costs.todayTooltip', { defaultValue: "Today's total spend for this team" })
-                      }
-                      position='bottom'
-                    >
-                      <Tag
-                        color='arcoblue'
-                        size='small'
-                        icon={<Finance size={12} theme='outline' />}
-                        className='cursor-pointer font-medium'
-                        onClick={() => navigate('/costs')}
-                      >
-                        {spendLabel}
-                      </Tag>
-                    </Tooltip>
-                  );
-                })()}
+              {/* Team Session Spend Badge — sums all team members in the current chat/task */}
+              {!isWorkplaceTeam && (
+                <SessionCostBadge conversationIds={allConversationIds} onClick={() => navigate('/settings/costs')} />
+              )}
 
               {/* Raise budget and resume button when watchdog hard-paused */}
               {!isWorkplaceTeam && watchdog.budgetState.isBudgetPaused && (
@@ -998,6 +1014,25 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                   isMonitoring={watchdog.isMonitoring}
                   isRecovering={watchdog.isRecovering}
                 />
+              )}
+              {assistants.length > 0 && (
+                <Tooltip
+                  content={t('team.configModal.openButtonTooltip', {
+                    defaultValue: 'Configure models & permissions for all teammates',
+                  })}
+                  position='bottom'
+                >
+                  <Button
+                    size='small'
+                    type='secondary'
+                    icon={<SettingConfig theme='outline' size='14' />}
+                    aria-label={t('team.configModal.openButtonTooltip', {
+                      defaultValue: 'Configure models & permissions for all teammates',
+                    })}
+                    onClick={() => setIsTeamConfigVisible(true)}
+                    data-testid='team-header-config-modal-btn'
+                  />
+                </Tooltip>
               )}
               {headerExtra}
               <Tooltip content={t('conversation.browser.title', 'Browser')} position='bottom'>
@@ -1267,6 +1302,15 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
             </div>
           </div>
         </ChatLayout>
+        {isTeamConfigVisible && (
+          <TeamPageConfigModal
+            visible={isTeamConfigVisible}
+            team={team}
+            assistants={assistants}
+            warmupRuntimeStatus={warmupRuntimeStatus}
+            onClose={() => setIsTeamConfigVisible(false)}
+          />
+        )}
         {isMoveToOrgVisible && (
           <Suspense fallback={null}>
             <MoveToOrgModal
@@ -1290,7 +1334,8 @@ const TeamPage: React.FC<Props> = ({ team, onNewChat, onChatPromptSent, headerEx
     useTeamSession(team, warmupPhase);
   const { user } = useAuth();
   const { mutate: globalMutate } = useSWRConfig();
-  const defaultSlotId = team.assistants[0]?.slot_id ?? '';
+  const defaultSlotId =
+    team.assistants.find((assistant) => assistant.role === 'leader')?.slot_id ?? team.assistants[0]?.slot_id ?? '';
 
   const handleRemoveAssistantWithConfirm = useCallback(
     (slot_id: string) => {

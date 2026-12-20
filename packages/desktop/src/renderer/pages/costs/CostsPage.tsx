@@ -19,7 +19,7 @@ import {
   Progress,
   Message,
 } from '@arco-design/web-react';
-import { Wallet, Robot, Peoples, SettingConfig, Left } from '@icon-park/react';
+import { Wallet, Robot, SettingConfig, Left } from '@icon-park/react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -34,25 +34,41 @@ import {
   type RunRecord,
   type PriceTable,
 } from '@/common/costs';
+import styles from './CostDashboard.module.css';
+import { CostDashboard } from './CostDashboard';
+import { costItems, breakdown } from './costReport';
+import { useTeamList } from '../team/hooks/useTeamList';
+import { flattenTeams } from '../organization/utils/orgCoherence';
 import { SkeletonRows } from '@/renderer/components/org-states';
+import { TokenOptimizationPanel } from '@/renderer/components/costs';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 
 const { Title, Text, Paragraph } = Typography;
 const TabPane = Tabs.TabPane;
 
 export const CostsPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const {
-    runs,
-    budgets,
-    todaySpend,
-    modelSpend,
-    getSpendForRun,
-    getSpendForTeam,
-    loaded: ledgerLoaded,
-  } = useCostLedger();
-  const { hierarchy } = useOrgStore();
+  const { runs, budgets, getSpendForRun, loaded: ledgerLoaded } = useCostLedger();
+  const { hierarchy, projects, conversations } = useOrgStore();
+  const { teams } = useTeamList();
+  const entries = getLedgerEntries();
+  const items = costItems(entries, runs, { departments: hierarchy.departments, projects, conversations, teams });
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const month = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const daily = new Map(
+    breakdown(
+      items.filter((item) => item.entry.created_at >= today),
+      'team'
+    ).map((row) => [row.id, row])
+  );
+  const monthly = new Map(
+    breakdown(
+      items.filter((item) => item.entry.created_at >= month),
+      'department'
+    ).map((row) => [row.id, row])
+  );
 
   const [activeTab, setActiveTab] = useState('runs');
   const [selectedRun, setSelectedRun] = useState<RunRecord | null>(null);
@@ -66,10 +82,7 @@ export const CostsPage: React.FC = () => {
   } | null>(null);
   const [newBudgetAmount, setNewBudgetAmount] = useState<string>('');
 
-  const runLedgerEntries = useMemo(() => {
-    if (!selectedRun) return [];
-    return getLedgerEntries(selectedRun.id);
-  }, [selectedRun]);
+  const runLedgerEntries = entries.filter((entry) => entry.run_id === selectedRun?.id);
 
   const handleOpenTimeline = (run: RunRecord) => {
     setSelectedRun(run);
@@ -116,7 +129,12 @@ export const CostsPage: React.FC = () => {
     {
       title: 'Run ID',
       dataIndex: 'id',
-      render: (id: string) => <Text code>{id}</Text>,
+      width: 215,
+      render: (id: string) => (
+        <div className='truncate' title={id}>
+          <Text code>{id}</Text>
+        </div>
+      ),
     },
     {
       title: 'Trigger',
@@ -153,9 +171,11 @@ export const CostsPage: React.FC = () => {
       render: (_: unknown, r: RunRecord) => {
         const info = getSpendForRun(r.id);
         if (info.hasUnknown) {
-          return info.totalSpend > 0 ? `~${formatCost(info.totalSpend)}*` : 'unknown';
+          return info.totalSpend > 0
+            ? `~${formatCost(info.totalSpend, { locale: i18n.language, currency: 'USD' })}*`
+            : 'unknown';
         }
-        return formatCost(info.totalSpend);
+        return formatCost(info.totalSpend, { locale: i18n.language, currency: 'USD' });
       },
     },
     {
@@ -170,197 +190,70 @@ export const CostsPage: React.FC = () => {
 
   // 2. By Team rows
   const allTeams = useMemo(() => {
-    return hierarchy.departments.flatMap((d) => d.teams);
+    return hierarchy.departments.flatMap((d) => flattenTeams(d.teams));
   }, [hierarchy]);
 
-  const teamColumns = [
-    {
-      title: 'Team Name',
-      dataIndex: 'name',
-      render: (name: string, row: { id: string }) => (
-        <Space>
-          <Peoples theme='outline' size={14} />
-          <Text bold>{name || row.id}</Text>
-        </Space>
-      ),
-    },
-    {
-      title: "Today's Spend",
-      render: (_: unknown, row: { id: string }) => {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        const spend = getSpendForTeam(row.id, startOfDay.getTime());
-        return spend.hasUnknown ? `~${formatCost(spend.totalSpend)}*` : formatCost(spend.totalSpend);
+  const budgetColumns = (scopeType: 'team_daily' | 'department_monthly') => {
+    const isTeam = scopeType === 'team_daily';
+    const spend = isTeam ? daily : monthly;
+    const limits = new Map(
+      budgets.filter((budget) => budget.scope_type === scopeType).map((budget) => [budget.scope_id, budget.amount])
+    );
+    return [
+      {
+        title: isTeam ? t('common.orgStates.networkKinds.team') : t('common.orgStates.networkKinds.department'),
+        dataIndex: 'name',
       },
-    },
-    {
-      title: 'Daily Budget',
-      render: (_: unknown, row: { id: string }) => {
-        const foundBudget = budgets.find((item) => item.scope_type === 'team_daily' && item.scope_id === row.id);
-        return foundBudget ? formatCost(foundBudget.amount) : 'None';
+      {
+        title: isTeam ? t('costs.todaySpend') : t('costs.dashboard.month'),
+        render: (_: unknown, row: { id: string }) => {
+          const group = spend.get(row.id);
+          return group?.unknown === group?.count && group
+            ? '—'
+            : formatCost(group?.amount ?? 0, { currency: 'USD' }) + (group?.unknown ? '*' : '');
+        },
       },
-    },
-    {
-      title: 'Budget Utilization',
-      render: (_: unknown, row: { id: string }) => {
-        const foundBudget = budgets.find((item) => item.scope_type === 'team_daily' && item.scope_id === row.id);
-        if (!foundBudget || foundBudget.amount <= 0) return <Text type='secondary'>No limit</Text>;
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        const spend = getSpendForTeam(row.id, startOfDay.getTime()).totalSpend;
-        const pct = Math.min(100, Math.round((spend / foundBudget.amount) * 100));
-        const status = pct >= 100 ? 'error' : pct >= 80 ? 'warning' : 'normal';
-        return <Progress percent={pct} status={status} size='small' style={{ width: 120 }} />;
+      {
+        title: t('costs.dashboard.budget'),
+        render: (_: unknown, row: { id: string }) => {
+          const limit = limits.get(row.id);
+          const pct = limit ? Math.min(100, Math.round(((spend.get(row.id)?.amount ?? 0) / limit) * 100)) : 0;
+          return limit === undefined ? (
+            '—'
+          ) : (
+            <div>
+              {formatCost(limit, { currency: 'USD' })}
+              {limit > 0 && <Progress percent={pct} status={pct >= 100 ? 'error' : pct >= 80 ? 'warning' : 'normal'} />}
+            </div>
+          );
+        },
       },
-    },
-    {
-      title: 'Actions',
-      render: (_: unknown, row: { id: string }) => {
-        const foundBudget = budgets.find((item) => item.scope_type === 'team_daily' && item.scope_id === row.id);
-        return (
+      {
+        title: '',
+        render: (_: unknown, row: { id: string }) => (
           <Button
-            size='small'
             type='text'
             onClick={() => {
-              setEditingBudget({
-                scopeType: 'team_daily',
-                scopeId: row.id,
-                currentAmount: foundBudget?.amount ?? 0,
-              });
-              setNewBudgetAmount(foundBudget?.amount?.toString() ?? '10');
+              const currentAmount = limits.get(row.id);
+              setEditingBudget({ scopeType, scopeId: row.id, currentAmount: currentAmount ?? 0 });
+              setNewBudgetAmount(String(currentAmount ?? (isTeam ? 10 : 100)));
             }}
           >
-            Set Budget
+            {t('costs.dashboard.edit')}
           </Button>
-        );
+        ),
       },
-    },
-  ];
-
-  // 3. By Department rows
-  const departmentColumns = [
-    {
-      title: 'Department Name',
-      dataIndex: 'name',
-      render: (name: string) => <Text bold>{name}</Text>,
-    },
-    {
-      title: "This Month's Spend",
-      render: (_: unknown, row: { id: string; teamIds?: string[]; teams?: Array<{ id: string }> }) => {
-        const startOfMonth = new Date();
-        startOfMonth.setDate(1);
-        startOfMonth.setHours(0, 0, 0, 0);
-        let total = 0;
-        let hasUnknown = false;
-        const teamIds = row.teamIds || (row.teams || []).map((tm) => tm.id);
-        for (const tId of teamIds) {
-          const s = getSpendForTeam(tId, startOfMonth.getTime());
-          total += s.totalSpend;
-          if (s.hasUnknown) hasUnknown = true;
-        }
-        return hasUnknown ? `~${formatCost(total)}*` : formatCost(total);
-      },
-    },
-    {
-      title: 'Monthly Budget',
-      render: (_: unknown, row: { id: string }) => {
-        const foundBudget = budgets.find(
-          (item) => item.scope_type === 'department_monthly' && item.scope_id === row.id
-        );
-        return foundBudget ? formatCost(foundBudget.amount) : 'None';
-      },
-    },
-    {
-      title: 'Budget Utilization',
-      render: (_: unknown, row: { id: string; teamIds?: string[]; teams?: Array<{ id: string }> }) => {
-        const foundBudget = budgets.find(
-          (item) => item.scope_type === 'department_monthly' && item.scope_id === row.id
-        );
-        if (!foundBudget || foundBudget.amount <= 0) return <Text type='secondary'>No limit</Text>;
-        const startOfMonth = new Date();
-        startOfMonth.setDate(1);
-        startOfMonth.setHours(0, 0, 0, 0);
-        let total = 0;
-        const teamIds = row.teamIds || (row.teams || []).map((tm) => tm.id);
-        for (const tId of teamIds) {
-          total += getSpendForTeam(tId, startOfMonth.getTime()).totalSpend;
-        }
-        const pct = Math.min(100, Math.round((total / foundBudget.amount) * 100));
-        const status = pct >= 100 ? 'error' : pct >= 80 ? 'warning' : 'normal';
-        return <Progress percent={pct} status={status} size='small' style={{ width: 120 }} />;
-      },
-    },
-    {
-      title: 'Actions',
-      render: (_: unknown, row: { id: string }) => {
-        const foundBudget = budgets.find(
-          (item) => item.scope_type === 'department_monthly' && item.scope_id === row.id
-        );
-        return (
-          <Button
-            size='small'
-            type='text'
-            onClick={() => {
-              setEditingBudget({
-                scopeType: 'department_monthly',
-                scopeId: row.id,
-                currentAmount: foundBudget?.amount ?? 0,
-              });
-              setNewBudgetAmount(foundBudget?.amount?.toString() ?? '100');
-            }}
-          >
-            Set Budget
-          </Button>
-        );
-      },
-    },
-  ];
-
-  // 4. By Model rows
-  const modelRows = useMemo(() => {
-    return Object.entries(modelSpend).map(([model, data]) => {
-      return Object.assign({ model }, data);
-    });
-  }, [modelSpend]);
-
-  const modelColumns = [
-    {
-      title: 'Model',
-      dataIndex: 'model',
-      render: (m: string) => <Text code>{m}</Text>,
-    },
-    {
-      title: 'Calls',
-      dataIndex: 'callCount',
-    },
-    {
-      title: 'Input Tokens',
-      dataIndex: 'inputTokens',
-      render: (c: number) => formatTokens(c),
-    },
-    {
-      title: 'Output Tokens',
-      dataIndex: 'outputTokens',
-      render: (c: number) => formatTokens(c),
-    },
-    {
-      title: 'Total Spend',
-      dataIndex: 'totalSpend',
-      render: (spend: number, r: { unknownCount: number }) => {
-        if (r.unknownCount > 0) {
-          return spend > 0 ? `~${formatCost(spend)}*` : 'unknown';
-        }
-        return formatCost(spend);
-      },
-    },
-  ];
+    ];
+  };
+  const teamColumns = budgetColumns('team_daily');
+  const departmentColumns = budgetColumns('department_monthly');
 
   return (
-    <div className='p-20px max-w-1200px mx-auto flex flex-col gap-16px'>
+    <div className={styles.page}>
       {/* Header */}
-      <div className='flex items-center justify-between'>
+      <div className='flex flex-wrap gap-12px items-center justify-between'>
         <div className='flex items-center gap-12px'>
-          <Button icon={<Left size={16} />} size='small' onClick={() => navigate(-1)} />
+          <Button aria-label={t('common.back')} icon={<Left size={16} />} size='small' onClick={() => navigate(-1)} />
           <div className='flex items-center gap-8px'>
             <Wallet size={24} className='text-primary' />
             <Title heading={4} style={{ margin: 0 }}>
@@ -382,38 +275,35 @@ export const CostsPage: React.FC = () => {
         </Card>
       ) : null}
 
-      {/* Summary Stats Card */}
-      <div className='grid grid-cols-1 md:grid-cols-3 gap-12px'>
-        <Card className='rounded-12px shadow-sm'>
-          <Text type='secondary'>{t('costs.todaySpend', { defaultValue: "Today's Total Spend" })}</Text>
-          <div className='text-24px font-bold mt-4px'>
-            {todaySpend.hasUnknown ? `~${formatCost(todaySpend.totalSpend)}*` : formatCost(todaySpend.totalSpend)}
-          </div>
-        </Card>
-        <Card className='rounded-12px shadow-sm'>
-          <Text type='secondary'>{t('costs.activeBudgets', { defaultValue: 'Configured Budgets' })}</Text>
-          <div className='text-24px font-bold mt-4px'>{budgets.length}</div>
-        </Card>
-        <Card className='rounded-12px shadow-sm'>
-          <Text type='secondary'>{t('costs.totalRunsRecorded', { defaultValue: 'Total Runs Tracked' })}</Text>
-          <div className='text-24px font-bold mt-4px'>{runs.length}</div>
-        </Card>
-      </div>
-
-      {/* Main Tabs */}
+      <CostDashboard
+        items={items}
+        onRun={(id) => {
+          const run = runs.find((item) => item.id === id);
+          if (run) handleOpenTimeline(run);
+        }}
+      />
       <Card className='rounded-12px shadow-sm'>
-        <Tabs activeTab={activeTab} onChange={setActiveTab}>
-          <TabPane key='runs' title={t('costs.byRun', { defaultValue: 'By Run' })}>
+        <Tabs
+          extra={
+            <Text type='secondary'>
+              {t('costs.activeBudgets')} · {budgets.length}
+            </Text>
+          }
+          activeTab={activeTab}
+          onChange={setActiveTab}
+        >
+          <TabPane key='runs' title={t('costs.byRun') + ' · ' + runs.length}>
             <Table
               rowKey='id'
               columns={runColumns}
               data={runs}
+              scroll={{ x: 1080 }}
               pagination={{ pageSize: 10 }}
               noDataElement={<div>No execution runs recorded yet.</div>}
             />
           </TabPane>
 
-          <TabPane key='teams' title={t('costs.byTeam', { defaultValue: 'By Team' })}>
+          <TabPane key='teams' title={t('costs.byTeam') + ' · ' + t('costs.dashboard.budget')}>
             <Table
               rowKey='id'
               columns={teamColumns}
@@ -423,7 +313,7 @@ export const CostsPage: React.FC = () => {
             />
           </TabPane>
 
-          <TabPane key='departments' title={t('costs.byDepartment', { defaultValue: 'By Department' })}>
+          <TabPane key='departments' title={t('costs.byDepartment') + ' · ' + t('costs.dashboard.budget')}>
             <Table
               rowKey='id'
               columns={departmentColumns}
@@ -433,14 +323,8 @@ export const CostsPage: React.FC = () => {
             />
           </TabPane>
 
-          <TabPane key='models' title={t('costs.byModel', { defaultValue: 'By Model' })}>
-            <Table
-              rowKey='model'
-              columns={modelColumns}
-              data={modelRows}
-              pagination={{ pageSize: 10 }}
-              noDataElement={<div>No model usage recorded yet.</div>}
-            />
+          <TabPane key='optimization' title={t('costs.optimization.tabLabel')}>
+            <TokenOptimizationPanel />
           </TabPane>
         </Tabs>
       </Card>
@@ -451,7 +335,7 @@ export const CostsPage: React.FC = () => {
         visible={timelineDrawerOpen}
         onOk={() => setTimelineDrawerOpen(false)}
         onCancel={() => setTimelineDrawerOpen(false)}
-        width={540}
+        width='min(540px, 95vw)'
         footer={null}
       >
         {selectedRun && (
@@ -496,7 +380,9 @@ export const CostsPage: React.FC = () => {
                     <div className='flex justify-between text-12px'>
                       <Text code>{e.model}</Text>
                       <Text bold className='text-primary'>
-                        {e.estimated_cost !== null ? formatCost(e.estimated_cost) : 'unknown'}
+                        {e.estimated_cost !== null
+                          ? formatCost(e.estimated_cost, { locale: i18n.language, currency: 'USD' })
+                          : 'unknown'}
                       </Text>
                     </div>
                     <div className='text-11px text-t-tertiary flex justify-between'>
@@ -528,22 +414,21 @@ export const CostsPage: React.FC = () => {
         <Input.TextArea rows={12} value={priceTableJson} onChange={setPriceTableJson} className='font-mono text-12px' />
         <div className='mt-8px'>
           <Button size='small' onClick={handleResetPriceTable}>
-            Reset to Defaults
+            {t('costs.settings.resetDefaults')}
           </Button>
         </div>
       </Modal>
 
       {/* Set Budget Modal */}
       <Modal
-        title='Configure Budget Limit ($ USD)'
+        title={t('costs.dashboard.edit')}
         visible={Boolean(editingBudget)}
         onOk={handleSaveBudget}
         onCancel={() => setEditingBudget(null)}
       >
         <div className='flex flex-col gap-8px'>
           <Text>
-            Set budget limit for {editingBudget?.scopeType === 'team_daily' ? 'Team Daily' : 'Department Monthly'}{' '}
-            limit:
+            {editingBudget?.scopeType === 'team_daily' ? t('costs.quota.daily') : t('costs.quota.monthly')} · USD
           </Text>
           <Input
             prefix='$'

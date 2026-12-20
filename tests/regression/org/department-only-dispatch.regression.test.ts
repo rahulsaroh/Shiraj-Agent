@@ -1,4 +1,13 @@
 import { expect, it, vi } from 'vitest';
+
+vi.mock('@/process/services/database/drivers/BetterSqlite3Driver', async () => {
+  const { createInMemoryTestDb } = await import('../../unit/pipeline/testDbHelper');
+  const TestDriver = function () {
+    return createInMemoryTestDb();
+  } as unknown as typeof import('@/process/services/database/drivers/BetterSqlite3Driver').BetterSqlite3Driver;
+  return { BetterSqlite3Driver: TestDriver };
+});
+
 import { executeOrgStateTool } from '@process/services/org/orgStateToolExecutor';
 
 const { runDirective } = vi.hoisted(() => ({ runDirective: vi.fn() }));

@@ -51,7 +51,7 @@ import { migrateOrgStorageV2, reconcileConversationsWithProjects, ORG_STORAGE_VE
 import { ipcBridge } from '@/common';
 import type { TChatConversation } from '@/common/config/storage';
 import { memberHandbook } from '@/common/adapter/ipcBridge';
-import { isRootCeoConversation, resolveOrgChatTarget } from '../utils/openOrgChat';
+import { assignedProjectTeam, hasProjectTeam, isRootCeoConversation, resolveOrgChatTarget } from '../utils/openOrgChat';
 import { rebaseDepartmentPath, requestDepartmentFolder, validateOrgFolder } from '../utils/orgPathUtils';
 import type { OrgChatTarget } from '../utils/agentTurn';
 import i18next from 'i18next';
@@ -190,7 +190,7 @@ function readStoredOpenConversations(scope: OrgScope): string[] | null {
     const ids: string[] = [];
     if (Array.isArray(parsed)) {
       for (const id of parsed) {
-        if (typeof id === 'string' && !ids.includes(id) && ids.length < 3) ids.push(id);
+        if (typeof id === 'string' && !ids.includes(id)) ids.push(id);
       }
     }
     return ids;
@@ -213,12 +213,17 @@ function reconcileOpenConversationIds(
   for (const id of openIds) {
     if (scopeConversations.some((chat) => chat.id === id) && !next.includes(id) && next.length < 3) next.push(id);
   }
-  if (next.length > 0) {
-    const resolvedSelected = selectedId !== null && next.includes(selectedId) ? selectedId : next[next.length - 1];
-    return { openIds: next, selectedId: resolvedSelected };
+  const selectedAlive = selectedId !== null && scopeConversations.some((chat) => chat.id === selectedId);
+  if (selectedAlive && !next.includes(selectedId)) {
+    if (next.length >= 3) {
+      next[next.length - 1] = selectedId;
+    } else {
+      next.push(selectedId);
+    }
   }
-  if (selectedId !== null && scopeConversations.some((chat) => chat.id === selectedId)) {
-    return { openIds: [selectedId], selectedId };
+  if (next.length > 0) {
+    const resolvedSelected = selectedAlive ? selectedId : next[next.length - 1];
+    return { openIds: next, selectedId: resolvedSelected };
   }
   return { openIds: [], selectedId: null };
 }
@@ -2918,8 +2923,39 @@ export function useOrgStore() {
     [setSelectedConversationId]
   );
 
+  // Saving a preset must leave the running team, conversation and pane selection untouched.
+  const saveTeamCliDefaults = useCallback(
+    (scope: 'project' | 'department', id: string, cliDefaults: OrgTeamCliOverrides) =>
+      enqueueOrgMutation(async () => {
+        const failure = new Error(i18next.t('common.saveFailed'));
+        if (globalState.activeScope !== 'organization') throw failure;
+        if (scope === 'project') {
+          if (!globalState.projects.some((item) => item.id === id)) throw failure;
+          const projects = globalState.projects.map((item) =>
+            item.id === id ? { ...item, cliDefaults, updatedAt: Date.now() } : item
+          );
+          if (!(await ipcBridge.org.saveProjects({ projects, mode: 'organization' }))) throw failure;
+          projectsByScope.organization = projects;
+          if (globalState.activeScope === 'organization') globalState = { ...globalState, projects };
+          saveStored(STORAGE_KEYS.PROJECTS, projects);
+        } else {
+          if (!globalState.hierarchy.departments.some((item) => item.id === id)) throw failure;
+          const hierarchy = updateDepartmentInHierarchy(globalState.hierarchy, id, { cliDefaults });
+          if (!(await saveStoredWithRetry(STORAGE_KEYS.HIERARCHY, hierarchy))) throw failure;
+          globalState = { ...globalState, hierarchy };
+        }
+        notify();
+      }),
+    []
+  );
+
   const openProjectTeamChat = useCallback(
-    async (projectId: string, createNew = false, cliOverrides?: OrgTeamCliOverrides): Promise<string> => {
+    async (
+      projectId: string,
+      createNew = false,
+      cliOverrides?: OrgTeamCliOverrides,
+      paneConversationId?: string
+    ): Promise<string> => {
       const pendingKey = `project:${projectId}:${createNew ? 'new' : 'open'}`;
       const existingPending = pendingTeamChats.get(pendingKey);
       if (existingPending) {
@@ -2931,6 +2967,7 @@ export function useOrgStore() {
       const operation = enqueueOrgMutation(async () => {
         const project = globalState.projects.find((item) => item.id === projectId);
         if (!project) throw new Error('Project is unavailable.');
+        const settings = cliOverrides ?? project.cliDefaults;
         const department = globalState.hierarchy.departments.find((item) => item.id === project.departmentId);
         const getChats = () =>
           globalState.activeScope === 'organization'
@@ -2959,12 +2996,15 @@ export function useOrgStore() {
         const allProjectChats = getChats()
           .filter((item) => item.projectId === projectId)
           .toSorted((a, b) => b.timestamp - a.timestamp);
-        const activeExistingChat =
-          (!createNew &&
-            globalState.selectedConversationId &&
+        const currentSelectedProjectChat =
+          (globalState.selectedConversationId &&
             allProjectChats.find((item) => item.id === globalState.selectedConversationId)) ||
           allProjectChats.find((item) => Boolean(item.backendTeamId)) ||
-          (!createNew ? allProjectChats[0] : undefined);
+          allProjectChats[0];
+        const activeExistingChat =
+          (!createNew || Boolean(cliOverrides) ? currentSelectedProjectChat : undefined) ||
+          allProjectChats.find((item) => Boolean(item.backendTeamId));
+        const assignedLead = assignedProjectTeam(project, department)?.teamLeadAgent;
         const candidateBackendTeamId = activeExistingChat?.backendTeamId || project.backendTeamId;
         let verifiedBackendTeamId: string | undefined;
         if (candidateBackendTeamId && !createNew) {
@@ -2998,13 +3038,14 @@ export function useOrgStore() {
         }
         if (!chat || createNew) {
           const projectHead =
+            assignedLead ||
             (project.memberIds?.[0] ? globalState.members.find((m) => m.id === project.memberIds?.[0]) : undefined) ||
             department?.departmentCeoAgent;
           const projectLeaderName =
             projectHead && projectHead.id !== department?.departmentCeoAgent?.id ? projectHead.name : project.name;
           const backendTeamId =
-            verifiedBackendTeamId && createNew && !cliOverrides
-              ? await createTeamChatBackend(verifiedBackendTeamId)
+            candidateBackendTeamId && createNew && !settings
+              ? await createTeamChatBackend(candidateBackendTeamId)
               : await createProjectBackendTeam({
                   name: project.name,
                   leaderName: projectLeaderName,
@@ -3015,16 +3056,26 @@ export function useOrgStore() {
                     globalState.hierarchy.rootCeo.workspacePath ||
                     '',
                   description: project.description,
-                  preferredAssistantId: cliOverrides?.leaderAssistantId || projectHead?.linkedAssistantId,
+                  preferredAssistantId: settings?.leaderAssistantId || projectHead?.linkedAssistantId,
                   preferredBackend:
-                    cliOverrides?.leaderBackend || projectHead?.assistant_backend || projectHead?.executionEngine,
-                  preferredModel: project.model || projectHead?.model,
+                    settings?.leaderBackend || projectHead?.assistant_backend || projectHead?.executionEngine,
+                  preferredModel: assignedLead?.model || project.model || projectHead?.model,
+                  explicitModel: settings?.leaderModel,
+                  sessionMode: settings?.leaderSessionMode,
                   masterRoot: department?.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
                 });
-          // Upgrade the currently active project chat in place so switching to
-          // Parallel Team Mode doesn't create a duplicate chat entry in the sidebar.
+          try {
+            const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
+            if (createdTeam?.id) {
+              await syncProjectRoster(createdTeam, project, department, globalState.members, settings);
+            }
+          } catch (syncErr) {
+            console.warn('[useOrgStore] Initial project roster sync warning:', syncErr);
+          }
+          // Upgrade the currently active project chat in place AFTER the roster
+          // is synced so no second tab or SWR revalidation races addAgent calls.
           chat =
-            !createNew && activeExistingChat
+            (!createNew || Boolean(cliOverrides)) && activeExistingChat
               ? {
                   ...activeExistingChat,
                   backendTeamId,
@@ -3033,28 +3084,28 @@ export function useOrgStore() {
                 }
               : makeChat(backendTeamId, project.name);
           saveChat(chat);
-          if (project.backendTeamId !== backendTeamId) {
-            const nextProjects = globalState.projects.map((item) =>
-              item.id === projectId ? { ...item, backendTeamId } : item
-            );
-            projectsByScope.organization = nextProjects;
-            if (globalState.activeScope === 'organization') {
-              globalState = { ...globalState, projects: nextProjects };
-            }
-            saveStored(STORAGE_KEYS.PROJECTS, nextProjects);
-            void ipcBridge.org.saveProjects({ projects: nextProjects, mode: 'organization' }).catch(() => {});
+        }
+        const backendTeamId = chat.backendTeamId;
+        if (
+          backendTeamId &&
+          (cliOverrides ||
+            (backendTeamId !== activeExistingChat?.backendTeamId && project.backendTeamId !== backendTeamId))
+        ) {
+          const nextProjects = globalState.projects.map((item) =>
+            item.id === projectId ? { ...item, backendTeamId, cliDefaults: settings } : item
+          );
+          projectsByScope.organization = nextProjects;
+          if (globalState.activeScope === 'organization') {
+            globalState = { ...globalState, projects: nextProjects };
           }
-          try {
-            const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
-            if (createdTeam?.id) {
-              await syncProjectRoster(createdTeam, project, department, globalState.members, cliOverrides);
-            }
-          } catch (syncErr) {
-            console.warn('[useOrgStore] Initial project roster sync warning:', syncErr);
-          }
+          saveStored(STORAGE_KEYS.PROJECTS, nextProjects);
+          const saved = await ipcBridge.org.saveProjects({ projects: nextProjects, mode: 'organization' });
+          if (saved === false) throw new Error(i18next.t('common.saveFailed'));
         }
         resolvedBackendTeamId = chat.backendTeamId || project.backendTeamId || '';
-        if (globalState.activeScope === 'organization') {
+        if (globalState.activeScope === 'organization' && paneConversationId) {
+          setSelectedConversationId(chat.id, paneConversationId);
+        } else if (globalState.activeScope === 'organization') {
           globalState = {
             ...globalState,
             selectedDepartmentId: project.departmentId,
@@ -3074,11 +3125,16 @@ export function useOrgStore() {
       await operation;
       return resolvedBackendTeamId;
     },
-    []
+    [setSelectedConversationId]
   );
 
   const openDepartmentTeamChat = useCallback(
-    async (departmentId: string, createNew = false, cliOverrides?: OrgTeamCliOverrides): Promise<string> => {
+    async (
+      departmentId: string,
+      createNew = false,
+      cliOverrides?: OrgTeamCliOverrides,
+      paneConversationId?: string
+    ): Promise<string> => {
       const pendingKey = `department:${departmentId}:${createNew ? 'new' : 'open'}`;
       const existingPending = pendingTeamChats.get(pendingKey);
       if (existingPending) {
@@ -3090,6 +3146,7 @@ export function useOrgStore() {
       const operation = enqueueOrgMutation(async () => {
         const department = globalState.hierarchy.departments.find((item) => item.id === departmentId);
         if (!department) throw new Error('Department is unavailable.');
+        const settings = cliOverrides ?? department.cliDefaults;
         const getChats = () =>
           globalState.activeScope === 'organization'
             ? globalState.conversations
@@ -3116,12 +3173,14 @@ export function useOrgStore() {
         const allDeptChats = getChats()
           .filter((item) => item.departmentId === departmentId && !item.projectId && !item.teamId)
           .toSorted((a, b) => b.timestamp - a.timestamp);
-        const activeExistingChat =
-          (!createNew &&
-            globalState.selectedConversationId &&
+        const currentSelectedDeptChat =
+          (globalState.selectedConversationId &&
             allDeptChats.find((item) => item.id === globalState.selectedConversationId)) ||
           allDeptChats.find((item) => Boolean(item.backendTeamId)) ||
-          (!createNew ? allDeptChats[0] : undefined);
+          allDeptChats[0];
+        const activeExistingChat =
+          (!createNew || Boolean(cliOverrides) ? currentSelectedDeptChat : undefined) ||
+          allDeptChats.find((item) => Boolean(item.backendTeamId));
         let chat = activeExistingChat?.backendTeamId ? activeExistingChat : undefined;
         if (!chat && department.backendTeamId) {
           chat = activeExistingChat
@@ -3138,21 +3197,30 @@ export function useOrgStore() {
         if (!chat || createNew) {
           const deptHead = department.departmentCeoAgent;
           const backendTeamId =
-            chat?.backendTeamId && createNew && !cliOverrides
+            chat?.backendTeamId && createNew && !settings
               ? await createTeamChatBackend(department.backendTeamId || chat.backendTeamId)
               : await createProjectBackendTeam({
                   name: department.name,
                   leaderName: deptHead?.name || `${department.name} Head`,
                   workspacePath: department.workspacePath || globalState.hierarchy.rootCeo.workspacePath || '',
                   description: department.description,
-                  preferredAssistantId: cliOverrides?.leaderAssistantId || deptHead?.linkedAssistantId,
-                  preferredBackend:
-                    cliOverrides?.leaderBackend || deptHead?.assistant_backend || deptHead?.executionEngine,
+                  preferredAssistantId: settings?.leaderAssistantId || deptHead?.linkedAssistantId,
+                  preferredBackend: settings?.leaderBackend || deptHead?.assistant_backend || deptHead?.executionEngine,
                   preferredModel: deptHead?.model,
+                  explicitModel: settings?.leaderModel,
+                  sessionMode: settings?.leaderSessionMode,
                   masterRoot: department.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
                 });
+          try {
+            const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
+            if (createdTeam?.id) {
+              await syncDepartmentRoster(createdTeam, department, settings);
+            }
+          } catch (syncErr) {
+            console.warn('[useOrgStore] Initial department roster sync warning:', syncErr);
+          }
           chat =
-            !createNew && activeExistingChat
+            (!createNew || Boolean(cliOverrides)) && activeExistingChat
               ? {
                   ...activeExistingChat,
                   backendTeamId,
@@ -3161,24 +3229,28 @@ export function useOrgStore() {
                 }
               : makeChat(backendTeamId, department.name);
           saveChat(chat);
-          if (department.backendTeamId !== backendTeamId) {
-            globalState = {
-              ...globalState,
-              hierarchy: updateDepartmentInHierarchy(globalState.hierarchy, departmentId, { backendTeamId }),
-            };
-            saveStored(STORAGE_KEYS.HIERARCHY, globalState.hierarchy);
-          }
-          try {
-            const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
-            if (createdTeam?.id) {
-              await syncDepartmentRoster(createdTeam, department, cliOverrides);
-            }
-          } catch (syncErr) {
-            console.warn('[useOrgStore] Initial department roster sync warning:', syncErr);
+        }
+        const backendTeamId = chat.backendTeamId;
+        if (
+          backendTeamId &&
+          (cliOverrides ||
+            (backendTeamId !== activeExistingChat?.backendTeamId && department.backendTeamId !== backendTeamId))
+        ) {
+          globalState = {
+            ...globalState,
+            hierarchy: updateDepartmentInHierarchy(globalState.hierarchy, departmentId, {
+              backendTeamId,
+              cliDefaults: settings,
+            }),
+          };
+          if (!(await saveStoredWithRetry(STORAGE_KEYS.HIERARCHY, globalState.hierarchy))) {
+            throw new Error(i18next.t('common.saveFailed'));
           }
         }
         resolvedBackendTeamId = chat.backendTeamId || department.backendTeamId || '';
-        if (globalState.activeScope === 'organization') {
+        if (globalState.activeScope === 'organization' && paneConversationId) {
+          setSelectedConversationId(chat.id, paneConversationId);
+        } else if (globalState.activeScope === 'organization') {
           globalState = {
             ...globalState,
             selectedDepartmentId: departmentId,
@@ -3198,7 +3270,7 @@ export function useOrgStore() {
       await operation;
       return resolvedBackendTeamId;
     },
-    []
+    [setSelectedConversationId]
   );
 
   const consultRepoTeamInProject = useCallback(
@@ -3582,118 +3654,153 @@ export function useOrgStore() {
     notify();
   }, []);
 
-  const openChat = useCallback(function openChat(target: OrgChatTarget): { ok: boolean; error?: string } {
-    const t = (key: string, opts?: Record<string, unknown>) =>
-      (opts?.defaultValue as string) ||
-      (i18next.isInitialized ? (i18next.t(key, opts as Record<string, string>) as string) : key) ||
-      key;
+  const openChat = useCallback(
+    function openChat(target: OrgChatTarget): { ok: boolean; error?: string } {
+      const t = (key: string, opts?: Record<string, unknown>) =>
+        (opts?.defaultValue as string) ||
+        (i18next.isInitialized ? (i18next.t(key, opts as Record<string, string>) as string) : key) ||
+        key;
 
-    const result = resolveOrgChatTarget(
-      target,
-      globalState.hierarchy,
-      globalState.projects,
-      globalState.conversations,
-      globalState.activeScope,
-      t,
-      globalState.members
-    );
-    if ('error' in result) {
-      const scope = globalState.activeScope;
-      reportOrganizationError(result.error, () => {
-        if (globalState.activeScope === scope) openChat(target);
-      });
-      globalState = { ...globalState, openChatError: result.error, selectedConversationId: null, orgViewMode: 'chat' };
-      notify();
-      return { ok: false, error: result.error };
-    }
-
-    let nextHierarchy = result.mutatedHierarchy
-      ? syncHierarchyProjectReferences(result.mutatedHierarchy, globalState.projects)
-      : globalState.hierarchy;
-    let nextProjects = globalState.projects;
-
-    if (result.updatedProject) {
-      const exists = nextProjects.some((p) => p.id === result.updatedProject!.id);
-      nextProjects = exists
-        ? nextProjects.map((p) => (p.id === result.updatedProject!.id ? result.updatedProject! : p))
-        : [...nextProjects, result.updatedProject!];
-      nextHierarchy = syncHierarchyProjectReferences(result.mutatedHierarchy || nextHierarchy, nextProjects);
-    }
-
-    const resolvedConv: OrgConversation = {
-      ...result.conversation,
-      mode: result.conversation.mode ?? globalState.activeScope,
-      ...(result.conversation.createdAt !== undefined ? { createdAt: result.conversation.createdAt } : {}),
-      ...(result.conversation.updatedAt !== undefined ? { updatedAt: result.conversation.updatedAt } : {}),
-    };
-
-    const existingIdx = globalState.conversations.findIndex((c) => c.id === resolvedConv.id);
-    let nextConversations: OrgConversation[];
-    if (existingIdx >= 0) {
-      nextConversations = [...globalState.conversations];
-      nextConversations[existingIdx] = {
-        ...nextConversations[existingIdx],
-        ...resolvedConv,
-        messages: nextConversations[existingIdx].messages,
-      };
-      // move to front
-      const [item] = nextConversations.splice(existingIdx, 1);
-      nextConversations.unshift(item);
-    } else {
-      nextConversations = [resolvedConv, ...globalState.conversations];
-    }
-
-    const nextState: Partial<OrgStoreState> = {
-      hierarchy: nextHierarchy,
-      projects: nextProjects,
-      conversations: nextConversations,
-      selectedConversationId: resolvedConv.id,
-      orgViewMode: 'chat',
-      commandCenterTab: 'tasks',
-      openChatError: null,
-    };
-
-    if (target.type === 'department_head') {
-      nextState.selectedDepartmentId = result.departmentId || target.id;
-      nextState.selectedTeamId = null;
-      nextState.selectedProjectId = null;
-      nextState.focusedNodeId = result.departmentId || target.id;
-    } else if (target.type === 'project_head') {
-      nextState.selectedDepartmentId = result.departmentId || globalState.selectedDepartmentId;
-      nextState.selectedTeamId = result.teamId || null;
-      nextState.selectedProjectId = result.projectId || target.id;
-      nextState.focusedNodeId = `project-${result.projectId || target.id}`;
-    } else if (target.type === 'member') {
-      nextState.selectedDepartmentId = result.departmentId || globalState.selectedDepartmentId;
-      nextState.selectedTeamId = result.teamId || null;
-      if (result.projectId) {
-        nextState.selectedProjectId = result.projectId;
+      if (
+        target.type === 'department_head' &&
+        target.createNew &&
+        globalState.activeScope === 'organization' &&
+        globalState.hierarchy.departments.find((dept) => dept.id === target.id)?.cliDefaults
+      ) {
+        void openDepartmentTeamChat(target.id, true).catch((error: unknown) => {
+          reportOrganizationError(String(error), () => openChat(target));
+        });
+        return { ok: true };
       }
-      nextState.focusedNodeId = target.id;
-    } else {
-      nextState.selectedDepartmentId = null;
-      nextState.selectedTeamId = null;
-      nextState.selectedProjectId = null;
-      nextState.focusedNodeId = 'root-ceo';
-    }
+      if (target.type === 'project_head' && globalState.activeScope === 'organization') {
+        const project = globalState.projects.find((item) => item.id === target.id);
+        const hasHistory = globalState.conversations.some(
+          (chat) => chat.projectId === target.id && chat.mode !== 'workplace'
+        );
+        if (
+          (target.createNew || !hasHistory) &&
+          project &&
+          hasProjectTeam(project, globalState.hierarchy, globalState.conversations)
+        ) {
+          void openProjectTeamChat(project.id, Boolean(target.createNew)).catch((error: unknown) => {
+            reportOrganizationError(String(error), () => openChat(target));
+          });
+          return { ok: true };
+        }
+      }
+      const result = resolveOrgChatTarget(
+        target,
+        globalState.hierarchy,
+        globalState.projects,
+        globalState.conversations,
+        globalState.activeScope,
+        t,
+        globalState.members
+      );
+      if ('error' in result) {
+        const scope = globalState.activeScope;
+        reportOrganizationError(result.error, () => {
+          if (globalState.activeScope === scope) openChat(target);
+        });
+        globalState = {
+          ...globalState,
+          openChatError: result.error,
+          selectedConversationId: null,
+          orgViewMode: 'chat',
+        };
+        notify();
+        return { ok: false, error: result.error };
+      }
 
-    // Normal chat selection focuses the chosen conversation as the single active pane;
-    // explicit side-by-side split uses openDirectReportPane / openConversationSideBySide.
-    const nextOpen = [resolvedConv.id];
-    nextState.openConversationIds = nextOpen;
+      let nextHierarchy = result.mutatedHierarchy
+        ? syncHierarchyProjectReferences(result.mutatedHierarchy, globalState.projects)
+        : globalState.hierarchy;
+      let nextProjects = globalState.projects;
 
-    projectsByScope[globalState.activeScope] = nextProjects;
-    conversationsByScope[globalState.activeScope] = nextConversations;
-    lastActiveConversationByScope[globalState.activeScope] = resolvedConv.id;
+      if (result.updatedProject) {
+        const exists = nextProjects.some((p) => p.id === result.updatedProject!.id);
+        nextProjects = exists
+          ? nextProjects.map((p) => (p.id === result.updatedProject!.id ? result.updatedProject! : p))
+          : [...nextProjects, result.updatedProject!];
+        nextHierarchy = syncHierarchyProjectReferences(result.mutatedHierarchy || nextHierarchy, nextProjects);
+      }
 
-    globalState = { ...globalState, ...(nextState as OrgStoreState) };
-    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, resolvedConv.id);
-    saveOpenConversations(globalState.activeScope, nextOpen);
-    persistHierarchyAndProjects({ hierarchy: nextHierarchy, projects: nextProjects }, globalState.activeScope);
-    saveScopedConversations(nextConversations);
-    notify();
-    return { ok: true };
-  }, []);
+      const resolvedConv: OrgConversation = {
+        ...result.conversation,
+        mode: result.conversation.mode ?? globalState.activeScope,
+        ...(result.conversation.createdAt !== undefined ? { createdAt: result.conversation.createdAt } : {}),
+        ...(result.conversation.updatedAt !== undefined ? { updatedAt: result.conversation.updatedAt } : {}),
+      };
+
+      const existingIdx = globalState.conversations.findIndex((c) => c.id === resolvedConv.id);
+      let nextConversations: OrgConversation[];
+      if (existingIdx >= 0) {
+        nextConversations = [...globalState.conversations];
+        nextConversations[existingIdx] = {
+          ...nextConversations[existingIdx],
+          ...resolvedConv,
+          messages: nextConversations[existingIdx].messages,
+        };
+        // move to front
+        const [item] = nextConversations.splice(existingIdx, 1);
+        nextConversations.unshift(item);
+      } else {
+        nextConversations = [resolvedConv, ...globalState.conversations];
+      }
+
+      const nextState: Partial<OrgStoreState> = {
+        hierarchy: nextHierarchy,
+        projects: nextProjects,
+        conversations: nextConversations,
+        selectedConversationId: resolvedConv.id,
+        orgViewMode: 'chat',
+        commandCenterTab: 'tasks',
+        openChatError: null,
+      };
+
+      if (target.type === 'department_head') {
+        nextState.selectedDepartmentId = result.departmentId || target.id;
+        nextState.selectedTeamId = null;
+        nextState.selectedProjectId = null;
+        nextState.focusedNodeId = result.departmentId || target.id;
+      } else if (target.type === 'project_head') {
+        nextState.selectedDepartmentId = result.departmentId || globalState.selectedDepartmentId;
+        nextState.selectedTeamId = result.teamId || null;
+        nextState.selectedProjectId = result.projectId || target.id;
+        nextState.focusedNodeId = `project-${result.projectId || target.id}`;
+      } else if (target.type === 'member') {
+        nextState.selectedDepartmentId = result.departmentId || globalState.selectedDepartmentId;
+        nextState.selectedTeamId = result.teamId || null;
+        if (result.projectId) {
+          nextState.selectedProjectId = result.projectId;
+        }
+        nextState.focusedNodeId = target.id;
+      } else {
+        nextState.selectedDepartmentId = null;
+        nextState.selectedTeamId = null;
+        nextState.selectedProjectId = null;
+        nextState.focusedNodeId = 'root-ceo';
+      }
+
+      // Normal chat selection focuses the chosen conversation as the single active pane;
+      // explicit side-by-side split uses openDirectReportPane / openConversationSideBySide.
+      const nextOpen = [resolvedConv.id];
+      nextState.openConversationIds = nextOpen;
+
+      projectsByScope[globalState.activeScope] = nextProjects;
+      conversationsByScope[globalState.activeScope] = nextConversations;
+      lastActiveConversationByScope[globalState.activeScope] = resolvedConv.id;
+
+      globalState = { ...globalState, ...(nextState as OrgStoreState) };
+      saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, resolvedConv.id);
+      saveOpenConversations(globalState.activeScope, nextOpen);
+      persistHierarchyAndProjects({ hierarchy: nextHierarchy, projects: nextProjects }, globalState.activeScope);
+      saveScopedConversations(nextConversations);
+      notify();
+      return { ok: true };
+    },
+    [openDepartmentTeamChat, openProjectTeamChat]
+  );
 
   /**
    * Opens a direct report (department head / team head) as an additional
@@ -3882,6 +3989,7 @@ export function useOrgStore() {
     updateAgentModel,
     addOrgConversation: addOrgConversationImperative,
     openTeamChat,
+    saveTeamCliDefaults,
     openProjectTeamChat,
     openDepartmentTeamChat,
     consultRepoTeamInProject,
@@ -3979,6 +4087,107 @@ export function getOrganizationBackendTeamIds(): Set<string> {
 /** Resolve legacy Organization conversations without a mode in the backend payload. */
 export function isOrganizationBackendConversation(id: string): boolean {
   return conversationsByScope.organization.some((chat) => chat.backendConversationId === id);
+}
+
+/**
+ * Imperatively select an Organization chat or team matching a backend conversation/team ID
+ * so notification clicks land directly on the originating Organization chat.
+ */
+export function selectOrganizationTargetForBackend({
+  conversationId,
+  teamId,
+}: {
+  conversationId?: string;
+  teamId?: string;
+}): boolean {
+  const orgChats =
+    globalState.activeScope === 'organization' ? globalState.conversations : conversationsByScope.organization || [];
+  const orgProjects =
+    globalState.activeScope === 'organization' ? globalState.projects : projectsByScope.organization || [];
+
+  const matchedChat =
+    (conversationId
+      ? orgChats.find((chat) => chat.backendConversationId === conversationId || chat.id === conversationId)
+      : undefined) ??
+    (teamId ? orgChats.find((chat) => chat.backendTeamId === teamId || chat.teamId === teamId) : undefined);
+
+  const activateOrgScope = () => {
+    const previousMode = globalState.activeScope;
+    if (previousMode !== 'organization') {
+      lastActiveConversationByScope[previousMode] = globalState.selectedConversationId;
+    }
+  };
+
+  if (matchedChat) {
+    activateOrgScope();
+    const currentOpen =
+      globalState.activeScope === 'organization'
+        ? globalState.openConversationIds
+        : (readStoredOpenConversations('organization') ?? []);
+    const nextOpen = currentOpen.includes(matchedChat.id) ? currentOpen : [matchedChat.id];
+
+    globalState = {
+      ...globalState,
+      activeScope: 'organization',
+      projects: orgProjects,
+      conversations: orgChats,
+      selectedDepartmentId: matchedChat.departmentId ?? globalState.selectedDepartmentId,
+      selectedProjectId: matchedChat.projectId ?? null,
+      selectedTeamId: matchedChat.teamId ?? null,
+      selectedConversationId: matchedChat.id,
+      openConversationIds: nextOpen,
+      orgViewMode: 'chat',
+    };
+    lastActiveConversationByScope.organization = matchedChat.id;
+    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, matchedChat.id);
+    saveOpenConversations('organization', nextOpen);
+    notify();
+    return true;
+  }
+
+  if (teamId) {
+    const matchedProject = orgProjects.find((proj) => proj.backendTeamId === teamId);
+    if (matchedProject) {
+      activateOrgScope();
+      globalState = {
+        ...globalState,
+        activeScope: 'organization',
+        projects: orgProjects,
+        conversations: orgChats,
+        selectedDepartmentId: matchedProject.departmentId ?? globalState.selectedDepartmentId,
+        selectedProjectId: matchedProject.id,
+        selectedTeamId: null,
+        selectedConversationId: null,
+        openConversationIds: [],
+        orgViewMode: 'chat',
+      };
+      notify();
+      return true;
+    }
+
+    for (const dept of globalState.hierarchy.departments) {
+      const matchedTeam = flattenTeams(dept.teams).find((team) => team.backendTeamId === teamId || team.id === teamId);
+      if (matchedTeam) {
+        activateOrgScope();
+        globalState = {
+          ...globalState,
+          activeScope: 'organization',
+          projects: orgProjects,
+          conversations: orgChats,
+          selectedDepartmentId: dept.id,
+          selectedProjectId: null,
+          selectedTeamId: matchedTeam.id,
+          selectedConversationId: null,
+          openConversationIds: [],
+          orgViewMode: 'chat',
+        };
+        notify();
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 /**

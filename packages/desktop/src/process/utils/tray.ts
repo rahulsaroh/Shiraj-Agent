@@ -169,15 +169,21 @@ const buildTrayContextMenu = async (): Promise<Electron.Menu> => {
     label: `🐾 ${i18n.t('pet.desktopPet')}`,
     submenu: [
       {
-        label: i18n.t('pet.showHide'),
+        label: i18n.t('common.restore'),
         click: async () => {
           try {
             const petManager = await import('../pet/petManager');
-            // Toggle: if pet windows exist, hide; otherwise show/create
             petManager.showPetWindow();
           } catch {
             /* pet not available */
           }
+        },
+      },
+      {
+        label: i18n.t('common.minimize'),
+        click: async () => {
+          const { minimizePetWindow } = await import('../pet/petManager');
+          minimizePetWindow();
         },
       },
       { type: 'separator' as const },

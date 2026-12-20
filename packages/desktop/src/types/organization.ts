@@ -49,6 +49,22 @@ export interface OrgAgentModelConfig {
   modelName?: string;
 }
 
+export type OrgMemberCliOverride = {
+  assistantId?: string;
+  backend?: string;
+  model?: string;
+  sessionMode?: string;
+};
+
+export type OrgTeamCliOverrides = {
+  leaderAssistantId?: string;
+  leaderBackend?: string;
+  leaderModel?: string;
+  leaderSessionMode?: string;
+  byMemberId?: Record<string, OrgMemberCliOverride>;
+  byMemberName?: Record<string, OrgMemberCliOverride>;
+};
+
 export interface OrgAgentMember {
   id: string;
   canonicalAgentId: string;
@@ -81,6 +97,8 @@ export interface OrgAgentMember {
   linkedAssistantId?: string;
   /** Execution engine (CLI agent backend) used to run this member. Defaults to 'settings'. */
   executionEngine?: OrgExecutionEngine;
+  /** Preferred permission / session mode for this teammate (e.g. 'default', 'auto_edit', 'yolo'). */
+  sessionMode?: string;
   /** Department ID this member was hired into (for scope tracking). */
   departmentId?: string | null;
   /**
@@ -128,6 +146,7 @@ export interface OrgTeamNode {
 }
 
 export interface OrgDepartmentNode {
+  cliDefaults?: OrgTeamCliOverrides;
   id: string;
   name: string;
   icon?: string;
@@ -174,6 +193,7 @@ export interface OrgHierarchy {
 }
 
 export interface OrgProject {
+  cliDefaults?: OrgTeamCliOverrides;
   id: string;
   name: string;
   departmentId: string;
@@ -253,6 +273,10 @@ export interface OrgConversationMessage {
   toolMessages?: ToolMessage[];
   /** Execution duration in milliseconds for the assistant turn. */
   durationMs?: number;
+  /** Token usage reported or estimated for this assistant turn. */
+  tokenUsage?: import('@/common/config/storage').TokenUsageData;
+  /** Marks a /compact summary message as the anchor for subsequent fresh backend sessions. */
+  isCompactionSummary?: boolean;
 }
 
 export interface OrgConversation {
@@ -290,6 +314,16 @@ export interface OrgConversation {
   targetAgentModel?: OrgAgentModelConfig;
   timestamp: number;
   summary?: string;
+  /** Latest turn token usage / context occupancy for this thread. */
+  tokenUsage?: import('@/common/config/storage').TokenUsageData;
+  /** Per-turn token usage map keyed by assistant message id. */
+  turnsTokenUsage?: Record<string, import('@/common/config/storage').TokenUsageData>;
+  /** Cumulative token usage across recorded turns in this thread. */
+  cumulativeTokenUsage?: import('@/common/config/storage').TokenUsageData;
+  /** Last reported model context window size in tokens. */
+  contextLimit?: number;
+  /** Cumulative estimated input tokens saved via warm-session context deduplication. */
+  tokensSaved?: number;
   messages: OrgConversationMessage[];
   /** App mode: 'workplace' or 'organization' - isolates data between modes */
   mode?: 'workplace' | 'organization';

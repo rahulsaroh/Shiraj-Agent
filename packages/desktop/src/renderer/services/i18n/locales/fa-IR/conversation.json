@@ -649,7 +649,10 @@
     "replyTokens": "توکن‌های پاسخ",
     "chatTotal": "مجموع گفتگو",
     "sessionTotal": "مجموع پنجره گفتگو",
-    "contextWindow": "پنجره زمینه"
+    "contextWindow": "پنجره زمینه",
+    "saved": "{{tokens}} صرفه‌جویی شد",
+    "compact": "فشرده‌سازی",
+    "compactTooltip": "خلاصه‌سازی و بازنشانی زمینه برای آزادسازی توکن بدون از دست دادن تصمیمات کلیدی"
   },
   "skill_generator": {
     "title": "ساخت مهارت/قانون",

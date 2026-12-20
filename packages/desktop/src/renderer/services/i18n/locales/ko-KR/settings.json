@@ -419,6 +419,7 @@
   "customOpenAI": "사용자 정의 (OpenAI 호환)",
   "platformCustom": "사용자 정의",
   "platformNewApi": "New API",
+  "platformNvidia": "NVIDIA NIM",
   "modelProtocol": "요청 프로토콜",
   "modelProtocolTip": "이 모델의 API 요청 형식을 선택하세요. new-api 게이트웨이가 선택된 프로토콜로 업스트림에 라우팅합니다.",
   "configureModel": "모델 구성",

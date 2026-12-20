@@ -21,9 +21,10 @@
 import { FOLDER_BOUND_CONVERSATION_ERROR, orgFolderBoundaryService } from './orgFolderBoundaryService';
 import { reserveVerification, CONFINED_BACKEND_ID } from './confined/verification';
 import { confinedRun, openRunSocket } from './confined/pipeClient';
+import { computeAionrsUsageDelta, readAionrsSessionUsage } from '@process/backend';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildCreateConversationBody } from '@/common/adapter/apiModelMapper';
-import type { TProviderWithModel } from '@/common/config/storage';
+import type { TokenUsageData, TProviderWithModel } from '@/common/config/storage';
 import type { OrgAgentModelConfig, OrgConversation, OrgProject } from '@/types/organization';
 import { createLogger } from '@/common/utils/logger';
 import { emitOrgEvent } from './orgEventBus';
@@ -57,11 +58,17 @@ import {
   parsePermissionFrame,
 } from './orgPermissionBroker';
 import { resolveEffectiveScope } from './orgScope';
-import { assertRunTokenBudget, recordTurnUsageFromFrame } from './orgTokenBudget';
+import {
+  assertRunTokenBudget,
+  extractTokenUsageFromFrame,
+  filterUnchangedContextBlocks,
+  recordTurnUsageFromFrame,
+} from './orgTokenBudget';
 import { buildOrgSessionMcpServer } from './orgSessionMcp';
 import { orgStorageService, readAutoApproveMode } from './orgStorageService';
 import { resolveOrgTarget, type OrgResolvedTarget } from './orgTargetResolver';
 import { orgRunManager } from './orgRunManager';
+import { mainTokenOptimizer } from '@process/backend/tokenOptimization';
 
 export {
   OrgTurnFrameTracker,
@@ -132,6 +139,21 @@ async function lookupPinnedConversation(backendConversationId?: string): Promise
  * caller fails the run) → linked assistant model → Root CEO model → first
  * enabled provider model.
  */
+/** Resolve saved Organization settings for a newly dispatched direct conversation. */
+function resolveSavedRuntime(target: OrgResolvedTarget) {
+  const { agent, project, department, targetType } = target;
+  const defaults = project ? project.cliDefaults : department?.cliDefaults;
+  if (!defaults) return undefined;
+  const isLeader = project
+    ? targetType === 'project_head' ||
+      Boolean(project.leadAssistantId && [agent.id, agent.canonicalAgentId].includes(project.leadAssistantId))
+    : agent.id === department?.departmentCeoAgent.id;
+  if (isLeader) {
+    return { assistantId: defaults.leaderAssistantId, model: defaults.leaderModel };
+  }
+  return defaults.byMemberId?.[agent.id] ?? defaults.byMemberName?.[agent.name.trim().toLowerCase()];
+}
+
 async function resolveAssistantAndModel(
   target: OrgResolvedTarget,
   assistantIdOverride?: string,
@@ -191,6 +213,17 @@ async function resolveAssistantAndModel(
     ? resolvedAssistant.enabled_skills.map((s) => (typeof s === 'string' ? s : s.id || '')).filter(Boolean)
     : [];
 
+  if (isAcp) {
+    // CLI model IDs belong to the assistant runtime and need no API provider entry.
+    return {
+      assistantId,
+      isAcp,
+      runtimeModelId: (pinnedAssistant ? assistantModel : agent.model)?.modelId?.trim() || undefined,
+      systemPrompt: resolvedAssistant?.rules?.content || agent.systemPrompt || '',
+      skillIds,
+    };
+  }
+
   let providers: ProviderSummary[] = [];
   try {
     providers = (await backendJson<ProviderSummary[]>('/api/providers')) ?? [];
@@ -207,22 +240,20 @@ async function resolveAssistantAndModel(
         }))
       : providers;
     const selectedModel = assistantModel ? matchProvider(eligibleProviders, assistantModel) : undefined;
-    if (!isAcp && assistantModel && !selectedModel) {
+    if (assistantModel && !selectedModel) {
       throw new Error(`Model "${assistantModel.modelId}" is unavailable for the selected assistant.`);
     }
     const firstProvider = eligibleProviders.find((provider) => provider.enabled !== false && provider.models?.length);
     const firstModel = firstProvider?.models?.[0];
-    const model = isAcp
-      ? undefined
-      : (selectedModel ??
-        (agent.model ? matchProvider(eligibleProviders, agent.model) : undefined) ??
-        (firstProvider && firstModel
-          ? { id: firstProvider.id, use_model: firstModel, provider_id: firstProvider.id }
-          : undefined));
+    const model =
+      selectedModel ??
+      (agent.model ? matchProvider(eligibleProviders, agent.model) : undefined) ??
+      (firstProvider && firstModel
+        ? { id: firstProvider.id, use_model: firstModel, provider_id: firstProvider.id }
+        : undefined);
     return {
       assistantId,
       isAcp,
-      runtimeModelId: isAcp ? assistantModel?.modelId : undefined,
       systemPrompt: pinnedAssistant.rules?.content || agent.systemPrompt || '',
       skillIds,
       model,
@@ -259,16 +290,6 @@ async function resolveAssistantAndModel(
   if (!model) {
     const first = providers.find((p) => p.enabled !== false && p.models && p.models.length > 0);
     if (first?.models?.[0]) model = { id: first.id, use_model: first.models[0], provider_id: first.id };
-  }
-
-  // API models cannot be sent to ACP runtimes.
-  if (isAcp && model && resolvedAssistant?.models?.length && !resolvedAssistant.models.includes(model.use_model)) {
-    const apiAssistant =
-      enabled.find((a) => a.source === 'generated' && a.agent?.type === 'aionrs') ??
-      enabled.find((a) => a.agent?.type === 'aionrs') ??
-      enabled.find((a) => a.id === 'bare:632f31d2' || a.id.includes('aionrs'));
-    assistantId = apiAssistant?.id ?? 'bare:632f31d2';
-    isAcp = false;
   }
 
   return {
@@ -413,6 +434,7 @@ export interface OrgDirectiveStepParams {
   assistantThoughtLevel?: string;
   files?: Array<{ path: string; name?: string }>;
   systemPrompt?: string;
+  sessionContext?: string;
   historyFallback?: string;
   fromNodeId?: string;
   toNodeId?: string;
@@ -438,9 +460,12 @@ type ExecuteCoreTurnParams = {
  * counted against the runaway cap, and an inactivity watchdog cancels stale
  * turns — all without any renderer window.
  */
-async function executeCoreTurn(
-  params: ExecuteCoreTurnParams
-): Promise<{ summary: string; turnId: string | undefined }> {
+async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
+  summary: string;
+  turnId: string | undefined;
+  tokenUsage?: TokenUsageData;
+  contextLimit?: number;
+}> {
   const {
     conversationId,
     prompt,
@@ -468,6 +493,11 @@ async function executeCoreTurn(
   let finished = false;
   let runError: string | undefined;
   let turnId: string | undefined;
+  let latestTokenUsage: TokenUsageData | undefined;
+  let latestContextLimit: number | undefined;
+  let sawStreamUsage = false;
+  let watchdogTicks = 0;
+  const baselineSessionUsage = await readAionrsSessionUsage(conversationId).catch((): null => null);
   const fragments = new Map<string, string>();
   let permissionChain: Promise<void> = Promise.resolve();
   let accepted = false;
@@ -497,7 +527,26 @@ async function executeCoreTurn(
       }
     };
     const watchdog = setInterval(() => {
-      if (!accepted || finished || waitingForPermission) return;
+      if (!accepted || finished) return;
+      watchdogTicks += 1;
+      if (!sawStreamUsage && watchdogTicks % 2 === 0) {
+        void readAionrsSessionUsage(conversationId)
+          .then((snapshot) => {
+            if (finished || sawStreamUsage || !snapshot?.usage) return;
+            const delta = computeAionrsUsageDelta(snapshot.usage, baselineSessionUsage?.usage);
+            if (!delta || delta.total_tokens <= 0) return;
+            if (latestTokenUsage && latestTokenUsage.total_tokens === delta.total_tokens) return;
+            latestTokenUsage = delta;
+            emitOrgEvent('org.directiveActivity', {
+              runId,
+              phase: 'usage',
+              tokenUsage: delta,
+              ...(latestContextLimit !== undefined ? { contextLimit: latestContextLimit } : {}),
+            });
+          })
+          .catch(() => {});
+      }
+      if (waitingForPermission) return;
       const limitMs = Math.max(sawContent ? timeoutSeconds * 1000 : 120_000, 45_000);
       if (Date.now() - lastActivity > limitMs) {
         runError = `Organization agent inactivity timeout after ${Math.round(limitMs / 1000)}s`;
@@ -636,11 +685,55 @@ async function executeCoreTurn(
         }
         if (frame.status === 'finish' && !turnId) turnId = frameTurnId(frame);
       }
+      if (frame.type === 'acp_context_usage') {
+        const extracted = extractTokenUsageFromFrame(frame);
+        if (extracted) {
+          sawStreamUsage = true;
+          const mergedUsage: TokenUsageData = {
+            ...extracted.usage,
+            ...(!extracted.usage.breakdown && latestTokenUsage?.breakdown
+              ? { breakdown: latestTokenUsage.breakdown }
+              : {}),
+            ...(!extracted.usage.cost && latestTokenUsage?.cost ? { cost: latestTokenUsage.cost } : {}),
+          };
+          latestTokenUsage = mergedUsage;
+          if (extracted.contextLimit !== undefined) latestContextLimit = extracted.contextLimit;
+          emitOrgEvent('org.directiveActivity', {
+            runId,
+            phase: 'usage',
+            tokenUsage: mergedUsage,
+            ...(latestContextLimit !== undefined ? { contextLimit: latestContextLimit } : {}),
+          });
+        }
+        return;
+      }
       if (frame.type === 'finish') {
         if (!turnId) turnId = frameTurnId(frame);
         // The turn is the only thing that knows what it spent, so its counters
         // are recorded here, attributed to the run that asked for the work.
         void recordTurnUsageFromFrame(runId, turnId ?? null, frame);
+        const extracted = extractTokenUsageFromFrame(frame);
+        if (extracted) {
+          sawStreamUsage = true;
+          const mergedUsage: TokenUsageData = {
+            ...extracted.usage,
+            ...(!extracted.usage.breakdown && latestTokenUsage?.breakdown
+              ? { breakdown: latestTokenUsage.breakdown }
+              : {}),
+            ...(!extracted.usage.cost && latestTokenUsage?.cost ? { cost: latestTokenUsage.cost } : {}),
+            ...(extracted.usage.context_tokens === undefined && latestTokenUsage?.context_tokens !== undefined
+              ? { context_tokens: latestTokenUsage.context_tokens }
+              : {}),
+          };
+          latestTokenUsage = mergedUsage;
+          if (extracted.contextLimit !== undefined) latestContextLimit = extracted.contextLimit;
+          emitOrgEvent('org.directiveActivity', {
+            runId,
+            phase: 'usage',
+            tokenUsage: mergedUsage,
+            ...(latestContextLimit !== undefined ? { contextLimit: latestContextLimit } : {}),
+          });
+        }
         finish();
       }
     };
@@ -710,6 +803,24 @@ async function executeCoreTurn(
     pendingFrames = undefined;
     await framePromise;
     await permissionChain.catch((): void => undefined);
+    if (!sawStreamUsage) {
+      const finalSnapshot = await readAionrsSessionUsage(conversationId).catch((): null => null);
+      const delta = finalSnapshot?.usage
+        ? computeAionrsUsageDelta(finalSnapshot.usage, baselineSessionUsage?.usage)
+        : null;
+      if (delta && delta.total_tokens > 0) {
+        latestTokenUsage = delta;
+        if (delta.breakdown) {
+          void recordTurnUsageFromFrame(runId, turnId ?? null, { data: { usage: delta.breakdown } });
+        }
+        emitOrgEvent('org.directiveActivity', {
+          runId,
+          phase: 'usage',
+          tokenUsage: delta,
+          ...(latestContextLimit !== undefined ? { contextLimit: latestContextLimit } : {}),
+        });
+      }
+    }
   } finally {
     listenerLifetime.abort();
     try {
@@ -722,7 +833,12 @@ async function executeCoreTurn(
   if (runError) throw new Error(runError);
   const summary = [...fragments.values()].join('\n\n').trim();
   if (!summary) throw new Error('Organization backend returned an empty response');
-  return { summary, turnId };
+  return {
+    summary,
+    turnId,
+    ...(latestTokenUsage ? { tokenUsage: latestTokenUsage } : {}),
+    ...(latestContextLimit !== undefined ? { contextLimit: latestContextLimit } : {}),
+  };
 }
 
 async function createCoreConversation(params: {
@@ -920,18 +1036,45 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
   return dispatch();
 
   async function dispatch() {
-    const pinnedConversation = params.assistantId
-      ? undefined
-      : await lookupPinnedConversation(params.backendConversationId);
-    const resolvedAssistant = await resolveAssistantAndModel(
-      resolved,
-      params.assistantId ?? pinnedConversation?.assistantId,
-      params.assistantModel ?? pinnedConversation?.assistantModel
-    );
+    // Resume receives the directive without its per-chat overrides. Prefer the
+    // original checkpoint over mutable project defaults or a newer chat choice.
+    const saved =
+      prior?.pinnedRuntime ??
+      (params.assistantId
+        ? params
+        : await lookupPinnedConversation(prior?.conversationId ?? params.backendConversationId));
+    const defaults = resolveSavedRuntime(resolved);
+    const pin = saved?.assistantId
+      ? {
+          assistantId: saved.assistantId,
+          assistantModel: saved.assistantModel,
+          assistantThoughtLevel: saved.assistantThoughtLevel,
+        }
+      : defaults?.assistantId
+        ? {
+            assistantId: defaults.assistantId,
+            assistantModel: defaults.model && defaults.model !== 'default' ? { modelId: defaults.model } : undefined,
+            assistantThoughtLevel: undefined,
+          }
+        : undefined;
+    const resolvedAssistant = await resolveAssistantAndModel(resolved, pin?.assistantId, pin?.assistantModel);
+    if (prior && prior.assistantId !== resolvedAssistant.assistantId) {
+      throw new Error('Cannot resume an Organization run with a different assistant.');
+    }
     if (teamId && resolvedAssistant.isAcp) {
       throw new Error(FOLDER_BOUND_CONVERSATION_ERROR);
     }
     const targetSignature = {
+      ...(pin
+        ? { pinnedRuntime: pin }
+        : resolvedAssistant.runtimeModelId
+          ? {
+              pinnedRuntime: {
+                assistantId: resolvedAssistant.assistantId,
+                assistantModel: { modelId: resolvedAssistant.runtimeModelId },
+              },
+            }
+          : {}),
       ...(teamId ? { confined: true } : {}),
       targetType: resolved.targetType,
       targetId: resolved.agent.id,
@@ -962,27 +1105,22 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
       }
     }
 
-    const directoryBlock = await buildDirectoryBlock(resolved);
-    const { block: knowledgeBlock, lockedRepoIds } = await buildKnowledgeBlock(
-      resolved,
-      conversationId,
-      params.directive
-    );
-    const handbookBlock = (
-      await handbookService
-        .getInjectedBlock({
-          memberKey: `org:${resolved.agent.id}`,
-          conversationId,
-          model: resolvedAssistant.model?.use_model,
-        })
-        .catch((): null => null)
-    )?.promptBlock;
-
     const finishTurn = async (result: {
       conversationId: string;
       turnId?: string;
       summary: string;
-    }): Promise<{ success: boolean; summary: string; resultPayload: DispatchCheckpoint }> => {
+      tokenUsage?: TokenUsageData;
+      contextLimit?: number;
+      tokensSaved?: number;
+    }): Promise<{
+      success: boolean;
+      summary: string;
+      resultPayload: DispatchCheckpoint & {
+        tokenUsage?: TokenUsageData;
+        contextLimit?: number;
+        tokensSaved?: number;
+      };
+    }> => {
       const checkpoint: DispatchCheckpoint = {
         stage: 'finished',
         conversationId: result.conversationId,
@@ -993,9 +1131,19 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
         ...targetSignature,
       };
       await saveCheckpoint(params.runId, checkpoint);
-      return { success: true, summary: result.summary, resultPayload: checkpoint };
+      return {
+        success: true,
+        summary: result.summary,
+        resultPayload: {
+          ...checkpoint,
+          ...(result.tokenUsage ? { tokenUsage: result.tokenUsage } : {}),
+          ...(result.contextLimit !== undefined ? { contextLimit: result.contextLimit } : {}),
+          ...(result.tokensSaved && result.tokensSaved > 0 ? { tokensSaved: result.tokensSaved } : {}),
+        },
+      };
     };
 
+    let lockedRepoIds: string[] = [];
     try {
       if (!conversationId) {
         const mcpServer = await buildOrgSessionMcpServer({
@@ -1015,9 +1163,7 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
           assistantId: resolvedAssistant.assistantId,
           isAcp: resolvedAssistant.isAcp,
           runtimeModelId: resolvedAssistant.runtimeModelId,
-          thoughtLevel: resolvedAssistant.isAcp
-            ? (params.assistantThoughtLevel ?? pinnedConversation?.assistantThoughtLevel)
-            : undefined,
+          thoughtLevel: resolvedAssistant.isAcp ? pin?.assistantThoughtLevel : undefined,
           model: resolvedAssistant.model,
           skillIds: resolvedAssistant.skillIds,
           workspace,
@@ -1028,6 +1174,23 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
         });
         createdNewConversation = true;
       }
+
+      // Build context blocks AFTER conversationId is created so handbook and
+      // knowledge services record their per-conversation hashes on turn 1 and
+      // skip duplicate full-block injection on turn 2+.
+      const directoryBlock = await buildDirectoryBlock(resolved);
+      const knowledgeResult = await buildKnowledgeBlock(resolved, conversationId, params.directive);
+      const knowledgeBlock = knowledgeResult.block;
+      lockedRepoIds = knowledgeResult.lockedRepoIds;
+      const handbookBlock = (
+        await handbookService
+          .getInjectedBlock({
+            memberKey: `org:${resolved.agent.id}`,
+            conversationId,
+            model: resolvedAssistant.model?.use_model,
+          })
+          .catch((): null => null)
+      )?.promptBlock;
 
       const prepared: DispatchCheckpoint = {
         stage: 'prepared',
@@ -1040,10 +1203,43 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
 
       const systemPrefix =
         createdNewConversation && resolvedAssistant.systemPrompt ? `${resolvedAssistant.systemPrompt}\n\n` : '';
-      const delegationBlock =
+      const rawDelegationBlock =
         (params.depth ?? 0) === 0
           ? 'For a request with multiple independent project subtasks, break it into small deliverables and use list_org to find eligible existing teammates. Call assign_parallel_tasks with two or three distinct teammates and give each a self-contained task. Keep concurrent edits in separate files or areas, and sequence dependent work. Review every result and integrate and verify the work before replying. If eligible teammates are unavailable or the request is simple, handle it through the usual workflow.'
           : '';
+      const optSettings = mainTokenOptimizer.getSettings();
+      const deduped =
+        optSettings.enabled && optSettings.duplicateDetectionEnabled
+          ? filterUnchangedContextBlocks({
+              conversationId,
+              createdNewConversation,
+              blocks: {
+                directory: directoryBlock,
+                sessionContext: params.sessionContext,
+                delegation: rawDelegationBlock,
+              },
+            })
+          : {
+              directory: directoryBlock?.trim() ?? '',
+              sessionContext: params.sessionContext?.trim() ?? '',
+              delegation: rawDelegationBlock?.trim() ?? '',
+              tokensSaved: 0,
+            };
+      if (deduped.tokensSaved > 0) {
+        const rawChars =
+          (directoryBlock?.length ?? 0) + (params.sessionContext?.length ?? 0) + (rawDelegationBlock?.length ?? 0);
+        const keptChars = deduped.directory.length + deduped.sessionContext.length + deduped.delegation.length;
+        mainTokenOptimizer.emitEvent({
+          scope: 'organization',
+          strategy: 'context_dedup',
+          conversationId,
+          runId: params.runId,
+          originalChars: rawChars,
+          optimizedChars: keptChars,
+          estimatedTokensSaved: deduped.tokensSaved,
+          detail: 'Skipped unchanged org session context blocks',
+        });
+      }
       const historyBlock =
         createdNewConversation && params.historyFallback?.trim()
           ? `[Earlier messages from this chat. The backend session was restarted, so this transcript is your only memory of the conversation. Treat the "${resolved.agent.name}:" lines as YOUR OWN previous replies. Resolve short user replies such as "yes", "1", "flip 2", "continue" against what you last offered here before asking the user to clarify.]\n${params.historyFallback.trim()}`
@@ -1051,10 +1247,11 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
       const prompt = [
         systemPrefix,
         historyBlock,
-        directoryBlock,
+        deduped.directory,
         handbookBlock,
         knowledgeBlock,
-        delegationBlock,
+        deduped.delegation,
+        deduped.sessionContext,
         params.directive,
       ]
         .filter((part) => typeof part === 'string' && part.trim())
@@ -1087,7 +1284,14 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
             publishWork('working');
           },
         });
-        const resultPayload = await finishTurn({ conversationId, turnId: result.turnId, summary: result.summary });
+        const resultPayload = await finishTurn({
+          conversationId,
+          turnId: result.turnId,
+          summary: result.summary,
+          tokenUsage: result.tokenUsage,
+          contextLimit: result.contextLimit,
+          tokensSaved: deduped.tokensSaved,
+        });
         completed = true;
         return resultPayload;
       } finally {

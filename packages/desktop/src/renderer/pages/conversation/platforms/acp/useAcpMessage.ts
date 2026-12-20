@@ -10,21 +10,24 @@ import type { AvailableCommand, TMessage } from '@/common/chat/chatLib';
 import { mapAcpCommandsToSlashCommands } from '@/common/chat/slash/acpMapping';
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
-import { sumTokenUsages } from '@/common/chat/tokenUsage';
+import { isContextOnlyUsage, sumAcpTurnUsages } from '@/common/chat/tokenUsage';
 import type { TChatConversation, TokenUsageBreakdown, TokenUsageData } from '@/common/config/storage';
+import type { AcpConfigOptionDto, AcpModelInfo } from '@/common/types/platform/acpTypes';
 import { useMergeLiveMessage } from '@/renderer/pages/conversation/Messages/hooks';
 import { logStreamTerminalObserved } from '@/renderer/pages/conversation/runtime/useConversationRuntimeView';
 import {
   updateStreamProcessingConversationRuntimeView,
   getConversationRuntimeViewSnapshot,
 } from '@/renderer/pages/conversation/runtime/conversationRuntimeViewStore';
+import { CostOwnerContext } from '@/renderer/components/costs/CostOwnerContext';
+import { useContext } from 'react';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
 import { isConversationProcessing } from '@/renderer/pages/conversation/utils/conversationRuntime';
 import { beginConversationTurn, endConversationTurn } from '@/renderer/pages/conversation/utils/conversationTurnClock';
 import { ensureConversationRuntime } from '@/renderer/pages/conversation/utils/ensureConversationRuntime';
 import type { ThoughtData } from '@/renderer/components/chat/ThoughtDisplay';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { recordRunStart, recordUsage } from '@/common/costs';
+import { recordTokenUsageTurn } from '@/common/costs';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('useAcpMessage');
 
@@ -76,7 +79,9 @@ export function tokenUsageFromAcpUsage(data: {
   if (data.cost && Number.isFinite(data.cost.amount) && data.cost.amount >= 0) {
     usage.cost = { amount: data.cost.amount, currency: data.cost.currency || 'USD' };
   }
-  const source = data._meta || data;
+  const antigravity = data._meta?.antigravity as { turnUsage?: Record<string, unknown> } | undefined;
+  const vendorUsage = antigravity?.turnUsage;
+  const source = vendorUsage ?? { ...data, ...data._meta };
   if (source && typeof source === 'object') {
     const breakdown: TokenUsageBreakdown = {};
     for (const key of BREAKDOWN_KEYS) {
@@ -87,25 +92,25 @@ export function tokenUsageFromAcpUsage(data: {
     }
     // Check aliases if standard keys were not set
     if (breakdown.input_tokens === undefined) {
-      const promptTokens = source.prompt_tokens;
+      const promptTokens = source.prompt_tokens ?? source.inputTokens ?? source.promptTokens;
       if (typeof promptTokens === 'number' && promptTokens >= 0) {
         breakdown.input_tokens = promptTokens;
       }
     }
     if (breakdown.output_tokens === undefined) {
-      const completionTokens = source.completion_tokens;
+      const completionTokens = source.completion_tokens ?? source.outputTokens ?? source.completionTokens;
       if (typeof completionTokens === 'number' && completionTokens >= 0) {
         breakdown.output_tokens = completionTokens;
       }
     }
     if (breakdown.cached_read_tokens === undefined) {
-      const cacheRead = source.cache_read_input_tokens;
+      const cacheRead = source.cache_read_input_tokens ?? source.cachedReadTokens;
       if (typeof cacheRead === 'number' && cacheRead >= 0) {
         breakdown.cached_read_tokens = cacheRead;
       }
     }
     if (breakdown.cached_write_tokens === undefined) {
-      const cacheWrite = source.cache_creation_input_tokens;
+      const cacheWrite = source.cache_creation_input_tokens ?? source.cachedWriteTokens;
       if (typeof cacheWrite === 'number' && cacheWrite >= 0) {
         breakdown.cached_write_tokens = cacheWrite;
       }
@@ -117,15 +122,24 @@ export function tokenUsageFromAcpUsage(data: {
       }
     }
     if (breakdown.thought_tokens === undefined) {
-      const reasoningTokens = source.reasoning_tokens;
+      const reasoningTokens = source.reasoning_tokens ?? source.thinking_tokens ?? source.thoughtTokens;
       if (typeof reasoningTokens === 'number' && reasoningTokens >= 0) {
         breakdown.thought_tokens = reasoningTokens;
       }
     }
     if (Object.keys(breakdown).length > 0) {
+      // Antigravity includes cached input and reasoning in the directional totals.
+      if (vendorUsage && breakdown.input_tokens !== undefined && breakdown.output_tokens !== undefined) {
+        breakdown.input_tokens = Math.max(
+          0,
+          breakdown.input_tokens - (breakdown.cached_read_tokens ?? 0) - (breakdown.cached_write_tokens ?? 0)
+        );
+        breakdown.output_tokens = Math.max(0, breakdown.output_tokens - (breakdown.thought_tokens ?? 0));
+      }
       usage.breakdown = breakdown;
     }
   }
+  if (isContextOnlyUsage(usage)) delete usage.breakdown;
   return usage;
 }
 
@@ -154,6 +168,7 @@ export const useAcpMessage = (
   conversation_id: string,
   options?: { skipWarmup?: boolean; prepareRuntime?: () => Promise<void> }
 ): UseAcpMessageReturn => {
+  const costOwner = useContext(CostOwnerContext);
   const mergeLiveMessage = useMergeLiveMessage();
   const [running, setRunning] = useState(false);
   const [hasHydratedRunningState, setHasHydratedRunningState] = useState(false);
@@ -197,6 +212,8 @@ export const useAcpMessage = (
     model_id: string;
     session_mode?: string;
   } | null>(null);
+  const confirmedModelRef = useRef<string | null>(null);
+  const receivedLiveUsageRef = useRef(false);
 
   // Throttle thought updates to reduce render frequency
   const thoughtThrottleRef = useRef<{
@@ -429,12 +446,13 @@ export const useAcpMessage = (
                 ? ((message.data as { usage?: unknown }).usage ?? message.data)
                 : undefined;
             if (finishUsage && typeof (finishUsage as { used?: unknown }).used === 'number') {
+              receivedLiveUsageRef.current = true;
               const next = tokenUsageFromAcpUsage(finishUsage as Parameters<typeof tokenUsageFromAcpUsage>[0]);
               setTokenUsage(next);
               if (message.msg_id) {
                 setTurnsTokenUsage((prev) => {
                   const updatedTurns = { ...prev, [message.msg_id]: next };
-                  const nextCumulative = sumTokenUsages(updatedTurns);
+                  const nextCumulative = sumAcpTurnUsages(updatedTurns);
                   setCumulativeTokenUsage(nextCumulative);
                   void ipcBridge.conversation.update?.invoke({
                     id: conversation_id,
@@ -448,20 +466,29 @@ export const useAcpMessage = (
                     merge_extra: true,
                   });
 
-                  // Record run and usage ledger entry
-                  recordRunStart({
-                    id: conversation_id,
-                    trigger: 'manual',
-                    status: 'running',
-                  });
-                  recordUsage({
-                    run_id: conversation_id,
-                    agent_role: 'assistant',
-                    provider: 'acp',
-                    model: 'default',
-                    input_tokens: next.breakdown?.input_tokens ?? null,
-                    output_tokens: next.breakdown?.output_tokens ?? null,
-                    estimated_cost: next.cost?.amount ?? undefined,
+                  // Record run and usage ledger entry with actual model & token breakdown
+                  const traceModelId = requestTraceRef.current?.model_id;
+                  const traceBackend = requestTraceRef.current?.backend;
+                  const confirmedModel = confirmedModelRef.current;
+                  void getConversationOrNull(conversation_id).then((conv) => {
+                    const convExtra = conv?.extra as
+                      | { current_model_id?: string; currentModelId?: string; backend?: string; agentName?: string }
+                      | undefined;
+                    const resolvedModel =
+                      confirmedModel ||
+                      traceModelId ||
+                      convExtra?.current_model_id ||
+                      convExtra?.currentModelId ||
+                      'default';
+                    recordTokenUsageTurn({
+                      conversationId: conversation_id,
+                      owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+                      turnId: message.msg_id,
+                      provider: convExtra?.backend || traceBackend || 'acp',
+                      model: resolvedModel,
+                      usage: next,
+                      agentRole: convExtra?.agentName || 'assistant',
+                    });
                   });
 
                   return updatedTurns;
@@ -565,15 +592,22 @@ export const useAcpMessage = (
           }
           mergeLiveMessage(transformedMessage);
           break;
-        case 'acp_model_info':
-          // Model info updates are handled by AcpModelSelector, no action needed here
+        case 'acp_model_info': {
+          const info = message.data as AcpModelInfo | undefined;
+          if (info?.current_model_id) confirmedModelRef.current = info.current_model_id;
           break;
-        case 'acp_config_option':
+        }
+        case 'acp_config_option': {
           // Config-options catalog updates (async model/mode discovery for the
           // direct-CLI backends) are consumed by useAcpConfigOptions to re-project
           // the picker. No turn-state change here — must NOT fall through to the
           // default arm, which would setRunning(true) and light a spurious timer bar.
+          const payload = message.data as AcpConfigOptionDto[] | { config_options?: AcpConfigOptionDto[] } | undefined;
+          const configOptions = Array.isArray(payload) ? payload : payload?.config_options;
+          const model = configOptions?.find((option) => option.category === 'model' || option.id === 'model');
+          if (model?.current_value) confirmedModelRef.current = model.current_value;
           break;
+        }
         case 'slash_commands_updated':
           // Slash commands became available (often during bootstrap when
           // agent_status events are suppressed). Update acpStatus so
@@ -601,11 +635,10 @@ export const useAcpMessage = (
             _meta?: Record<string, unknown>;
           };
           if (usageData && typeof usageData.used === 'number') {
+            receivedLiveUsageRef.current = true;
             const next = tokenUsageFromAcpUsage(usageData);
             setTokenUsage((prev) => {
-              // Mid-turn UsageUpdate notifications carry no per-turn
-              // breakdown; keep the last end-of-turn one until replaced.
-              if (!next.breakdown && prev?.breakdown) next.breakdown = prev.breakdown;
+              // Costs reported by ACP are cumulative session costs.
               if (!next.cost && prev?.cost) next.cost = prev.cost;
               return next;
             });
@@ -615,8 +648,10 @@ export const useAcpMessage = (
 
             if (message.msg_id) {
               setTurnsTokenUsage((prev) => {
-                const updatedTurns = { ...prev, [message.msg_id]: next };
-                const nextCumulative = sumTokenUsages(updatedTurns);
+                const prior = prev[message.msg_id];
+                const turnUsage = isContextOnlyUsage(next) && prior && !isContextOnlyUsage(prior) ? prior : next;
+                const updatedTurns = { ...prev, [message.msg_id]: turnUsage };
+                const nextCumulative = sumAcpTurnUsages(updatedTurns);
                 setCumulativeTokenUsage(nextCumulative);
 
                 void ipcBridge.conversation.update?.invoke({
@@ -630,6 +665,30 @@ export const useAcpMessage = (
                     } as TChatConversation['extra'],
                   },
                   merge_extra: true,
+                });
+
+                const traceModelId = requestTraceRef.current?.model_id;
+                const traceBackend = requestTraceRef.current?.backend;
+                const confirmedModel = confirmedModelRef.current;
+                void getConversationOrNull(conversation_id).then((conv) => {
+                  const convExtra = conv?.extra as
+                    | { current_model_id?: string; currentModelId?: string; backend?: string; agentName?: string }
+                    | undefined;
+                  const resolvedModel =
+                    confirmedModel ||
+                    traceModelId ||
+                    convExtra?.current_model_id ||
+                    convExtra?.currentModelId ||
+                    'default';
+                  recordTokenUsageTurn({
+                    conversationId: conversation_id,
+                    owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+                    turnId: message.msg_id,
+                    provider: convExtra?.backend || traceBackend || 'acp',
+                    model: resolvedModel,
+                    usage: next,
+                    agentRole: convExtra?.agentName || 'assistant',
+                  });
                 });
 
                 return updatedTurns;
@@ -736,6 +795,8 @@ export const useAcpMessage = (
     setAcpStatus(null);
     setTokenUsage(null);
     setContextLimit(0);
+    confirmedModelRef.current = null;
+    receivedLiveUsageRef.current = false;
     setSlashCommands([]);
     hasContentInTurnRef.current = false;
     turnFinishedRef.current = false;
@@ -798,20 +859,63 @@ export const useAcpMessage = (
         if ((res.type === 'acp' || res.type === 'antigravity') && res.extra) {
           const { last_token_usage, last_context_limit, turns_token_usage, cumulative_token_usage } = res.extra;
           if (last_token_usage && last_token_usage.total_tokens > 0) {
-            setTokenUsage(last_token_usage);
+            setTokenUsage((prev) => prev ?? last_token_usage);
           }
           if (last_context_limit && last_context_limit > 0) {
-            setContextLimit(last_context_limit);
+            setContextLimit((prev) => prev || last_context_limit);
           }
           if (turns_token_usage && Object.keys(turns_token_usage).length > 0) {
             setTurnsTokenUsage(turns_token_usage);
           }
-          if (cumulative_token_usage) {
+          if (turns_token_usage && Object.keys(turns_token_usage).length > 0) {
+            setCumulativeTokenUsage(sumAcpTurnUsages(turns_token_usage));
+          } else if (cumulative_token_usage) {
             setCumulativeTokenUsage(cumulative_token_usage);
-          } else if (turns_token_usage && Object.keys(turns_token_usage).length > 0) {
-            setCumulativeTokenUsage(sumTokenUsages(turns_token_usage));
           } else if (last_token_usage && last_token_usage.total_tokens > 0) {
             setCumulativeTokenUsage(last_token_usage);
+          }
+
+          // Hydrate cost ledger from persisted turn/session usage so the top Session
+          // cost badge & Settings immediately reflect existing chat usage on load.
+          const extraMeta = res.extra as {
+            current_model_id?: string;
+            currentModelId?: string;
+            backend?: string;
+            agentName?: string;
+          };
+          const hydratedModel =
+            confirmedModelRef.current || extraMeta.current_model_id || extraMeta.currentModelId || 'default';
+          const hydratedProvider = extraMeta.backend || 'acp';
+          const hydratedRole = extraMeta.agentName || 'assistant';
+          if (turns_token_usage && Object.keys(turns_token_usage).length > 0) {
+            for (const [turnId, turnUsage] of Object.entries(turns_token_usage)) {
+              if (turnUsage && turnUsage.total_tokens > 0) {
+                recordTokenUsageTurn({
+                  conversationId: conversation_id,
+                  owner: costOwner ?? { chat_title: res?.name, project_id: res?.project_id },
+                  hydrated: true,
+                  turnId,
+                  provider: hydratedProvider,
+                  model: hydratedModel,
+                  usage: turnUsage,
+                  agentRole: hydratedRole,
+                });
+              }
+            }
+          } else {
+            const fallbackUsage = cumulative_token_usage ?? last_token_usage;
+            if (fallbackUsage && fallbackUsage.total_tokens > 0) {
+              recordTokenUsageTurn({
+                conversationId: conversation_id,
+                owner: costOwner ?? { chat_title: res?.name, project_id: res?.project_id },
+                hydrated: true,
+                turnId: '__hydrated__',
+                provider: hydratedProvider,
+                model: hydratedModel,
+                usage: fallbackUsage,
+                agentRole: hydratedRole,
+              });
+            }
           }
         }
       })
@@ -845,8 +949,11 @@ export const useAcpMessage = (
     let cancelled = false;
     const runtimeReady = options?.prepareRuntime?.() ?? ensureConversationRuntime(conversation_id);
     void runtimeReady
-      .then(() => {
+      .then((runtime) => {
         if (cancelled) return;
+        const model =
+          runtime && runtime.config_options?.find((option) => option.category === 'model' || option.id === 'model');
+        if (model?.current_value) confirmedModelRef.current = model.current_value;
         return fetchAcpSlashCommands(conversation_id);
       })
       .then((commands) => {
@@ -862,10 +969,37 @@ export const useAcpMessage = (
       .then(() => ipcBridge.conversation.getUsage.invoke({ conversation_id }))
       .then((usage) => {
         if (cancelled || !usage || typeof usage.used !== 'number' || usage.used <= 0) return;
-        setTokenUsage((prev) => prev ?? tokenUsageFromAcpUsage(usage));
+        const parsed = tokenUsageFromAcpUsage(usage);
+        if (!receivedLiveUsageRef.current) {
+          setTokenUsage(parsed);
+        }
         if (usage.size > 0) {
           setContextLimit((prev) => (prev > 0 ? prev : usage.size));
         }
+        void getConversationOrNull(conversation_id).then((conv) => {
+          const convExtra = conv?.extra as
+            | {
+                currentModelId?: string;
+                current_model_id?: string;
+                backend?: string;
+                agentName?: string;
+                turns_token_usage?: Record<string, unknown>;
+              }
+            | undefined;
+          // Only record snapshot if no per-turn records were already persisted
+          if (!convExtra?.turns_token_usage || Object.keys(convExtra.turns_token_usage).length === 0) {
+            recordTokenUsageTurn({
+              conversationId: conversation_id,
+              owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+              hydrated: true,
+              turnId: '__hydrated__',
+              provider: convExtra?.backend || 'acp',
+              model: confirmedModelRef.current || convExtra?.current_model_id || convExtra?.currentModelId || 'default',
+              usage: parsed,
+              agentRole: convExtra?.agentName || 'assistant',
+            });
+          }
+        });
       })
       .catch(() => {});
     return () => {

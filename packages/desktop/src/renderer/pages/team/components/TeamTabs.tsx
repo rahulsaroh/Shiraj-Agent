@@ -10,7 +10,6 @@ import {
   Edit,
   Left,
   Peoples,
-  Plus,
   Right,
   Search,
   Github,
@@ -22,6 +21,7 @@ import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import type { ITeamSlotWork, TeamAssistant, TeammateStatus } from '@/common/types/team/teamTypes';
 import { restrictToHorizontalAxis } from '@/renderer/utils/ui/dndModifiers';
+import { resolveAssistantAvatar } from '@/renderer/utils/model/assistantAvatar';
 import AgentStatusBadge from './AgentStatusBadge';
 import TeamAgentIdentity from './TeamAgentIdentity';
 import { useTeamTabs } from '../hooks/TeamTabsContext';
@@ -281,6 +281,42 @@ const TeamTabView: React.FC<TeamTabViewProps> = React.memo(
   }
 );
 
+const MemberAvatar = ({ name, icon, color }: { name: string; icon?: string; color: string }) => {
+  const avatar = resolveAssistantAvatar(icon);
+  const [loaded, setLoaded] = useState(false);
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const initials = words
+    .slice(0, 2)
+    .map((word) => Array.from(word)[0])
+    .join('')
+    .toUpperCase();
+  const emoji = avatar.kind === 'emoji' && /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(avatar.value);
+
+  return (
+    <span
+      aria-hidden='true'
+      className='relative flex items-center justify-center w-full h-full rounded-full overflow-hidden text-10px font-600 leading-none'
+      style={{
+        backgroundColor: `color-mix(in srgb, ${color} 18%, var(--color-bg-2))`,
+        color: `color-mix(in srgb, ${color} 45%, var(--text-primary))`,
+        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 40%, transparent)`,
+      }}
+    >
+      {emoji ? <span className='text-14px'>{avatar.value}</span> : !loaded && (initials || <Peoples size={14} />)}
+      {avatar.kind === 'image' && (
+        <img
+          src={avatar.value}
+          alt=''
+          className='absolute inset-0 w-full h-full object-contain'
+          style={{ opacity: loaded ? 1 : 0 }}
+          onLoad={() => setLoaded(true)}
+          onError={() => setLoaded(false)}
+        />
+      )}
+    </span>
+  );
+};
+
 type TeamMembersDropdownProps = {
   assistants: TeamAssistant[];
   activeSlotId: string;
@@ -348,22 +384,9 @@ const TeamMembersDropdown: React.FC<TeamMembersDropdownProps> = ({
         onClick={() => handleSelect(assistant.slot_id)}
       >
         <div className='flex items-center gap-8px min-w-0 flex-1'>
-          <div
-            className='relative shrink-0 w-22px h-22px flex items-center justify-center rounded-full text-11px font-600 bg-fill-2'
-            style={{ border: `1.5px solid ${color}` }}
-          >
-            {assistant.icon ? (
-              <img src={assistant.icon} alt='' className='w-full h-full object-cover rounded-full' />
-            ) : (
-              <span style={{ color }}>{assistant.assistant_name.slice(0, 1).toUpperCase()}</span>
-            )}
-            {warmupFailed ? (
-              <span className='absolute -end-2px -bottom-2px w-8px h-8px rounded-full bg-[color:var(--color-danger-6)]' />
-            ) : (
-              <span className='absolute -end-2px -bottom-2px'>
-                <AgentStatusBadge status={status} overlay />
-              </span>
-            )}
+          <div className='relative shrink-0 w-24px h-24px'>
+            <MemberAvatar key={assistant.icon} name={assistant.assistant_name} icon={assistant.icon} color={color} />
+            <AgentStatusBadge status={warmupFailed ? 'failed' : status} overlay />
           </div>
           <span className='text-13px text-t-primary truncate' style={{ color: isActive ? color : undefined }}>
             {assistant.assistant_name}
@@ -375,7 +398,7 @@ const TeamMembersDropdown: React.FC<TeamMembersDropdownProps> = ({
           )}
         </div>
         {isActive && (
-          <span className='shrink-0 text-[color:var(--color-brand)]'>
+          <span className='shrink-0' style={{ color }}>
             <Check theme='outline' size='14' fill='currentColor' />
           </span>
         )}

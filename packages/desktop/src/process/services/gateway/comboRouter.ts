@@ -140,8 +140,15 @@ export class ComboRouter {
    */
   async executeChat(
     reqBody: ChatCompletionRequest,
-    onChunk?: (chunk: string) => void
-  ): Promise<{ response: Response; targetAccount: GatewayAccount; targetModel: string; isAnthropic: boolean }> {
+    _onChunk?: (chunk: string) => void
+  ): Promise<{
+    response: Response;
+    targetAccount: GatewayAccount;
+    targetModel: string;
+    isAnthropic: boolean;
+    fallbackAttempts: FallbackRecord[];
+    status: 'success' | 'fallback_success';
+  }> {
     const startTime = Date.now();
     const { targets } = this.resolveTargets(reqBody.model);
 
@@ -185,30 +192,53 @@ export class ComboRouter {
           Object.assign(headers, COPILOT_HEADERS);
         }
 
-        const payload = isAnthropic ? convertOpenAiToAnthropicPayload(reqBody, model) : { ...reqBody, model };
+        const injectedStreamOptions = Boolean(reqBody.stream && !isAnthropic && !('stream_options' in reqBody));
+        const basePayload = isAnthropic
+          ? convertOpenAiToAnthropicPayload(reqBody, model)
+          : {
+              ...reqBody,
+              model,
+              ...(injectedStreamOptions ? { stream_options: { include_usage: true } } : {}),
+            };
+
+        const sendRequest = (requestPayload: Record<string, unknown>) =>
+          this.keyPool.execute(account.id, account.apiKey, (key) => {
+            const isAnthropicOAuth =
+              isAnthropic && (account.oauth?.provider === 'anthropic' || key.startsWith('sk-ant-oat'));
+            const authHeaders: Record<string, string> = isAnthropicOAuth
+              ? {
+                  Authorization: `Bearer ${key}`,
+                  'anthropic-beta': 'oauth-2025-04-20',
+                }
+              : isAnthropic
+                ? { 'x-api-key': key }
+                : { Authorization: `Bearer ${key}` };
+
+            return fetch(upstreamUrl, {
+              method: 'POST',
+              headers: {
+                ...headers,
+                ...authHeaders,
+              },
+              body: JSON.stringify(requestPayload),
+            });
+          });
 
         // oxlint-disable-next-line eslint/no-await-in-loop
-        const res = await this.keyPool.execute(account.id, account.apiKey, (key) => {
-          const isAnthropicOAuth =
-            isAnthropic && (account.oauth?.provider === 'anthropic' || key.startsWith('sk-ant-oat'));
-          const authHeaders: Record<string, string> = isAnthropicOAuth
-            ? {
-                Authorization: `Bearer ${key}`,
-                'anthropic-beta': 'oauth-2025-04-20',
-              }
-            : isAnthropic
-              ? { 'x-api-key': key }
-              : { Authorization: `Bearer ${key}` };
+        let res = await sendRequest(basePayload as Record<string, unknown>);
+        let errText: string | null = null;
 
-          return fetch(upstreamUrl, {
-            method: 'POST',
-            headers: {
-              ...headers,
-              ...authHeaders,
-            },
-            body: JSON.stringify(payload),
-          });
-        });
+        // Some legacy OpenAI-compatible endpoints reject `stream_options`; retry once without it.
+        if (!res.ok && res.status === 400 && injectedStreamOptions) {
+          // oxlint-disable-next-line eslint/no-await-in-loop
+          errText = await res.text();
+          if (/stream_options|include_usage|unrecognized|extra_forbidden/i.test(errText)) {
+            const { stream_options: _dropped, ...fallbackPayload } = basePayload as Record<string, unknown>;
+            // oxlint-disable-next-line eslint/no-await-in-loop
+            res = await sendRequest(fallbackPayload);
+            errText = null;
+          }
+        }
 
         // Record headers for quota tracking
         const resHeaders: Record<string, string> = {};
@@ -221,12 +251,12 @@ export class ComboRouter {
         // Check if upstream failed (429, 401, 5xx, etc.)
         if (!res.ok) {
           // oxlint-disable-next-line eslint/no-await-in-loop
-          const errText = await res.text();
+          const finalErrText = errText ?? (await res.text());
           fallbackAttempts.push({
             accountId: account.id,
             accountName: account.name,
             model,
-            error: errText.slice(0, 300),
+            error: finalErrText.slice(0, 300),
             statusCode: res.status,
           });
 
@@ -247,30 +277,12 @@ export class ComboRouter {
             statusCode: res.status,
             status: 'failed',
           });
-          throw new Error(`[Gateway] Upstream error (${res.status}): ${errText}`);
+          throw new Error(`[Gateway] Upstream error (${res.status}): ${finalErrText}`);
         }
 
-        // Upstream succeeded!
-        const status = fallbackAttempts.length > 0 ? 'fallback_success' : 'success';
-
-        // If streaming and chunk handler provided, handle stream and extract tokens
-        if (reqBody.stream && onChunk && res.body) {
-          return { response: res, targetAccount: account, targetModel: model, isAnthropic };
-        }
-
-        // If non-streaming or handled by caller, log success
-        this.logExecution({
-          startTime,
-          reqModel: reqBody.model,
-          resolvedAccount: account,
-          resolvedModel: model,
-          fallbackAttempts,
-          tokens: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          statusCode: res.status,
-          status,
-        });
-
-        return { response: res, targetAccount: account, targetModel: model, isAnthropic };
+        // Upstream succeeded! Caller (GatewayServer) logs once after reading actual token usage.
+        const status: 'success' | 'fallback_success' = fallbackAttempts.length > 0 ? 'fallback_success' : 'success';
+        return { response: res, targetAccount: account, targetModel: model, isAnthropic, fallbackAttempts, status };
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : String(err);
         fallbackAttempts.push({
@@ -312,11 +324,17 @@ export class ComboRouter {
       promptTokens: number;
       completionTokens: number;
       cachedTokens?: number;
+      cacheReadTokens?: number;
+      cacheWriteTokens?: number;
       thoughtTokens?: number;
       totalTokens: number;
     };
     statusCode: number;
     status: 'success' | 'fallback_success' | 'failed';
+    costEstimate?: {
+      amount: number;
+      currency: string;
+    };
   }): void {
     const log: GatewayTelemetryLog = {
       id: `gw-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -330,6 +348,7 @@ export class ComboRouter {
       latencyMs: Date.now() - params.startTime,
       statusCode: params.statusCode,
       status: params.status,
+      ...(params.costEstimate ? { costEstimate: params.costEstimate } : {}),
     };
 
     this.store.addLog(log);

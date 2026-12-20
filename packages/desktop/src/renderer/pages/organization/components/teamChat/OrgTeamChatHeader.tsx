@@ -19,6 +19,7 @@ import {
   Down,
   Left,
   Right,
+  SettingConfig,
 } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -57,6 +58,7 @@ export interface OrgTeamChatHeaderProps {
   onOpenCanvas?: () => void;
   isCanvasOpen?: boolean;
   onEditMember?: (member: OrgAgentMember) => void;
+  onOpenConfigModal?: () => void;
 }
 
 export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
@@ -73,6 +75,7 @@ export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
   onOpenCanvas,
   isCanvasOpen,
   onEditMember,
+  onOpenConfigModal,
 }) => {
   const { t } = useTranslation();
   const tabsContainerRef = useRef<HTMLDivElement>(null);
@@ -173,6 +176,23 @@ export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
           </div>
         </div>
         <div className={styles.actions}>
+          {onOpenConfigModal && (
+            <Tooltip
+              content={t('team.configModal.openButtonTooltip', {
+                defaultValue: 'Configure models & permissions for all teammates',
+              })}
+            >
+              <Button
+                size='small'
+                icon={<SettingConfig size={14} />}
+                onClick={onOpenConfigModal}
+                aria-label={t('team.configModal.openButtonTooltip', {
+                  defaultValue: 'Configure models & permissions for all teammates',
+                })}
+                data-testid='org-team-header-config-modal-btn'
+              />
+            </Tooltip>
+          )}
           {onOpenCanvas && (
             <Tooltip content={t('team.organization.canvas', { defaultValue: 'View on Canvas' })}>
               <Button

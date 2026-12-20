@@ -8,24 +8,34 @@ export type RunTrigger = 'manual' | 'cron' | 'channel';
 
 export type RunStatus = 'running' | 'completed' | 'failed' | 'paused' | 'waiting';
 
-export type RunRecord = {
-  id: string;
+export type CostOwner = {
+  chat_id?: string;
+  chat_title?: string;
   project_id?: string;
   team_id?: string;
+  department_id?: string;
+};
+
+export type RunRecord = CostOwner & {
+  id: string;
   trigger: RunTrigger;
   started_at: number;
   ended_at?: number;
   status: RunStatus;
 };
 
-export type UsageLedgerEntry = {
+export type UsageLedgerEntry = CostOwner & {
   id: string;
   run_id: string;
+  turn_id?: string;
   agent_role: string;
   provider: string;
   model: string;
   input_tokens: number | null; // null represents "unknown"
   output_tokens: number | null; // null represents "unknown"
+  cached_read_tokens?: number | null;
+  cached_write_tokens?: number | null;
+  thought_tokens?: number | null;
   estimated_cost: number | null; // null represents "unknown"
   created_at: number;
 };
@@ -52,8 +62,40 @@ export type BudgetEvaluation = {
 };
 
 export type PriceEntry = {
-  inputPricePerM: number; // USD per 1M tokens
-  outputPricePerM: number; // USD per 1M tokens
+  inputPricePerM: number; // USD per 1M input tokens
+  outputPricePerM: number; // USD per 1M output tokens
+  cacheReadPricePerM?: number; // USD per 1M cached read tokens
+  cacheWritePricePerM?: number; // USD per 1M cached write tokens
+  thoughtPricePerM?: number; // USD per 1M thinking/reasoning tokens
+};
+
+export type ModelSpendStats = {
+  totalSpend: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  thoughtTokens: number;
+  unknownCount: number;
+  callCount: number;
+};
+
+export type QuotaWindowKey = 'fiveHour' | 'daily' | 'weekly' | 'monthly';
+
+export type QuotaLimits = {
+  fiveHour?: number | null;
+  daily?: number | null;
+  weekly?: number | null;
+  monthly?: number | null;
+};
+
+export type QuotaWindowStatus = {
+  key: QuotaWindowKey;
+  usedSpend: number;
+  usedTokens: number;
+  limit: number | null;
+  remaining: number | null;
+  remainingPercent: number | null;
+  resetAt: number | null;
 };
 
 export type PriceTable = Record<string, PriceEntry>;

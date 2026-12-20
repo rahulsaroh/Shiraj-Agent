@@ -58,6 +58,24 @@ describe('orgStorageService: new fields persist (approvalPolicy, allowlist, exec
     expect(loaded!.allowlist).toEqual(['/tmp/extra1', '/tmp/extra2']);
   });
 
+  it('restores distinct leader and teammate CLI defaults from the project database', async () => {
+    const cliDefaults = {
+      leaderAssistantId: 'bare:antigravity',
+      leaderModel: 'gemini-neon-medium',
+      leaderSessionMode: 'default',
+      byMemberId: { architect: { assistantId: 'bare:codex', backend: 'codex', model: 'other', sessionMode: 'plan' } },
+    };
+    await service.saveProject({
+      id: 'gym',
+      name: 'Gym Mentor',
+      departmentId: 'd1',
+      teamIds: [],
+      status: 'active',
+      cliDefaults,
+    });
+    expect((await service.getProjects()).find((p) => p.id === 'gym')?.cliDefaults).toEqual(cliDefaults);
+  });
+
   it('round-trips executionEngine via member save/load', async () => {
     const mem = {
       id: 'm1',

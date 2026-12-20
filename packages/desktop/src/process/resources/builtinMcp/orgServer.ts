@@ -151,6 +151,42 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
     );
 
     server.tool(
+      'update_team_config',
+      'Updates the model and/or permission mode (e.g. "yolo", "default", "bypassPermissions") for teammates in an active Parallel Team. Accepts model IDs or display names (e.g. "gemini-4-neon-low" or "Gemini Neon (Low)"). Updates all teammates by default, or specific teammates via slotIds/memberNames.',
+      {
+        teamId: z
+          .string()
+          .optional()
+          .describe('Backend team ID (optional if teamName is provided or inferred from current team context)'),
+        teamName: z.string().optional().describe('Team name to look up if teamId is omitted (e.g. "Gym Mentor")'),
+        model: z
+          .string()
+          .optional()
+          .describe('Model ID or display label to assign (e.g. "gemini-4-neon-low" or "Gemini Neon (Low)")'),
+        permissionMode: z
+          .string()
+          .optional()
+          .describe('Permission mode to apply (e.g. "yolo", "default", "bypassPermissions", "auto")'),
+        slotIds: z
+          .array(z.string())
+          .optional()
+          .describe('Optional list of specific teammate slot IDs to update; omit to update all teammates'),
+        memberNames: z
+          .array(z.string())
+          .optional()
+          .describe('Optional list of specific teammate names to update; omit to update all teammates'),
+        includeLeader: z
+          .boolean()
+          .optional()
+          .describe('Whether to also update the team leader when updating all teammates (default: false)'),
+      },
+      async (args) => {
+        const res = await callBridgeTool('update_team_config', args);
+        return formatToolResponse(res);
+      }
+    );
+
+    server.tool(
       'hire_into_team',
       "Copies one teammate into another team as a new, independent hire: own member id, own instructions, skills, model, and chat history, with the destination team's folder access. Chat history, private memory, credentials, source folder grants, imported knowledge, and the linked runtime assistant are NOT copied. Call with preview: true first to see the copy plan and warnings.",
       {

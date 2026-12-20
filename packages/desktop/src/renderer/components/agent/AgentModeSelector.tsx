@@ -63,6 +63,8 @@ export interface AgentModeSelectorProps {
   onModeChanged?: (mode: string) => void;
   /** Dynamic modes from capabilities (overrides static list when non-empty) */
   dynamicModes?: AgentModeOption[];
+  /** Fall back to observed config_options from another active conversation of the same backend (e.g. team leader -> dormant teammate) */
+  useBackendFallback?: boolean;
   /** Optional runtime preparation before reading active-session mode. */
   beforeRuntimeSync?: () => Promise<void>;
   /** Optional runtime preparation only before applying a runtime mode change. */
@@ -97,6 +99,7 @@ const AgentModeSelector: React.FC<AgentModeSelectorProps> = ({
   hideCompactLabelPrefixOnMobile = false,
   onModeChanged,
   dynamicModes,
+  useBackendFallback,
   beforeRuntimeSync,
   beforeRuntimeSet,
   configOptionsPort,
@@ -106,6 +109,8 @@ const AgentModeSelector: React.FC<AgentModeSelectorProps> = ({
   const isMobile = Boolean(layout?.isMobile);
   const runtimeConfig = useAcpConfigOptions({
     conversation_id: conversation_id ?? '',
+    backend,
+    useBackendFallback,
     prepareRuntime: beforeRuntimeSync,
     prepareSetRuntime: beforeRuntimeSet ?? beforeRuntimeSync,
     configOptionsPort,
@@ -187,11 +192,12 @@ const AgentModeSelector: React.FC<AgentModeSelectorProps> = ({
 
       if (!conversation_id) return;
 
+      const modeOptionId = runtimeMode?.id ?? (dynamicModes?.length ? 'mode' : undefined);
       const setActiveMode = async () => {
-        if (!runtimeMode) {
+        if (!modeOptionId) {
           throw new Error('config_not_observed');
         }
-        return runtimeConfig.setConfigOption(runtimeMode.id, mode);
+        return runtimeConfig.setConfigOption(modeOptionId, mode);
       };
 
       setIsLoading(true);
@@ -202,7 +208,7 @@ const AgentModeSelector: React.FC<AgentModeSelectorProps> = ({
         // pill must keep naming the permission actually governing) and say so; the
         // pending marker is already driven by `pendingValues`. When the agent applies it,
         // an `acp_config_option` frame updates the snapshot and clears the marker.
-        const landed = applied?.find((option) => option.id === runtimeMode?.id)?.current_value === mode;
+        const landed = applied?.find((option) => option.id === modeOptionId)?.current_value === mode;
         if (!landed) {
           Message.info(t('agentMode.switchPendingNextTurn', { defaultValue: 'Takes effect on the next turn' }));
           return;
@@ -217,7 +223,7 @@ const AgentModeSelector: React.FC<AgentModeSelectorProps> = ({
         setIsLoading(false);
       }
     },
-    [conversation_id, current_mode, onModeChanged, onModeSelect, runtimeConfig, runtimeMode, t]
+    [conversation_id, current_mode, dynamicModes, onModeChanged, onModeSelect, runtimeConfig, runtimeMode, t]
   );
 
   const renderLogo = () => (
@@ -299,7 +305,7 @@ const AgentModeSelector: React.FC<AgentModeSelectorProps> = ({
     }
 
     const compactContent = (
-      <span data-testid='mode-selector' data-current-mode={current_mode} className='inline-flex'>
+      <span data-testid='mode-selector' data-current-mode={current_mode} className='inline-flex min-w-0 max-w-full'>
         <RuntimeSelectorPill
           testId={backend ? `agent-mode-selector-${backend}` : 'agent-mode-selector'}
           className={`sendbox-model-btn agent-mode-compact-pill ${canInteract ? '' : 'agent-mode-compact-pill--readonly'}`}

@@ -15,7 +15,7 @@
  * - bulk-abort uploads when the active conversation switches or unmounts
  */
 
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 export type UploadSource = 'sendbox' | 'workspace';
 
@@ -54,12 +54,6 @@ let nextId = 0;
 const uploads = new Map<number, UploadEntry>();
 const listeners = new Set<() => void>();
 
-let globalSnapshot: UploadStateSnapshot = { activeCount: 0, isUploading: false, overallPercent: 0 };
-const sourceSnapshots: Record<UploadSource, UploadStateSnapshot> = {
-  sendbox: { activeCount: 0, isUploading: false, overallPercent: 0 },
-  workspace: { activeCount: 0, isUploading: false, overallPercent: 0 },
-};
-
 // Cached active-upload list snapshots so useSyncExternalStore receives a stable
 // reference between notifications when nothing changed.
 let activeListGlobal: ActiveUpload[] = [];
@@ -68,12 +62,11 @@ let activeListBySource: Record<UploadSource, ActiveUpload[]> = {
   workspace: [],
 };
 
-function calcSnapshot(filter?: UploadSource): UploadStateSnapshot {
+function calcSnapshot(entries: ActiveUpload[]): UploadStateSnapshot {
   let totalBytes = 0;
   let loadedBytes = 0;
   let count = 0;
-  for (const u of uploads.values()) {
-    if (filter && u.source !== filter) continue;
+  for (const u of entries) {
     count++;
     totalBytes += u.size;
     loadedBytes += u.size * (u.percent / 100);
@@ -103,9 +96,6 @@ function buildList(filter?: UploadSource): ActiveUpload[] {
 }
 
 function recalcSnapshot(): void {
-  globalSnapshot = calcSnapshot();
-  sourceSnapshots.sendbox = calcSnapshot('sendbox');
-  sourceSnapshots.workspace = calcSnapshot('workspace');
   activeListGlobal = buildList();
   activeListBySource = {
     sendbox: buildList('sendbox'),
@@ -244,12 +234,6 @@ export function abortUploads(filter: AbortUploadsFilter = {}): void {
 
 // ── Stable snapshot getters (module-level to avoid per-render closure churn) ─
 
-const getGlobalSnapshot = (): UploadStateSnapshot => globalSnapshot;
-const sourceSnapshotGetters: Record<UploadSource, () => UploadStateSnapshot> = {
-  sendbox: () => sourceSnapshots.sendbox,
-  workspace: () => sourceSnapshots.workspace,
-};
-
 const getGlobalList = (): ActiveUpload[] => activeListGlobal;
 const listGettersBySource: Record<UploadSource, () => ActiveUpload[]> = {
   sendbox: () => activeListBySource.sendbox,
@@ -262,16 +246,24 @@ const listGettersBySource: Record<UploadSource, () => ActiveUpload[]> = {
  * Subscribe to upload state. Pass a source to scope to that area only;
  * omit for global state.
  */
-export function useUploadState(source?: UploadSource): UploadStateSnapshot {
-  const getSnapshot = source ? sourceSnapshotGetters[source] : getGlobalSnapshot;
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+export function useUploadState(source?: UploadSource, conversationId?: string | null): UploadStateSnapshot {
+  const list = useActiveUploads(source, conversationId);
+  return useMemo(() => calcSnapshot(list), [list]);
 }
 
 /**
  * Subscribe to the list of in-flight uploads (with name + percent + id) so the
  * UI can render a per-file row with a cancel button. Pass a source to scope.
  */
-export function useActiveUploads(source?: UploadSource): ActiveUpload[] {
+export function useActiveUploads(source?: UploadSource, conversationId?: string | null): ActiveUpload[] {
   const getList = source ? listGettersBySource[source] : getGlobalList;
-  return useSyncExternalStore(subscribe, getList, getList);
+  const list = useSyncExternalStore(subscribe, getList, getList);
+  // Undefined requests the full list. Null belongs to the pre-conversation composer.
+  return useMemo(
+    () =>
+      conversationId === undefined
+        ? list
+        : list.filter((entry) => entry.conversationId === (conversationId ?? undefined)),
+    [list, conversationId]
+  );
 }

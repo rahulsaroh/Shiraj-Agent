@@ -19,6 +19,8 @@ const {
   emitterEmitMock,
   setSendBoxHandlerMock,
   useAcpConfigOptionsMock,
+  useAcpModelInfoMock,
+  tokenEstimatorPropsSpy,
   useTeamPermissionMock,
   isMobileMock,
   mobileActionSheetEntries,
@@ -41,6 +43,8 @@ const {
   emitterEmitMock: vi.fn(),
   setSendBoxHandlerMock: vi.fn(),
   useAcpConfigOptionsMock: vi.fn(),
+  useAcpModelInfoMock: vi.fn(),
+  tokenEstimatorPropsSpy: vi.fn(),
   useTeamPermissionMock: vi.fn(),
   sendBoxPropsSpy: vi.fn(),
   isMobileMock: { current: false },
@@ -204,12 +208,15 @@ vi.mock('@/renderer/components/media/FilePreview', () => ({ default: () => null 
 vi.mock('@/renderer/components/media/HorizontalFileList', () => ({
   default: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
 }));
+vi.mock('@/renderer/components/costs', () => ({
+  SendBoxTokenEstimator: (props: unknown) => {
+    tokenEstimatorPropsSpy(props);
+    return null;
+  },
+}));
+vi.mock('@/renderer/hooks/agent/useManagedAgents', () => ({ useManagedAgentRuntimeCatalog: () => [] }));
 vi.mock('@/renderer/hooks/agent/useAcpModelInfo', () => ({
-  useAcpModelInfo: () => ({
-    model_info: null,
-    canSwitch: false,
-    selectModel: vi.fn(),
-  }),
+  useAcpModelInfo: useAcpModelInfoMock,
 }));
 vi.mock('@/renderer/hooks/agent/useAcpConfigOptions', () => ({
   classifyConfigSetError: () => 'unknown',
@@ -306,7 +313,8 @@ vi.mock('@/renderer/utils/file/messageFiles', () => ({
 vi.mock('@/renderer/pages/conversation/platforms/acp/useAcpInitialMessage', () => ({
   useAcpInitialMessage: vi.fn(),
 }));
-vi.mock('@arco-design/web-react', () => ({
+vi.mock('@arco-design/web-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@arco-design/web-react')>()),
   Message: {
     success: vi.fn(),
     error: vi.fn(),
@@ -392,6 +400,7 @@ describe('AcpSendBox', () => {
     runtimeViewMock.supportsMidturnDelivery = false;
     draftContentRef.current = '';
     useTeamPermissionMock.mockReturnValue(null);
+    useAcpModelInfoMock.mockReturnValue({ model_info: null, canSwitch: false, selectModel: vi.fn() });
     useAcpConfigOptionsMock.mockReturnValue({
       setStatus: { state: 'idle' },
       mode: null,
@@ -404,6 +413,27 @@ describe('AcpSendBox', () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it('uses confirmed Antigravity model information for desktop cost reporting', () => {
+    useAcpModelInfoMock.mockImplementation(({ enabled }: { enabled: boolean }) => ({
+      model_info: enabled
+        ? { current_model_id: 'gemini-4-neon-high', current_model_label: 'Gemini Neon (High)', available_models: [] }
+        : { current_model_id: 'Haiku', current_model_label: 'Haiku', available_models: [] },
+      canSwitch: false,
+      selectModel: vi.fn(),
+    }));
+    render(
+      <AcpSendBox
+        conversation_id='conv-1'
+        backend='antigravity'
+        initialModelId='Haiku'
+        messageState={makeMessageState()}
+      />
+    );
+    expect(tokenEstimatorPropsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ modelId: 'gemini-4-neon-high', modelName: 'Gemini Neon (High)' })
+    );
   });
 
   it('resets ACP loading state when sendMessage fails before any stream error arrives', async () => {

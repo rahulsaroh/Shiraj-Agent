@@ -431,6 +431,27 @@ describe('TeamChatView', () => {
     });
   });
 
+  it('passes the per-slot model to the Antigravity composer', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'A', backend: 'antigravity' } });
+    render(
+      <TeamChatView
+        team_id='team-1'
+        slot_id='slot-a'
+        assignedModel='gemini-neon-high'
+        conversation={{
+          id: 'conv-a',
+          type: 'antigravity',
+          name: 'Architect',
+          created_at: 1,
+          updated_at: 1,
+          extra: { workspace: '/tmp' },
+        }}
+      />
+    );
+    await screen.findByTestId('mock-acp-chat');
+    expect(acpChatMock.mock.calls[0]?.[0]).toMatchObject({ teamRuntime: { assignedModel: 'gemini-neon-high' } });
+  });
+
   it('marks teamRuntime.isActive true when slot matches activeSlotId and wires onFocus to switchTab', async () => {
     usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'A', logo: '📋', isEmoji: true, backend: 'claude' } });
     teamTabsState.activeSlotId = 'slot-a';

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/iOfficeAI/AionHub/spec/v0/extension-manifest.schema.json",
+  "name": "aionext-freehand",
+  "displayName": "FreeHand",
+  "version": "1.0.0",
+  "description": "Integrates Microsoft Research's FreeHand minimalist coding agent (freehand-ai) as an ACP adapter in AionUi.",
+  "author": "AionUi Contributors",
+  "engine": {
+    "aionui": "^1.0.0"
+  },
+  "contributes": {
+    "acpAdapters": [
+      {
+        "id": "freehand",
+        "name": "FreeHand",
+        "icon": "resources/icon.svg",
+        "description": "Minimalist frontier-model coding agent with single bash tool, self-managed context file, and live cost/token meter (via freehand acp)",
+        "connectionType": "stdio",
+        "cliCommand": "freehand",
+        "defaultCliPath": "freehand",
+        "acpArgs": ["acp"],
+        "supportsStreaming": true,
+        "healthCheck": {
+          "versionCommand": "freehand --version",
+          "timeout": 5000
+        }
+      }
+    ]
+  },
+  "lifecycle": {
+    "onInstall": {
+      "shell": {
+        "cliCommand": "bun",
+        "args": ["run", "scripts/install.ts"]
+      },
+      "timeout": 180000
+    }
+  }
+}

@@ -419,6 +419,7 @@
   "customOpenAI": "自定義(相容OpenAI)",
   "platformCustom": "自定義",
   "platformNewApi": "New API",
+  "platformNvidia": "NVIDIA NIM",
   "modelProtocol": "請求協議",
   "modelProtocolTip": "選擇該模型的 API 請求格式。new-api 閘道將使用所選協議路由到上游服務。",
   "configureModel": "設定模型",

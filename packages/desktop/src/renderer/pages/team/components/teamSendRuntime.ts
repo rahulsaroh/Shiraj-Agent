@@ -6,6 +6,7 @@ import type { ChatFileRef } from '@/common/types/chatFile';
 import type { TeamRunReconcileResult, TeamRunViewState } from '../hooks/useTeamRunView';
 
 export type TeamSendBoxRuntime = {
+  assignedModel?: string;
   runtimeGate: ConversationCommandQueueRuntimeGate;
   loading: boolean;
   queuedCount: number;

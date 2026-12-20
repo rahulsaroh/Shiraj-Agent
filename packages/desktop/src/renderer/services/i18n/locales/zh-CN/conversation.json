@@ -649,7 +649,10 @@
     "replyTokens": "回复 Token",
     "chatTotal": "对话总计",
     "sessionTotal": "对话总 Token",
-    "contextWindow": "上下文窗口"
+    "contextWindow": "上下文窗口",
+    "saved": "已节省 {{tokens}}",
+    "compact": "压缩上下文",
+    "compactTooltip": "总结并重置后台上下文以释放 Token，同时保留关键决策"
   },
   "skill_generator": {
     "title": "生成 Skill/规则",

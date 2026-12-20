@@ -6,6 +6,7 @@
 
 import { ipcMain } from 'electron';
 import { getGatewayService } from '../services/gateway';
+import { readAionrsSessionUsage } from '../backend';
 import type { GatewayAccount, GatewayCombo } from '@/common/types/gateway/gatewayTypes';
 
 export function registerGatewayBridge(): void {
@@ -160,6 +161,17 @@ export function registerGatewayBridge(): void {
       const { loginWithCopilotInBrowser } = await import('../services/oauth/copilotOAuthService');
       const res = await loginWithCopilotInBrowser();
       return res;
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('aionrs:getSessionUsage', async (_event, conversationId: string) => {
+    try {
+      const snapshot = await readAionrsSessionUsage(conversationId, {
+        resolveModel: (model) => service.resolveModelForPricing(model),
+      });
+      return { success: true, data: snapshot };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }

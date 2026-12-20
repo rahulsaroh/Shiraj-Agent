@@ -649,7 +649,10 @@
     "replyTokens": "Reply tokens",
     "chatTotal": "Chat total",
     "sessionTotal": "Chat window total",
-    "contextWindow": "Context window"
+    "contextWindow": "Context window",
+    "saved": "Saved {{tokens}}",
+    "compact": "Compact",
+    "compactTooltip": "Summarize and reset backend context to release tokens without losing key decisions"
   },
   "skill_generator": {
     "title": "Generate Skill/Rule",

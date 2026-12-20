@@ -10,6 +10,7 @@ import { Button } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
 import SystemModalContent from '@/renderer/components/settings/SettingsModal/contents/SystemModalContent';
 import AboutModalContent from '@/renderer/components/settings/SettingsModal/contents/AboutModalContent';
+import { CostsModalContent } from '@/renderer/components/costs';
 import { OPEN_ONBOARDING_EVENT } from '@/renderer/components/onboarding';
 import SettingsPageWrapper from './components/SettingsPageWrapper';
 
@@ -17,11 +18,14 @@ const SystemSettings: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
   const isAboutPage = location.pathname === '/settings/about';
+  const isCostsPage = location.pathname === '/settings/costs';
 
   return (
     <SettingsPageWrapper contentClassName={isAboutPage ? 'max-w-640px' : undefined}>
       {isAboutPage ? (
         <AboutModalContent />
+      ) : isCostsPage ? (
+        <CostsModalContent />
       ) : (
         <>
           <div className='flex justify-end mb-16px'>

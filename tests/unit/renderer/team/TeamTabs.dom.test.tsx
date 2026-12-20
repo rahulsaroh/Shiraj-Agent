@@ -41,10 +41,10 @@ const assistants: TeamAssistant[] = [
   },
 ];
 
-const renderTabs = (warmingUp: boolean) =>
+const renderTabs = (warmingUp: boolean, members = assistants) =>
   render(
     <TeamTabsProvider
-      assistants={assistants}
+      assistants={members}
       statusMap={new Map()}
       defaultActiveSlotId='lead-slot'
       team_id='team-1'
@@ -107,6 +107,30 @@ describe('TeamTabs', () => {
     renderTabs(false);
 
     expect(screen.getByTestId('team-tab-members-dropdown-btn')).toBeInTheDocument();
+  });
+
+  it('shows initials while an avatar loads and if it fails', async () => {
+    renderTabs(false, [
+      assistants[0],
+      { ...assistants[1], assistant_name: 'DevOps / Automation Engineer', icon: 'avatar.png' },
+    ]);
+    fireEvent.click(screen.getByTestId('team-tab-members-dropdown-btn'));
+    const row = await screen.findByTestId('team-dropdown-member-worker-slot');
+    const image = row.querySelector('img')!;
+    expect(row.textContent).toContain('DA');
+    fireEvent.load(image);
+    expect(row.textContent).not.toContain('DA');
+    fireEvent.error(image);
+    expect(row.textContent).toContain('DA');
+  });
+
+  it('renders emoji directly and uses initials for missing icons', async () => {
+    renderTabs(false, [assistants[0], { ...assistants[1], icon: '🎬' }]);
+    fireEvent.click(screen.getByTestId('team-tab-members-dropdown-btn'));
+    const panel = await screen.findByTestId('team-members-dropdown-panel');
+    expect(panel.querySelector('img')).toBeNull();
+    expect(screen.getByText('🎬')).toBeTruthy();
+    expect(screen.getByText('L')).toBeTruthy();
   });
 
   it('filters member tabs using the search/filter input', () => {

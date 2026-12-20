@@ -427,6 +427,7 @@
   "customOpenAI": "Власна (сумісна з OpenAI)",
   "platformCustom": "Власна",
   "platformNewApi": "New API",
+  "platformNvidia": "NVIDIA NIM",
   "modelProtocol": "Протокол запиту",
   "modelProtocolTip": "Виберіть формат запиту API для цієї моделі.",
   "configureModel": "Налаштувати модель",

@@ -6,6 +6,8 @@ Use a fresh working directory in a Windows x64 Visual Studio developer shell wit
 
 The default Cargo output is aioncore-proto/target/debug/aioncore.exe. Set AIONUI_BACKEND_BIN to its absolute path for the acceptance process only. Set AIONUI_BUNDLED_MANAGED_RESOURCES to the absolute resources/bundled-aioncore/win32-x64/managed-resources path. Use a fresh out/main/builtin-mcp-org.js from the desktop build. The binary hash in sources.json identifies the original development build, not a deterministic build requirement.
 
+The build also applies the provider quota patch. The chat composer reads subscription quota from the active conversation through this backend. Codex queries its app-server, Antigravity reads the selected model group from its usage command, and Claude returns the latest unexpired utilization its CLI reported during the session.
+
     bun run vitest run tests/integration/org/phase2-confined-dispatch-acceptance.integration.test.ts --reporter=verbose
 
 Do not install the binary or change production eligibility during verification.

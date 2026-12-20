@@ -16,6 +16,12 @@ function Initialize-PhaseSource([string]$source,[string]$name) {
 }
 Initialize-PhaseSource $AgentSource 'aionrs-phase2'
 Initialize-PhaseSource $CoreSource 'aioncore-proto'
+$quotaPatch = Join-Path $PSScriptRoot 'provider-quota.patch'
+if ((Get-FileHash $quotaPatch).Hash -ne $metadata.providerQuotaSha256) { throw 'Provider quota patch mismatch' }
+git -C aioncore-proto apply --check $quotaPatch
+if ($LASTEXITCODE) { throw 'Provider quota patch incompatible' }
+git -C aioncore-proto apply $quotaPatch
+if ($LASTEXITCODE) { throw 'Provider quota patch failed' }
 Push-Location aioncore-proto
 try {
   cargo build --locked --bin aioncore -p aionui-app

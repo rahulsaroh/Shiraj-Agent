@@ -60,6 +60,26 @@ describe('Jarvis voice turn submission', () => {
     vad.options?.onSpeechEnd(new Float32Array([0.2]));
   }
 
+  it('keeps the desktop microphone opt-in even when chat voice is saved as enabled', async () => {
+    const voiceUpdateSettings = vi.fn();
+    const voiceGetSettings = vi.fn(async () => ({
+      success: true,
+      data: { ...DEFAULT_VOICE_SETTINGS, enabled: true, handsFree: false },
+    }));
+    vi.stubGlobal('electronAPI', { voiceGetSettings, voiceUpdateSettings });
+    const { result, rerender } = renderHook(
+      (sessionEnabled: boolean) => useJarvisVoice({ sessionEnabled, onSendPrompt: vi.fn() }),
+      { initialProps: false }
+    );
+    await act(async () => {});
+    expect(vad.options).toBeUndefined();
+    rerender(true);
+    await waitFor(() => expect(result.current.voiceState).toBe('listening'));
+    rerender(false);
+    expect(result.current.voiceState).toBe('idle');
+    expect(voiceUpdateSettings).not.toHaveBeenCalled();
+  });
+
   it('holds speech across pauses and submits it once on a standalone Over', async () => {
     const { result, voiceTranscribe, onSendPrompt } = await startJarvis(true);
     for (const text of ['Look over this report.', 'Focus on the totals.', '“OVER!”', 'Over.']) {

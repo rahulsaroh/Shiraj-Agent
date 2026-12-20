@@ -283,6 +283,11 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 .sendbox-tools .sendbox-model-btn:active,
 .sendbox-tools .sendbox-model-btn:focus,
 .sendbox-tools .sendbox-model-btn:focus-visible,
+.sendbox-right-tools .sendbox-model-btn,
+.sendbox-right-tools .sendbox-model-btn:hover,
+.sendbox-right-tools .sendbox-model-btn:active,
+.sendbox-right-tools .sendbox-model-btn:focus,
+.sendbox-right-tools .sendbox-model-btn:focus-visible,
 .sendbox-actions .sendbox-model-btn,
 .sendbox-actions .sendbox-model-btn:hover,
 .sendbox-actions .sendbox-model-btn:active,
@@ -292,12 +297,17 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   border: none !important;
   box-shadow: none !important;
   color: var(--text-secondary) !important;
+  padding-inline: 8px !important;
 }
 
 .sendbox-tools .sendbox-model-btn:hover,
 .sendbox-tools .sendbox-model-btn:active,
 .sendbox-tools .sendbox-model-btn:focus,
 .sendbox-tools .sendbox-model-btn:focus-visible,
+.sendbox-right-tools .sendbox-model-btn:hover,
+.sendbox-right-tools .sendbox-model-btn:active,
+.sendbox-right-tools .sendbox-model-btn:focus,
+.sendbox-right-tools .sendbox-model-btn:focus-visible,
 .sendbox-actions .sendbox-model-btn:hover,
 .sendbox-actions .sendbox-model-btn:active,
 .sendbox-actions .sendbox-model-btn:focus,
@@ -495,9 +505,54 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   transform: none !important;
 }
 
-/* Allow sendbox tools area to shrink so the send button stays visible */
+.sendbox-toolbar-container {
+  container-type: inline-size;
+}
+
+.sendbox-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Keep left icon tools rigid so they never overlap sibling selector pills */
 .sendbox-tools {
   min-width: 0;
+  flex-shrink: 0;
+}
+
+.sendbox-right-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-inline-start: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sendbox-actions {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+/* In narrow chatboxes, move model/permission selectors onto their own full-width row
+   above the primary action buttons so every option stays readable and clickable. */
+@container (max-width: 520px) {
+  .sendbox-right-tools {
+    order: -1;
+    flex: 1 0 100%;
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .sendbox-right-tools .sendbox-model-btn {
+    padding-inline: 6px !important;
+  }
 }
 
 /* Circle / icon-only buttons must not shrink */
@@ -505,20 +560,18 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   flex-shrink: 0 !important;
 }
 
-/* Only pill buttons shrink; file-attach / other fixed buttons stay rigid.
- * flex-basis:0 makes all pills share space equally when compressed,
- * max-width:max-content prevents short-text pills from stretching. */
+/* Only pill buttons shrink; file-attach / other fixed buttons stay rigid. */
 .sendbox-tools .agent-mode-compact-pill,
+.sendbox-right-tools .agent-mode-compact-pill,
 .sendbox-actions .agent-mode-compact-pill {
   min-width: 0 !important;
   overflow: hidden !important;
-  flex-shrink: 1 !important;
-  flex-basis: 0 !important;
-  flex-grow: 1 !important;
-  max-width: max-content !important;
+  flex: 0 1 auto !important;
+  max-width: 100% !important;
 }
 
 .sendbox-tools .agent-mode-compact-pill .arco-btn-content,
+.sendbox-right-tools .agent-mode-compact-pill .arco-btn-content,
 .sendbox-actions .agent-mode-compact-pill .arco-btn-content {
   min-width: 0 !important;
   overflow: hidden !important;

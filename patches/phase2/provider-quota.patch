@@ -1,0 +1,525 @@
+diff --git a/crates/aionui-ai-agent/src/agent_task.rs b/crates/aionui-ai-agent/src/agent_task.rs
+index 193ab4c..86a81b3 100644
+--- a/crates/aionui-ai-agent/src/agent_task.rs
++++ b/crates/aionui-ai-agent/src/agent_task.rs
+@@ -438,6 +438,13 @@ impl AgentInstance {
+         }
+     }
+ 
++    pub async fn provider_quota(&self) -> Vec<serde_json::Value> {
++        match self {
++            Self::Session(task) => task.provider_quota().await,
++            _ => Vec::new(),
++        }
++    }
++
+     pub async fn get_config_options(&self) -> Result<GetConfigOptionsResponse, AgentError> {
+         match self {
+             Self::Acp(m) => m.config_options().await,
+diff --git a/crates/aionui-ai-agent/src/session_agent.rs b/crates/aionui-ai-agent/src/session_agent.rs
+index 9c62c54..e1483fa 100644
+--- a/crates/aionui-ai-agent/src/session_agent.rs
++++ b/crates/aionui-ai-agent/src/session_agent.rs
+@@ -962,6 +962,10 @@ impl SessionAgentTask {
+     /// (last set_config_option) wins over the capabilities snapshot's current_value —
+     /// this is what makes set_config_option's observed re-read succeed (the snapshot
+     /// lags an in-band claude switch).
++    pub async fn provider_quota(&self) -> Vec<serde_json::Value> {
++        self.backend.provider_quota().await
++    }
++
+     pub async fn get_config_options(&self) -> Result<aionui_api_types::GetConfigOptionsResponse, AgentError> {
+         // Live catalog wins; cold-start resume falls back to the persisted-handshake
+         // preload (per-axis) so the picker renders before the initialize round-trip lands.
+diff --git a/crates/aionui-conversation/src/routes_aux.rs b/crates/aionui-conversation/src/routes_aux.rs
+index ec5d646..64d1394 100644
+--- a/crates/aionui-conversation/src/routes_aux.rs
++++ b/crates/aionui-conversation/src/routes_aux.rs
+@@ -19,6 +19,7 @@ pub fn conversation_ops_routes(state: ConversationRouterState) -> Router {
+         .route("/api/conversations/{id}/side-question", post(side_question))
+         .route("/api/conversations/{id}/slash-commands", get(get_slash_commands))
+         .route("/api/conversations/{id}/usage", get(get_usage))
++        .route("/api/conversations/{id}/provider-quota", get(get_provider_quota))
+         .route(
+             "/api/conversations/{id}/config-options/{option_id}",
+             put(set_config_option),
+@@ -45,6 +46,16 @@ async fn set_config_option(
+     )))
+ }
+ 
++async fn get_provider_quota(
++    State(state): State<ConversationRouterState>,
++    Extension(user): Extension<CurrentUser>,
++    Path(id): Path<String>,
++) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, ApiError> {
++    Ok(Json(ApiResponse::ok(
++        state.service.get_provider_quota(&user.id, &id).await?,
++    )))
++}
++
+ async fn get_usage(
+     State(state): State<ConversationRouterState>,
+     Extension(user): Extension<CurrentUser>,
+diff --git a/crates/aionui-conversation/src/service_ops.rs b/crates/aionui-conversation/src/service_ops.rs
+index ddf0e65..05cf56a 100644
+--- a/crates/aionui-conversation/src/service_ops.rs
++++ b/crates/aionui-conversation/src/service_ops.rs
+@@ -25,6 +25,19 @@ use crate::service::{AssistantRuntimePreferenceUpdate, ConversationService};
+ const MAX_DIR_DEPTH: usize = 10;
+ 
+ impl ConversationService {
++    pub async fn get_provider_quota(
++        &self,
++        user_id: &str,
++        conversation_id: &str,
++    ) -> Result<Vec<serde_json::Value>, ConversationError> {
++        self.ensure_owned_conversation(user_id, conversation_id).await?;
++        match self.task(conversation_id) {
++            Ok(task) => Ok(task.provider_quota().await),
++            Err(ConversationError::ActiveAgentNotFound { .. }) => Ok(Vec::new()),
++            Err(error) => Err(error),
++        }
++    }
++
+     // ── Config Options ──────────────────────────────────────────────
+ 
+     pub async fn get_config_options(
+diff --git a/crates/aionui-session/src/backend/antigravity/conn.rs b/crates/aionui-session/src/backend/antigravity/conn.rs
+index fe6fd6a..1b2e06b 100644
+--- a/crates/aionui-session/src/backend/antigravity/conn.rs
++++ b/crates/aionui-session/src/backend/antigravity/conn.rs
+@@ -853,8 +853,113 @@ impl AntigravitySessionBackend {
+     }
+ }
+ 
++fn antigravity_quota_group(model: &str) -> Option<&'static str> {
++    if model.starts_with("gemini-") {
++        Some("Gemini Models")
++    } else if model.starts_with("claude-") || model.starts_with("gpt-") {
++        Some("Claude and GPT models")
++    } else {
++        None
++    }
++}
++
++fn parse_antigravity_quota(output: &[u8], group_name: &str) -> Vec<serde_json::Value> {
++    let Ok(response) = serde_json::from_slice::<serde_json::Value>(output) else {
++        return Vec::new();
++    };
++    let Some(groups) = response
++        .pointer("/command/data/groups")
++        .and_then(serde_json::Value::as_array)
++    else {
++        return Vec::new();
++    };
++    groups
++        .iter()
++        .find(|group| {
++            group["name"]
++                .as_str()
++                .is_some_and(|name| name.eq_ignore_ascii_case(group_name))
++        })
++        .and_then(|group| group["buckets"].as_array())
++        .into_iter()
++        .flatten()
++        .filter_map(|bucket| {
++            let minutes = match bucket["window"].as_str()? {
++                "5h" => 300,
++                "daily" => 1440,
++                "weekly" => 10080,
++                _ => return None,
++            };
++            let remaining = bucket["remaining_fraction"].as_f64()?;
++            (0.0..=1.0)
++                .contains(&remaining)
++                .then(|| serde_json::json!({ "windowMinutes": minutes, "remainingPercent": remaining * 100.0 }))
++        })
++        .collect()
++}
++
++#[cfg(test)]
++#[test]
++fn antigravity_provider_quota_selects_the_models_group() {
++    let output = br#"{"command":{"data":{"groups":[
++        {"name":"Gemini Models","buckets":[
++            {"window":"5h","remaining_fraction":0.93},{"window":"weekly","remaining_fraction":0.87}]},
++        {"name":"Claude and GPT models","buckets":[{"window":"weekly","remaining_fraction":0.0}]}
++    ]}}}"#;
++    let gemini = antigravity_quota_group("gemini-4-neon-medium").unwrap();
++    let claude = antigravity_quota_group("claude-sonnet-4-6").unwrap();
++    assert_eq!(
++        parse_antigravity_quota(output, gemini),
++        vec![
++            serde_json::json!({"windowMinutes": 300, "remainingPercent": 93.0}),
++            serde_json::json!({"windowMinutes": 10080, "remainingPercent": 87.0}),
++        ]
++    );
++    assert_eq!(
++        parse_antigravity_quota(output, claude),
++        vec![serde_json::json!({"windowMinutes": 10080, "remainingPercent": 0.0}),]
++    );
++    assert!(antigravity_quota_group("default").is_none());
++}
++
+ #[async_trait::async_trait]
+ impl SessionBackend for AntigravitySessionBackend {
++    async fn provider_quota(&self) -> Vec<serde_json::Value> {
++        use tokio::io::AsyncReadExt;
++
++        let Some(group_name) = self.effective_model().as_deref().and_then(antigravity_quota_group) else {
++            return Vec::new();
++        };
++        let spec = CommandSpec {
++            command: self.config.cli_program.clone().unwrap_or_else(|| "agy".into()),
++            args: ["--print", "/usage", "--output-format", "json"]
++                .into_iter()
++                .map(str::to_owned)
++                .collect(),
++            env: self.config.spawn_env.clone(),
++            cwd: self.config.cwd.clone(),
++        };
++        let Ok(proc) = self.spawner.spawn(spec, &[], &self.session_id).await else {
++            return Vec::new();
++        };
++        let Some((stdin, stdout)) = proc.take_stdio().await else {
++            let _ = proc.kill(std::time::Duration::from_secs(1)).await;
++            return Vec::new();
++        };
++        drop(stdin);
++        let mut output = Vec::new();
++        let read = tokio::time::timeout(
++            std::time::Duration::from_secs(12),
++            stdout.take(1_048_576).read_to_end(&mut output),
++        )
++        .await;
++        if !matches!(read, Ok(Ok(bytes)) if bytes < 1_048_576) {
++            let _ = proc.kill(std::time::Duration::from_secs(1)).await;
++            return Vec::new();
++        }
++        parse_antigravity_quota(&output, group_name)
++    }
++
+     async fn dispatch(&self, command: Command) -> Result<CommandReceipt, BackendError> {
+         match command {
+             Command::Send { content, .. } => {
+diff --git a/crates/aionui-session/src/backend/claude_conn.rs b/crates/aionui-session/src/backend/claude_conn.rs
+index 40cf769..03103df 100644
+--- a/crates/aionui-session/src/backend/claude_conn.rs
++++ b/crates/aionui-session/src/backend/claude_conn.rs
+@@ -27,6 +27,7 @@ use crate::adapter::{AgentIo, BackendAdapter, ClaudeAdapter, SessionSpec as Lega
+ use crate::capability::Capabilities;
+ use crate::event::SessionEvent;
+ use futures_util::stream::{BoxStream, StreamExt};
++use serde_json::{Value, json};
+ 
+ /// Connection-level factory for claude. Holds the injected `Spawner` (the only
+ /// way to spawn — never raw `Command`, S14) + a default `SessionConfig`. claude
+@@ -810,6 +811,7 @@ struct ClaudeReaderState {
+     /// respawns so a new process's restarted `total_cost_usd` counter is reported
+     /// as `base + raw`, never raw alone.
+     cost_ledger: Arc<std::sync::Mutex<CostLedger>>,
++    provider_quota: Arc<std::sync::Mutex<ClaudeQuota>>,
+     /// One-shot first-turn title generation (shared Arc with the backend).
+     title_gen: Arc<TitleGenState>,
+     /// The wake recipe's SHARED resume-anchor slot (see `ClaudeWakeRecipe`): the
+@@ -833,6 +835,7 @@ fn start_claude_reader(
+     io: Arc<dyn AgentIo>,
+ ) -> tokio::task::JoinHandle<()> {
+     let state = state.clone();
++    state.provider_quota.lock().unwrap_or_else(|e| e.into_inner()).clear();
+     // Every reader start is a process (re)start, where claude's PROCESS-cumulative
+     // `total_cost_usd` counter restarts at zero — fold the finished process's final
+     // counter into the session base so subsequent reports stay session-cumulative.
+@@ -864,6 +867,7 @@ fn start_claude_reader(
+             state.current_mode_override,
+             state.pending_set_config,
+             state.cost_ledger,
++            state.provider_quota,
+             state.title_gen,
+             state.wake_session_slot,
+             state.desired_model,
+@@ -968,6 +972,7 @@ impl ClaudeSessionBackend {
+             current_mode_override: current_mode_override.clone(),
+             pending_set_config: pending_set_config.clone(),
+             cost_ledger,
++            provider_quota: Default::default(),
+             title_gen: title_gen.clone(),
+             wake_session_slot: wake.claude_session_id.clone(),
+             desired_model: desired_model.clone(),
+@@ -1650,6 +1655,7 @@ async fn reader_task(
+     current_mode_override: Arc<std::sync::Mutex<Option<String>>>,
+     pending_set_config: Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>,
+     cost_ledger: Arc<std::sync::Mutex<CostLedger>>,
++    provider_quota: Arc<std::sync::Mutex<ClaudeQuota>>,
+     title_gen: Arc<TitleGenState>,
+     wake_session_slot: Arc<std::sync::Mutex<String>>,
+     desired_model: Arc<std::sync::Mutex<Option<String>>>,
+@@ -1785,6 +1791,11 @@ async fn reader_task(
+                 // Sniff it → SessionEvent::SessionInfo (the cumulative context-budget /
+                 // cost snapshot the user asked for). Done on the RAW frame.
+                 sniff_session_info(v, &event_tx, &session_id, cur_gen);
++                if v.get("type").and_then(Value::as_str) == Some("rate_limit_event") {
++                    if let Some(info) = v.get("rate_limit_info") {
++                        update_claude_quota(&provider_quota, info);
++                    }
++                }
+                 // First-turn title generation reply (keyed ctl-title-N) →
+                 // SessionEvent::SessionTitle. Done on the RAW frame.
+                 sniff_session_title(v, &event_tx, &session_id, cur_gen, &title_gen);
+@@ -3049,8 +3060,53 @@ fn sniff_task(
+     }
+ }
+ 
++type ClaudeQuota = std::collections::HashMap<String, (f64, i64)>;
++
++fn update_claude_quota(quota: &std::sync::Mutex<ClaudeQuota>, info: &Value) {
++    let Some(window @ ("five_hour" | "seven_day" | "seven_day_opus" | "seven_day_sonnet")) =
++        info.get("rateLimitType").and_then(Value::as_str)
++    else {
++        return;
++    };
++    let mut quota = quota.lock().unwrap_or_else(|e| e.into_inner());
++    let used = info.get("utilization").and_then(Value::as_f64);
++    let resets_at = info.get("resetsAt").and_then(Value::as_i64);
++    if let (Some(used), Some(resets_at)) = (used, resets_at) {
++        if (0.0..=1.0).contains(&used) {
++            quota.insert(window.to_owned(), ((1.0 - used) * 100.0, resets_at));
++            return;
++        }
++    }
++    quota.remove(window);
++}
++
+ #[async_trait::async_trait]
+ impl SessionBackend for ClaudeSessionBackend {
++    async fn provider_quota(&self) -> Vec<Value> {
++        let model = self.discovered_model.lock().unwrap_or_else(|e| e.into_inner()).clone();
++        let quotas = self
++            .reader_state
++            .provider_quota
++            .lock()
++            .unwrap_or_else(|e| e.into_inner());
++        let now = aionui_common::now_ms() / 1000;
++        let reported = |window: &str| quotas.get(window).filter(|(_, reset)| *reset > now);
++        let model_week = match model.as_deref() {
++            Some(model) if model.contains("opus") => reported("seven_day_opus"),
++            Some(model) if model.contains("sonnet") => reported("seven_day_sonnet"),
++            _ => None,
++        };
++        [
++            (300, reported("five_hour")),
++            (10080, model_week.or_else(|| reported("seven_day"))),
++        ]
++        .into_iter()
++        .filter_map(|(minutes, report)| {
++            report.map(|(remaining, _)| json!({ "windowMinutes": minutes, "remainingPercent": remaining }))
++        })
++        .collect()
++    }
++
+     /// Force-kill path (`UserCancelTimeout`): delegate to the suspend
+     /// controller's unconditional teardown (abort reader → group-kill the
+     /// claude CLI process tree), so the process dies even while an orchestrator
+diff --git a/crates/aionui-session/src/backend/codex_conn.rs b/crates/aionui-session/src/backend/codex_conn.rs
+index aac22b9..802334b 100644
+--- a/crates/aionui-session/src/backend/codex_conn.rs
++++ b/crates/aionui-session/src/backend/codex_conn.rs
+@@ -909,6 +909,7 @@ pub struct CodexSessionBackend {
+     /// rejects with a bare -32600 whose MESSAGE is the only discriminator,
+     /// §6甲.1).
+     pending_steers: Arc<Mutex<HashMap<u64, PendingSteer>>>,
++    pending_quota_reads: Arc<Mutex<HashMap<u64, tokio::sync::oneshot::Sender<Value>>>>,
+     /// How long dispatch(Steer) waits for the ack before degrading to
+     /// fire-and-forget (Ok + warn). Milliseconds; injectable for tests.
+     steer_ack_timeout_ms: AtomicU64,
+@@ -1005,6 +1006,7 @@ struct CodexReaderState {
+     pending_discovery: Arc<Mutex<HashMap<u64, DiscoveryKind>>>,
+     pending_set: Arc<Mutex<HashMap<u64, String>>>,
+     pending_steers: Arc<Mutex<HashMap<u64, PendingSteer>>>,
++    pending_quota_reads: Arc<Mutex<HashMap<u64, tokio::sync::oneshot::Sender<Value>>>>,
+     pending_resume: Arc<Mutex<Option<u64>>>,
+     resume_poison: Arc<Mutex<Option<String>>>,
+     pending_fork: Arc<Mutex<Option<u64>>>,
+@@ -1043,6 +1045,7 @@ fn start_codex_reader(
+             state.pending_discovery,
+             state.pending_set,
+             state.pending_steers,
++            state.pending_quota_reads,
+             state.pending_resume,
+             state.resume_poison,
+             state.pending_fork,
+@@ -1254,6 +1257,7 @@ impl CodexSessionBackend {
+         let pending_discovery = Arc::new(Mutex::new(HashMap::new()));
+         let pending_set = Arc::new(Mutex::new(HashMap::new()));
+         let pending_steers = Arc::new(Mutex::new(HashMap::new()));
++        let pending_quota_reads = Arc::new(Mutex::new(HashMap::new()));
+         let pending_resume = Arc::new(Mutex::new(None));
+         let resume_poison = Arc::new(Mutex::new(None));
+         let pending_fork = Arc::new(Mutex::new(None));
+@@ -1279,6 +1283,7 @@ impl CodexSessionBackend {
+             pending_discovery: pending_discovery.clone(),
+             pending_set: pending_set.clone(),
+             pending_steers: pending_steers.clone(),
++            pending_quota_reads: pending_quota_reads.clone(),
+             pending_resume: pending_resume.clone(),
+             resume_poison: resume_poison.clone(),
+             pending_fork: pending_fork.clone(),
+@@ -1338,6 +1343,7 @@ impl CodexSessionBackend {
+             pending_discovery,
+             pending_set,
+             pending_steers,
++            pending_quota_reads,
+             pending_resume,
+             resume_poison,
+             pending_fork,
+@@ -1346,6 +1352,25 @@ impl CodexSessionBackend {
+         }
+     }
+ 
++    async fn read_quota_rpc(&self, method: &str, params: Option<Value>) -> Option<Value> {
++        let id = self.next_rpc_id();
++        let (tx, rx) = tokio::sync::oneshot::channel();
++        self.pending_quota_reads.lock().await.insert(id, tx);
++        let mut frame = json!({ "jsonrpc": "2.0", "id": id, "method": method });
++        if let Some(params) = params {
++            frame["params"] = params;
++        }
++        let result = match self.write_frame(frame).await {
++            Ok(()) => tokio::time::timeout(std::time::Duration::from_secs(4), rx)
++                .await
++                .ok()
++                .and_then(Result::ok),
++            Err(_) => None,
++        };
++        self.pending_quota_reads.lock().await.remove(&id);
++        result?.get("result").cloned()
++    }
++
+     /// Write one JSON-RPC frame (request or response) to stdin as a single line.
+     async fn write_frame(&self, frame: Value) -> Result<(), BackendError> {
+         let mut guard = self.stdin.lock().await;
+@@ -1593,6 +1618,7 @@ async fn reader_task(
+     pending_discovery: Arc<Mutex<HashMap<u64, DiscoveryKind>>>,
+     pending_set: Arc<Mutex<HashMap<u64, String>>>,
+     pending_steers: Arc<Mutex<HashMap<u64, PendingSteer>>>,
++    pending_quota_reads: Arc<Mutex<HashMap<u64, tokio::sync::oneshot::Sender<Value>>>>,
+     pending_resume: Arc<Mutex<Option<u64>>>,
+     resume_poison: Arc<Mutex<Option<String>>>,
+     pending_fork: Arc<Mutex<Option<u64>>>,
+@@ -1891,6 +1917,10 @@ async fn reader_task(
+                         // never a silent drop. Other responses (settings/rollback/etc)
+                         // flow via notifications; diagnostic only.
+                         if let Some(rid) = frame.get("id").and_then(Value::as_u64) {
++                            if let Some(reply) = pending_quota_reads.lock().await.remove(&rid) {
++                                let _ = reply.send(frame);
++                                continue;
++                            }
+                             let error_message = frame.get("error").map(|e| {
+                                 e.get("message")
+                                     .and_then(Value::as_str)
+@@ -3877,8 +3907,89 @@ fn extract_http_status_from_message(message: &str) -> Option<u64> {
+     (100..=599).contains(&code).then_some(code)
+ }
+ 
++fn parse_provider_quota(response: &Value, model: Option<&str>) -> Vec<Value> {
++    let selected_bucket = model.and_then(|model| {
++        let buckets = response.get("rateLimitsByLimitId")?.as_object()?;
++        buckets.get(model).or_else(|| {
++            buckets
++                .values()
++                .find(|bucket| bucket.get("normalModelSlug").and_then(Value::as_str) == Some(model))
++        })
++    });
++    let Some(bucket) = selected_bucket.or_else(|| response.get("rateLimits")) else {
++        return Vec::new();
++    };
++
++    ["primary", "secondary"]
++        .into_iter()
++        .filter_map(|key| {
++            let window = bucket.get(key)?;
++            let used = window.get("usedPercent")?.as_f64()?;
++            let minutes = window.get("windowDurationMins")?.as_u64()?;
++            (matches!(minutes, 300 | 1440 | 10080) && (0.0..=100.0).contains(&used))
++                .then(|| json!({ "windowMinutes": minutes, "remainingPercent": 100.0 - used }))
++        })
++        .collect()
++}
++
++#[cfg(test)]
++#[test]
++fn provider_quota_prefers_the_selected_models_bucket() {
++    let response = json!({
++        "rateLimits": {"primary": {"windowDurationMins": 300, "usedPercent": 7}},
++        "rateLimitsByLimitId": {"sample": {
++            "primary": {"windowDurationMins": 1440, "usedPercent": 100},
++            "secondary": {"windowDurationMins": 10080, "usedPercent": 13}
++        }}
++    });
++    assert_eq!(
++        parse_provider_quota(&response, Some("sample")),
++        vec![
++            json!({"windowMinutes": 1440, "remainingPercent": 0.0}),
++            json!({"windowMinutes": 10080, "remainingPercent": 87.0}),
++        ]
++    );
++    assert_eq!(
++        parse_provider_quota(&response, None),
++        vec![json!({"windowMinutes": 300, "remainingPercent": 93.0})]
++    );
++}
++
+ #[async_trait::async_trait]
+ impl SessionBackend for CodexSessionBackend {
++    async fn provider_quota(&self) -> Vec<Value> {
++        let Some(thread_id) = self.thread_binding.lock().await.clone() else {
++            return Vec::new();
++        };
++        let Some(thread) = self
++            .read_quota_rpc(
++                "thread/read",
++                Some(json!({ "threadId": thread_id, "includeTurns": false })),
++            )
++            .await
++        else {
++            return Vec::new();
++        };
++        let Some(provider) = thread.pointer("/thread/modelProvider").and_then(Value::as_str) else {
++            return Vec::new();
++        };
++        let model = self.current_model.lock().await.clone();
++        let limits = if provider == "openai" {
++            self.read_quota_rpc("account/rateLimits/read", None).await
++        } else {
++            // A server that ignores threadId can return the default OpenAI account.
++            // Accept a custom route only when the response identifies that provider.
++            self.read_quota_rpc("account/rateLimits/read", Some(json!({ "threadId": thread_id })))
++                .await
++                .filter(|response| {
++                    response.pointer("/rateLimits/limitId").and_then(Value::as_str) == Some(provider)
++                        && response.get("accountId").is_none_or(Value::is_null)
++                        && response.pointer("/rateLimits/planType").is_none_or(Value::is_null)
++                })
++        };
++        limits.map_or_else(Vec::new, |limits| parse_provider_quota(&limits, model.as_deref()))
++    }
++
+     /// Force-kill path (`UserCancelTimeout`): delegate to the suspend
+     /// controller's unconditional teardown (abort reader → group-kill the codex
+     /// CLI process tree), so the process dies even while an orchestrator still
+diff --git a/crates/aionui-session/src/backend/mod.rs b/crates/aionui-session/src/backend/mod.rs
+index 1a348a6..5df2b3b 100644
+--- a/crates/aionui-session/src/backend/mod.rs
++++ b/crates/aionui-session/src/backend/mod.rs
+@@ -79,6 +79,11 @@ pub(crate) fn handshake_budget() -> std::time::Duration {
+ /// frame writer (a microsecond byte-frame lock, not a per-turn lock).
+ #[async_trait::async_trait]
+ pub trait SessionBackend: Send + Sync {
++    /// Read quota windows reported by this session's provider.
++    async fn provider_quota(&self) -> Vec<serde_json::Value> {
++        Vec::new()
++    }
++
+     /// Dispatch a command. FAST: returns a receipt the instant the adapter has
+     /// accepted+queued it on the wire — does NOT block on turn completion (the
+     /// turn flows up `events()`). Capability-gated: an unsupported command

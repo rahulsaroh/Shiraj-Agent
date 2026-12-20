@@ -20,7 +20,7 @@ const {
   });
   return {
     getConversationOrNullMock: vi.fn(),
-    revalidateAcpConfigOptionsMock: vi.fn(),
+    revalidateAcpConfigOptionsMock: vi.fn().mockResolvedValue(undefined),
     teamEventHandlers: handlers,
     makeTeamEventChannel: makeChannel,
     eventChannel: makeChannel('shared'),

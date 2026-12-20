@@ -1316,5 +1316,32 @@
     "reopened": "Reopened",
     "reopenFailed": "Failed to reopen task",
     "selectReceiverAndMessage": "Select a target team"
+  },
+  "configModal": {
+    "openButtonTooltip": "统一配置所有成员的模型与权限",
+    "title": "{{team}} — 模型与权限",
+    "pendingChanges": "已修改 {{count}} 名成员",
+    "applyChanges": "应用更改",
+    "loadingOptions": "正在加载成员配置...",
+    "noMembers": "该团队暂无成员。",
+    "bulkAssignTitle": "按 CLI 批量分配",
+    "allCompatibleClis": "所有兼容 CLI ({{count}})",
+    "bulkModelPlaceholder": "为匹配的成员统一分配模型...",
+    "bulkModePlaceholder": "为匹配的成员统一分配权限...",
+    "noBulkOptions": "所选 CLI 暂无可用的共享模型或权限选项。",
+    "bulkModelApplied": "已为 {{count}} 名成员预选模型",
+    "bulkModeApplied": "已为 {{count}} 名成员预选权限",
+    "modified": "已修改",
+    "memberUnavailable": "成员当前正在运行或启动中",
+    "modeNotSupported": "当前运行时不支持切换权限模式",
+    "copyToSameCliTooltip": "将此模型与权限应用到所有 {{cli}} 成员",
+    "copiedToSameCli": "已应用到另外 {{count}} 名 {{cli}} 成员",
+    "alreadyMatchesSameCli": "所有 {{cli}} 成员均已使用此配置",
+    "partialApplyError": "有 {{count}} 名成员更新失败",
+    "applySuccess": "已更新 {{count}} 名成员",
+    "applyFailed": "更新团队配置失败",
+    "reset": "重置",
+    "leaderRole": "负责人",
+    "teammateRole": "成员"
   }
 }

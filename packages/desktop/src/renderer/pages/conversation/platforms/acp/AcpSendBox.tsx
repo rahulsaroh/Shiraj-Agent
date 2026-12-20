@@ -6,6 +6,7 @@ import { parseError, uuid } from '@/common/utils';
 import AgentModeSelector from '@/renderer/components/agent/AgentModeSelector';
 import AcpModelSelector from '@/renderer/components/agent/AcpModelSelector';
 import ContextUsageIndicator from '@/renderer/components/agent/ContextUsageIndicator';
+import { SendBoxTokenEstimator } from '@/renderer/components/costs';
 import CommandQueuePanel from '@/renderer/components/chat/CommandQueuePanel';
 import MobileActionSheet, {
   type MobileActionSheetEntry,
@@ -20,6 +21,10 @@ import FilePreview from '@/renderer/components/media/FilePreview';
 import HorizontalFileList from '@/renderer/components/media/HorizontalFileList';
 import { classifyConfigSetError, useAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import { useAcpModelInfo } from '@/renderer/hooks/agent/useAcpModelInfo';
+import { useAutoCompaction } from '@/renderer/hooks/agent/useAutoCompaction';
+import { useTokenOptimization } from '@/common/costs/optimization';
+import { useManagedAgentRuntimeCatalog } from '@/renderer/hooks/agent/useManagedAgents';
+import { buildAgentRuntimeModelInfo, buildAgentRuntimeModeState } from '@/renderer/utils/model/agentRuntimeCatalog';
 import { useAutoTitle } from '@/renderer/hooks/chat/useAutoTitle';
 import { getSendBoxDraftHook, type FileOrFolderItem } from '@/renderer/hooks/chat/useSendBoxDraft';
 import { createSetUploadFile, useSendBoxFiles } from '@/renderer/hooks/chat/useSendBoxFiles';
@@ -110,12 +115,22 @@ const useSendBoxDraft = (conversation_id: string) => {
 const AcpSendBox: React.FC<{
   conversation_id: string;
   backend: string;
+  initialModelId?: string;
   session_mode?: string;
   agent_name?: string;
   messageState: UseAcpMessageReturn;
   teamSendMessage?: (payload: { input: string; files: ChatFileRef[] }) => Promise<void>;
   teamRuntime?: TeamSendBoxRuntime;
-}> = ({ conversation_id, backend, session_mode, agent_name, messageState, teamSendMessage, teamRuntime }) => {
+}> = ({
+  conversation_id,
+  backend,
+  initialModelId,
+  session_mode,
+  agent_name,
+  messageState,
+  teamSendMessage,
+  teamRuntime,
+}) => {
   const {
     aiProcessing,
     setAiProcessing,
@@ -166,11 +181,21 @@ const AcpSendBox: React.FC<{
   );
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
   const [currentMode, setCurrentMode] = useState<string | undefined>(session_mode);
+  const isInTeam = Boolean(teamPermission);
+  const runtimeCatalog = useManagedAgentRuntimeCatalog();
+  const catalogAgent = useMemo(
+    () => runtimeCatalog.find((agent) => agent.backend === backend || agent.id === backend),
+    [runtimeCatalog, backend]
+  );
+  const catalogModelInfo = useMemo(() => buildAgentRuntimeModelInfo(catalogAgent), [catalogAgent]);
+  const catalogModes = useMemo(() => buildAgentRuntimeModeState(catalogAgent).options, [catalogAgent]);
   const prepareRuntimeConfig = useCallback(async () => {
-    if (teamPermission) return;
-  }, [teamPermission]);
+    if (isInTeam) return;
+  }, [isInTeam]);
   const runtimeConfig = useAcpConfigOptions({
     conversation_id,
+    backend,
+    useBackendFallback: isInTeam,
     prepareRuntime: prepareRuntimeConfig,
     prepareSetRuntime: teamPermission?.warmupSession,
     configOptionsPort: teamPermission?.configOptionsPort,
@@ -183,7 +208,7 @@ const AcpSendBox: React.FC<{
     [runtimeConfig]
   );
 
-  // Drive the mobile sheet's model entry off the same source AcpModelSelector uses
+  // The cost panel and mobile sheet both need the conversation's live model.
   const {
     model_info,
     canSwitch: canSwitchModel,
@@ -191,10 +216,13 @@ const AcpSendBox: React.FC<{
   } = useAcpModelInfo({
     conversation_id,
     backend,
+    useBackendFallback: isInTeam && !teamRuntime?.assignedModel,
+    initialModelId: teamRuntime?.assignedModel ?? initialModelId,
+    fallbackModelInfo: catalogModelInfo,
     prepareRuntime: prepareRuntimeConfig,
     prepareSetRuntime: teamPermission?.warmupSession,
     configOptionsPort: teamPermission?.configOptionsPort,
-    enabled: isMobile,
+    enabled: true,
     onSelectModelSuccess: () => Message.success(t('agent.model.switchSuccess')),
     onSelectModelFailed: (_modelId, error) => Message.error(t(configErrorMessageKey(error))),
   });
@@ -833,6 +861,25 @@ Please check your local CLI tool authentication status`,
     [effectiveHandleStop, enqueue, executeCommand, prioritize, remove, supportsMidturnDelivery]
   );
   const sendBoxWidthClass = getChatSurfaceWidthClass();
+  const { getConversationSavings } = useTokenOptimization();
+  const workplaceTokensSaved = getConversationSavings(conversation_id);
+  const acpTurnCount = Object.keys(messageState.turnsTokenUsage ?? {}).length;
+  const { buildCompactPrompt } = useAutoCompaction({
+    scope: 'workplace',
+    conversationId: conversation_id,
+    tokenUsage,
+    contextLimit: context_limit,
+    turnCount: acpTurnCount,
+    isBusy: Boolean(teamRuntime?.loading ?? isBusy),
+    slashCommands,
+    onTriggerCompact: async (prompt) => {
+      await onSendHandler(prompt);
+    },
+  });
+  const handleManualCompact = useCallback(() => {
+    const { prompt } = buildCompactPrompt();
+    void onSendHandler(prompt);
+  }, [buildCompactPrompt, onSendHandler]);
 
   return (
     <div className={`${sendBoxWidthClass} flex flex-col mt-auto mb-16px`}>
@@ -858,6 +905,9 @@ Please check your local CLI tool authentication status`,
         context_limit={context_limit}
         modelName={model_info?.current_model_label || model_info?.current_model_id}
         providerName={agent_name || backend}
+        tokensSaved={workplaceTokensSaved > 0 ? workplaceTokensSaved : undefined}
+        onCompact={acpTurnCount >= 1 ? handleManualCompact : undefined}
+        compactDisabled={Boolean(teamRuntime?.loading ?? isBusy)}
       />
       <ThoughtDisplay
         running={teamRuntime?.loading ?? (aiProcessing && !hasThinkingMessage)}
@@ -914,12 +964,26 @@ Please check your local CLI tool authentication status`,
           />
         }
         rightTools={
-          <div className='flex items-center gap-8px min-w-0'>
+          <div className='flex flex-wrap items-center gap-x-6px gap-y-4px min-w-0 max-w-full'>
+            <SendBoxTokenEstimator
+              conversationId={conversation_id}
+              modelKey={model_info?.current_model_id}
+              modelId={model_info?.current_model_id ?? undefined}
+              draftText={content}
+              modelName={model_info?.current_model_label || model_info?.current_model_id}
+              tokenUsage={tokenUsage}
+              cumulativeUsage={cumulativeTokenUsage}
+              turnsUsage={messageState.turnsTokenUsage}
+              contextLimit={context_limit}
+            />
             {!isMobile && (
-              <div className='min-w-0 max-w-180px [&_button]:max-w-full [&_button_span]:truncate'>
+              <div className='min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
                 <AcpModelSelector
                   conversation_id={conversation_id}
                   backend={backend}
+                  useBackendFallback={isInTeam && !teamRuntime?.assignedModel}
+                  initialModelId={teamRuntime?.assignedModel ?? initialModelId}
+                  fallbackModelInfo={catalogModelInfo}
                   prepareRuntime={prepareRuntimeConfig}
                   prepareSetRuntime={teamPermission?.warmupSession}
                   configOptionsPort={teamPermission?.configOptionsPort}
@@ -927,20 +991,24 @@ Please check your local CLI tool authentication status`,
               </div>
             )}
             {showModeSelector && (
-              <AgentModeSelector
-                backend={backend}
-                conversation_id={conversation_id}
-                compact
-                initialMode={session_mode}
-                compactLeadingIcon={<Shield theme='outline' size='14' fill={iconColors.secondary} />}
-                modeLabelFormatter={(mode) => t(`agentMode.${mode.value}`, { defaultValue: mode.label })}
-                compactLabelPrefix={t('agentMode.permission')}
-                hideCompactLabelPrefixOnMobile
-                onModeChanged={isLeaderInTeam ? teamPermission?.propagateMode : undefined}
-                beforeRuntimeSync={prepareRuntimeConfig}
-                beforeRuntimeSet={teamPermission?.warmupSession}
-                configOptionsPort={teamPermission?.configOptionsPort}
-              />
+              <div className='min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
+                <AgentModeSelector
+                  backend={backend}
+                  conversation_id={conversation_id}
+                  compact
+                  initialMode={session_mode}
+                  useBackendFallback={isInTeam}
+                  dynamicModes={catalogModes.length > 0 ? catalogModes : undefined}
+                  compactLeadingIcon={<Shield theme='outline' size='14' fill={iconColors.secondary} />}
+                  modeLabelFormatter={(mode) => t(`agentMode.${mode.value}`, { defaultValue: mode.label })}
+                  compactLabelPrefix={t('agentMode.permission')}
+                  hideCompactLabelPrefixOnMobile
+                  onModeChanged={isLeaderInTeam ? teamPermission?.propagateMode : undefined}
+                  beforeRuntimeSync={prepareRuntimeConfig}
+                  beforeRuntimeSet={teamPermission?.warmupSession}
+                  configOptionsPort={teamPermission?.configOptionsPort}
+                />
+              </div>
             )}
           </div>
         }

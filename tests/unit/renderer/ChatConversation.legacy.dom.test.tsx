@@ -46,6 +46,11 @@ vi.mock('@/renderer/pages/conversation/components/BrowserPanel', () => ({
   BrowserPanel: () => null,
 }));
 
+vi.mock('@/renderer/hooks/agent/useAcpConfigOptions', () => ({
+  useAcpConfigOptions: () => ({ isRuntimeReady: true }),
+  classifyConfigSetError: vi.fn(),
+}));
+
 vi.mock('@/renderer/components/agent/AcpRuntimeRestartButton', () => ({
   __esModule: true,
   default: () => null,
@@ -213,46 +218,48 @@ describe('ChatConversation legacy runtime rendering', () => {
     );
   });
 
-  it('passes the resolved assistant backend to the ACP model selector for ACP conversations', () => {
-    usePresetAssistantInfoMock.mockReturnValue({
-      info: {
-        name: 'Research Assistant',
-        logo: '📚',
-        isEmoji: true,
-        backend: 'codex',
-        assistantId: 'assistant-research',
-      },
-      isLoading: false,
-    });
+  it.each(['acp', 'antigravity'] as const)(
+    'keeps %s model selection in the chat input and forwards the saved model',
+    (type) => {
+      usePresetAssistantInfoMock.mockReturnValue({
+        info: {
+          name: 'Research Assistant',
+          logo: '📚',
+          isEmoji: true,
+          backend: 'codex',
+          assistantId: 'assistant-research',
+        },
+        isLoading: false,
+      });
 
-    render(
-      <ChatConversation
-        conversation={
-          {
-            id: 'conv-acp',
-            user_id: 'user-1',
-            name: 'ACP history',
-            type: 'acp',
-            model: {},
-            extra: { workspace: '/tmp/aionui-history', backend: 'claude', current_model_id: 'model-1' },
-            status: 'finished',
-            source: 'aionui',
-            created_at: 1,
-            modified_at: 1,
-            pinned: false,
-          } as TChatConversation
-        }
-      />
-    );
+      render(
+        <ChatConversation
+          conversation={
+            {
+              id: 'conv-acp',
+              user_id: 'user-1',
+              name: 'ACP history',
+              type,
+              model: {},
+              extra: { workspace: '/tmp/aionui-history', backend: 'claude', current_model_id: 'model-1' },
+              status: 'finished',
+              source: 'aionui',
+              created_at: 1,
+              modified_at: 1,
+              pinned: false,
+            } as TChatConversation
+          }
+        />
+      );
 
-    expect(screen.getByTestId('mock-acp-model-selector')).toBeInTheDocument();
-    expect(acpModelSelectorMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        conversation_id: 'conv-acp',
-        backend: 'codex',
-        initialModelId: 'model-1',
-        waitForWarmup: true,
-      })
-    );
-  });
+      expect(screen.queryByTestId('mock-acp-model-selector')).not.toBeInTheDocument();
+      expect(acpChatMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversation_id: 'conv-acp',
+          backend: 'codex',
+          initialModelId: 'model-1',
+        })
+      );
+    }
+  );
 });

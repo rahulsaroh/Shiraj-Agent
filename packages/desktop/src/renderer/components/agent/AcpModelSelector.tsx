@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { AcpModelInfo } from '@/common/types/platform/acpTypes';
 import { useAcpModelInfo } from '@/renderer/hooks/agent/useAcpModelInfo';
 import { classifyConfigSetError, type AcpConfigOptionsPort } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
@@ -52,8 +53,12 @@ const AcpModelSelector: React.FC<{
   conversation_id: string;
   /** ACP backend name for loading cached models (e.g., 'claude', 'qwen') */
   backend?: string;
+  /** Fall back to observed config_options from another active conversation of the same backend (e.g. team leader -> dormant teammate) */
+  useBackendFallback?: boolean;
   /** Pre-selected model ID from Guid page */
   initialModelId?: string;
+  /** Optional catalog fallback when live config_options have not loaded yet (e.g. dormant team member) */
+  fallbackModelInfo?: AcpModelInfo | null;
   prepareRuntime?: () => Promise<void>;
   prepareSetRuntime?: () => Promise<void>;
   configOptionsPort?: AcpConfigOptionsPort;
@@ -72,7 +77,9 @@ const AcpModelSelector: React.FC<{
 }> = ({
   conversation_id,
   backend,
+  useBackendFallback,
   initialModelId,
+  fallbackModelInfo,
   prepareRuntime,
   prepareSetRuntime,
   configOptionsPort,
@@ -96,7 +103,9 @@ const AcpModelSelector: React.FC<{
   } = useAcpModelInfo({
     conversation_id,
     backend,
+    useBackendFallback,
     initialModelId,
+    fallbackModelInfo,
     prepareRuntime,
     prepareSetRuntime,
     configOptionsPort,

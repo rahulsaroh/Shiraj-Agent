@@ -46,11 +46,23 @@ export function useTeamSession(team: TTeam, warmupPhase?: TeamWarmupPhase) {
   const [membershipMutationState, setMembershipMutationState] = useState(createTeamMembershipMutationState);
   const membershipMutationBusy = isTeamMembershipMutationBusy(membershipMutationState);
 
+  const assistantConversationIdsKey = team.assistants
+    .map((assistant) => assistant.conversation_id)
+    .filter((id): id is string => Boolean(id))
+    .join('|');
+
   useEffect(() => {
     if (warmupPhase === 'ready' || warmupPhase === 'error') {
-      setMembershipMutationState(createTeamMembershipMutationState());
+      setMembershipMutationState((prev) =>
+        isTeamMembershipMutationBusy(prev) ? createTeamMembershipMutationState() : prev
+      );
     }
-  }, [team.id, warmupPhase]);
+    if (warmupPhase === 'ready' && assistantConversationIdsKey) {
+      for (const conversationId of assistantConversationIdsKey.split('|')) {
+        void Promise.resolve(revalidateAcpConfigOptions(conversationId)).catch(() => {});
+      }
+    }
+  }, [team.id, assistantConversationIdsKey, warmupPhase]);
 
   useEffect(() => {
     const unsubStatus = ipcBridge.team.agentStatusChanged.on((event: ITeamAgentStatusEvent) => {

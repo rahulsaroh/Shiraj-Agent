@@ -430,15 +430,24 @@ describe('OrgExecutionEngine', () => {
   it.each([
     { resumed: false, busy: false, assistantId: undefined },
     { resumed: false, busy: false, assistantId: 'pinned-codex' },
+    {
+      resumed: false,
+      busy: false,
+      assistantId: 'pinned-codex',
+      modelId: 'hydrogen-low',
+      delegated: 'project-defaults',
+    },
+    { resumed: false, busy: false, assistantId: 'pinned-codex', modelId: 'hydrogen-low', delegated: 'member-model' },
     { resumed: false, busy: false, assistantId: 'pinned-codex', modelId: 'codex-model', thoughtLevel: 'high' },
     { resumed: false, busy: false, assistantId: 'pinned-codex', thoughtLevel: 'medium' },
+    { resumed: true, busy: false, assistantId: 'pinned-codex', modelId: 'codex-model', thoughtLevel: 'high' },
     { resumed: true, busy: false, assistantId: undefined },
     { resumed: true, busy: true, assistantId: undefined },
     { resumed: false, busy: false, assistantId: undefined, probeStatus: 500 },
     { resumed: false, busy: false, assistantId: undefined, probeStatus: 404 },
   ])(
     'dispatches a scoped turn with a durable checkpoint ($resumed, busy: $busy, CLI: $assistantId, probe: $probeStatus)',
-    async ({ resumed, busy, assistantId, modelId, thoughtLevel, probeStatus }) => {
+    async ({ resumed, busy, assistantId, modelId, thoughtLevel, probeStatus, delegated }) => {
       const getRun = vi.spyOn(orgRunManager, 'getRun').mockResolvedValue(null);
       const updateRun = vi.spyOn(orgRunManager, 'updateRun').mockResolvedValue(true);
       if (resumed) {
@@ -456,7 +465,10 @@ describe('OrgExecutionEngine', () => {
             stage: 'prepared',
             conversationId: 'conversation-1',
             workspace: '/workspace/project',
-            assistantId: 'project-assistant',
+            assistantId: assistantId ?? 'project-assistant',
+            ...(assistantId
+              ? { pinnedRuntime: { assistantId, assistantModel: { modelId }, assistantThoughtLevel: thoughtLevel } }
+              : {}),
           },
         });
       }
@@ -469,6 +481,11 @@ describe('OrgExecutionEngine', () => {
           workspacePath: '/workspace/project',
           leadAssistantId: 'project-assistant',
           status: 'active',
+          ...(delegated === 'project-defaults'
+            ? {
+                cliDefaults: { byMemberId: { architect: { assistantId, model: modelId } } },
+              }
+            : {}),
         },
       ]);
       const member = (id: string, role: string) =>
@@ -519,7 +536,19 @@ describe('OrgExecutionEngine', () => {
           },
         ],
       } as never);
-      const members = vi.spyOn(orgStorageService, 'getMembers').mockResolvedValue([]);
+      const members = vi.spyOn(orgStorageService, 'getMembers').mockResolvedValue(
+        delegated
+          ? [
+              {
+                id: 'architect',
+                name: 'Architect',
+                role: 'member',
+                linkedAssistantId: delegated === 'member-model' ? assistantId : 'project-assistant',
+                model: { modelId: delegated === 'member-model' ? modelId : 'neon-high' },
+              } as never,
+            ]
+          : []
+      );
       const scope = vi.spyOn(orgScope, 'resolveEffectiveScope').mockResolvedValue('/workspace/project');
       const socket = Object.assign(new EventTarget(), { close: () => {} });
       const CoreSocket = vi.fn(function () {
@@ -600,19 +629,34 @@ describe('OrgExecutionEngine', () => {
           runOrgDirectiveStep({
             runId: 'bound-project',
             projectId: 'project-1',
-            assistantId,
+            ...(delegated
+              ? { targetType: 'member' as const, targetId: 'architect', workerProfile: 'worker' as const }
+              : {}),
+            assistantId: resumed || delegated ? undefined : assistantId,
             backendConversationId: probeStatus ? previousSessionId : undefined,
             historyFallback: previousOffer,
-            assistantModel: modelId ? { modelId } : undefined,
-            assistantThoughtLevel: thoughtLevel,
+            assistantModel: !resumed && !delegated && modelId ? { modelId } : undefined,
+            assistantThoughtLevel: resumed ? undefined : thoughtLevel,
             directive: probeStatus === 404 ? 'flip 2' : 'Analyze',
             depth: 0,
             signal: new AbortController().signal,
           })
         ).resolves.toMatchObject({ success: true, summary: 'Answer' });
+        if (assistantId && modelId) {
+          expect(updateRun).toHaveBeenCalledWith(
+            'bound-project',
+            expect.objectContaining({
+              resultPayload: expect.stringContaining(
+                JSON.stringify({ assistantId, assistantModel: { modelId }, assistantThoughtLevel: thoughtLevel })
+              ),
+            })
+          );
+        }
         expect(createCalls).toBe(resumed || probeStatus === 500 ? 0 : 1);
         // assistants + providers (+ conversation create when fresh) + message dispatch
-        expect(request).toHaveBeenCalledTimes(3 + createCalls + Number(busy) + Number(Boolean(probeStatus)));
+        expect(request).toHaveBeenCalledTimes(
+          3 - Number(Boolean(assistantId)) + createCalls + Number(busy) + Number(Boolean(probeStatus))
+        );
         expect(updateRun).toHaveBeenLastCalledWith('bound-project', {
           status: 'running',
           resultPayload: expect.stringContaining('"turnId":"turn-1"'),

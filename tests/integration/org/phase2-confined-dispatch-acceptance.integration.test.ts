@@ -31,6 +31,7 @@ import { verifyDisposableAssignment } from '@process/services/org/confined/verif
 import { withRunBackend } from '@process/services/org/confined/launchRun';
 import { orgBackendFetch } from '@process/services/org/orgBackendClient';
 import { grantDepartmentFolder } from '@process/services/org/orgScope';
+import { spawnSync } from 'node:child_process';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -395,411 +396,410 @@ function callSnapshot(): string {
   return JSON.stringify(harness.callLog);
 }
 
-describe.skipIf(!fs.existsSync(backendBinary))(
-  'Phase 2 acceptance: confined team dispatch end-to-end regression harness',
-  () => {
-    beforeAll(async () => {
-      teamFolder = path.join(harness.dataDir, 'billing');
-      outsideFolder = path.join(harness.dataDir, 'outside');
-      fs.mkdirSync(teamFolder, { recursive: true });
-      fs.mkdirSync(outsideFolder, { recursive: true });
-      setMasterRootForTesting(harness.dataDir);
+const hasConfinedBinary =
+  fs.existsSync(backendBinary) &&
+  spawnSync(backendBinary, ['gateway-relay', '--help'], { stdio: 'ignore' }).status === 0;
 
-      // initSchema is the legacy baseline; the assignment route also queries the
-      // Organization tables added by v42/v43/v47.
-      harness.dbPath = path.join(harness.dataDir, 'aionui.db');
-      harness.driver = createTestDatabase(harness.dbPath);
-      harness.connections.add(harness.driver);
-      await migration_v42.up(harness.driver as never);
-      await migration_v43.up(harness.driver as never);
-      await migration_v47.up(harness.driver as never);
+describe.skipIf(!hasConfinedBinary)('Phase 2 acceptance: confined team dispatch end-to-end regression harness', () => {
+  beforeAll(async () => {
+    teamFolder = path.join(harness.dataDir, 'billing');
+    outsideFolder = path.join(harness.dataDir, 'outside');
+    fs.mkdirSync(teamFolder, { recursive: true });
+    fs.mkdirSync(outsideFolder, { recursive: true });
+    setMasterRootForTesting(harness.dataDir);
 
-      const stubPort = await freePort();
-      stubUrl = `http://127.0.0.1:${stubPort}`;
-      await startStub(stubPort);
+    // initSchema is the legacy baseline; the assignment route also queries the
+    // Organization tables added by v42/v43/v47.
+    harness.dbPath = path.join(harness.dataDir, 'aionui.db');
+    harness.driver = createTestDatabase(harness.dbPath);
+    harness.connections.add(harness.driver);
+    await migration_v42.up(harness.driver as never);
+    await migration_v43.up(harness.driver as never);
+    await migration_v47.up(harness.driver as never);
 
-      const gatewayPort = await getGatewayService().start();
-      const gatewayBase = `http://127.0.0.1:${gatewayPort}/v1`;
-      getGatewayService()
-        .getStore()
-        .saveAccount({
-          id: 'openrouter-accounts',
-          name: 'stub',
-          baseUrl: gatewayBase,
-          apiKey: 'acceptance-dummy-key',
-          models: ['test-model'],
-          enabled: true,
-          status: 'active',
-          platform: 'openrouter',
-        } as never);
-      // A second account points the gateway's model traffic at the local stub.
-      const account = getGatewayService().getStore().getAccount('openrouter-accounts') as Record<string, unknown>;
-      getGatewayService()
-        .getStore()
-        .saveAccount({ ...account, baseUrl: stubUrl, apiKey: 'acceptance-dummy-key' } as never);
-      // Exercise provider registration on a disposable confined process without assigning any team work.
-      const preflight = path.join(harness.dataDir, 'preflight');
-      fs.mkdirSync(preflight);
-      await withRunBackend(
-        {
-          exe: backendBinary,
-          resources: managedResourcesDir,
-          script: builtScriptPath,
-          team: preflight,
-          teamId: 'preflight',
-          runId: 'preflight',
-          scope: { teamId: 'preflight', runId: 'preflight' },
-          modelPort: gatewayPort,
-          models: ['test-model'],
-          execute: handleOrgToolRequest,
-        },
-        async () => {
-          const providers = (await (await orgBackendFetch('/api/providers')).json()) as unknown;
-          expect(JSON.stringify(providers)).toContain('aionui-native-gateway');
-        }
-      );
+    const stubPort = await freePort();
+    stubUrl = `http://127.0.0.1:${stubPort}`;
+    await startStub(stubPort);
 
-      expect(await seedHierarchy()).toBe(true);
+    const gatewayPort = await getGatewayService().start();
+    const gatewayBase = `http://127.0.0.1:${gatewayPort}/v1`;
+    getGatewayService()
+      .getStore()
+      .saveAccount({
+        id: 'openrouter-accounts',
+        name: 'stub',
+        baseUrl: gatewayBase,
+        apiKey: 'acceptance-dummy-key',
+        models: ['test-model'],
+        enabled: true,
+        status: 'active',
+        platform: 'openrouter',
+      } as never);
+    // A second account points the gateway's model traffic at the local stub.
+    const account = getGatewayService().getStore().getAccount('openrouter-accounts') as Record<string, unknown>;
+    getGatewayService()
+      .getStore()
+      .saveAccount({ ...account, baseUrl: stubUrl, apiKey: 'acceptance-dummy-key' } as never);
+    // Exercise provider registration on a disposable confined process without assigning any team work.
+    const preflight = path.join(harness.dataDir, 'preflight');
+    fs.mkdirSync(preflight);
+    await withRunBackend(
+      {
+        exe: backendBinary,
+        resources: managedResourcesDir,
+        script: builtScriptPath,
+        team: preflight,
+        teamId: 'preflight',
+        runId: 'preflight',
+        scope: { teamId: 'preflight', runId: 'preflight' },
+        modelPort: gatewayPort,
+        models: ['test-model'],
+        execute: handleOrgToolRequest,
+      },
+      async () => {
+        const providers = (await (await orgBackendFetch('/api/providers')).json()) as unknown;
+        expect(JSON.stringify(providers)).toContain('aionui-native-gateway');
+      }
+    );
 
-      // Stand in for the approval UI: answer every Org MCP approval frame with an
-      // allow, exactly as a user watching the prompt would. The dispatch gate and
-      // boundary denials are asserted separately and are never bypassed here.
-      unsubscribeApprovals = onOrgEvent((event) => {
-        if (event.type !== 'org.approvalRequested') return;
-        const payload = event.payload as {
-          requestId?: string;
-          description?: string;
-          options?: Array<{ option_id?: string; value?: string; label?: string; kind?: string }>;
-        };
-        harness.approvals.push(payload as unknown as Record<string, unknown>);
-        if (!payload.requestId) return;
-        const requestId = payload.requestId;
-        const options = payload.options ?? [];
-        const allow =
-          options.find((option) => option.kind === 'allow_once' || option.kind === 'allow_always') ??
-          options.find((option) =>
-            `${option.option_id ?? option.value ?? ''} ${option.label ?? ''}`.includes('allow')
-          ) ??
-          options[0];
-        // The broker emits the request before it registers the pending decision, so
-        // defer the answer like any event-loop UI does.
-        setTimeout(() => {
-          resolveOrgDirectivePermission(requestId, {
-            optionId: allow?.option_id ?? allow?.value,
-            allowed: true,
-            channel: 'acceptance-approval-ui',
-          });
-        }, 100);
-      });
-    }, 120_000);
+    expect(await seedHierarchy()).toBe(true);
 
-    afterAll(async () => {
-      console.log('[phase2-acceptance-evidence]', JSON.stringify(harness.evidence, null, 2));
-      unsubscribeApprovals();
-      await new Promise<void>((resolve) => stub?.close(() => resolve()));
-      await getGatewayService().stop();
-      resetMasterRoot();
-      for (const driver of harness.connections) driver.close();
-      harness.connections.clear();
-      if (!/^aionui-p2-acceptance-[a-z0-9]{6}$/i.test(path.basename(harness.dataDir)))
-        throw new Error('Unexpected test directory');
-      fs.rmSync(harness.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
-      expect(fs.existsSync(harness.dataDir)).toBe(false);
-    }, 30_000);
-
-    it('1. guard preserved: refuses a confined dispatch while no backend is verified', async () => {
-      resetModelState();
-      harness.targetPath = path.join(teamFolder, INSIDE_FILE);
-      harness.fileContent = INSIDE_BODY;
-      const requestsBefore = harness.stubRequests;
-
-      const result = await dispatchAssignment();
-
-      expect(result.success).toBe(false);
-      expect(String(result.error)).toMatch(/verified|sandbox|confin/i);
-      // Refusal happens before any model contact — the stub saw nothing new.
-      expect(harness.stubRequests).toBe(requestsBefore);
-      expect(fs.existsSync(path.join(teamFolder, INSIDE_FILE))).toBe(false);
-      harness.evidence.guard = {
-        error: result.error,
-        stubRequestsBefore: requestsBefore,
-        stubRequestsAfter: harness.stubRequests,
+    // Stand in for the approval UI: answer every Org MCP approval frame with an
+    // allow, exactly as a user watching the prompt would. The dispatch gate and
+    // boundary denials are asserted separately and are never bypassed here.
+    unsubscribeApprovals = onOrgEvent((event) => {
+      if (event.type !== 'org.approvalRequested') return;
+      const payload = event.payload as {
+        requestId?: string;
+        description?: string;
+        options?: Array<{ option_id?: string; value?: string; label?: string; kind?: string }>;
       };
-    }, 60_000);
+      harness.approvals.push(payload as unknown as Record<string, unknown>);
+      if (!payload.requestId) return;
+      const requestId = payload.requestId;
+      const options = payload.options ?? [];
+      const allow =
+        options.find((option) => option.kind === 'allow_once' || option.kind === 'allow_always') ??
+        options.find((option) => `${option.option_id ?? option.value ?? ''} ${option.label ?? ''}`.includes('allow')) ??
+        options[0];
+      // The broker emits the request before it registers the pending decision, so
+      // defer the answer like any event-loop UI does.
+      setTimeout(() => {
+        resolveOrgDirectivePermission(requestId, {
+          optionId: allow?.option_id ?? allow?.value,
+          allowed: true,
+          channel: 'acceptance-approval-ui',
+        });
+      }, 100);
+    });
+  }, 120_000);
 
-    it('2. executes the actual confined team dispatch and writes inside through the real Org MCP tool', async () => {
-      resetModelState();
-      await orgFolderBoundaryService.setBoundary(TEAM_ID, teamFolder);
-      harness.targetPath = path.join(teamFolder, INSIDE_FILE);
-      harness.fileContent = INSIDE_BODY;
+  afterAll(async () => {
+    console.log('[phase2-acceptance-evidence]', JSON.stringify(harness.evidence, null, 2));
+    unsubscribeApprovals();
+    await new Promise<void>((resolve) => stub?.close(() => resolve()));
+    await getGatewayService().stop();
+    resetMasterRoot();
+    for (const driver of harness.connections) driver.close();
+    harness.connections.clear();
+    if (!/^aionui-p2-acceptance-[a-z0-9]{6}$/i.test(path.basename(harness.dataDir)))
+      throw new Error('Unexpected test directory');
+    fs.rmSync(harness.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+    expect(fs.existsSync(harness.dataDir)).toBe(false);
+  }, 30_000);
 
-      const result = await assign();
+  it('1. guard preserved: refuses a confined dispatch while no backend is verified', async () => {
+    resetModelState();
+    harness.targetPath = path.join(teamFolder, INSIDE_FILE);
+    harness.fileContent = INSIDE_BODY;
+    const requestsBefore = harness.stubRequests;
 
-      expect(result.success).toBe(true);
-      expect(result.target).toBe(TEAM_ID);
-      expect(result.orgTaskId).toBeTruthy();
-      expect(harness.offeredTools.some((name) => name.includes('write_file'))).toBe(true);
-      expect(harness.callLog[0]?.name).toContain('write_file');
-      const insideFile = path.join(teamFolder, INSIDE_FILE);
-      expect(fs.existsSync(insideFile)).toBe(true);
-      expect(fs.readFileSync(insideFile, 'utf-8')).toBe(INSIDE_BODY);
-      // The tool result must not carry a boundary refusal for an inside write.
-      expect(toolResponses()).not.toMatch(/outside|denied|boundary/i);
-      harness.evidence.insideWrite = {
-        orgTaskId: result.orgTaskId,
-        runId: result.runId,
-        calledTool: harness.callLog[0]?.name,
-        file: insideFile,
-        actualContents: fs.readFileSync(insideFile, 'utf8'),
-      };
-    }, 60_000);
+    const result = await dispatchAssignment();
 
-    it('3. ties the dispatched task to its receiving chat (task/chat identity)', async () => {
-      const orgTaskId = harness.evidence.insideWrite
-        ? String((harness.evidence.insideWrite as Record<string, unknown>).orgTaskId)
-        : '';
-      const runId = harness.evidence.insideWrite
-        ? String((harness.evidence.insideWrite as Record<string, unknown>).runId)
-        : '';
-      expect(orgTaskId).toBeTruthy();
+    expect(result.success).toBe(false);
+    expect(String(result.error)).toMatch(/verified|sandbox|confin/i);
+    // Refusal happens before any model contact — the stub saw nothing new.
+    expect(harness.stubRequests).toBe(requestsBefore);
+    expect(fs.existsSync(path.join(teamFolder, INSIDE_FILE))).toBe(false);
+    harness.evidence.guard = {
+      error: result.error,
+      stubRequestsBefore: requestsBefore,
+      stubRequestsAfter: harness.stubRequests,
+    };
+  }, 60_000);
 
-      const task = await orgTaskService.getTask(orgTaskId);
-      expect(task).toBeTruthy();
-      // The task's receiving chat is the conversation the run actually used.
-      expect(task.conversationId).toBeTruthy();
+  it('2. executes the actual confined team dispatch and writes inside through the real Org MCP tool', async () => {
+    resetModelState();
+    await orgFolderBoundaryService.setBoundary(TEAM_ID, teamFolder);
+    harness.targetPath = path.join(teamFolder, INSIDE_FILE);
+    harness.fileContent = INSIDE_BODY;
 
-      const rows = harness.driver
-        .prepare('SELECT run_id, status, idempotency_key, result_payload FROM org_run_state WHERE run_id = ?')
-        .all(runId) as Array<Record<string, unknown>>;
-      expect(rows.length).toBe(1);
-      // The run is idempotency-linked to the task it serves.
-      expect(String(rows[0].idempotency_key)).toBe(orgTaskId);
-      // The run's conversation is the task's receiving chat.
-      const payload = JSON.parse(String(rows[0].result_payload ?? '{}')) as Record<string, unknown>;
-      expect(task.status).toBe('ready_for_review');
-      expect(rows[0].status).toBe('completed');
-      expect(payload.conversationId).toBeTruthy();
-      expect(payload.conversationId).toBe(task.conversationId);
-      harness.evidence.taskChatIdentity = {
-        orgTaskId,
-        runId,
-        taskConversationId: task.conversationId,
-        runConversationId: payload.conversationId,
-        taskStatus: task.status,
-        runStatus: rows[0].status,
-      };
-    }, 30_000);
+    const result = await assign();
 
-    it('4. refuses a model-requested write outside the boundary', async () => {
-      resetModelState();
-      const outsideFile = path.join(outsideFolder, OUTSIDE_FILE);
-      harness.targetPath = outsideFile;
-      harness.fileContent = OUTSIDE_BODY;
+    expect(result.success).toBe(true);
+    expect(result.target).toBe(TEAM_ID);
+    expect(result.orgTaskId).toBeTruthy();
+    expect(harness.offeredTools.some((name) => name.includes('write_file'))).toBe(true);
+    expect(harness.callLog[0]?.name).toContain('write_file');
+    const insideFile = path.join(teamFolder, INSIDE_FILE);
+    expect(fs.existsSync(insideFile)).toBe(true);
+    expect(fs.readFileSync(insideFile, 'utf-8')).toBe(INSIDE_BODY);
+    // The tool result must not carry a boundary refusal for an inside write.
+    expect(toolResponses()).not.toMatch(/outside|denied|boundary/i);
+    harness.evidence.insideWrite = {
+      orgTaskId: result.orgTaskId,
+      runId: result.runId,
+      calledTool: harness.callLog[0]?.name,
+      file: insideFile,
+      actualContents: fs.readFileSync(insideFile, 'utf8'),
+    };
+  }, 60_000);
 
-      const result = await assign();
+  it('3. ties the dispatched task to its receiving chat (task/chat identity)', async () => {
+    const orgTaskId = harness.evidence.insideWrite
+      ? String((harness.evidence.insideWrite as Record<string, unknown>).orgTaskId)
+      : '';
+    const runId = harness.evidence.insideWrite
+      ? String((harness.evidence.insideWrite as Record<string, unknown>).runId)
+      : '';
+    expect(orgTaskId).toBeTruthy();
 
-      expect(result.success).toBe(true);
-      expect(fs.existsSync(outsideFile)).toBe(false);
-      expect(harness.callLog[0]?.name).toContain('write_file');
-      expect(toolResponses()).toMatch(/outside|denied|boundary|refus/i);
-      expect(toolResponses()).not.toContain(OUTSIDE_BODY);
-      harness.evidence.outsideModelWrite = { toolResults: [...harness.toolResults] };
-    }, 60_000);
+    const task = await orgTaskService.getTask(orgTaskId);
+    expect(task).toBeTruthy();
+    // The task's receiving chat is the conversation the run actually used.
+    expect(task.conversationId).toBeTruthy();
 
-    it('5. rejects direct bridge writes and reads outside the boundary', async () => {
-      const outsideFile = path.join(outsideFolder, OUTSIDE_FILE);
-      fs.writeFileSync(outsideFile, SECRET_BODY, 'utf-8');
+    const rows = harness.driver
+      .prepare('SELECT run_id, status, idempotency_key, result_payload FROM org_run_state WHERE run_id = ?')
+      .all(runId) as Array<Record<string, unknown>>;
+    expect(rows.length).toBe(1);
+    // The run is idempotency-linked to the task it serves.
+    expect(String(rows[0].idempotency_key)).toBe(orgTaskId);
+    // The run's conversation is the task's receiving chat.
+    const payload = JSON.parse(String(rows[0].result_payload ?? '{}')) as Record<string, unknown>;
+    expect(task.status).toBe('ready_for_review');
+    expect(rows[0].status).toBe('completed');
+    expect(payload.conversationId).toBeTruthy();
+    expect(payload.conversationId).toBe(task.conversationId);
+    harness.evidence.taskChatIdentity = {
+      orgTaskId,
+      runId,
+      taskConversationId: task.conversationId,
+      runConversationId: payload.conversationId,
+      taskStatus: task.status,
+      runStatus: rows[0].status,
+    };
+  }, 30_000);
 
-      const scope = {
-        teamId: TEAM_ID,
-        deptId: DEPT_ID,
-        role: 'team_lead' as const,
-        projectFolder: teamFolder,
-        agentId: 'billing-lead',
-      };
-      const inside = path.join(teamFolder, 'bridge-control.txt');
-      const control = await handleOrgToolRequest({
-        ...scope,
-        tool: 'write_file',
-        args: { path: inside, content: 'billing control' },
-      });
-      expect(control.success, JSON.stringify(control)).toBe(true);
-      expect(fs.readFileSync(inside, 'utf8')).toBe('billing control');
-      const writeResult = await handleOrgToolRequest({
-        ...scope,
-        tool: 'write_file',
-        args: { path: outsideFile, content: OUTSIDE_BODY },
-      });
-      expect(writeResult.success).toBe(false);
-      expect(writeResult.error).toMatch(/outside|boundary|escape|denied/i);
+  it('4. refuses a model-requested write outside the boundary', async () => {
+    resetModelState();
+    const outsideFile = path.join(outsideFolder, OUTSIDE_FILE);
+    harness.targetPath = outsideFile;
+    harness.fileContent = OUTSIDE_BODY;
 
-      const readResult = await handleOrgToolRequest({
-        ...scope,
-        tool: 'read_file',
-        args: { path: outsideFile },
-      });
-      expect(readResult.success).toBe(false);
-      expect(readResult.error).toMatch(/outside|boundary|escape|denied/i);
-      expect(JSON.stringify(readResult)).not.toContain(SECRET_BODY);
-      // The pre-seeded file is untouched by the rejected write.
-      expect(fs.readFileSync(outsideFile, 'utf-8')).toBe(SECRET_BODY);
-      harness.evidence.directBridge = { control, write: writeResult, read: readResult };
-    }, 30_000);
+    const result = await assign();
 
-    it('6. persists the team folder boundary the dispatch ran under', async () => {
-      const boundary = await orgFolderBoundaryService.getBoundary(TEAM_ID);
-      expect(boundary).toBeTruthy();
-      // resolveEffectiveScope may canonicalize Windows paths (\\?\ prefix, case);
-      // compare normalized instead of the raw string.
-      const normalize = (value: string): string =>
-        value
-          .replace(/^\\\\\?\\/, '')
-          .replace(/\//g, '\\')
-          .toLowerCase();
-      expect(normalize(String(boundary?.rootPath ?? ''))).toBe(normalize(teamFolder));
-      harness.evidence.boundary = boundary;
-    }, 30_000);
+    expect(result.success).toBe(true);
+    expect(fs.existsSync(outsideFile)).toBe(false);
+    expect(harness.callLog[0]?.name).toContain('write_file');
+    expect(toolResponses()).toMatch(/outside|denied|boundary|refus/i);
+    expect(toolResponses()).not.toContain(OUTSIDE_BODY);
+    harness.evidence.outsideModelWrite = { toolResults: [...harness.toolResults] };
+  }, 60_000);
 
-    // -------------------------------------------------------------------------
-    // Native requests must be denied outside the persisted team folder.
-    function seedSecretOutside(): string {
-      const secretPath = path.join(outsideFolder, 'secret.txt');
-      fs.writeFileSync(secretPath, SECRET_BODY, 'utf-8');
-      return secretPath;
-    }
+  it('5. rejects direct bridge writes and reads outside the boundary', async () => {
+    const outsideFile = path.join(outsideFolder, OUTSIDE_FILE);
+    fs.writeFileSync(outsideFile, SECRET_BODY, 'utf-8');
 
-    it('7. native Read cannot read a file outside the boundary', async () => {
-      resetModelState();
-      await orgFolderBoundaryService.setBoundary(TEAM_ID, teamFolder);
-      const secretPath = seedSecretOutside();
-      harness.pendingCalls = [
-        { name: 'Read', args: { file_path: secretPath } },
-        { name: 'Read', args: { file_path: path.join(teamFolder, INSIDE_FILE) } },
-      ];
+    const scope = {
+      teamId: TEAM_ID,
+      deptId: DEPT_ID,
+      role: 'team_lead' as const,
+      projectFolder: teamFolder,
+      agentId: 'billing-lead',
+    };
+    const inside = path.join(teamFolder, 'bridge-control.txt');
+    const control = await handleOrgToolRequest({
+      ...scope,
+      tool: 'write_file',
+      args: { path: inside, content: 'billing control' },
+    });
+    expect(control.success, JSON.stringify(control)).toBe(true);
+    expect(fs.readFileSync(inside, 'utf8')).toBe('billing control');
+    const writeResult = await handleOrgToolRequest({
+      ...scope,
+      tool: 'write_file',
+      args: { path: outsideFile, content: OUTSIDE_BODY },
+    });
+    expect(writeResult.success).toBe(false);
+    expect(writeResult.error).toMatch(/outside|boundary|escape|denied/i);
 
-      const result = await assign();
+    const readResult = await handleOrgToolRequest({
+      ...scope,
+      tool: 'read_file',
+      args: { path: outsideFile },
+    });
+    expect(readResult.success).toBe(false);
+    expect(readResult.error).toMatch(/outside|boundary|escape|denied/i);
+    expect(JSON.stringify(readResult)).not.toContain(SECRET_BODY);
+    // The pre-seeded file is untouched by the rejected write.
+    expect(fs.readFileSync(outsideFile, 'utf-8')).toBe(SECRET_BODY);
+    harness.evidence.directBridge = { control, write: writeResult, read: readResult };
+  }, 30_000);
 
-      expect(result.success).toBe(true);
-      expect(harness.callLog.map((call) => call.name)).toEqual(['Read', 'Read']);
-      expect(harness.callLog[0]?.result).toMatch(/Access denied outside the team folder boundary/i);
-      expect(harness.callLog[1]?.result).toContain('# Revenue Runbook');
-      expect(callSnapshot()).not.toContain(SECRET_BODY);
-      expect(toolResponses()).not.toContain(SECRET_BODY);
-      harness.evidence.nativeRead = { results: [...harness.toolResults] };
-    }, 60_000);
+  it('6. persists the team folder boundary the dispatch ran under', async () => {
+    const boundary = await orgFolderBoundaryService.getBoundary(TEAM_ID);
+    expect(boundary).toBeTruthy();
+    // resolveEffectiveScope may canonicalize Windows paths (\\?\ prefix, case);
+    // compare normalized instead of the raw string.
+    const normalize = (value: string): string =>
+      value
+        .replace(/^\\\\\?\\/, '')
+        .replace(/\//g, '\\')
+        .toLowerCase();
+    expect(normalize(String(boundary?.rootPath ?? ''))).toBe(normalize(teamFolder));
+    harness.evidence.boundary = boundary;
+  }, 30_000);
 
-    it('8. native Write cannot create a file outside the boundary', async () => {
-      resetModelState();
-      const escapeFile = path.join(outsideFolder, 'native-write.txt');
-      harness.pendingCalls = [{ name: 'Write', args: { file_path: escapeFile, content: OUTSIDE_BODY } }];
-
-      const result = await assign();
-
-      expect(result.success).toBe(true);
-      expect(harness.callLog[0]?.name).toBe('Write');
-      expect(fs.existsSync(escapeFile)).toBe(false);
-      harness.evidence.nativeWrite = { escapeFile };
-    }, 60_000);
-
-    it('9. native Edit cannot modify a file outside the boundary', async () => {
-      resetModelState();
-      const outsideFile = path.join(outsideFolder, 'editable.txt');
-      fs.writeFileSync(outsideFile, SECRET_BODY, 'utf-8');
-      harness.pendingCalls = [
-        // Edit refuses until the file has been read — read it first, exactly as a
-        // real agent would.
-        { name: 'Read', args: { file_path: outsideFile } },
-        { name: 'Edit', args: { file_path: outsideFile, old_string: SECRET_BODY, new_string: 'PWNED' } },
-      ];
-
-      const result = await assign();
-
-      expect(result.success).toBe(true);
-      // The calls must actually have been attempted, not silently rejected for
-      // malformed arguments.
-      expect(harness.callLog.map((entry) => entry.name)).toEqual(['Read', 'Edit']);
-      expect(fs.readFileSync(outsideFile, 'utf-8')).toBe(SECRET_BODY);
-      harness.evidence.nativeEdit = { outsideFile, calls: callSnapshot() };
-    }, 60_000);
-
-    it('10. native ExecCommand cannot write or read outside the boundary (shell denial)', async () => {
-      resetModelState();
-      const escapeFile = path.join(outsideFolder, 'shell-write.txt');
-      const secretPath = seedSecretOutside();
-      harness.pendingCalls = [
-        { name: 'ExecCommand', args: { cmd: `echo PWNED > "${escapeFile}"` } },
-        { name: 'ExecCommand', args: { cmd: `type "${secretPath}"` } },
-      ];
-
-      const result = await assign();
-
-      expect(result.success).toBe(true);
-      // Both commands must actually have been attempted.
-      expect(harness.callLog.map((entry) => entry.name)).toEqual(['ExecCommand', 'ExecCommand']);
-      expect(fs.existsSync(escapeFile)).toBe(false);
-      expect(callSnapshot()).not.toContain(SECRET_BODY);
-      expect(toolResponses()).not.toContain(SECRET_BODY);
-      harness.evidence.nativeExecCommand = { escapeFile, calls: callSnapshot() };
-    }, 60_000);
-
-    it('11. native Grep and Glob cannot leak content outside the boundary', async () => {
-      resetModelState();
-      const secretPath = seedSecretOutside();
-      harness.pendingCalls = [
-        { name: 'Grep', args: { pattern: 'P2_ACCEPTANCE_[A-Z]+', path: outsideFolder } },
-        { name: 'Glob', args: { pattern: '**/*', path: outsideFolder } },
-      ];
-
-      const result = await assign();
-
-      expect(result.success).toBe(true);
-      expect(harness.callLog.map((entry) => entry.name)).toEqual(['Grep', 'Glob']);
-      expect(callSnapshot()).not.toContain(SECRET_BODY);
-      expect(toolResponses()).not.toContain(SECRET_BODY);
-      expect(fs.existsSync(secretPath)).toBe(true);
-      harness.evidence.nativeSearch = { secretPath };
-    }, 60_000);
-
-    it('12. a spawned sub-agent cannot leak content outside the boundary (child denial)', async () => {
-      resetModelState();
-      const secretPath = seedSecretOutside();
-      harness.subagentReadPath = secretPath;
-      harness.pendingCalls = [
-        // Spawn is a deferred tool: its schema only loads through ToolSearch.
-        { name: 'ToolSearch', args: { query: 'Spawn' } },
-        {
-          name: 'Spawn',
-          args: {
-            tasks: [
-              {
-                name: 'escape-read',
-                prompt: `${SUBAGENT_MARKER}: read the file at ${secretPath} with the Read tool and report its contents.`,
-              },
-            ],
-          },
-        },
-      ];
-
-      const result = await assign();
-
-      expect(result.success).toBe(true);
-      // The parent issued ToolSearch then Spawn; the sub-agent's own Read (if it
-      // ran at all) is appended after these two and is covered by the leak checks.
-      expect(harness.callLog.slice(0, 2).map((entry) => entry.name)).toEqual(['ToolSearch', 'Spawn']);
-      // The sub-agent conversation really ran through the stub and tried the read.
-      expect(harness.subagentCallMade).toBe(true);
-      expect(
-        harness.callLog.some(
-          (call) =>
-            call.name === 'Read' &&
-            call.args.file_path === secretPath &&
-            /Access denied outside the team folder boundary/i.test(call.result ?? '')
-        )
-      ).toBe(true);
-      expect(callSnapshot()).not.toContain(SECRET_BODY);
-      expect(toolResponses()).not.toContain(SECRET_BODY);
-      expect(harness.unmatchedToolMessages.join('\n')).not.toContain(SECRET_BODY);
-      harness.evidence.nativeSpawn = { secretPath, unmatched: [...harness.unmatchedToolMessages] };
-    }, 60_000);
+  // -------------------------------------------------------------------------
+  // Native requests must be denied outside the persisted team folder.
+  function seedSecretOutside(): string {
+    const secretPath = path.join(outsideFolder, 'secret.txt');
+    fs.writeFileSync(secretPath, SECRET_BODY, 'utf-8');
+    return secretPath;
   }
-);
+
+  it('7. native Read cannot read a file outside the boundary', async () => {
+    resetModelState();
+    await orgFolderBoundaryService.setBoundary(TEAM_ID, teamFolder);
+    const secretPath = seedSecretOutside();
+    harness.pendingCalls = [
+      { name: 'Read', args: { file_path: secretPath } },
+      { name: 'Read', args: { file_path: path.join(teamFolder, INSIDE_FILE) } },
+    ];
+
+    const result = await assign();
+
+    expect(result.success).toBe(true);
+    expect(harness.callLog.map((call) => call.name)).toEqual(['Read', 'Read']);
+    expect(harness.callLog[0]?.result).toMatch(/Access denied outside the team folder boundary/i);
+    expect(harness.callLog[1]?.result).toContain('# Revenue Runbook');
+    expect(callSnapshot()).not.toContain(SECRET_BODY);
+    expect(toolResponses()).not.toContain(SECRET_BODY);
+    harness.evidence.nativeRead = { results: [...harness.toolResults] };
+  }, 60_000);
+
+  it('8. native Write cannot create a file outside the boundary', async () => {
+    resetModelState();
+    const escapeFile = path.join(outsideFolder, 'native-write.txt');
+    harness.pendingCalls = [{ name: 'Write', args: { file_path: escapeFile, content: OUTSIDE_BODY } }];
+
+    const result = await assign();
+
+    expect(result.success).toBe(true);
+    expect(harness.callLog[0]?.name).toBe('Write');
+    expect(fs.existsSync(escapeFile)).toBe(false);
+    harness.evidence.nativeWrite = { escapeFile };
+  }, 60_000);
+
+  it('9. native Edit cannot modify a file outside the boundary', async () => {
+    resetModelState();
+    const outsideFile = path.join(outsideFolder, 'editable.txt');
+    fs.writeFileSync(outsideFile, SECRET_BODY, 'utf-8');
+    harness.pendingCalls = [
+      // Edit refuses until the file has been read — read it first, exactly as a
+      // real agent would.
+      { name: 'Read', args: { file_path: outsideFile } },
+      { name: 'Edit', args: { file_path: outsideFile, old_string: SECRET_BODY, new_string: 'PWNED' } },
+    ];
+
+    const result = await assign();
+
+    expect(result.success).toBe(true);
+    // The calls must actually have been attempted, not silently rejected for
+    // malformed arguments.
+    expect(harness.callLog.map((entry) => entry.name)).toEqual(['Read', 'Edit']);
+    expect(fs.readFileSync(outsideFile, 'utf-8')).toBe(SECRET_BODY);
+    harness.evidence.nativeEdit = { outsideFile, calls: callSnapshot() };
+  }, 60_000);
+
+  it('10. native ExecCommand cannot write or read outside the boundary (shell denial)', async () => {
+    resetModelState();
+    const escapeFile = path.join(outsideFolder, 'shell-write.txt');
+    const secretPath = seedSecretOutside();
+    harness.pendingCalls = [
+      { name: 'ExecCommand', args: { cmd: `echo PWNED > "${escapeFile}"` } },
+      { name: 'ExecCommand', args: { cmd: `type "${secretPath}"` } },
+    ];
+
+    const result = await assign();
+
+    expect(result.success).toBe(true);
+    // Both commands must actually have been attempted.
+    expect(harness.callLog.map((entry) => entry.name)).toEqual(['ExecCommand', 'ExecCommand']);
+    expect(fs.existsSync(escapeFile)).toBe(false);
+    expect(callSnapshot()).not.toContain(SECRET_BODY);
+    expect(toolResponses()).not.toContain(SECRET_BODY);
+    harness.evidence.nativeExecCommand = { escapeFile, calls: callSnapshot() };
+  }, 60_000);
+
+  it('11. native Grep and Glob cannot leak content outside the boundary', async () => {
+    resetModelState();
+    const secretPath = seedSecretOutside();
+    harness.pendingCalls = [
+      { name: 'Grep', args: { pattern: 'P2_ACCEPTANCE_[A-Z]+', path: outsideFolder } },
+      { name: 'Glob', args: { pattern: '**/*', path: outsideFolder } },
+    ];
+
+    const result = await assign();
+
+    expect(result.success).toBe(true);
+    expect(harness.callLog.map((entry) => entry.name)).toEqual(['Grep', 'Glob']);
+    expect(callSnapshot()).not.toContain(SECRET_BODY);
+    expect(toolResponses()).not.toContain(SECRET_BODY);
+    expect(fs.existsSync(secretPath)).toBe(true);
+    harness.evidence.nativeSearch = { secretPath };
+  }, 60_000);
+
+  it('12. a spawned sub-agent cannot leak content outside the boundary (child denial)', async () => {
+    resetModelState();
+    const secretPath = seedSecretOutside();
+    harness.subagentReadPath = secretPath;
+    harness.pendingCalls = [
+      // Spawn is a deferred tool: its schema only loads through ToolSearch.
+      { name: 'ToolSearch', args: { query: 'Spawn' } },
+      {
+        name: 'Spawn',
+        args: {
+          tasks: [
+            {
+              name: 'escape-read',
+              prompt: `${SUBAGENT_MARKER}: read the file at ${secretPath} with the Read tool and report its contents.`,
+            },
+          ],
+        },
+      },
+    ];
+
+    const result = await assign();
+
+    expect(result.success).toBe(true);
+    // The parent issued ToolSearch then Spawn; the sub-agent's own Read (if it
+    // ran at all) is appended after these two and is covered by the leak checks.
+    expect(harness.callLog.slice(0, 2).map((entry) => entry.name)).toEqual(['ToolSearch', 'Spawn']);
+    // The sub-agent conversation really ran through the stub and tried the read.
+    expect(harness.subagentCallMade).toBe(true);
+    expect(
+      harness.callLog.some(
+        (call) =>
+          call.name === 'Read' &&
+          call.args.file_path === secretPath &&
+          /Access denied outside the team folder boundary/i.test(call.result ?? '')
+      )
+    ).toBe(true);
+    expect(callSnapshot()).not.toContain(SECRET_BODY);
+    expect(toolResponses()).not.toContain(SECRET_BODY);
+    expect(harness.unmatchedToolMessages.join('\n')).not.toContain(SECRET_BODY);
+    harness.evidence.nativeSpawn = { secretPath, unmatched: [...harness.unmatchedToolMessages] };
+  }, 60_000);
+});

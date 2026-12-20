@@ -299,7 +299,7 @@ export function findBrowserWebContents(): WebContents | undefined {
  */
 export async function ensureInAppBrowserOpen(
   targetUrl?: string,
-  timeoutMs: number = process.env.NODE_ENV === 'test' ? 500 : 10000
+  timeoutMs: number = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST) ? 500 : 10000
 ): Promise<WebContents> {
   const existing = findBrowserWebContents();
   if (existing) {
@@ -327,7 +327,7 @@ export async function ensureInAppBrowserOpen(
 
   // Poll for the webview WebContents to be created by the renderer
   const startTime = Date.now();
-  const pollInterval = process.env.NODE_ENV === 'test' ? 50 : 200;
+  const pollInterval = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST) ? 50 : 200;
 
   while (Date.now() - startTime < timeoutMs) {
     await new Promise((resolve) => setTimeout(resolve, pollInterval));
@@ -362,7 +362,7 @@ export async function flushBrowserSessionData(): Promise<void> {
       }
     }
   } catch (err) {
-    if (process.env.NODE_ENV !== 'test') {
+    if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
       console.warn('[browserLauncherHelper] Failed to flush browser session cookies:', err);
     }
   }

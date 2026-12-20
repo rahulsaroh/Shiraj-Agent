@@ -33,6 +33,10 @@ vi.mock('@/renderer/pages/conversation/runtime/useConversationRuntimeView', () =
 }));
 
 let storeState: Record<string, unknown>;
+const projectAssistants = vi.hoisted(() => vi.fn((): unknown[] => []));
+vi.mock('@/renderer/pages/conversation/hooks/useConversationAssistants', () => ({
+  useConversationAssistants: () => ({ presetAssistants: projectAssistants() }),
+}));
 
 vi.mock('@/renderer/pages/organization/store/useOrgStore', () => ({
   useOrgStore: () => storeState,
@@ -125,10 +129,12 @@ vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     i18n: { language: 'en-US' },
-    t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
+    t: (key: string, options?: { defaultValue?: string; model?: string }) =>
+      options?.defaultValue?.replace('{{model}}', options.model ?? '{{model}}') ?? key,
   }),
 }));
 
+import { OrgParallelTeamModal } from '@/renderer/pages/organization/components/teamChat/OrgParallelTeamModal';
 import { OrgChatView } from '@/renderer/pages/organization/components/OrgChatView';
 import { OrgMessageContent } from '@/renderer/pages/organization/components/teamChat/OrgMessageContent';
 import { PasteService } from '@/renderer/services/PasteService';
@@ -266,6 +272,7 @@ const sendPrompt = async (text: string) => {
 describe('OrgChatView unified agent turn', () => {
   beforeEach(() => {
     useRuntimeViewMock.mockReset().mockReturnValue({ isProcessing: false });
+    projectAssistants.mockReset();
     runAgentTurnMock.mockReset();
     openFolderWithMock.mockClear();
     runAgentTurnMock.mockImplementation(() => ({
@@ -414,13 +421,105 @@ describe('OrgChatView unified agent turn', () => {
     expect(onSelectThoughtLevel).toHaveBeenCalledWith('high', { modelId: 'codex-alt', modelName: 'Codex alternative' });
   });
 
+  it('centers the Workplace welcome and composer for an empty project without a team', () => {
+    projectAssistants.mockReturnValue([
+      { id: 'codex', name: 'Codex CLI', enabled: true, source: 'generated', agent: { type: 'acp' }, models: [] },
+    ]);
+    renderView();
+    fireEvent.click(screen.getByTestId('preset-pill-codex'));
+    expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ assistantId: 'codex', messages: [] })
+    );
+    expect(screen.getByText('conversation.welcome.title')).toBeInTheDocument();
+    expect(screen.queryByText('Suggested Topics')).not.toBeInTheDocument();
+    expect(screen.getByTestId('org-model-selector')).toBeInTheDocument();
+  });
+
+  it.each(['save', 'launch'])(
+    'restores each saved CLI and model when choosing %s with another active CLI',
+    async (action) => {
+      projectAssistants.mockReturnValue(
+        ['antigravity', 'codex'].map((id) => ({
+          id,
+          name: id,
+          source: 'generated',
+          enabled: true,
+          agent: { type: 'acp', acp_backend: id },
+          models: ['medium', 'high'],
+        }))
+      );
+      const onSave = vi.fn().mockResolvedValue(undefined);
+      const onCancel = vi.fn();
+      const onConfirm = vi.fn().mockResolvedValue(undefined);
+      const cliDefaults = {
+        leaderAssistantId: 'antigravity',
+        leaderModel: 'medium',
+        leaderSessionMode: 'default',
+        byMemberName: { architect: { assistantId: 'codex', model: 'high', sessionMode: 'plan' } },
+      };
+      render(
+        <OrgParallelTeamModal
+          visible
+          title='Gym Mentor'
+          hasExistingBackendTeam
+          initialCliAssistantId='codex'
+          cliDefaults={cliDefaults}
+          onCancel={onCancel}
+          onSave={onSave}
+          onConfirm={onConfirm}
+          roster={[
+            { id: 'new-leader-slot', name: 'Gym Mentor', roleLabel: 'Leader', isLeader: true },
+            { id: 'new-slot', name: 'Architect', roleLabel: 'Architect', isLeader: false, defaultModel: 'medium' },
+          ]}
+        />
+      );
+      if (action === 'save') {
+        fireEvent.click(await screen.findByText('common.save'));
+        await waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
+        expect(onConfirm).not.toHaveBeenCalled();
+        expect(onSave).toHaveBeenCalledWith(
+          expect.objectContaining({
+            leaderAssistantId: 'antigravity',
+            leaderModel: 'medium',
+            byMemberName: expect.objectContaining({
+              architect: expect.objectContaining(cliDefaults.byMemberName.architect),
+            }),
+          })
+        );
+        return;
+      }
+      fireEvent.click(await screen.findByText('Launch Parallel Team'));
+      await waitFor(() =>
+        expect(onConfirm).toHaveBeenCalledWith(
+          expect.objectContaining({
+            cliOverrides: expect.objectContaining({
+              ...cliDefaults,
+              byMemberName: expect.objectContaining({
+                architect: expect.objectContaining(cliDefaults.byMemberName.architect),
+              }),
+            }),
+          })
+        )
+      );
+    }
+  );
+
+  it('opens a fresh team chat when the project has an existing team', () => {
+    const openProjectTeamChat = vi.fn().mockResolvedValue('fresh');
+    storeState = { ...storeState, projects: [{ ...makeProject(), backendTeamId: 'existing' }], openProjectTeamChat };
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'New Project Chat' }));
+    expect(openProjectTeamChat).toHaveBeenCalledWith('proj-1', true, undefined, undefined);
+    expect(storeState.addOrgConversation).not.toHaveBeenCalled();
+  });
+
   it('pins a CLI before sending the first project message', async () => {
     const view = renderView();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Codex' }));
     const save = vi.mocked(storeState.addOrgConversation as (conversation: OrgConversation) => void);
     const pinned = save.mock.calls.at(-1)?.[0];
     expect(pinned).toMatchObject({ assistantId: 'codex', messages: [] });
-    storeState.conversations = [pinned];
+    storeState.conversations = [{ ...pinned, assistantModel: { modelId: 'codex-model', modelName: 'Codex model' } }];
     view.rerender(
       <MemoryRouter>
         <OrgChatView />
@@ -430,7 +529,11 @@ describe('OrgChatView unified agent turn', () => {
     await waitFor(() =>
       expect(runAgentTurnMock).toHaveBeenCalledWith(
         expect.objectContaining({
-          conversation: expect.objectContaining({ assistantId: 'codex' }),
+          agent: expect.objectContaining({ model: expect.objectContaining({ modelId: 'codex-model' }) }),
+          conversation: expect.objectContaining({
+            assistantId: 'codex',
+            assistantModel: expect.objectContaining({ modelId: 'codex-model' }),
+          }),
         })
       )
     );
@@ -477,6 +580,27 @@ describe('OrgChatView unified agent turn', () => {
     );
   });
 
+  it('shows the pinned CLI and model in project activity instead of the project default', async () => {
+    const stream = createAsyncEventQueue<AgentTurnEvent>();
+    runAgentTurnMock.mockImplementation(() => ({ events: stream.iterate(), cancel: vi.fn() }));
+    storeState.conversations = [
+      {
+        ...makeConversation([{ id: 'm0', sender: 'Lead', role: 'assistant', content: 'hi', timestamp: 1 }]),
+        assistantId: 'codex',
+        assistantModel: { modelId: 'codex-model', modelName: 'GPT-Test' },
+      },
+    ];
+    renderView();
+    try {
+      await sendPrompt('Check this project');
+      const activity = await screen.findByRole('region', { name: 'Reply' });
+      expect(activity).toHaveTextContent(/codex · GPT-Test/i);
+      expect(activity).not.toHaveTextContent('Lead Model');
+    } finally {
+      await act(async () => stream.close());
+    }
+  });
+
   it('stops a non-CEO thread through the agent turn cancel handle', async () => {
     let cancelled = false;
     const stream = createAsyncEventQueue<AgentTurnEvent>();
@@ -503,6 +627,44 @@ describe('OrgChatView unified agent turn', () => {
 
     await waitFor(() => expect(cancelled).toBe(true));
     await waitFor(() => expect(screen.queryByText('Stop')).toBeNull());
+  });
+
+  it('shows Root CEO session tokens and cost in the header and composer while a reply streams', async () => {
+    const ceo = {
+      ...makeCeoConversation(),
+      cumulativeTokenUsage: { total_tokens: 100, cost: { amount: 0.25, currency: 'USD' } },
+    };
+    const stream = createAsyncEventQueue<AgentTurnEvent>();
+    runAgentTurnMock.mockImplementation(() => ({ events: stream.iterate(), cancel: vi.fn() }));
+    storeState = {
+      ...storeState,
+      selectedConversationId: ceo.id,
+      conversations: [ceo],
+      addOrgConversation: vi.fn((conversation: OrgConversation) => {
+        storeState.conversations = [conversation];
+      }),
+    };
+
+    const view = renderView();
+    const badges = () => screen.getAllByTestId('sendbox-token-estimator').map((element) => element.textContent);
+    expect(badges()).toEqual(['100 · $0.25', '100 · $0.25']);
+
+    await sendPrompt('Check the project');
+    await act(async () => {
+      stream.push({
+        type: 'usage',
+        data: { tokenUsage: { total_tokens: 200, cost: { amount: 0.5, currency: 'USD' } } },
+      });
+    });
+    expect(badges()).toEqual(['300 · $0.75', '300 · $0.75']);
+
+    await act(async () => {
+      stream.push({ type: 'done', data: { finalSynthesis: 'Done.' } });
+      stream.close();
+    });
+    view.unmount();
+    renderView();
+    expect(badges()).toEqual(['300 · $0.75', '300 · $0.75']);
   });
 
   it('restores the Root CEO stream after leaving the chat and keeps it scoped to that conversation', async () => {
@@ -589,6 +751,43 @@ describe('OrgChatView unified agent turn', () => {
       expect(reply.scrollTop).toBe(700);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps a pasted image and its outgoing file reference in the receiving project pane', async () => {
+    const first = makeConversation();
+    const second = { ...first, id: 'other-project-thread' };
+    storeState.conversations = [first, second];
+    const paste = vi.spyOn(PasteService, 'handlePaste').mockImplementation(async (_event, _extensions, add) => {
+      add([{ name: 'only-left.png', path: '/uploads/only-left.png', size: 1, type: 'image/png', lastModified: 1 }]);
+      return true;
+    });
+    try {
+      const view = render(
+        <MemoryRouter>
+          <div data-testid='first-pane'>
+            <OrgChatView conversationId={first.id} isSideBySidePane />
+          </div>
+          <div data-testid='second-pane'>
+            <OrgChatView conversationId={second.id} isSideBySidePane />
+          </div>
+        </MemoryRouter>
+      );
+      const left = within(view.getByTestId('first-pane'));
+      const right = within(view.getByTestId('second-pane'));
+      fireEvent.paste(left.getByRole('textbox'), { clipboardData: { files: [new File(['x'], 'only-left.png')] } });
+      await left.findByText('only-left.png');
+      expect(right.queryByText('only-left.png')).toBeNull();
+      expect(right.getByRole('button', { name: 'Send' })).toBeDisabled();
+      fireEvent.click(left.getByRole('button', { name: 'Send' }));
+      await waitFor(() =>
+        expect(runAgentTurnMock).toHaveBeenCalledWith(
+          expect.objectContaining({ threadId: first.id, files: [{ kind: 'upload', path: '/uploads/only-left.png' }] })
+        )
+      );
+      expect(runAgentTurnMock).toHaveBeenCalledOnce();
+    } finally {
+      paste.mockRestore();
     }
   });
 

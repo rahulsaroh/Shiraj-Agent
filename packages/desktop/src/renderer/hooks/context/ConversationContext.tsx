@@ -72,6 +72,16 @@ export interface ConversationContextValue {
   assistantId?: string;
 
   /**
+   * Team/organization member display name bound to this conversation, if any.
+   */
+  memberName?: string;
+
+  /**
+   * Persistent member memory key (e.g. `org:<id>` or `team:<teamId>:<slotId>`), if any.
+   */
+  memberKey?: string;
+
+  /**
    * Session-fork capability from the conversation detail response
    * (`fork_capability`). Absent = the agent cannot fork → hide the message
    * fork entry point. See `common/chat/forkConversation.ts`.

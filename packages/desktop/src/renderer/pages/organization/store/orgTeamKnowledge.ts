@@ -51,9 +51,10 @@ export async function buildOrgTeamKnowledge(teamId: string, slotId?: string): Pr
     })
   );
   sections.push(...memberSections.filter(Boolean));
+  const leaderTargetName = team?.name || project?.name;
   const teamContext =
-    team && !slotId
-      ? `# Organization team assignment\nYou lead ${team.name}. Use the current team roster when delegating. This chat is one assignment for the Organization team. When the user asks to add a permanent teammate, distinguish their role, assistant profile and model from the tools or repositories they will use. A new role can use a general-purpose assistant. Report a hire as complete only after the team membership tool confirms it.`
+    leaderTargetName && !slotId
+      ? `# Organization team assignment\nYou lead ${leaderTargetName} (teamId: ${teamId}). Use the current team roster when delegating. This chat is one assignment for the Organization team. When the user asks to change teammates' models or permission modes (e.g. YOLO), call the \`update_team_config\` MCP tool (from \`aionui-org\`) with \`teamId: "${teamId}"\`, \`model\`, and/or \`permissionMode\`. When the user asks to add a permanent teammate, distinguish their role, assistant profile and model from the tools or repositories they will use. A new role can use a general-purpose assistant. Report a hire as complete only after the team membership tool confirms it.`
       : '';
   const repositoryContext =
     sections.length > 0

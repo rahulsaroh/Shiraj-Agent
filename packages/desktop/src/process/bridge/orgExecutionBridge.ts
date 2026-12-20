@@ -149,6 +149,11 @@ export function parseRunDirectiveParams(params: unknown): OrgEngineContext | nul
     ...(typeof params.systemPrompt === 'string' && params.systemPrompt.length <= 20000
       ? { systemPrompt: params.systemPrompt }
       : {}),
+    ...(typeof params.sessionContext === 'string' &&
+    params.sessionContext.trim() &&
+    params.sessionContext.length <= 20000
+      ? { sessionContext: params.sessionContext }
+      : {}),
     ...(typeof params.historyFallback === 'string' && params.historyFallback.trim()
       ? { historyFallback: params.historyFallback.slice(-24_000) }
       : {}),

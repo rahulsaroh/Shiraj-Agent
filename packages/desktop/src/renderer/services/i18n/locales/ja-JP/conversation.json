@@ -649,7 +649,10 @@
     "replyTokens": "返答トークン",
     "chatTotal": "チャット合計",
     "sessionTotal": "チャット全体のトークン",
-    "contextWindow": "コンテキストウィンドウ"
+    "contextWindow": "コンテキストウィンドウ",
+    "saved": "{{tokens}} 節約",
+    "compact": "圧縮",
+    "compactTooltip": "重要な決定を保持したまま要約してバックエンドのコンテキストをリセットし、トークンを解放します"
   },
   "skill_generator": {
     "title": "Generate Skill/Rule",

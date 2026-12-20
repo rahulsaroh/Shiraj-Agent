@@ -650,7 +650,10 @@
     "replyTokens": "Antwort-Tokens",
     "chatTotal": "Chat gesamt",
     "sessionTotal": "Chatfenster gesamt",
-    "contextWindow": "Kontextfenster"
+    "contextWindow": "Kontextfenster",
+    "saved": "{{tokens}} gespart",
+    "compact": "Komprimieren",
+    "compactTooltip": "Verlauf zusammenfassen und Backend-Kontext zurücksetzen, um Tokens ohne Qualitätsverlust freizugeben"
   },
   "skill_generator": {
     "title": "Skill/Regel generieren",

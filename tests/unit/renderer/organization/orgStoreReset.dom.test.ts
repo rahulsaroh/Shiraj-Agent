@@ -14,6 +14,7 @@ import { renderHook, act } from '@testing-library/react';
 
 vi.mock('@/common', () => ({
   ipcBridge: {
+    team: { get: { invoke: vi.fn(async ({ id }: { id: string }) => ({ id })) } },
     org: {
       getMasterRoot: vi.fn().mockResolvedValue(''),
       assertWithinScope: vi.fn().mockResolvedValue({ allowed: true, resolved: '' }),
@@ -63,6 +64,7 @@ vi.mock('@/renderer/pages/organization/store/orgBackendTeam', () => ({
 }));
 
 vi.mock('@/renderer/pages/organization/utils/openOrgChat', () => ({
+  assignedProjectTeam: vi.fn(),
   isRootCeoConversation: vi.fn().mockReturnValue(false),
   resolveOrgChatTarget: vi.fn().mockReturnValue({}),
 }));
@@ -74,6 +76,11 @@ import {
   retainOrgChats,
   setOrgStoreSnapshot,
 } from '@/renderer/pages/organization/store/useOrgStore';
+import {
+  createProjectBackendTeam,
+  syncDepartmentRoster,
+  syncProjectRoster,
+} from '@/renderer/pages/organization/store/orgBackendTeam';
 import { createDepartmentShell } from '@/renderer/pages/organization/utils/orgCoherence';
 
 describe('useOrgStore.resetToDefault', () => {
@@ -132,6 +139,71 @@ describe('Organization chat retention', () => {
   it('drops expired chats without deleting running or recent chats', () => {
     expect(retainOrgChats(chats, 30, ['active'], now).map((chat) => chat.id)).toEqual(['active', 'recent']);
   });
+});
+
+describe('Organization parallel team defaults', () => {
+  it.each(['project', 'department'] as const)(
+    'saves %s settings without reloading and reuses them in a new chat',
+    async (scope) => {
+      const original = getOrgStoreSnapshot();
+      const dept = createDepartmentShell('Fitness');
+      const defaults = {
+        leaderAssistantId: 'bare:antigravity',
+        leaderModel: 'medium',
+        leaderSessionMode: 'default',
+        byMemberId: { architect: { assistantId: 'bare:codex', model: 'high', sessionMode: 'plan' } },
+      };
+      setOrgStoreSnapshot({
+        activeScope: 'organization',
+        hierarchy: { ...original.hierarchy, departments: [dept] },
+        projects: [{ id: 'gym', name: 'Gym Mentor', departmentId: dept.id, teamIds: [], status: 'active' }],
+        conversations: [],
+      });
+      const { result, unmount } = renderHook(() => useOrgStore());
+      try {
+        const project = scope === 'project';
+        const open = project ? result.current.openProjectTeamChat : result.current.openDepartmentTeamChat;
+        const id = project ? 'gym' : dept.id;
+        const create = vi
+          .mocked(createProjectBackendTeam)
+          .mockResolvedValueOnce('first')
+          .mockResolvedValueOnce('second');
+        await act(async () => {
+          await open(id, true, { ...defaults, leaderModel: 'initial' });
+        });
+        const before = getOrgStoreSnapshot();
+        const sync = project ? syncProjectRoster : syncDepartmentRoster;
+        const syncCount = vi.mocked(sync).mock.calls.length;
+        const createCount = create.mock.calls.length;
+        await act(async () => {
+          await result.current.saveTeamCliDefaults(scope, id, defaults);
+        });
+        expect(create).toHaveBeenCalledTimes(createCount);
+        expect(sync).toHaveBeenCalledTimes(syncCount);
+        const after = getOrgStoreSnapshot();
+        expect(after.conversations).toEqual(before.conversations);
+        expect(after.selectedConversationId).toBe(before.selectedConversationId);
+        expect((project ? after.projects[0] : after.hierarchy.departments[0]).backendTeamId).toBe('first');
+        await act(async () => {
+          await open(id, true);
+        });
+        expect(create).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            preferredAssistantId: 'bare:antigravity',
+            explicitModel: 'medium',
+            sessionMode: 'default',
+          })
+        );
+        expect(vi.mocked(sync).mock.calls.at(-1)?.at(-1)).toEqual(defaults);
+        const snapshot = getOrgStoreSnapshot();
+        expect(snapshot.conversations.map((chat) => chat.backendTeamId)).toEqual(['second', 'first']);
+        expect((project ? snapshot.hierarchy.departments[0] : snapshot.projects[0]).cliDefaults).toBeUndefined();
+      } finally {
+        unmount();
+        setOrgStoreSnapshot(original);
+      }
+    }
+  );
 });
 
 describe('Department merge undo', () => {

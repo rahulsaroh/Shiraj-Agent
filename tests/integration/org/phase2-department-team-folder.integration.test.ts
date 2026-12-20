@@ -12,6 +12,7 @@ import {
   ORG_SESSION_BACKEND_ID,
   orgFolderBoundaryService,
 } from '@process/services/org/orgFolderBoundaryService';
+import { CONFINED_BACKEND_ID } from '@process/services/org/confined/verification';
 import { resetMasterRoot, setMasterRootForTesting } from '@process/services/org/orgScope';
 import { handleOrgToolRequest } from '@process/resources/builtinMcp/orgBridgeServer';
 import { executeOrgStateTool } from '@process/services/org/orgStateToolExecutor';
@@ -21,6 +22,18 @@ import { orgTaskService } from '@process/services/org/orgTaskService';
 import { migration_v42 } from '@process/services/database/migrations/migrationsV42';
 import { migration_v43 } from '@process/services/database/migrations/migrationsV43';
 import { migration_v47 } from '@process/services/database/migrations/migrationsV47';
+
+vi.mock('@/process/services/database/drivers/BetterSqlite3Driver', async () => {
+  const { createTestDatabase } = await import('../../unit/pipeline/testDbHelper');
+  const TestDriver = function (dbPath: string) {
+    return createTestDatabase(dbPath);
+  } as unknown as typeof import('@/process/services/database/drivers/BetterSqlite3Driver').BetterSqlite3Driver;
+  return { BetterSqlite3Driver: TestDriver };
+});
+
+vi.mock('@process/services/org/confined/teamBackend', () => ({
+  withTeamBackend: async (_scope: unknown, _workspace: string, work: () => Promise<unknown>) => work(),
+}));
 
 vi.mock('@process/utils', async (importOriginal) => {
   const original = await importOriginal<typeof import('@process/utils')>();
@@ -102,7 +115,7 @@ beforeAll(async () => {
     // These tests cover assignment bookkeeping and the team bridge, not the dispatch
     // eligibility gate (which refuses unconfined backends, see the AionCore probe).
     // Declaring the backend verified here keeps the run-recording path under test.
-    _setVerifiedConfinementBackendsForTests([ORG_SESSION_BACKEND_ID]);
+    _setVerifiedConfinementBackendsForTests([ORG_SESSION_BACKEND_ID, CONFINED_BACKEND_ID]);
     // This scratch database starts from initSchema's legacy baseline. Apply the
     // Organization migrations required by the real assignment route, including
     // repo-team columns queried by orgRepoTeamService. Migrations V44–V46 are

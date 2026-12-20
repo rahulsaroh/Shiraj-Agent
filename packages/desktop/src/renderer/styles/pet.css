@@ -1,0 +1,26 @@
+html,
+body,
+#pet {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+#pet,
+#hit {
+  position: absolute;
+  inset: 0;
+}
+
+#hit {
+  cursor: grab;
+  touch-action: none;
+  /* A fully transparent pixel can pass through a layered Windows window. */
+  background: color-mix(in srgb, currentColor 0.5%, transparent);
+}
+
+#hit.dragging {
+  cursor: grabbing;
+}

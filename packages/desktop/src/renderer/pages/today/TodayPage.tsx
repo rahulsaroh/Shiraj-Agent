@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLatestDigest, generateMorningDigest, saveLatestDigest, deliverDigest } from '@/common/digest';
 import { useApprovalsInbox } from '@/common/autonomy';
+import { navigateToNotificationTarget } from '@/renderer/hooks/system/notification/navigateToNotificationTarget';
 
 const { Title, Text } = Typography;
 
@@ -133,62 +134,89 @@ export const TodayPage: React.FC = () => {
           </div>
         ) : (
           <div className='flex flex-col gap-8px'>
-            {pendingApprovals.map((item) => (
-              <div
-                key={item.id}
-                className='p-12px border border-[var(--color-border-2)] rounded-8px flex justify-between items-center'
-              >
-                <div className='flex flex-col gap-4px min-w-0'>
-                  <div className='flex items-center gap-6px'>
-                    <Text bold className='text-14px'>
-                      {item.title}
-                    </Text>
-                    {item.teamName && <Tag size='small'>{item.teamName}</Tag>}
-                    {item.agentName && (
-                      <Tag size='small' color='cyan'>
-                        {item.agentName}
-                      </Tag>
+            {pendingApprovals.map((item) => {
+              const hasTarget = Boolean(item.conversationId || item.teamId || item.orgRunId);
+              const openItem = () => {
+                if (!hasTarget) return;
+                navigateToNotificationTarget(
+                  {
+                    conversationId: item.conversationId,
+                    teamId: item.teamId,
+                    runId: item.orgRunId,
+                  },
+                  navigate
+                );
+              };
+              return (
+                <div
+                  key={item.id}
+                  onClick={(event) => {
+                    if (!hasTarget) return;
+                    const target = event.target as HTMLElement | null;
+                    if (target?.closest('button, a')) return;
+                    openItem();
+                  }}
+                  className={`p-12px border border-[var(--color-border-2)] rounded-8px flex justify-between items-center ${
+                    hasTarget ? 'cursor-pointer hover:bg-fill-2 transition-colors' : ''
+                  }`}
+                >
+                  <div className='flex flex-col gap-4px min-w-0'>
+                    <div className='flex items-center gap-6px'>
+                      <Text bold className='text-14px'>
+                        {item.title}
+                      </Text>
+                      {item.teamName && <Tag size='small'>{item.teamName}</Tag>}
+                      {item.agentName && (
+                        <Tag size='small' color='cyan'>
+                          {item.agentName}
+                        </Tag>
+                      )}
+                    </div>
+                    {item.command && (
+                      <Text code className='text-12px truncate max-w-500px'>
+                        {item.command}
+                      </Text>
+                    )}
+                    {item.description && (
+                      <Text type='secondary' className='text-12px'>
+                        {item.description}
+                      </Text>
                     )}
                   </div>
-                  {item.command && (
-                    <Text code className='text-12px truncate max-w-500px'>
-                      {item.command}
-                    </Text>
-                  )}
-                  {item.description && (
-                    <Text type='secondary' className='text-12px'>
-                      {item.description}
-                    </Text>
-                  )}
-                </div>
 
-                <Space>
-                  <Button
-                    size='small'
-                    type='primary'
-                    status='success'
-                    icon={<CheckOne size={12} />}
-                    onClick={() => {
-                      approve(item);
-                      Message.success('Approved');
-                    }}
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    size='small'
-                    status='danger'
-                    icon={<CloseOne size={12} />}
-                    onClick={() => {
-                      deny(item);
-                      Message.info('Denied');
-                    }}
-                  >
-                    Deny
-                  </Button>
-                </Space>
-              </div>
-            ))}
+                  <Space>
+                    {hasTarget && (
+                      <Button size='small' type='text' onClick={openItem}>
+                        {t('common.open')}
+                      </Button>
+                    )}
+                    <Button
+                      size='small'
+                      type='primary'
+                      status='success'
+                      icon={<CheckOne size={12} />}
+                      onClick={() => {
+                        approve(item);
+                        Message.success('Approved');
+                      }}
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      size='small'
+                      status='danger'
+                      icon={<CloseOne size={12} />}
+                      onClick={() => {
+                        deny(item);
+                        Message.info('Denied');
+                      }}
+                    >
+                      Deny
+                    </Button>
+                  </Space>
+                </div>
+              );
+            })}
           </div>
         )}
       </Card>

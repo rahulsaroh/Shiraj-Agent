@@ -404,6 +404,18 @@ export interface ElectronBridgeAPI {
   }>;
   onGatewayLogAdded?: (callback: (log: import('../gateway/gatewayTypes').GatewayTelemetryLog) => void) => () => void;
   onGatewayQuotaUpdated?: (callback: (account: import('../gateway/gatewayTypes').GatewayAccount) => void) => () => void;
+  getAionrsSessionUsage?: (conversationId: string) => Promise<{
+    success: boolean;
+    data?: {
+      conversationId: string;
+      provider?: string;
+      model?: string;
+      resolvedModel?: string;
+      usage: import('../../config/storage').TokenUsageData;
+      contextSource?: string;
+    } | null;
+    error?: string;
+  }>;
   // Org Mode APIs
   orgPickMasterRoot?: (params?: {
     defaultPath?: string;
@@ -670,6 +682,8 @@ export interface ElectronBridgeAPI {
     callback: (payload: { callId: string; tool: string; args: Record<string, unknown>; meta: unknown }) => void
   ) => () => void;
   orgTasksList?: (filter?: unknown) => Promise<unknown>;
+  minimizePet?: () => void;
+  onPetMinimized?: (callback: () => void) => () => void;
   orgTasksGet?: (id: string) => Promise<unknown>;
   orgTasksGetEvents?: (taskId: string) => Promise<unknown[]>;
   orgTasksCreate?: (input: unknown) => Promise<unknown>;

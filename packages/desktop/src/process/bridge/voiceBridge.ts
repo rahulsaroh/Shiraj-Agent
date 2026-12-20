@@ -4,9 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { BrowserWindow, globalShortcut, ipcMain, session } from 'electron';
+import { ipcMain, session } from 'electron';
 import type {
-  DictateShortcut,
   VoiceLearnRequest,
   VoiceMemoryCategory,
   VoiceSettings,
@@ -16,54 +15,6 @@ import { getLocalWhisperService, getVoiceMemoryService } from '../services/voice
 
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function toElectronAccelerator(shortcut: DictateShortcut): string {
-  switch (shortcut) {
-    case 'Alt+Space':
-      return 'Alt+Space';
-    case 'Ctrl+Shift+D':
-      return 'CommandOrControl+Shift+D';
-    case 'Ctrl+Shift+Space':
-    default:
-      return 'CommandOrControl+Shift+Space';
-  }
-}
-
-let registeredDictateAccelerator: string | null = null;
-
-function syncGlobalDictateHotkey(settings: VoiceSettings): void {
-  try {
-    if (registeredDictateAccelerator) {
-      globalShortcut.unregister(registeredDictateAccelerator);
-      registeredDictateAccelerator = null;
-    }
-
-    if (!settings.dictateGlobalHotkey) {
-      return;
-    }
-
-    const accelerator = toElectronAccelerator(settings.dictateShortcut);
-    const ok = globalShortcut.register(accelerator, () => {
-      const windows = BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed());
-      const targetWin = BrowserWindow.getFocusedWindow() || windows[0];
-      if (!targetWin) {
-        return;
-      }
-      if (targetWin.isMinimized()) {
-        targetWin.restore();
-      }
-      targetWin.show();
-      targetWin.focus();
-      targetWin.webContents.send('voice:dictateTrigger');
-    });
-
-    if (ok) {
-      registeredDictateAccelerator = accelerator;
-    }
-  } catch {
-    // Ignore in headless/test environments or when shortcut is already claimed by OS
-  }
 }
 
 export function registerVoiceBridge(): void {
@@ -83,10 +34,9 @@ export function registerVoiceBridge(): void {
     // Ignore in headless/test environments
   }
 
-  // Sync initial whisper model and global dictation hotkey from persisted settings
+  // Sync initial whisper model from persisted settings
   const initialSettings = memory.getSettings();
   whisper.setModel(initialSettings.whisperModel);
-  syncGlobalDictateHotkey(initialSettings);
 
   ipcMain.handle('voice:getStatus', async () => {
     try {
@@ -115,9 +65,6 @@ export function registerVoiceBridge(): void {
       const updated = memory.updateSettings(patch || {});
       if (patch?.whisperModel) {
         whisper.setModel(updated.whisperModel);
-      }
-      if (patch?.dictateGlobalHotkey !== undefined || patch?.dictateShortcut !== undefined) {
-        syncGlobalDictateHotkey(updated);
       }
       return { success: true, data: updated };
     } catch (error) {

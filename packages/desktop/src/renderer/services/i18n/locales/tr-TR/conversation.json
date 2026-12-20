@@ -634,7 +634,10 @@
     "replyTokens": "Yanıt belirteçleri",
     "chatTotal": "Sohbet toplamı",
     "sessionTotal": "Sohbet penceresi toplamı",
-    "contextWindow": "Bağlam penceresi"
+    "contextWindow": "Bağlam penceresi",
+    "saved": "{{tokens}} tasarruf",
+    "compact": "Sıkıştır",
+    "compactTooltip": "Önemli kararları kaybetmeden belirteçleri serbest bırakmak için özetle ve bağlamı sıfırla"
   },
   "skill_generator": {
     "title": "Yetenek/Kural Oluştur",

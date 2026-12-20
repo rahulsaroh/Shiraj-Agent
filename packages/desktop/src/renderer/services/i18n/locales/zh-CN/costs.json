@@ -18,5 +18,142 @@
   "todaySpend": "Today's Total Spend",
   "todayTooltip": "Today's total spend for this team",
   "todayTooltipUnknown": "Today's estimated spend for this team (*includes unknown CLI agent calls)",
-  "totalRunsRecorded": "Total Runs Tracked"
+  "totalRunsRecorded": "Total Runs Tracked",
+  "sendBoxEstimator": {
+    "title": "Session Token & Cost Estimate",
+    "defaultModel": "Default",
+    "sessionCost": "Estimated session cost",
+    "draftTokens": "Draft input",
+    "ratesPerM": "Rates / 1M tok"
+  },
+  "sessionBadge": {
+    "prefix": "Session",
+    "tooltipWithUsage": "Estimated cost for this chat session ({{tokens}} tokens · {{turns}} turns). Click for details.",
+    "tooltipEmpty": "Estimated API cost for this chat session. Starts at 0 and updates as you chat."
+  },
+  "settings": {
+    "navLabel": "Usage & Costs",
+    "title": "API Usage & Costs",
+    "subtitle": "Model-aware token usage and estimated API costs across all chat sessions.",
+    "editPrices": "Edit Model Prices",
+    "clearHistory": "Clear History",
+    "clearConfirmTitle": "Clear usage & cost history?",
+    "clearConfirmContent": "This will remove all recorded session token and cost entries. Model pricing rates are kept.",
+    "clearSuccess": "Usage history cleared",
+    "totalSpend": "Total Estimated Cost",
+    "callsRecorded": "{{count}} turns recorded",
+    "sessionsCount": "{{count}} sessions tracked",
+    "totalTokens": "Total Tokens",
+    "cacheAndThinking": "Cache & Thinking",
+    "tabByModel": "By Model",
+    "tabBySession": "By Session",
+    "colModel": "Model",
+    "colCalls": "Turns",
+    "colEstimatedCost": "Estimated Cost",
+    "colSession": "Session",
+    "colStarted": "Started",
+    "colTokens": "Tokens",
+    "noModelData": "No model usage recorded yet. Start chatting to see token & cost estimates.",
+    "noSessionData": "No sessions recorded yet.",
+    "priceModalTitle": "Model Price Table (USD per 1M tokens)",
+    "priceModalDesc": "Customize inputPricePerM, outputPricePerM, cacheReadPricePerM, cacheWritePricePerM, and thoughtPricePerM.",
+    "resetDefaults": "Reset Defaults"
+  },
+  "quota": {
+    "providerUnavailable": "无法获取提供商配额。",
+    "fiveHour": "5h Window",
+    "daily": "Daily",
+    "weekly": "Weekly (7d)",
+    "monthly": "Monthly",
+    "remainingTitle": "Quota Remaining",
+    "configure": "Set limits",
+    "left": "left",
+    "used": "used",
+    "cardTitle": "Quota Limits & Remaining (USD)",
+    "noLimitPlaceholder": "No limit"
+  },
+  "dashboard": {
+    "chats": "聊天",
+    "unassigned": "未分配",
+    "days": "近 {{count}} 天",
+    "all": "全部时间",
+    "trend": "每日支出",
+    "share": "占比",
+    "missing": "已排除 {{count}} 条无价格的记录。",
+    "month": "本月",
+    "budget": "预算",
+    "edit": "设置预算"
+  },
+  "optimization": {
+    "tabLabel": "Token 优化",
+    "settingsTitle": "集中式 Token 优化",
+    "settingsSubtitle": "同时适用于工作区（Workplace）与组织（Organization）。优先在工具输出进入模型上下文前进行缩减，其次再触发原生自动压缩。",
+    "enableLabel": "启用 Token 优化",
+    "enableDesc": "总开关：控制输出限流、RTK 终端过滤、重复结果检测、微压缩与自动压缩。",
+    "keepRecentLabel": "保留最近工具结果数",
+    "keepRecentDesc": "执行微压缩时完整保留的最新工具结果数量。",
+    "autoCompactThresholdLabel": "自动压缩阈值",
+    "autoCompactThresholdDesc": "当上下文占用达到或超过此百分比且回合结束时，触发原生 CLI /compact（或摘要回退）。",
+    "cacheWarning": "低于 70% 就触发压缩（当前 {{threshold}}%，实测缓存命中率 {{cacheRate}}%）可能会打断提示词缓存并增加未命中输入 Token。调低阈值前请先对比实际缓存 Token。",
+    "protectErrorsLabel": "保护近期错误和重要结果",
+    "protectErrorsDesc": "在截断或清理时保留报错信息、堆栈跟踪、测试失败及写入/审批确认结果。",
+    "showNotificationsLabel": "显示优化通知",
+    "showNotificationsDesc": "自动压缩触发时显示简短提示。",
+    "resetSuccess": "Token 优化设置已恢复默认",
+    "rtkInstalled": "已安装 ({{version}})",
+    "rtkNotInstalled": "未安装",
+    "recheckRtk": "重新检测",
+    "autoCompactTriggered": "上下文已达 {{percent}}% — 已触发{{mode}}以优化 Token 使用。",
+    "modeNative": "原生 /compact",
+    "modeSummary": "摘要压缩",
+    "measurementDisclaimer": "实际模型用量（输入、缓存 Token 及费用）与估算的上下文前节省分开展示。请先核对实际缓存 Token 命中情况再评估净节省，因为过于激进的压缩可能降低提示词缓存命中率。",
+    "actualUsageTitle": "实际测量用量",
+    "actualBadge": "实测",
+    "actualInputTokens": "实际输入 Token",
+    "actualCachedTokens": "实际缓存 Token",
+    "cacheHitRate": "缓存命中率：{{percent}}%",
+    "actualTrackedCost": "已记录费用",
+    "estimatedSavingsTitle": "估算优化节省",
+    "estimatedBadge": "估算",
+    "clearLog": "清空记录",
+    "totalEstimatedSaved": "累计估算节省",
+    "workplaceSavings": "工作区（估算）",
+    "organizationSavings": "组织（估算）",
+    "eventsCount": "{{count}} 次事件",
+    "colStrategy": "策略",
+    "colEvents": "次数",
+    "colCharsReduced": "减少字符数",
+    "colEstimatedSaved": "估算节省 Token",
+    "recentEventsTitle": "近期优化活动",
+    "colScope": "范围",
+    "colDetail": "详情",
+    "scopeWorkplace": "工作区",
+    "scopeOrganization": "组织",
+    "features": {
+      "smartLimits": {
+        "title": "智能工具输出限制",
+        "desc": "在超大命令与文件输出进入上下文前保留首尾关键内容并裁剪冗余部分。"
+      },
+      "rtk": {
+        "title": "RTK 集成",
+        "desc": "对支持的终端命令通过 Rust Token Killer (rtk) 过滤冗长输出。"
+      },
+      "duplicateDetection": {
+        "title": "重复结果检测",
+        "desc": "避免在同一会话中重复发送完全相同的工具输出和未变更的组织上下文块。"
+      },
+      "microcompact": {
+        "title": "微压缩 (Microcompact)",
+        "desc": "在支持的场景中清理超出保留窗口的过时工具结果。"
+      },
+      "autoCompact": {
+        "title": "自动压缩",
+        "desc": "当上下文占用超过阈值时自动触发原生 CLI /compact。"
+      },
+      "contextDedup": {
+        "title": "上下文块去重",
+        "desc": "在复用会话时跳过未变更的组织目录与会话上下文块。"
+      }
+    }
+  }
 }

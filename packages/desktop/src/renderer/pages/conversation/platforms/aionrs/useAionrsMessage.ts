@@ -7,7 +7,8 @@
 import { ipcBridge } from '@/common';
 import { isErrorTipMessage, transformMessage } from '@/common/chat/chatLib';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
-import { estimateTurnTokenUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
+import { estimateTurnTokenUsage, isContextOnlyUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
+import { recordTokenUsageTurn } from '@/common/costs';
 import type { TChatConversation, TokenUsageBreakdown, TokenUsageData } from '@/common/config/storage';
 import { uuid } from '@/common/utils';
 import type { ThoughtData } from '@/renderer/components/chat/ThoughtDisplay';
@@ -17,6 +18,8 @@ import {
   updateStreamProcessingConversationRuntimeView,
   getConversationRuntimeViewSnapshot,
 } from '@/renderer/pages/conversation/runtime/conversationRuntimeViewStore';
+import { CostOwnerContext } from '@/renderer/components/costs/CostOwnerContext';
+import { useContext } from 'react';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
 import { isConversationProcessing } from '@/renderer/pages/conversation/utils/conversationRuntime';
 import { beginConversationTurn, endConversationTurn } from '@/renderer/pages/conversation/utils/conversationTurnClock';
@@ -42,6 +45,50 @@ type TokenUsage = {
   reasoning_tokens?: number;
 };
 
+const SESSION_LEDGER_TURN_ID = '__aionrs_session__';
+
+function computeUsageDelta(current: TokenUsageData, baseline: TokenUsageData | null): TokenUsageData | null {
+  if (!baseline || baseline.total_tokens <= 0) {
+    return current.total_tokens > 0 ? current : null;
+  }
+  const curB = current.breakdown;
+  const baseB = baseline.breakdown;
+  if (curB) {
+    const input = Math.max(0, (curB.input_tokens ?? 0) - (baseB?.input_tokens ?? 0));
+    const output = Math.max(0, (curB.output_tokens ?? 0) - (baseB?.output_tokens ?? 0));
+    const cacheRead = Math.max(
+      0,
+      (curB.cached_read_tokens ?? curB.cached_tokens ?? 0) - (baseB?.cached_read_tokens ?? baseB?.cached_tokens ?? 0)
+    );
+    const cacheWrite = Math.max(0, (curB.cached_write_tokens ?? 0) - (baseB?.cached_write_tokens ?? 0));
+    const thought = Math.max(0, (curB.thought_tokens ?? 0) - (baseB?.thought_tokens ?? 0));
+    const total = input + output + cacheRead + cacheWrite + thought;
+    if (total <= 0) return null;
+    const breakdown: TokenUsageBreakdown = {
+      input_tokens: input,
+      output_tokens: output,
+      ...(cacheRead > 0 ? { cached_read_tokens: cacheRead } : {}),
+      ...(cacheWrite > 0 ? { cached_write_tokens: cacheWrite } : {}),
+      ...(thought > 0 ? { thought_tokens: thought } : {}),
+    };
+    return {
+      total_tokens: total,
+      ...(typeof current.context_tokens === 'number' && current.context_tokens > 0
+        ? { context_tokens: current.context_tokens }
+        : {}),
+      breakdown,
+    };
+  }
+  const totalDelta = Math.max(0, current.total_tokens - baseline.total_tokens);
+  if (totalDelta <= 0) return null;
+  return {
+    total_tokens: totalDelta,
+    ...(typeof current.context_tokens === 'number' && current.context_tokens > 0
+      ? { context_tokens: current.context_tokens }
+      : {}),
+  };
+}
+
 export const useAionrsMessage = (
   conversation_id: string,
   options?: {
@@ -52,6 +99,7 @@ export const useAionrsMessage = (
   const onError = options?.onError;
   const onConfigChanged = options?.onConfigChanged;
   const onConfigChangedRef = useRef(onConfigChanged);
+  const costOwner = useContext(CostOwnerContext);
   const mergeLiveMessage = useMergeLiveMessage();
   const [streamRunning, setStreamRunning] = useState(false);
   const [hasActiveTools, setHasActiveTools] = useState(false);
@@ -64,6 +112,7 @@ export const useAionrsMessage = (
   const [tokenUsage, setTokenUsage] = useState<TokenUsageData | null>(null);
   const [turnsTokenUsage, setTurnsTokenUsage] = useState<Record<string, TokenUsageData>>({});
   const [cumulativeTokenUsage, setCumulativeTokenUsage] = useState<TokenUsageData | null>(null);
+  const [resolvedModel, setResolvedModel] = useState<string | undefined>(undefined);
   const [dynamicModes, setDynamicModes] = useState<AgentModeOption[]>([]);
   // Turn start origin for the elapsed indicator; backed by the module-level
   // conversation turn clock so it survives unmount on conversation switches.
@@ -75,6 +124,12 @@ export const useAionrsMessage = (
   // Current active message ID to filter out events from old requests (prevents aborted request events from interfering with new ones)
   const activeMsgIdRef = useRef<string | null>(null);
   const messageBufferRef = useRef(new Map<string, string>());
+  // Accumulates streamed assistant text for the active turn even when `finish` arrives with a different msg_id.
+  const turnTextBufferRef = useRef<string>('');
+  // Exact cumulative session usage captured at the start of the active turn (for computing per-turn deltas).
+  const turnBaselineUsageRef = useRef<TokenUsageData | null>(null);
+  const latestSessionUsageRef = useRef<TokenUsageData | null>(null);
+  const resolvedModelRef = useRef<string | undefined>(undefined);
   const processedCronMsgIdsRef = useRef(new Set<string>());
   const lastPromptRef = useRef<string>('');
 
@@ -157,6 +212,128 @@ export const useAionrsMessage = (
 
   // Combined running state: waiting for response OR stream is running OR tools are active
   const running = waitingResponse || streamRunning || hasActiveTools;
+
+  // Fetch exact provider-reported usage persisted by aionrs in state.json (works for
+  // Model Provider Hub / Kilo as well as direct API keys like OmniRoute, OpenRouter, etc.).
+  const syncAionrsSessionUsage = useCallback(
+    async (opts?: {
+      persist?: boolean;
+      advanceBaseline?: boolean;
+      turnId?: string;
+    }): Promise<TokenUsageData | null> => {
+      if (typeof window === 'undefined' || !window.electronAPI?.getAionrsSessionUsage || !conversation_id) {
+        return null;
+      }
+      try {
+        const res = await window.electronAPI.getAionrsSessionUsage(conversation_id);
+        const snapshot = res?.success ? res.data : null;
+        if (!snapshot?.usage || snapshot.usage.total_tokens <= 0) {
+          return null;
+        }
+        const effectiveModel = snapshot.resolvedModel || snapshot.model;
+        if (effectiveModel) {
+          resolvedModelRef.current = effectiveModel;
+          setResolvedModel(effectiveModel);
+        }
+
+        const sessionUsage = snapshot.usage;
+        const prevSession = latestSessionUsageRef.current;
+        const hasChanged =
+          !prevSession ||
+          prevSession.total_tokens !== sessionUsage.total_tokens ||
+          prevSession.context_tokens !== sessionUsage.context_tokens ||
+          prevSession.breakdown?.input_tokens !== sessionUsage.breakdown?.input_tokens ||
+          prevSession.breakdown?.output_tokens !== sessionUsage.breakdown?.output_tokens ||
+          prevSession.breakdown?.cached_read_tokens !== sessionUsage.breakdown?.cached_read_tokens;
+
+        latestSessionUsageRef.current = sessionUsage;
+        if (hasChanged || opts?.persist) {
+          setCumulativeTokenUsage(sessionUsage);
+          const liveDelta = computeUsageDelta(sessionUsage, turnBaselineUsageRef.current);
+          setTokenUsage(liveDelta ?? sessionUsage);
+
+          if (!isContextOnlyUsage(sessionUsage)) {
+            void getConversationOrNull(conversation_id).then((conv) => {
+              const convModel =
+                effectiveModel ||
+                (conv as { model?: { useModel?: string; name?: string } } | null)?.model?.useModel ||
+                (conv as { model?: { name?: string } } | null)?.model?.name ||
+                'default';
+              recordTokenUsageTurn({
+                conversationId: conversation_id,
+                owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+                turnId: SESSION_LEDGER_TURN_ID,
+                provider: snapshot.provider || 'aionrs',
+                model: convModel,
+                usage: sessionUsage,
+              });
+            });
+          }
+        }
+
+        if (opts?.advanceBaseline) {
+          const turnDelta = computeUsageDelta(sessionUsage, turnBaselineUsageRef.current) ?? sessionUsage;
+          turnBaselineUsageRef.current = sessionUsage;
+          if (opts.persist) {
+            if (opts.turnId) {
+              setTurnsTokenUsage((prev) => {
+                // Drop old estimated placeholders once exact provider usage is available
+                const exactPrev = Object.fromEntries(
+                  Object.entries(prev).filter(([, turn]) => turn && !turn.estimated)
+                );
+                const updatedTurns = { ...exactPrev, [opts.turnId!]: turnDelta };
+                void ipcBridge.conversation.update.invoke({
+                  id: conversation_id,
+                  updates: {
+                    extra: {
+                      last_token_usage: turnDelta,
+                      turns_token_usage: updatedTurns,
+                      cumulative_token_usage: sessionUsage,
+                    } as TChatConversation['extra'],
+                  },
+                  merge_extra: true,
+                });
+                return updatedTurns;
+              });
+            } else {
+              void ipcBridge.conversation.update.invoke({
+                id: conversation_id,
+                updates: {
+                  extra: {
+                    last_token_usage: turnDelta,
+                    cumulative_token_usage: sessionUsage,
+                  } as TChatConversation['extra'],
+                },
+                merge_extra: true,
+              });
+            }
+          }
+          return turnDelta;
+        }
+
+        return sessionUsage;
+      } catch {
+        return null;
+      }
+    },
+    [conversation_id, costOwner]
+  );
+
+  // Poll aionrs session state.json while a turn is active so multi-step agent runs
+  // show live provider-exact token count and price in the SendBox immediately.
+  useEffect(() => {
+    if (!running || !conversation_id) return;
+    let active = true;
+    const poll = () => {
+      if (!active) return;
+      void syncAionrsSessionUsage();
+    };
+    const timer = setInterval(poll, 2000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [running, conversation_id, syncAionrsSessionUsage]);
 
   // Keep the persisted turn origin in sync with the running state so the
   // elapsed indicator does not restart from zero after a conversation switch.
@@ -287,6 +464,7 @@ export const useAionrsMessage = (
         if (chunk) {
           const previous = messageBufferRef.current.get(message.msg_id) ?? '';
           messageBufferRef.current.set(message.msg_id, previous + chunk);
+          turnTextBufferRef.current += chunk;
         }
       }
 
@@ -300,6 +478,10 @@ export const useAionrsMessage = (
           throttledSetThought(message.data as ThoughtData);
           break;
         case 'start':
+          turnTextBufferRef.current = '';
+          if (latestSessionUsageRef.current) {
+            turnBaselineUsageRef.current = latestSessionUsageRef.current;
+          }
           setStreamRunning(true);
           streamRunningRef.current = true;
           // Don't reset waitingResponse here - let tool completion flow handle it
@@ -308,8 +490,13 @@ export const useAionrsMessage = (
           {
             logStreamTerminalObserved(conversation_id, message.turn_id, 'aionrs', message.type);
             // aionrs stream_end carries usage in data field when reported by provider
-            const usageData = message.data as TokenUsage | undefined;
-            const completedText = message.msg_id ? (messageBufferRef.current.get(message.msg_id) ?? '') : '';
+            const rawData = message.data as ({ usage?: TokenUsage } & TokenUsage) | undefined;
+            const usageData: TokenUsage | undefined =
+              rawData?.usage && typeof rawData.usage === 'object' ? rawData.usage : rawData;
+            const completedText =
+              (message.msg_id ? messageBufferRef.current.get(message.msg_id) : undefined) ||
+              turnTextBufferRef.current ||
+              '';
             const rawInputTokens =
               typeof usageData?.input_tokens === 'number'
                 ? usageData.input_tokens
@@ -327,7 +514,74 @@ export const useAionrsMessage = (
                 ? usageData.total_tokens
                 : (rawInputTokens ?? 0) + (rawOutputTokens ?? 0);
 
-            let newTokenUsage: TokenUsageData;
+            const applyFinishTokenUsage = (newTokenUsage: TokenUsageData, exactSessionCumulative?: TokenUsageData) => {
+              setTokenUsage(newTokenUsage);
+              if (exactSessionCumulative) {
+                setCumulativeTokenUsage(exactSessionCumulative);
+              }
+              if (message.msg_id) {
+                setTurnsTokenUsage((prev) => {
+                  const baseTurns = exactSessionCumulative
+                    ? Object.fromEntries(Object.entries(prev).filter(([, turn]) => turn && !turn.estimated))
+                    : prev;
+                  const updatedTurns = { ...baseTurns, [message.msg_id]: newTokenUsage };
+                  const nextCumulative = exactSessionCumulative ?? sumTokenUsages(updatedTurns);
+                  setCumulativeTokenUsage(nextCumulative);
+                  void ipcBridge.conversation.update.invoke({
+                    id: conversation_id,
+                    updates: {
+                      extra: {
+                        last_token_usage: newTokenUsage,
+                        turns_token_usage: updatedTurns,
+                        cumulative_token_usage: nextCumulative,
+                      } as TChatConversation['extra'],
+                    },
+                    merge_extra: true,
+                  });
+                  if (!exactSessionCumulative) {
+                    void getConversationOrNull(conversation_id).then((conv) => {
+                      const aionrsModel =
+                        resolvedModelRef.current ||
+                        (conv as { model?: { useModel?: string; name?: string } } | null)?.model?.useModel ||
+                        (conv as { model?: { name?: string } } | null)?.model?.name ||
+                        'default';
+                      recordTokenUsageTurn({
+                        conversationId: conversation_id,
+                        owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+                        turnId: message.msg_id,
+                        provider: 'aionrs',
+                        model: aionrsModel,
+                        usage: newTokenUsage,
+                      });
+                    });
+                  }
+                  return updatedTurns;
+                });
+                mergeLiveMessage({
+                  id: message.msg_id,
+                  msg_id: message.msg_id,
+                  type: 'text',
+                  position: 'left',
+                  conversation_id,
+                  content: {
+                    content: '',
+                    token_usage: newTokenUsage,
+                  },
+                });
+              } else {
+                void ipcBridge.conversation.update.invoke({
+                  id: conversation_id,
+                  updates: {
+                    extra: {
+                      last_token_usage: newTokenUsage,
+                      ...(exactSessionCumulative ? { cumulative_token_usage: exactSessionCumulative } : {}),
+                    } as TChatConversation['extra'],
+                  },
+                  merge_extra: true,
+                });
+              }
+            };
+
             if (rawTotalTokens > 0) {
               const breakdown: TokenUsageBreakdown = {};
               if (typeof rawInputTokens === 'number') breakdown.input_tokens = rawInputTokens;
@@ -361,54 +615,41 @@ export const useAionrsMessage = (
                     : undefined;
               if (typeof thoughtTokens === 'number') breakdown.thought_tokens = thoughtTokens;
 
-              newTokenUsage = {
+              applyFinishTokenUsage({
                 total_tokens: rawTotalTokens,
                 ...(Object.keys(breakdown).length > 0 ? { breakdown } : {}),
-              };
-            } else {
-              newTokenUsage = estimateTurnTokenUsage(completedText, lastPromptRef.current);
-            }
-
-            setTokenUsage(newTokenUsage);
-            if (message.msg_id) {
-              setTurnsTokenUsage((prev) => {
-                const updatedTurns = { ...prev, [message.msg_id]: newTokenUsage };
-                const nextCumulative = sumTokenUsages(updatedTurns);
-                setCumulativeTokenUsage(nextCumulative);
-                void ipcBridge.conversation.update.invoke({
-                  id: conversation_id,
-                  updates: {
-                    extra: {
-                      last_token_usage: newTokenUsage,
-                      turns_token_usage: updatedTurns,
-                      cumulative_token_usage: nextCumulative,
-                    } as TChatConversation['extra'],
-                  },
-                  merge_extra: true,
-                });
-                return updatedTurns;
-              });
-              mergeLiveMessage({
-                id: message.msg_id,
-                msg_id: message.msg_id,
-                type: 'text',
-                position: 'left',
-                conversation_id,
-                content: {
-                  content: '',
-                  token_usage: newTokenUsage,
-                },
               });
             } else {
-              void ipcBridge.conversation.update.invoke({
-                id: conversation_id,
-                updates: {
-                  extra: { last_token_usage: newTokenUsage } as TChatConversation['extra'],
-                },
-                merge_extra: true,
+              // aioncore often sends finish without usage counters; read exact provider usage
+              // from aionrs's session state.json before falling back to text estimation.
+              const finishMsgId = message.msg_id;
+              const fallbackPrompt = lastPromptRef.current;
+              void syncAionrsSessionUsage({
+                persist: true,
+                advanceBaseline: true,
+                turnId: finishMsgId || undefined,
+              }).then((exactTurnDelta) => {
+                if (exactTurnDelta && exactTurnDelta.total_tokens > 0) {
+                  if (finishMsgId) {
+                    mergeLiveMessage({
+                      id: finishMsgId,
+                      msg_id: finishMsgId,
+                      type: 'text',
+                      position: 'left',
+                      conversation_id,
+                      content: {
+                        content: '',
+                        token_usage: exactTurnDelta,
+                      },
+                    });
+                  }
+                  return;
+                }
+                applyFinishTokenUsage(estimateTurnTokenUsage(completedText, fallbackPrompt));
               });
             }
 
+            turnTextBufferRef.current = '';
             setStreamRunning(false);
             setWaitingResponse(false);
             setThought({ subject: '', description: '' });
@@ -525,7 +766,7 @@ export const useAionrsMessage = (
       }
     });
     // Note: hasActiveTools and streamRunning are accessed via refs to avoid re-subscription
-  }, [conversation_id, mergeLiveMessage, onError, processCompletedAssistantMessage]);
+  }, [conversation_id, costOwner, mergeLiveMessage, onError, processCompletedAssistantMessage, syncAionrsSessionUsage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -534,12 +775,17 @@ export const useAionrsMessage = (
     setTokenUsage(null);
     setTurnsTokenUsage({});
     setCumulativeTokenUsage(null);
+    setResolvedModel(undefined);
+    resolvedModelRef.current = undefined;
+    turnTextBufferRef.current = '';
+    turnBaselineUsageRef.current = null;
+    latestSessionUsageRef.current = null;
     hasContentInTurnRef.current = false;
     setHasHydratedRunningState(false);
 
     // Check actual conversation status from backend before resetting all running states
     // to avoid flicker when switching to a running conversation
-    void getConversationOrNull(conversation_id).then((res) => {
+    void getConversationOrNull(conversation_id).then(async (res) => {
       if (cancelled) {
         return;
       }
@@ -574,69 +820,116 @@ export const useAionrsMessage = (
       hasActiveToolsRef.current = false;
       setWaitingResponse(isRunning);
       waitingResponseRef.current = isRunning;
-      // Load persisted token usage stats
+
+      // Hydrate exact provider-reported usage from aionrs session state.json first
+      const exactSessionUsage = await syncAionrsSessionUsage({ advanceBaseline: !isRunning });
+      if (cancelled) return;
+
+      // Load persisted token usage stats (used for per-turn history or when state.json is unavailable)
       if (res.type === 'aionrs' && res.extra) {
         const { last_token_usage, turns_token_usage, cumulative_token_usage } = res.extra;
-        if (last_token_usage && last_token_usage.total_tokens > 0) {
-          setTokenUsage(last_token_usage);
-        }
         if (turns_token_usage && Object.keys(turns_token_usage).length > 0) {
-          setTurnsTokenUsage(turns_token_usage);
+          const filteredTurns = exactSessionUsage
+            ? Object.fromEntries(Object.entries(turns_token_usage).filter(([, turn]) => turn && !turn.estimated))
+            : turns_token_usage;
+          if (Object.keys(filteredTurns).length > 0) {
+            setTurnsTokenUsage(filteredTurns);
+          }
         }
-        if (cumulative_token_usage) {
-          setCumulativeTokenUsage(cumulative_token_usage);
-        } else if (turns_token_usage && Object.keys(turns_token_usage).length > 0) {
-          setCumulativeTokenUsage(sumTokenUsages(turns_token_usage));
-        } else if (last_token_usage && last_token_usage.total_tokens > 0) {
-          setCumulativeTokenUsage(last_token_usage);
-        } else {
-          // If no token usage was recorded yet, estimate from existing assistant messages
-          void ipcBridge.database.getConversationMessages
-            .invoke({ conversation_id, limit: 100 })
-            .then(
-              (page: {
-                items?: Array<{ position?: string; type?: string; content?: unknown; msg_id?: string; id?: string }>;
-              }) => {
-                if (cancelled || !page?.items || page.items.length === 0) return;
-                const estimatedTurns: Record<string, TokenUsageData> = {};
-                for (const item of page.items) {
-                  if (item.position === 'left' && item.type === 'text') {
-                    const content =
-                      typeof item.content === 'object' && item.content !== null
-                        ? (item.content as { content?: string; token_usage?: TokenUsageData }).content
-                        : String(item.content || '');
-                    const existingUsage =
-                      typeof item.content === 'object' && item.content !== null
-                        ? (item.content as { token_usage?: TokenUsageData }).token_usage
-                        : undefined;
-                    const id = item.msg_id || item.id;
-                    if (id) {
-                      if (existingUsage && existingUsage.total_tokens > 0) {
-                        estimatedTurns[id] = existingUsage;
-                      } else if (content && typeof content === 'string' && content.trim()) {
-                        estimatedTurns[id] = estimateTurnTokenUsage(content);
+        if (!exactSessionUsage) {
+          if (last_token_usage && last_token_usage.total_tokens > 0) {
+            setTokenUsage(last_token_usage);
+          }
+          if (cumulative_token_usage) {
+            setCumulativeTokenUsage(cumulative_token_usage);
+          } else if (turns_token_usage && Object.keys(turns_token_usage).length > 0) {
+            setCumulativeTokenUsage(sumTokenUsages(turns_token_usage));
+          } else if (last_token_usage && last_token_usage.total_tokens > 0) {
+            setCumulativeTokenUsage(last_token_usage);
+          }
+
+          // Hydrate cost ledger from persisted turn/session usage
+          const aionrsModel =
+            resolvedModelRef.current ||
+            (res as { model?: { useModel?: string; name?: string } }).model?.useModel ||
+            (res as { model?: { name?: string } }).model?.name ||
+            'default';
+          if (turns_token_usage && Object.keys(turns_token_usage).length > 0) {
+            for (const [turnId, turnUsage] of Object.entries(turns_token_usage)) {
+              if (turnUsage && turnUsage.total_tokens > 0) {
+                recordTokenUsageTurn({
+                  conversationId: conversation_id,
+                  owner: costOwner ?? { chat_title: res?.name, project_id: res?.project_id },
+                  hydrated: true,
+                  turnId,
+                  provider: 'aionrs',
+                  model: aionrsModel,
+                  usage: turnUsage,
+                });
+              }
+            }
+          } else if (cumulative_token_usage || (last_token_usage && last_token_usage.total_tokens > 0)) {
+            const fallbackUsage = cumulative_token_usage ?? last_token_usage;
+            if (fallbackUsage && fallbackUsage.total_tokens > 0) {
+              recordTokenUsageTurn({
+                conversationId: conversation_id,
+                owner: costOwner ?? { chat_title: res?.name, project_id: res?.project_id },
+                hydrated: true,
+                turnId: '__hydrated__',
+                provider: 'aionrs',
+                model: aionrsModel,
+                usage: fallbackUsage,
+              });
+            }
+          } else {
+            // If no token usage was recorded yet, estimate from existing assistant messages
+            void ipcBridge.database.getConversationMessages
+              .invoke({ conversation_id, limit: 100 })
+              .then(
+                (page: {
+                  items?: Array<{ position?: string; type?: string; content?: unknown; msg_id?: string; id?: string }>;
+                }) => {
+                  if (cancelled || !page?.items || page.items.length === 0) return;
+                  const estimatedTurns: Record<string, TokenUsageData> = {};
+                  for (const item of page.items) {
+                    if (item.position === 'left' && item.type === 'text') {
+                      const content =
+                        typeof item.content === 'object' && item.content !== null
+                          ? (item.content as { content?: string; token_usage?: TokenUsageData }).content
+                          : String(item.content || '');
+                      const existingUsage =
+                        typeof item.content === 'object' && item.content !== null
+                          ? (item.content as { token_usage?: TokenUsageData }).token_usage
+                          : undefined;
+                      const id = item.msg_id || item.id;
+                      if (id) {
+                        if (existingUsage && existingUsage.total_tokens > 0) {
+                          estimatedTurns[id] = existingUsage;
+                        } else if (content && typeof content === 'string' && content.trim()) {
+                          estimatedTurns[id] = estimateTurnTokenUsage(content);
+                        }
                       }
                     }
                   }
+                  if (Object.keys(estimatedTurns).length > 0) {
+                    setTurnsTokenUsage(estimatedTurns);
+                    const nextCumulative = sumTokenUsages(estimatedTurns);
+                    setCumulativeTokenUsage(nextCumulative);
+                    void ipcBridge.conversation.update.invoke({
+                      id: conversation_id,
+                      updates: {
+                        extra: {
+                          turns_token_usage: estimatedTurns,
+                          cumulative_token_usage: nextCumulative,
+                        } as TChatConversation['extra'],
+                      },
+                      merge_extra: true,
+                    });
+                  }
                 }
-                if (Object.keys(estimatedTurns).length > 0) {
-                  setTurnsTokenUsage(estimatedTurns);
-                  const nextCumulative = sumTokenUsages(estimatedTurns);
-                  setCumulativeTokenUsage(nextCumulative);
-                  void ipcBridge.conversation.update.invoke({
-                    id: conversation_id,
-                    updates: {
-                      extra: {
-                        turns_token_usage: estimatedTurns,
-                        cumulative_token_usage: nextCumulative,
-                      } as TChatConversation['extra'],
-                    },
-                    merge_extra: true,
-                  });
-                }
-              }
-            )
-            .catch(() => {});
+              )
+              .catch(() => {});
+          }
         }
       }
       setHasHydratedRunningState(true);
@@ -645,7 +938,7 @@ export const useAionrsMessage = (
     return () => {
       cancelled = true;
     };
-  }, [conversation_id]);
+  }, [conversation_id, syncAionrsSessionUsage]);
 
   const resetState = useCallback(() => {
     setWaitingResponse(false);
@@ -669,6 +962,7 @@ export const useAionrsMessage = (
     tokenUsage,
     turnsTokenUsage,
     cumulativeTokenUsage,
+    resolvedModel,
     dynamicModes,
     setActiveMsgId,
     setWaitingResponse,

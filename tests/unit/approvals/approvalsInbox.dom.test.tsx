@@ -7,7 +7,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { ApprovalsInboxPage } from '@/renderer/pages/approvals/ApprovalsInboxPage';
 import { addInboxItem, clearInboxItems, type InboxApprovalItem } from '@/common/autonomy/approvalsInboxStore';
 
@@ -147,5 +147,35 @@ describe('ApprovalsInboxPage Component', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('approval-item-conf-team-beta')).not.toBeInTheDocument();
     });
+  });
+
+  it('navigates to the originating chat when clicking an approval notification card or Open button', () => {
+    addInboxItem(itemAlpha);
+
+    const LocationProbe: React.FC = () => {
+      const loc = useLocation();
+      return <div data-testid='router-location'>{`${loc.pathname}${loc.search}`}</div>;
+    };
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/approvals']}>
+        <ApprovalsInboxPage />
+        <LocationProbe />
+      </MemoryRouter>
+    );
+
+    // Clicking the card title navigates directly to the team + conversation
+    fireEvent.click(screen.getByText('Deploy Microservice Alpha'));
+    expect(screen.getByTestId('router-location')).toHaveTextContent('/team/team-alpha?conversationId=conv-alpha-1');
+
+    // Also verify the explicit Open button works
+    rerender(
+      <MemoryRouter initialEntries={['/approvals']}>
+        <ApprovalsInboxPage />
+        <LocationProbe />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByTestId('btn-open-chat-conf-team-alpha'));
+    expect(screen.getByTestId('router-location')).toHaveTextContent('/team/team-alpha?conversationId=conv-alpha-1');
   });
 });

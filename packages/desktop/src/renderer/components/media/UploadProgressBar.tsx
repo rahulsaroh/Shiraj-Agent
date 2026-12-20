@@ -17,9 +17,12 @@ import { useTranslation } from 'react-i18next';
  * row with its filename, percent, and an `x` button that aborts that single
  * upload via `AbortController.abort()`.
  */
-const UploadProgressBar: React.FC<{ source?: UploadSource }> = ({ source }) => {
-  const { isUploading, activeCount, overallPercent } = useUploadState(source);
-  const activeUploads = useActiveUploads(source);
+const UploadProgressBar: React.FC<{ source?: UploadSource; conversationId?: string | null }> = ({
+  source,
+  conversationId,
+}) => {
+  const { isUploading, activeCount, overallPercent } = useUploadState(source, conversationId);
+  const activeUploads = useActiveUploads(source, conversationId);
   const { t } = useTranslation();
 
   if (!isUploading) return null;

@@ -43,6 +43,7 @@ const RENDERER_DIR = path.join(__dirname, '..', '..', 'renderer', 'pet');
 
 let petWindow: BrowserWindow | null = null;
 let petHitWindow: BrowserWindow | null = null;
+let assistantWindow: BrowserWindow | null = null;
 let stateMachine: PetStateMachine | null = null;
 let idleTicker: PetIdleTicker | null = null;
 let eventBridge: PetEventBridge | null = null;
@@ -101,8 +102,7 @@ export function createPetWindow(): void {
   }
 
   if (petWindow && !petWindow.isDestroyed()) {
-    petWindow.show();
-    petWindow.focus();
+    showPetWindow();
     return;
   }
 
@@ -169,7 +169,8 @@ export function createPetWindow(): void {
     petHitWindow.setAlwaysOnTop(true, 'pop-up-menu');
   }
 
-  petHitWindow.setIgnoreMouseEvents(true, { forward: true });
+  if (process.platform === 'win32') shapePetHitWindow(petHitWindow, hitSize);
+  else petHitWindow.setIgnoreMouseEvents(true, { forward: true });
 
   // Initialize state machine, idle ticker, and event bridge
   stateMachine = new PetStateMachine();
@@ -198,7 +199,7 @@ export function createPetWindow(): void {
 
   idleTicker.start();
   registerIpcHandlers();
-  startHitIgnoreWatchdog();
+  if (process.platform !== 'win32') startHitIgnoreWatchdog();
   loadContent();
 
   // Initialize confirm manager only if the user opted in.
@@ -219,6 +220,7 @@ export function createPetWindow(): void {
  * Destroy pet windows and clean up resources.
  */
 export function destroyPetWindow(): void {
+  assistantWindow?.destroy();
   clearDragTimer();
   stopHitIgnoreWatchdog();
 
@@ -256,14 +258,27 @@ export function destroyPetWindow(): void {
   logger.info('[Pet] Pet windows destroyed');
 }
 
+/** Restore the pet and any open assistant conversation at their previous positions. */
 export function showPetWindow(): void {
   if (petWindow && !petWindow.isDestroyed()) petWindow.show();
   if (petHitWindow && !petHitWindow.isDestroyed()) petHitWindow.show();
+  if (assistantWindow && !assistantWindow.isDestroyed()) assistantWindow.show();
+}
+
+/** Minimize to the existing system tray without unloading the assistant. */
+export function minimizePetWindow(): void {
+  if (dragTimer) endDrag();
+  if (assistantWindow && !assistantWindow.isDestroyed()) {
+    assistantWindow.webContents.send('pet:minimized');
+    assistantWindow.hide();
+  }
+  if (petWindow && !petWindow.isDestroyed()) petWindow.hide();
+  if (petHitWindow && !petHitWindow.isDestroyed()) petHitWindow.hide();
 }
 
 export function hidePetWindow(): void {
-  if (petWindow && !petWindow.isDestroyed()) petWindow.hide();
-  if (petHitWindow && !petHitWindow.isDestroyed()) petHitWindow.hide();
+  minimizePetWindow();
+  assistantWindow?.close();
 }
 
 export function getEventBridge(): PetEventBridge | null {
@@ -368,9 +383,68 @@ function loadContent(): void {
 // IPC handlers
 // ---------------------------------------------------------------------------
 
+function openAssistant(): void {
+  if (!petWindow || petWindow.isDestroyed()) return;
+  if (assistantWindow && !assistantWindow.isDestroyed()) {
+    assistantWindow.show();
+    assistantWindow.focus();
+    return;
+  }
+  const pet = petWindow.getBounds();
+  const area = screen.getDisplayMatching(pet).workArea;
+  const width = Math.min(398, area.width);
+  const height = Math.min(554, area.height);
+  const right = pet.x + Math.round(pet.width * 0.78);
+  const left = pet.x + Math.round(pet.width * 0.22) - width;
+  const win = new BrowserWindow({
+    width,
+    height,
+    x: Math.max(area.x, Math.min(area.x + area.width - width, right + width <= area.x + area.width ? right : left)),
+    y: Math.max(area.y, Math.min(area.y + area.height - height, pet.y + Math.round((pet.height - height) / 2))),
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(PRELOAD_DIR, 'index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+  assistantWindow = win;
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.once('closed', () => {
+    if (assistantWindow === win) assistantWindow = null;
+  });
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed() && petWindow?.isVisible()) win.show();
+  });
+  const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
+  const loading =
+    !app.isPackaged && rendererUrl
+      ? win.loadURL(new URL('?pet=jarvis', rendererUrl).href)
+      : win.loadFile(path.join(RENDERER_DIR, '..', 'index.html'), { query: { pet: 'jarvis' } });
+  void loading.catch((error) => {
+    logger.error('[Pet] Could not open Jarvis', error);
+    if (!win.isDestroyed()) win.destroy();
+  });
+}
+
 function registerIpcHandlers(): void {
-  ipcMain.on('pet:drag-start', () => {
+  ipcMain.on('pet:minimize', (event) => {
+    if (assistantWindow && !assistantWindow.isDestroyed() && event.sender === assistantWindow.webContents) {
+      minimizePetWindow();
+    }
+  });
+  ipcMain.on('pet:drag-start', (event, x: number, y: number) => {
     if (!petWindow || petWindow.isDestroyed() || !petHitWindow || petHitWindow.isDestroyed()) return;
+    if (event.sender !== petHitWindow.webContents) return;
+    const hitSize = Math.round(currentSize * 0.6);
+    if (![x, y].every((v) => Number.isInteger(v) && v >= 0 && v <= hitSize)) return;
 
     // Defensive: if a previous drag never reached drag-end (e.g. dropped
     // pointerup), the timer/watchdog could still be live. Tear it down through
@@ -380,10 +454,11 @@ function registerIpcHandlers(): void {
       endDrag();
     }
 
-    const cursor = screen.getCursorScreenPoint();
-    const windowPos = petWindow.getPosition();
-    dragOffsetX = cursor.x - windowPos[0];
-    dragOffsetY = cursor.y - windowPos[1];
+    // Preserve the original grab point even for fast swipes that cross
+    // the drag threshold before the first native timer tick.
+    const inset = Math.round(currentSize * 0.2);
+    dragOffsetX = x + inset;
+    dragOffsetY = y + inset;
 
     // Snapshot AI activity state so we can restore it after drag ends
     const cur = stateMachine?.getCurrentState();
@@ -391,23 +466,7 @@ function registerIpcHandlers(): void {
 
     stateMachine?.forceState('dragging');
 
-    dragTimer = setInterval(() => {
-      if (!petWindow || petWindow.isDestroyed() || !petHitWindow || petHitWindow.isDestroyed()) {
-        endDrag();
-        return;
-      }
-
-      const cursor = screen.getCursorScreenPoint();
-      const newX = cursor.x - dragOffsetX;
-      const newY = cursor.y - dragOffsetY;
-
-      petWindow.setPosition(newX, newY, false);
-
-      const hitOffset = Math.round(currentSize * 0.2);
-      petHitWindow.setPosition(newX + hitOffset, newY + hitOffset, false);
-
-      idleTicker?.setPetBounds(newX, newY, currentSize, currentSize);
-    }, DRAG_TICK_MS);
+    dragTimer = setInterval(followCursor, DRAG_TICK_MS);
 
     dragWatchdog = setTimeout(() => {
       console.warn('[Pet] drag-end not received in', DRAG_WATCHDOG_MS, 'ms — force-ending drag');
@@ -420,18 +479,27 @@ function registerIpcHandlers(): void {
     }, DRAG_WATCHDOG_MS);
   });
 
-  ipcMain.on('pet:drag-end', () => {
+  ipcMain.on('pet:drag-end', (event) => {
+    if (!dragTimer || !petHitWindow || petHitWindow.isDestroyed() || event.sender !== petHitWindow.webContents) return;
+    followCursor();
     endDrag();
   });
 
-  ipcMain.on('pet:click', (_event, data: { side: string; count: number }) => {
+  ipcMain.on('pet:click', (event, data: { side: string; count: number }) => {
+    if (
+      !petHitWindow ||
+      petHitWindow.isDestroyed() ||
+      !petHitWindow.isVisible() ||
+      event.sender !== petHitWindow.webContents
+    )
+      return;
     if (!stateMachine || !idleTicker) return;
 
     idleTicker.resetIdle();
 
     // Click reactions — keep `error` reserved for genuine AI errors so the user
     // can distinguish "I poked the pet a lot" from "the agent just failed".
-    // 1 click  → attention (small surprise)
+    // 1 click  → open the desktop assistant
     // 2 clicks → poke left/right (directional wobble)
     // 4+       → juggling (overwhelmed / flustered)
     // 3        → still poke — nothing interesting happens but we avoid the old
@@ -441,15 +509,18 @@ function registerIpcHandlers(): void {
     } else if (data.count >= 2) {
       stateMachine.requestState(data.side === 'left' ? 'poke-left' : 'poke-right');
     } else if (data.count === 1) {
+      openAssistant();
       stateMachine.requestState('attention');
     }
   });
 
-  ipcMain.on('pet:context-menu', () => {
-    if (!petHitWindow || petHitWindow.isDestroyed()) return;
+  ipcMain.on('pet:context-menu', (event) => {
+    if (!petHitWindow || petHitWindow.isDestroyed() || event.sender !== petHitWindow.webContents) return;
 
     const sizeKeys = { 200: 'pet.sizeSmall', 280: 'pet.sizeMedium', 360: 'pet.sizeLarge' } as const;
     const menu = Menu.buildFromTemplate([
+      { label: i18n.t('common.minimize'), click: minimizePetWindow },
+      { type: 'separator' },
       {
         label: i18n.t('pet.pat'),
         click: () => {
@@ -493,6 +564,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.on('pet:set-ignore-mouse-events', (_event, ignore: boolean, options?: { forward: boolean }) => {
+    if (process.platform === 'win32') return;
     if (!petHitWindow || petHitWindow.isDestroyed()) return;
     petHitWindow.setIgnoreMouseEvents(ignore, options);
     lastHitIgnoreState = ignore;
@@ -500,6 +572,7 @@ function registerIpcHandlers(): void {
 }
 
 function unregisterIpcHandlers(): void {
+  ipcMain.removeAllListeners('pet:minimize');
   ipcMain.removeAllListeners('pet:drag-start');
   ipcMain.removeAllListeners('pet:drag-end');
   ipcMain.removeAllListeners('pet:click');
@@ -542,6 +615,20 @@ function applyTransparentResize(win: BrowserWindow, bounds: Electron.Rectangle):
     // reorder z-stack on Windows.
     win.showInactive();
   }
+}
+
+function followCursor(): void {
+  if (!petWindow || petWindow.isDestroyed() || !petHitWindow || petHitWindow.isDestroyed()) return;
+  const cursor = screen.getCursorScreenPoint();
+  const x = cursor.x - dragOffsetX;
+  const y = cursor.y - dragOffsetY;
+  const inset = Math.round(currentSize * 0.2);
+  // setPosition reads the previous rounded window size back on each tick.
+  // At fractional Windows scaling this grows both windows on every drag.
+  const hitSize = Math.round(currentSize * 0.6);
+  petWindow.setBounds({ x, y, width: currentSize, height: currentSize }, false);
+  petHitWindow.setBounds({ x: x + inset, y: y + inset, width: hitSize, height: hitSize }, false);
+  idleTicker?.setPetBounds(x, y, currentSize, currentSize);
 }
 
 function clearDragTimer(): void {
@@ -621,6 +708,7 @@ function startHitIgnoreWatchdog(): void {
     if (dx * dx + dy * dy > radius * radius) {
       petHitWindow.setIgnoreMouseEvents(true, { forward: true });
       lastHitIgnoreState = true;
+      petHitWindow.webContents.send('pet:hit-reset');
     }
   }, HIT_WATCHDOG_INTERVAL_MS);
 }
@@ -631,6 +719,19 @@ function stopHitIgnoreWatchdog(): void {
     hitIgnoreWatchdog = null;
   }
   lastHitIgnoreState = true;
+}
+
+// On Windows forwarded mouse events can immediately trigger mouseleave on
+// the transparent overlay. Keep the body interactive and cut out the margins
+// in the native window so clicks there always reach the desktop.
+function shapePetHitWindow(win: BrowserWindow, size: number): void {
+  const inset = Math.ceil(size * 0.09);
+  const corner = Math.ceil(size * 0.08);
+  const width = size - 2 * inset;
+  win.setShape([
+    { x: inset, y: inset + corner, width, height: width - 2 * corner },
+    { x: inset + corner, y: inset, width: width - 2 * corner, height: width },
+  ]);
 }
 
 function resizePet(size: PetSize): void {
@@ -657,6 +758,7 @@ function resizePet(size: PetSize): void {
     width: hitSize,
     height: hitSize,
   });
+  if (process.platform === 'win32') shapePetHitWindow(petHitWindow, hitSize);
 
   idleTicker?.setPetBounds(x, y, size, size);
 

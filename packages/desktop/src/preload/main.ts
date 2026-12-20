@@ -16,6 +16,14 @@ import { ADAPTER_BRIDGE_EVENT_KEY } from '../common/adapter/constant';
  * @description 注入到renderer进程中, 用于与main进程通信
  */
 contextBridge.exposeInMainWorld('electronAPI', {
+  minimizePet: () => ipcRenderer.send('pet:minimize'),
+  onPetMinimized: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('pet:minimized', handler);
+    return () => {
+      ipcRenderer.off('pet:minimized', handler);
+    };
+  },
   emit: (name: string, data: unknown) => {
     return ipcRenderer
       .invoke(
@@ -252,6 +260,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gatewayClaudeOAuthLogin: () => ipcRenderer.invoke('gateway:claudeOAuthLogin'),
   gatewayKiloOAuthLogin: () => ipcRenderer.invoke('gateway:kiloOAuthLogin'),
   gatewayCopilotOAuthLogin: () => ipcRenderer.invoke('gateway:copilotOAuthLogin'),
+  getAionrsSessionUsage: (conversationId: string) => ipcRenderer.invoke('aionrs:getSessionUsage', conversationId),
   onGatewayLogAdded: (callback: (log: unknown) => void) => {
     const handler = (_event: unknown, data: unknown) => callback(data);
     ipcRenderer.on('gateway:logAdded', handler);
@@ -461,6 +470,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     assistantThoughtLevel?: string;
     files?: Array<{ path: string; name?: string }>;
     systemPrompt?: string;
+    sessionContext?: string;
     historyFallback?: string;
     idempotencyKey?: string;
     depth?: number;

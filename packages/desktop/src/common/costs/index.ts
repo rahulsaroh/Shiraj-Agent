@@ -8,3 +8,4 @@ export * from './types';
 export * from './priceTable';
 export * from './costLedgerStore';
 export * from './budgetEvaluator';
+export * from './optimization';

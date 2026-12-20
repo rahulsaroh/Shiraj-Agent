@@ -10,6 +10,7 @@ import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
 import type { AcpConfigOptionDto, AcpModelInfo } from '@/common/types/platform/acpTypes';
+import { publishTeamModelChange } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import { useAcpModelInfo } from '@/renderer/hooks/agent/useAcpModelInfo';
 import { resetEnsureConversationRuntimeStateForTests } from '@/renderer/pages/conversation/utils/ensureConversationRuntime';
 
@@ -209,6 +210,37 @@ describe('useAcpModelInfo', () => {
       });
     });
     expect(calls).toEqual(['load', 'prepare-set', 'load', 'set']);
+  });
+
+  it('updates the mounted model picker on Save without remounting a same-CLI teammate', async () => {
+    const port = { load: vi.fn().mockResolvedValue(buildConfigOptions('sonnet-4')) };
+    const { result } = renderHook(() => ({
+      leader: useAcpModelInfo({ conversation_id: 'saved-leader', backend: 'claude', configOptionsPort: port }),
+      member: useAcpModelInfo({ conversation_id: 'saved-member', backend: 'claude', configOptionsPort: port }),
+    }));
+    await waitFor(() => expect(result.current.member.model_info?.current_model_id).toBe('sonnet-4'));
+    await act(async () => {
+      await publishTeamModelChange('saved-member', 'model', 'opus-4', {
+        confirmation: 'observed',
+        config_options: buildConfigOptions('opus-4'),
+      });
+    });
+    expect(result.current.member.model_info?.current_model_label).toBe('Claude Opus 4');
+    expect(result.current.leader.model_info?.current_model_id).toBe('sonnet-4');
+  });
+
+  it('prefers the assigned teammate model over the shared CLI catalog until live options arrive', async () => {
+    const load = vi.fn().mockResolvedValue(null);
+    const { result } = renderUseAcpModelInfo({
+      conversation_id: 'team-architect',
+      backend: 'claude',
+      initialModelId: 'opus-4',
+      fallbackModelInfo: buildLegacyModelInfo(),
+      configOptionsPort: { load },
+    });
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    expect(result.current.model_info?.current_model_id).toBe('opus-4');
+    expect(result.current.model_info?.current_model_label).toBe('Claude Opus 4');
   });
 
   it('falls back to the persisted model when the initial config option snapshot fails', async () => {

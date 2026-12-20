@@ -433,4 +433,47 @@ describe('AnthropicAdapter Tests', () => {
     expect(byId.targets[0].account.id).toBe('acc-work');
     expect(byId.targets[0].model).toBe('gpt-4o-mini');
   });
+
+  it('does not log a duplicate zero-token entry on executeChat success and injects stream_options', async () => {
+    const store = new GatewayStore();
+    const monitor = new QuotaMonitor(store);
+    const router = new ComboRouter(store, monitor);
+
+    const acc: GatewayAccount = {
+      id: 'acc-omni',
+      name: 'OmniRoute',
+      platform: 'custom',
+      baseUrl: 'https://omniroute.example/v1',
+      apiKey: 'sk-omni',
+      models: ['claude-sonnet-4'],
+      enabled: true,
+      status: 'active',
+    };
+    store.saveAccount(acc);
+
+    let capturedBody: Record<string, unknown> | undefined;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      capturedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      return new Response('data: [DONE]\n\n', {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    });
+
+    try {
+      const result = await router.executeChat({
+        model: 'claude-sonnet-4',
+        messages: [{ role: 'user', content: 'hi' }],
+        stream: true,
+      });
+
+      expect(result.status).toBe('success');
+      expect(result.fallbackAttempts).toEqual([]);
+      expect(capturedBody?.stream_options).toEqual({ include_usage: true });
+      // GatewayServer owns logging the real token count once; executeChat must not emit a 0-token row
+      expect(store.getLogs().total).toBe(0);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

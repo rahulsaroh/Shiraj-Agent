@@ -14,6 +14,7 @@ import {
   Robot,
   Terminal,
   FileCode,
+  Right,
   Thunderbolt,
   Time,
   Filter,
@@ -22,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { OrgEmptyState } from '@/renderer/components/org-states';
 import { useApprovalsInbox, type InboxApprovalItem, useAuditLogs } from '@/common/autonomy';
+import { navigateToNotificationTarget } from '@/renderer/hooks/system/notification/navigateToNotificationTarget';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -176,6 +178,21 @@ export const ApprovalsInboxPage: React.FC = () => {
     [approveAlways, t]
   );
 
+  const handleOpenApprovalTarget = useCallback(
+    (item: InboxApprovalItem) => {
+      if (!item.conversationId && !item.teamId && !item.orgRunId) return;
+      navigateToNotificationTarget(
+        {
+          conversationId: item.conversationId,
+          teamId: item.teamId,
+          runId: item.orgRunId,
+        },
+        navigate
+      );
+    },
+    [navigate]
+  );
+
   const isAllSelected = filteredItems.length > 0 && selectedIds.length === filteredItems.length;
 
   return (
@@ -298,11 +315,20 @@ export const ApprovalsInboxPage: React.FC = () => {
         <div className='flex flex-col gap-12px'>
           {filteredItems.map((item) => {
             const isSelected = selectedIds.includes(item.id);
+            const hasNavigationTarget = Boolean(item.conversationId || item.teamId || item.orgRunId);
             return (
               <Card
                 key={item.id}
                 data-testid={`approval-item-${item.id}`}
-                className='border border-border-2 hover:border-primary transition-colors rd-8px shadow-sm'
+                onClick={(event) => {
+                  if (!hasNavigationTarget) return;
+                  const target = event.target as HTMLElement | null;
+                  if (target?.closest('button, a, input, label, video, .arco-checkbox')) return;
+                  handleOpenApprovalTarget(item);
+                }}
+                className={`border border-border-2 hover:border-primary transition-colors rd-8px shadow-sm ${
+                  hasNavigationTarget ? 'cursor-pointer' : ''
+                }`}
               >
                 <div className='flex items-start gap-16px'>
                   <Checkbox
@@ -416,6 +442,21 @@ export const ApprovalsInboxPage: React.FC = () => {
 
                     {/* Action buttons */}
                     <div className='flex items-center justify-end gap-10px pt-8px border-t border-border-1 mt-6px'>
+                      {hasNavigationTarget && (
+                        <Button
+                          size='small'
+                          type='text'
+                          icon={<Right />}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleOpenApprovalTarget(item);
+                          }}
+                          data-testid={`btn-open-chat-${item.id}`}
+                          className='me-auto'
+                        >
+                          {t('common.open')}
+                        </Button>
+                      )}
                       <Button
                         size='small'
                         type='outline'

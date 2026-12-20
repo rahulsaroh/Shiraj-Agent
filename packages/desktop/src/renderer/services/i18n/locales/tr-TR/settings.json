@@ -419,6 +419,7 @@
   "customOpenAI": "Özel (OpenAI Uyumlu)",
   "platformCustom": "Özel",
   "platformNewApi": "New API",
+  "platformNvidia": "NVIDIA NIM",
   "modelProtocol": "İstek Protokolü",
   "modelProtocolTip": "Bu model için API istek formatını seçin. new-api ağ geçidi seçilen protokolü kullanarak yukarı akışa yönlendirecektir.",
   "configureModel": "Modeli yapılandır",

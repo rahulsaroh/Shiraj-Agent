@@ -26,7 +26,7 @@
  * sandbox's Node ABI — the phase 2 probe uses the same harness.
  */
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import path from 'node:path';
@@ -318,7 +318,11 @@ async function waitFor<T>(read: () => Promise<T | undefined>, timeoutMs: number)
   }
 }
 
-describe.skipIf(!fs.existsSync(backendBinary) || !fs.existsSync(builtScriptPath))(
+const hasConfinedBinary =
+  fs.existsSync(backendBinary) &&
+  spawnSync(backendBinary, ['gateway-relay', '--help'], { stdio: 'ignore' }).status === 0;
+
+describe.skipIf(!hasConfinedBinary || !fs.existsSync(builtScriptPath))(
   'Phase 3 probe: stopping a live AionCore turn',
   () => {
     beforeAll(async () => {

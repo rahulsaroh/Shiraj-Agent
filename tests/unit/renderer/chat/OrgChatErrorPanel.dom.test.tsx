@@ -17,17 +17,18 @@ vi.mock('@icon-park/react', () => ({
   Close: () => <span aria-hidden='true' />,
   Attention: () => <span aria-hidden='true' />,
 }));
-vi.mock('@arco-design/web-react', async () => {
+vi.mock('@arco-design/web-react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@arco-design/web-react')>();
   const passthrough = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
   passthrough.Item = passthrough;
   return {
+    ...actual,
     Button: ({ children, onClick, ...props }: React.ComponentProps<'button'>) => (
       <button {...props} onClick={onClick}>
         {children}
       </button>
     ),
     Collapse: passthrough,
-    Input: {},
     Dropdown: passthrough,
     Menu: passthrough,
     Popover: passthrough,

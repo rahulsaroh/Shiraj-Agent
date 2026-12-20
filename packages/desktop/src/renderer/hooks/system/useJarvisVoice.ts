@@ -13,6 +13,8 @@ import { isElectronDesktop } from '@/renderer/utils/platform';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type UseJarvisVoiceOptions = {
+  /** Opt in for this window only, without changing saved chat voice settings. */
+  sessionEnabled?: boolean;
   conversationId?: string;
   latestAssistantMessage?: { id: string; content: string } | null;
   onSendPrompt: (prompt: string) => Promise<void | false> | void;
@@ -39,8 +41,15 @@ function extractStreamTextChunk(data: unknown): string {
 
 let cachedVoiceSettings: VoiceSettings = DEFAULT_VOICE_SETTINGS;
 
-export function useJarvisVoice({ conversationId, latestAssistantMessage, onSendPrompt }: UseJarvisVoiceOptions) {
-  const [settings, setSettings] = useState<VoiceSettings>(cachedVoiceSettings);
+export function useJarvisVoice({
+  conversationId,
+  latestAssistantMessage,
+  onSendPrompt,
+  sessionEnabled,
+}: UseJarvisVoiceOptions) {
+  const [savedSettings, setSettings] = useState<VoiceSettings>(cachedVoiceSettings);
+  const settings =
+    sessionEnabled === undefined ? savedSettings : { ...savedSettings, enabled: sessionEnabled, handsFree: true };
   const [voiceState, setVoiceState] = useState<VoiceModeState>('idle');
   const [memories, setMemories] = useState<VoiceMemoryEntry[]>([]);
   const [lastTranscript, setLastTranscript] = useState<string>('');

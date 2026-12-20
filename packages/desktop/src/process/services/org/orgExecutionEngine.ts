@@ -8,6 +8,7 @@
  * Tracks and runs main-process Organization directives with a supplied
  * agent-turn executor. The desktop chat cutover still needs that executor.
  */
+import type { TokenUsageData } from '@/common/config/storage';
 import { MAX_DELEGATION_DEPTH, type OrgAgentModelConfig } from '@/types/organization';
 import { createLogger } from '@/common/utils/logger';
 import { emitOrgEvent } from './orgEventBus';
@@ -66,6 +67,8 @@ export interface OrgEngineContext {
   files?: Array<{ path: string; name?: string }>;
   /** Extra system prompt for a newly created backend conversation. */
   systemPrompt?: string;
+  /** Session-scoped context block deduplicated on warm conversations. */
+  sessionContext?: string;
   historyFallback?: string /** Idempotency key: duplicate calls with the same key return the existing run. */;
   idempotencyKey: string;
   /** Optional callback performing the actual agent-turn work for this directive. */
@@ -86,6 +89,7 @@ export interface OrgEngineContext {
     assistantThoughtLevel?: string;
     files?: OrgEngineContext['files'];
     systemPrompt?: string;
+    sessionContext?: string;
     historyFallback?: string;
     fromNodeId?: string;
     toNodeId?: string;
@@ -104,6 +108,12 @@ export interface OrgEngineResult {
   stoppedByDepthLimit: boolean;
   /** Backend conversation used by the step, when the step reports one. */
   conversationId?: string;
+  /** Token usage reported for this turn, when available. */
+  tokenUsage?: TokenUsageData;
+  /** Context window size reported for this turn, when available. */
+  contextLimit?: number;
+  /** Estimated input tokens saved by skipping unchanged session context blocks. */
+  tokensSaved?: number;
 }
 
 /** One delegation / execution step log entry. */
@@ -428,6 +438,7 @@ async function executeNewDirective(
       assistantThoughtLevel: ctx.assistantThoughtLevel,
       files: ctx.files,
       systemPrompt: ctx.systemPrompt,
+      sessionContext: ctx.sessionContext,
       historyFallback: ctx.historyFallback,
       fromNodeId: ctx.fromNodeId,
       toNodeId: ctx.toNodeId,
@@ -461,6 +472,8 @@ async function executeNewDirective(
 
   emitProgress(runId, directiveId, finalStatus, ctx.toNodeId, summary);
 
+  const payloadRecord =
+    resultPayload && typeof resultPayload === 'object' ? (resultPayload as Record<string, unknown>) : undefined;
   const result: OrgEngineResult = {
     success,
     directiveId,
@@ -470,12 +483,14 @@ async function executeNewDirective(
     summary,
     logs,
     stoppedByDepthLimit,
-    conversationId:
-      resultPayload &&
-      typeof resultPayload === 'object' &&
-      typeof (resultPayload as { conversationId?: unknown }).conversationId === 'string'
-        ? (resultPayload as { conversationId: string }).conversationId
-        : undefined,
+    conversationId: typeof payloadRecord?.conversationId === 'string' ? payloadRecord.conversationId : undefined,
+    ...(payloadRecord?.tokenUsage && typeof payloadRecord.tokenUsage === 'object'
+      ? { tokenUsage: payloadRecord.tokenUsage as TokenUsageData }
+      : {}),
+    ...(typeof payloadRecord?.contextLimit === 'number' ? { contextLimit: payloadRecord.contextLimit } : {}),
+    ...(typeof payloadRecord?.tokensSaved === 'number' && payloadRecord.tokensSaved > 0
+      ? { tokensSaved: payloadRecord.tokensSaved }
+      : {}),
   };
   directiveResults.set(directiveId, { identity: directiveIdentity(ctx), result });
   return result;

@@ -404,6 +404,10 @@ export const conversation = {
     } | null,
     { conversation_id: string }
   >((p) => `/api/conversations/${p.conversation_id}/usage`),
+  getProviderQuota: httpGet<
+    ReadonlyArray<{ windowMinutes: number; remainingPercent: number }>,
+    { conversation_id: string }
+  >((p) => `/api/conversations/${encodeURIComponent(p.conversation_id)}/provider-quota`),
   askSideQuestion: httpPost<ConversationSideQuestionResult, { conversation_id: string; question: string }>(
     (p) => `/api/conversations/${p.conversation_id}/side-question`,
     (p) => ({ question: p.question })
@@ -1585,6 +1589,30 @@ export const systemSettings = {
   ensureNodeRuntime: httpPost<{ ready: boolean }, { scope: IRuntimeStatusScope }>('/api/system/ensure-node-runtime'),
   ensureManagedAcpTool: httpPost<{ ready: boolean }, { scope: IRuntimeStatusScope; tool_id: string }>(
     '/api/system/ensure-managed-acp-tool'
+  ),
+};
+
+// ---------------------------------------------------------------------------
+// Centralized Token Optimization (Workplace + Organization)
+// ---------------------------------------------------------------------------
+
+export const tokenOptimization = {
+  getSettings: bridge.buildProvider<import('../costs/optimization').TokenOptimizationSettings, void>(
+    'token-optimization:get-settings'
+  ),
+  setSettings: bridge.buildProvider<
+    import('../costs/optimization').TokenOptimizationSettings,
+    Partial<import('../costs/optimization').TokenOptimizationSettings>
+  >('token-optimization:set-settings'),
+  getRtkStatus: bridge.buildProvider<import('../costs/optimization').RtkStatus, { forceRefresh?: boolean } | void>(
+    'token-optimization:get-rtk-status'
+  ),
+  getRecentEvents: bridge.buildProvider<import('../costs/optimization').TokenOptimizationEvent[], void>(
+    'token-optimization:get-recent-events'
+  ),
+  clearEvents: bridge.buildProvider<void, void>('token-optimization:clear-events'),
+  eventRecorded: bridge.buildEmitter<import('../costs/optimization').TokenOptimizationEvent>(
+    'token-optimization:event-recorded'
   ),
 };
 
@@ -3024,6 +3052,9 @@ type OrgDirectiveResult = {
   summary: string;
   logs: Array<{ fromNodeId: string; toNodeId: string; message: string }>;
   conversationId?: string;
+  tokenUsage?: import('../config/storage').TokenUsageData;
+  contextLimit?: number;
+  tokensSaved?: number;
 };
 
 type OrgElectronApi = {
@@ -3043,6 +3074,7 @@ type OrgElectronApi = {
     assistantThoughtLevel?: string;
     files?: Array<{ path: string; name?: string }>;
     systemPrompt?: string;
+    sessionContext?: string;
     historyFallback?: string;
     priority?: 'low' | 'normal' | 'high' | 'urgent';
     idempotencyKey: string;

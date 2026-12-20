@@ -5,7 +5,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { OrgHierarchy, OrgProject } from '@/types/organization';
 import { createProjectBackendTeam, pickLeadAssistant } from '@/renderer/pages/organization/store/orgBackendTeam';
 
@@ -198,6 +198,46 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
     });
 
     expect(result.current.projects.map((p) => p.id)).toEqual(['proj-3', 'proj-1', 'proj-2']);
+  });
+
+  it('starts a fresh project team session with its saved leader and model', async () => {
+    const { ipcBridge } = await import('@/common');
+    const { useOrgStore, setOrgStoreSnapshot } = await import('@/renderer/pages/organization/store/useOrgStore');
+    setOrgStoreSnapshot({
+      activeScope: 'organization',
+      projects: [
+        {
+          id: 'proj-1',
+          name: 'Alpha',
+          departmentId: 'dept-1',
+          teamIds: [],
+          status: 'active',
+          backendTeamId: 'previous',
+        },
+      ],
+    });
+    vi.mocked(ipcBridge.team.get.invoke).mockResolvedValueOnce({
+      id: 'previous',
+      name: 'Alpha',
+      workspace: '/root/alpha',
+      assistants: [{ role: 'leader', assistant_id: 'codex', assistant_name: 'Project Lead', model: 'codex-model' }],
+    } as Awaited<ReturnType<typeof ipcBridge.team.get.invoke>>);
+    const { result } = renderHook(() => useOrgStore());
+    act(() => {
+      result.current.openChat({ type: 'project_head', id: 'proj-1', createNew: true });
+    });
+    await waitFor(() => expect(result.current.selectedConversationId).toBe('project-team-chat-backend-team-1'));
+    expect(ipcBridge.team.create.invoke).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspace: '/root/alpha',
+        agents: [expect.objectContaining({ role: 'leader', assistant_id: 'codex', model: 'codex-model' })],
+      })
+    );
+    expect(result.current.conversations[0]).toMatchObject({
+      projectId: 'proj-1',
+      backendTeamId: 'backend-team-1',
+      messages: [],
+    });
   });
 
   it('creates new project chat with project custom model when openChat createNew is called', async () => {

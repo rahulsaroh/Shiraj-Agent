@@ -189,6 +189,36 @@ describe('resolveOrgChatTarget', () => {
     expect(r2.conversation.id).toBe(r1.conversation.id);
   });
 
+  it.each([
+    { type: 'department_head', id: 'dept-1' },
+    { type: 'project_head', id: 'proj-1' },
+  ] as const)('copies only the runtime into a fresh $type chat', (target) => {
+    const first = resolveOrgChatTarget(target, hierarchy, projects, [], 'organization', t);
+    if ('error' in first) throw new Error(first.error);
+    const runtime = {
+      assistantId: 'codex',
+      assistantModel: { modelId: 'codex-model' },
+      assistantThoughtLevel: 'medium',
+    };
+    const previous = {
+      ...first.conversation,
+      ...runtime,
+      backendConversationId: 'old-session',
+      messages: [{ id: 'old', role: 'user' as const, sender: 'User', content: 'old', timestamp: 1 }],
+    };
+    const next = resolveOrgChatTarget(
+      { ...target, createNew: true },
+      hierarchy,
+      projects,
+      [previous, { ...previous, mode: 'workplace', timestamp: previous.timestamp + 1, assistantId: 'other' }],
+      'organization',
+      t
+    );
+    if ('error' in next) throw new Error(next.error);
+    expect(next.conversation).toMatchObject({ ...runtime, messages: [] });
+    expect(next.conversation.backendConversationId).toBeUndefined();
+  });
+
   it('creates then reuses project head thread and uses project workspace', () => {
     const r1 = resolveOrgChatTarget(
       { type: 'project_head', id: 'proj-1' },

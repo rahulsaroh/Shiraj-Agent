@@ -18,5 +18,142 @@
   "todaySpend": "Today's Total Spend",
   "todayTooltip": "Today's total spend for this team",
   "todayTooltipUnknown": "Today's estimated spend for this team (*includes unknown CLI agent calls)",
-  "totalRunsRecorded": "Total Runs Tracked"
+  "totalRunsRecorded": "Total Runs Tracked",
+  "sendBoxEstimator": {
+    "title": "Session Token & Cost Estimate",
+    "defaultModel": "Default",
+    "sessionCost": "Estimated session cost",
+    "draftTokens": "Draft input",
+    "ratesPerM": "Rates / 1M tok"
+  },
+  "sessionBadge": {
+    "prefix": "Session",
+    "tooltipWithUsage": "Estimated cost for this chat session ({{tokens}} tokens · {{turns}} turns). Click for details.",
+    "tooltipEmpty": "Estimated API cost for this chat session. Starts at 0 and updates as you chat."
+  },
+  "settings": {
+    "navLabel": "Usage & Costs",
+    "title": "API Usage & Costs",
+    "subtitle": "Model-aware token usage and estimated API costs across all chat sessions.",
+    "editPrices": "Edit Model Prices",
+    "clearHistory": "Clear History",
+    "clearConfirmTitle": "Clear usage & cost history?",
+    "clearConfirmContent": "This will remove all recorded session token and cost entries. Model pricing rates are kept.",
+    "clearSuccess": "Usage history cleared",
+    "totalSpend": "Total Estimated Cost",
+    "callsRecorded": "{{count}} turns recorded",
+    "sessionsCount": "{{count}} sessions tracked",
+    "totalTokens": "Total Tokens",
+    "cacheAndThinking": "Cache & Thinking",
+    "tabByModel": "By Model",
+    "tabBySession": "By Session",
+    "colModel": "Model",
+    "colCalls": "Turns",
+    "colEstimatedCost": "Estimated Cost",
+    "colSession": "Session",
+    "colStarted": "Started",
+    "colTokens": "Tokens",
+    "noModelData": "No model usage recorded yet. Start chatting to see token & cost estimates.",
+    "noSessionData": "No sessions recorded yet.",
+    "priceModalTitle": "Model Price Table (USD per 1M tokens)",
+    "priceModalDesc": "Customize inputPricePerM, outputPricePerM, cacheReadPricePerM, cacheWritePricePerM, and thoughtPricePerM.",
+    "resetDefaults": "Reset Defaults"
+  },
+  "quota": {
+    "providerUnavailable": "Cota do provedor indisponível.",
+    "fiveHour": "5h Window",
+    "daily": "Daily",
+    "weekly": "Weekly (7d)",
+    "monthly": "Monthly",
+    "remainingTitle": "Quota Remaining",
+    "configure": "Set limits",
+    "left": "left",
+    "used": "used",
+    "cardTitle": "Quota Limits & Remaining (USD)",
+    "noLimitPlaceholder": "No limit"
+  },
+  "dashboard": {
+    "chats": "Conversas",
+    "unassigned": "Sem atribuição",
+    "days": "Últimos {{count}} dias",
+    "all": "Todo o período",
+    "trend": "Gasto diário",
+    "share": "Participação",
+    "missing": "{{count}} registros sem preço foram excluídos.",
+    "month": "Este mês",
+    "budget": "Orçamento",
+    "edit": "Definir orçamento"
+  },
+  "optimization": {
+    "tabLabel": "Token Optimization",
+    "settingsTitle": "Centralized Token Optimization",
+    "settingsSubtitle": "Applies across both Workplace and Organization. Prioritizes reducing tool output before it enters model context, followed by native automatic compaction.",
+    "enableLabel": "Enable token optimization",
+    "enableDesc": "Master switch for pre-context output limits, RTK filtering, deduplication, microcompact, and auto-compaction.",
+    "keepRecentLabel": "Keep recent tool results",
+    "keepRecentDesc": "Number of most recent tool results preserved intact when microcompacting older history.",
+    "autoCompactThresholdLabel": "Automatic compaction threshold",
+    "autoCompactThresholdDesc": "Trigger native CLI /compact (or summary fallback) after a turn finishes at or above this context %.",
+    "cacheWarning": "Compacting below 70% (currently {{threshold}}%, measured cache hit rate {{cacheRate}}%) can disrupt prompt caching and increase uncached input tokens. Compare actual cached tokens before lowering further.",
+    "protectErrorsLabel": "Protect recent errors and important results",
+    "protectErrorsDesc": "Keep error outputs, stack traces, test failures, and write/approval confirmations intact during limiting and pruning.",
+    "showNotificationsLabel": "Show optimization notifications",
+    "showNotificationsDesc": "Display a brief notice when automatic compaction runs.",
+    "resetSuccess": "Token optimization settings reset to defaults",
+    "rtkInstalled": "Installed ({{version}})",
+    "rtkNotInstalled": "Not installed",
+    "recheckRtk": "Recheck",
+    "autoCompactTriggered": "Context reached {{percent}}% — triggered {{mode}} to optimize token usage.",
+    "modeNative": "native /compact",
+    "modeSummary": "summary compaction",
+    "measurementDisclaimer": "Actual provider-billed usage (input, cached tokens, and cost) is shown separately from estimated pre-context savings. Monitor actual cached tokens before claiming net savings, as aggressive compaction can reduce prompt cache hits.",
+    "actualUsageTitle": "Actual Measured Usage",
+    "actualBadge": "Measured",
+    "actualInputTokens": "Actual Input Tokens",
+    "actualCachedTokens": "Actual Cached Tokens",
+    "cacheHitRate": "Cache hit rate: {{percent}}%",
+    "actualTrackedCost": "Tracked Cost",
+    "estimatedSavingsTitle": "Estimated Optimization Savings",
+    "estimatedBadge": "Estimated",
+    "clearLog": "Clear Log",
+    "totalEstimatedSaved": "Total Estimated Saved",
+    "workplaceSavings": "Workplace (Est.)",
+    "organizationSavings": "Organization (Est.)",
+    "eventsCount": "{{count}} event(s)",
+    "colStrategy": "Strategy",
+    "colEvents": "Events",
+    "colCharsReduced": "Chars Reduced",
+    "colEstimatedSaved": "Est. Tokens Saved",
+    "recentEventsTitle": "Recent Optimization Activity",
+    "colScope": "Scope",
+    "colDetail": "Detail",
+    "scopeWorkplace": "Workplace",
+    "scopeOrganization": "Organization",
+    "features": {
+      "smartLimits": {
+        "title": "Smart tool output limits",
+        "desc": "Cap oversized command and file outputs with head/tail preservation before they enter context."
+      },
+      "rtk": {
+        "title": "RTK integration",
+        "desc": "Route supported terminal commands through Rust Token Killer (rtk) to strip verbose CLI output."
+      },
+      "duplicateDetection": {
+        "title": "Duplicate result detection",
+        "desc": "Avoid repeatedly sending identical tool outputs and unchanged org context blocks in the same session."
+      },
+      "microcompact": {
+        "title": "Microcompact",
+        "desc": "Clear outdated tool results older than the configured recent window where supported."
+      },
+      "autoCompact": {
+        "title": "Automatic compaction",
+        "desc": "Trigger native CLI /compact when context occupancy crosses the configured threshold."
+      },
+      "contextDedup": {
+        "title": "Context block deduplication",
+        "desc": "Skip resending unchanged Organization directory and session context blocks on warm turns."
+      }
+    }
+  }
 }
