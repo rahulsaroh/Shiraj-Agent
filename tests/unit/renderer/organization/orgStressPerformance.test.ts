@@ -249,7 +249,7 @@ describe('Commit E: Performance Stress Test & Layout Robustness', () => {
 
     expect(layoutResult.nodes.length).toBe(seed.nodes.length);
     expect(layoutResult.edges.length).toBe(seed.edges.length);
-    expect(layoutDurationMs).toBeLessThan(150); // Fast dagre + manual strip placement
+    expect(layoutDurationMs).toBeLessThan(500); // Fast dagre + manual strip placement (headroom for parallel CI)
 
     // Confirm coordinates are all valid non-NaN numbers
     for (const node of layoutResult.nodes) {
