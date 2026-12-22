@@ -209,7 +209,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
 
     renderSider();
 
-    expect(screen.getByLabelText(`Open chat with ${name}`).querySelector('[data-department-icon]')).toHaveAttribute(
+    expect(screen.getByLabelText(`Open overview for ${name}`).querySelector('[data-department-icon]')).toHaveAttribute(
       'data-department-icon',
       icon
     );
@@ -226,7 +226,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
 
     renderSider();
 
-    const card = screen.getByLabelText('Open chat with Engineering').closest(`.${siderStyles.deptCard}`);
+    const card = screen.getByLabelText('Open overview for Engineering').closest(`.${siderStyles.deptCard}`);
     expect(card?.classList.contains(siderStyles.deptCardWorking)).toBe(activity.working);
   });
 
@@ -242,7 +242,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
     renderSider();
 
     expect(screen.getByRole('button', { name: 'Active 0' })).toHaveTextContent('Active 0');
-    expect(screen.queryByLabelText('Open chat with Engineering')).toBeNull();
+    expect(screen.queryByLabelText('Open overview for Engineering')).toBeNull();
   });
 
   it.each([
@@ -275,14 +275,15 @@ describe('OrganizationSiderContent openChat wiring', () => {
     renderSider();
 
     expect(screen.getByRole('button', { name: 'Active 1' })).toHaveTextContent('Active 1');
-    expect(screen.getByLabelText('Open chat with Engineering')).toBeInTheDocument();
+    expect(screen.getByLabelText('Open overview for Engineering')).toBeInTheDocument();
     expect(screen.getByText('Department sync')).toBeInTheDocument();
   });
 
-  it('opens the department head chat from the department row', () => {
+  it('opens the department overview from the department row', () => {
     renderSider();
-    fireEvent.click(screen.getByLabelText('Open chat with Engineering'));
-    expect(openChatMock).toHaveBeenCalledWith({ type: 'department_head', id: 'dept-1' });
+    fireEvent.click(screen.getByLabelText('Open overview for Engineering'));
+    expect(storeState.setSelectedDepartment).toHaveBeenCalledWith('dept-1');
+    expect(storeState.setOrgViewMode).toHaveBeenCalledWith('home');
   });
 
   it('opens the department merge form from a visible duplicate warning', () => {
@@ -338,7 +339,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
     fireEvent.click(screen.getByLabelText('Expand: Core Team'));
 
     fireEvent.click(screen.getByRole('button', { name: 'team.organization.collapseAll' }));
-    expect(screen.getByLabelText('Open chat with Engineering')).toBeVisible();
+    expect(screen.getByLabelText('Open overview for Engineering')).toBeVisible();
     expect(screen.queryByLabelText('Collapse: Core Team')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('Expand', { selector: 'span[aria-expanded]' }));
@@ -362,10 +363,11 @@ describe('OrganizationSiderContent openChat wiring', () => {
     expect(screen.getByText('CEO chat 3')).toBeVisible();
   });
 
-  it('opens or starts a new department head chat from the department header and menu', () => {
+  it('opens overview from the department header and starts department head chat from the menu', () => {
     renderSider();
-    fireEvent.click(screen.getByLabelText('Open chat with Engineering'));
-    expect(openChatMock).toHaveBeenCalledWith({ type: 'department_head', id: 'dept-1' });
+    fireEvent.click(screen.getByLabelText('Open overview for Engineering'));
+    expect(storeState.setSelectedDepartment).toHaveBeenCalledWith('dept-1');
+    expect(storeState.setOrgViewMode).toHaveBeenCalledWith('home');
 
     openChatMock.mockClear();
     fireEvent.click(screen.getByLabelText('More actions'));

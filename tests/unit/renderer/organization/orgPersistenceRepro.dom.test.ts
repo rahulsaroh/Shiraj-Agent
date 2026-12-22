@@ -5,7 +5,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { OrgDepartmentNode, OrgProject, OrgConversation } from '@/types/organization';
 
 let mockSqliteData: Record<string, string> = {};
@@ -29,12 +29,34 @@ vi.mock('@/common', () => ({
       }),
       getMasterRoot: vi.fn(async () => '/master/root'),
       assertWithinScope: vi.fn(async (target: string) => ({ allowed: true, resolved: target })),
+      grantWorkspaceFolder: vi.fn(async (target: string) => ({ valid: true, resolvedPath: target })),
       getMembers: vi.fn(async () => []),
       saveMembers: vi.fn(async () => true),
     },
     team: {
       create: {
         invoke: vi.fn(async () => ({ id: 'backend-team-1' })),
+      },
+      get: {
+        invoke: vi.fn(async () => null),
+      },
+    },
+    assistants: {
+      list: {
+        invoke: vi.fn(async () => [
+          {
+            id: 'ast-aionrs',
+            name: 'Aion CLI',
+            enabled: true,
+            team_selectable: true,
+            agent: { type: 'aionrs', source: 'builtin' },
+          },
+        ]),
+      },
+    },
+    mode: {
+      listProviders: {
+        invoke: vi.fn(async () => []),
       },
     },
   },
@@ -120,7 +142,7 @@ describe('Org Persistence Repro & Settings Round-Trip', () => {
 
     expect(hook1.result.current.hierarchy.departments.some((d) => d.id === 'dept-eng')).toBe(true);
     expect(hook1.result.current.projects.some((p) => p.id === 'proj-alpha')).toBe(true);
-    expect(hook1.result.current.conversations.length).toBeGreaterThan(0);
+    await waitFor(() => expect(hook1.result.current.conversations.length).toBeGreaterThan(0));
 
     const savedConvCount = hook1.result.current.conversations.length;
     const initialProjectTeamIds = hook1.result.current.projects.find((p) => p.id === 'proj-alpha')?.teamIds;
@@ -196,7 +218,7 @@ describe('Org Persistence Repro & Settings Round-Trip', () => {
     });
 
     expect(hook.result.current.projects.some((p) => p.id === 'proj-beta')).toBe(true);
-    expect(hook.result.current.conversations.length).toBeGreaterThan(0);
+    await waitFor(() => expect(hook.result.current.conversations.length).toBeGreaterThan(0));
 
     // Switch to workplace
     act(() => {
@@ -221,6 +243,6 @@ describe('Org Persistence Repro & Settings Round-Trip', () => {
     expect(hook.result.current.activeScope).toBe('organization');
     expect(hook.result.current.hierarchy.departments.some((d) => d.id === 'dept-design')).toBe(true);
     expect(hook.result.current.projects.some((p) => p.id === 'proj-beta')).toBe(true);
-    expect(hook.result.current.conversations.length).toBeGreaterThan(0);
+    await waitFor(() => expect(hook.result.current.conversations.length).toBeGreaterThan(0));
   });
 });

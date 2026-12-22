@@ -188,7 +188,7 @@ describe('Auto-approve permissions & Queue in OrgChatView', () => {
 
       const titlebar = container.querySelector<HTMLElement>('#app-titlebar-org-chat')!;
       expect(within(titlebar).getAllByText('CEO')).toHaveLength(2);
-      const modelControls = screen.getByTestId('org-model-selector').parentElement!;
+      const modelControls = screen.getByTestId('org-model-selector').parentElement!.parentElement!;
       expect(
         within(modelControls).getByRole('button', { name: 'Auto-approve agent tool permissions' })
       ).toBeInTheDocument();

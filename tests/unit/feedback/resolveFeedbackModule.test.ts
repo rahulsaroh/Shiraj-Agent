@@ -25,6 +25,7 @@ describe('resolveFeedbackModule', () => {
     ['/runs', 'agent-team'],
     ['/pipeline/run-1', 'agent-team'],
     ['/today', 'agent-team'],
+    ['/jarvis', 'agent-team'],
     ['/costs', 'system-settings'],
     ['/scheduled', 'scheduled-task'],
     ['/scheduled/job-42', 'scheduled-task'],

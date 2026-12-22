@@ -284,8 +284,18 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
     });
   });
 
-  it('creates new project chat with project custom model when openChat createNew is called', async () => {
+  it('creates new project backend team chat when openChat createNew is called', async () => {
     const { useOrgStore } = await import('@/renderer/pages/organization/store/useOrgStore');
+    const { ipcBridge } = await import('@/common');
+    vi.mocked(ipcBridge.assistants.list.invoke).mockResolvedValueOnce([
+      {
+        id: 'ast-aionrs',
+        name: 'Aion CLI',
+        enabled: true,
+        team_selectable: true,
+        agent: { type: 'aionrs', source: 'builtin' },
+      } as any,
+    ]);
     const { result } = renderHook(() => useOrgStore());
 
     let res: { ok: boolean; error?: string } = { ok: false };
@@ -294,16 +304,17 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
     });
 
     expect(res.ok).toBe(true);
-    expect(result.current.selectedConversationId).toBeTruthy();
+    await waitFor(() => expect(result.current.selectedConversationId).toBeTruthy());
 
     const createdConv = result.current.conversations.find((c) => c.id === result.current.selectedConversationId);
     expect(createdConv).toBeDefined();
     expect(createdConv?.projectId).toBe('proj-1');
-    expect(createdConv?.targetAgentModel).toEqual({
-      providerId: 'custom-provider',
-      modelId: 'custom-llama-3',
-      modelName: 'Custom Llama 3',
-    });
+    expect(createdConv?.backendTeamId).toBe('backend-team-1');
+    expect(ipcBridge.team.create.invoke).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agents: [expect.objectContaining({ role: 'leader', model: 'custom-llama-3' })],
+      })
+    );
   });
 
   it('createProjectBackendTeam respects preferredModel and preferredAssistantId', async () => {

@@ -128,9 +128,11 @@ export const SendBoxTokenEstimator: React.FC<SendBoxTokenEstimatorProps> = ({
     [resolvedModel, activeUsage, priceTable]
   );
   const sessionCost =
-    ledgerSpend && ledgerSpend.entryCount > 0
-      ? { amount: ledgerSpend.totalSpend, currency: 'USD', estimated: true }
-      : estimatedSessionCost;
+    estimatedSessionCost && !estimatedSessionCost.estimated
+      ? estimatedSessionCost
+      : ledgerSpend && ledgerSpend.entryCount > 0
+        ? { amount: ledgerSpend.totalSpend, currency: 'USD', estimated: true }
+        : estimatedSessionCost;
 
   const draftTokens = useMemo(() => estimateTokenCount(draftText), [draftText]);
   const draftCost = useMemo(

@@ -25,6 +25,7 @@ const ROUTE_MODULE_MAP: ReadonlyArray<readonly [prefix: string, tag: FeedbackMod
   ['/work-projects', 'workspace-preview'],
   ['/runs', 'agent-team'],
   ['/today', 'agent-team'],
+  ['/jarvis', 'agent-team'],
   ['/costs', 'system-settings'],
   ['/automation', 'scheduled-task'],
   ['/scheduled', 'scheduled-task'],

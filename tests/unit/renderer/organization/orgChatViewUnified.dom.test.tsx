@@ -444,11 +444,13 @@ describe('OrgChatView unified agent turn', () => {
     storeState.projects = [{ ...makeProject(), name: 'Lead', memberIds: ['agent-lead', 'agent-specialist'] }];
     storeState.members = [makeAgent('agent-specialist', 'Architect', 'specialist')];
     const setAutoApprovePermissions = vi.fn();
+    const openProjectTeamChat = vi.fn(async () => 'backend-team-1');
     storeState.setAutoApprovePermissions = setAutoApprovePermissions;
+    storeState.openProjectTeamChat = openProjectTeamChat;
     renderView();
 
     expect(screen.getByRole('heading', { name: 'Lead' })).toBeInTheDocument();
-    expect(screen.getByText('Lead')).toBe(screen.getByRole('heading', { name: 'Lead' }));
+    expect(screen.getByRole('heading', { name: 'Lead' })).toHaveTextContent('Lead');
     expect(screen.getByRole('button', { name: 'History' })).toBeInTheDocument();
     expect(screen.queryByText(/All Teammates/)).not.toBeInTheDocument();
     expect(screen.queryByText('Parallel')).not.toBeInTheDocument();
@@ -459,10 +461,7 @@ describe('OrgChatView unified agent turn', () => {
     expect(setAutoApprovePermissions).toHaveBeenCalledWith('read_only');
 
     fireEvent.click(screen.getByRole('button', { name: 'New Project Chat' }));
-    expect(storeState.addOrgConversation).toHaveBeenCalledWith(
-      expect.objectContaining({ id: expect.stringMatching(/^conv-proj-proj-1-/), projectId: 'proj-1', messages: [] })
-    );
-    expect(storeState.setSelectedConversationId).toHaveBeenCalledWith(expect.stringMatching(/^conv-proj-proj-1-/));
+    expect(openProjectTeamChat).toHaveBeenCalledWith('proj-1', true, undefined, undefined);
   });
 
   it('opens the real CLI menu and clears a pinned assistant when choosing Agent default', async () => {
