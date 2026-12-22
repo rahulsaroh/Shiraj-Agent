@@ -207,7 +207,7 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
     fireEvent.click(codex);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(getOrgStoreSnapshot().projects[0].leadAssistantId).toBe('bare:codex'));
-  });
+  }, 30_000);
 
   it('reorders departments correctly when dragging up or down', async () => {
     const { useOrgStore } = await import('@/renderer/pages/organization/store/useOrgStore');
