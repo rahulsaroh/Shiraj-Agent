@@ -19,7 +19,7 @@ import type { OrgProject } from '@/types/organization';
 vi.mock('@/renderer/pages/organization/utils/orgPathUtils', () => ({
   authorizeOrgWorkspaceFolder: vi.fn().mockResolvedValue({
     valid: true,
-    resolvedPath: 'C:\\Organization\\App Development\\CurrentlyWorking\\Gym Mentor',
+    resolvedPath: 'C:\\Projects\\Gym Mentor',
   }),
 }));
 
@@ -168,7 +168,7 @@ describe('Antigravity CLI runtime catalog & parallel team overrides', () => {
 
     const teamId = await createProjectBackendTeam({
       name: 'Gym Mentor',
-      workspacePath: 'C:\\Organization\\App Development\\CurrentlyWorking\\Gym Mentor',
+      workspacePath: 'C:\\Projects\\Gym Mentor',
       preferredAssistantId: 'bare:antigravity',
       preferredBackend: 'antigravity',
       explicitModel: 'gemini-neon-low',
@@ -196,7 +196,7 @@ describe('Antigravity CLI runtime catalog & parallel team overrides', () => {
       id: 'team-agy-1',
       name: 'Gym Mentor',
       user_id: 'user-1',
-      workspace: 'C:\\Organization\\App Development\\CurrentlyWorking\\Gym Mentor',
+      workspace: 'C:\\Projects\\Gym Mentor',
       workspace_mode: 'shared',
       assistants: [
         {

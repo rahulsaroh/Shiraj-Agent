@@ -13,7 +13,7 @@ import WorkspaceFolderSelect from '@renderer/components/workspace/WorkspaceFolde
 import type { OrgAgentMember } from '@/types/organization';
 
 describe('Project folder display', () => {
-  const path = 'G:\\My Drive\\Life\\Video Recording';
+  const path = 'D:\\Workspace\\Media\\Video Recording';
   const props = {
     value: path,
     onChange: () => {},

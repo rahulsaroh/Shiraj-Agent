@@ -34,9 +34,9 @@ test.describe('Jarvis Autonomous Mode', () => {
     await input.press('Enter');
     await expect(page).toHaveURL(/#\/jarvis/);
 
-    await input.fill('set workspace to C:\\Organization\\App Development\\AIonUI');
+    await input.fill('set workspace to C:\\Projects\\DemoWorkspace');
     await input.press('Enter');
-    await expect(controller).toContainText('Workspace set to C:\\Organization\\App Development\\AIonUI.');
+    await expect(controller).toContainText('Workspace set to C:\\Projects\\DemoWorkspace.');
 
     await input.fill('list models');
     await input.press('Enter');
