@@ -71,9 +71,7 @@ function getApiKey(): string | undefined {
 
 function resolveSafeWorkspacePath(inputPath: string, workspaceDir: string): string {
   const resolvedRoot = path.resolve(workspaceDir);
-  const resolvedTarget = path.isAbsolute(inputPath)
-    ? path.resolve(inputPath)
-    : path.resolve(resolvedRoot, inputPath);
+  const resolvedTarget = path.isAbsolute(inputPath) ? path.resolve(inputPath) : path.resolve(resolvedRoot, inputPath);
   const relative = path.relative(resolvedRoot, resolvedTarget);
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
     throw new Error(`Path "${inputPath}" escapes the workspace directory.`);
@@ -101,15 +99,11 @@ async function main() {
       model: z
         .string()
         .optional()
-        .describe(
-          `Optional Gemini image model override (defaults to GEMINI_IMAGE_MODEL env or "${DEFAULT_MODEL}").`
-        ),
+        .describe(`Optional Gemini image model override (defaults to GEMINI_IMAGE_MODEL env or "${DEFAULT_MODEL}").`),
       image_paths: z
         .array(z.string())
         .optional()
-        .describe(
-          'Optional list of reference or source image paths inside the workspace to edit or guide generation.'
-        ),
+        .describe('Optional list of reference or source image paths inside the workspace to edit or guide generation.'),
       output_filename: z
         .string()
         .optional()

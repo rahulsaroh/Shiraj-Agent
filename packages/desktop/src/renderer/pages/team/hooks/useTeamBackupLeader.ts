@@ -90,12 +90,9 @@ export function useTeamBackupLeader(teamId: string) {
     [teamId]
   );
 
-  const reloadBackupLeader = useCallback(
-    (nextTeamId: string) => {
-      setBackupLeaderState(readBackupLeader(nextTeamId));
-    },
-    []
-  );
+  const reloadBackupLeader = useCallback((nextTeamId: string) => {
+    setBackupLeaderState(readBackupLeader(nextTeamId));
+  }, []);
 
   return {
     backupLeader,

@@ -3615,7 +3615,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 return (
                   <div
                     key={msg.id}
-                    className={classNames('flex w-full', isUser ? 'max-w-800px ml-auto flex-row-reverse' : 'max-w-[75%] mr-auto')}
+                    className={classNames(
+                      'flex w-full',
+                      isUser ? 'max-w-800px ml-auto flex-row-reverse' : 'max-w-[75%] mr-auto'
+                    )}
                   >
                     {/* Bubble */}
                     <div

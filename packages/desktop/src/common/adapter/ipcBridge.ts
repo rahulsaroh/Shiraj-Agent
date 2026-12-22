@@ -678,7 +678,10 @@ export interface IRendererLogEntry {
 // ---------------------------------------------------------------------------
 
 export const application = {
-  antigravityQuota:bridge.buildProvider<Array<{family:string;windowMinutes:number;remainingPercent:number}>,void>('application.antigravity-quota'),
+  antigravityQuota: bridge.buildProvider<
+    Array<{ family: string; windowMinutes: number; remainingPercent: number }>,
+    void
+  >('application.antigravity-quota'),
   restart: bridge.buildProvider<IAppRestartResult, void>('restart-app'),
   openDevTools: bridge.buildProvider<boolean, void>('open-dev-tools'),
   isDevToolsOpened: bridge.buildProvider<boolean, void>('is-dev-tools-opened'),

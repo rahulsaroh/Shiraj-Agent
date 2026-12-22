@@ -109,7 +109,9 @@ export const TeamLeaderControl: React.FC<Props> = ({ team, backupLeader, onSetBa
           key='switch-to-backup'
           onClick={() => {
             void onSwitchLeader(backupLeader).catch((error: unknown) => {
-              Message.error(`Failed to switch to backup leader: ${error instanceof Error ? error.message : String(error)}`);
+              Message.error(
+                `Failed to switch to backup leader: ${error instanceof Error ? error.message : String(error)}`
+              );
             });
           }}
         >
@@ -143,7 +145,12 @@ export const TeamLeaderControl: React.FC<Props> = ({ team, backupLeader, onSetBa
               : 'Switch team leader or configure a backup leader for quota failover'
           }
         >
-          <Button size='small' type='secondary' icon={<Crown size={13} theme='outline' />} aria-label='Team leader options'>
+          <Button
+            size='small'
+            type='secondary'
+            icon={<Crown size={13} theme='outline' />}
+            aria-label='Team leader options'
+          >
             {backupLeader ? (
               <Tag size='small' color='arcoblue' className='!m-0 !px-4px !text-[11px]'>
                 Backup

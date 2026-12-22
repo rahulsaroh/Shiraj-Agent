@@ -686,9 +686,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
       if (event.status !== 'failed' || !isQuotaExhaustedError(event.error)) return;
       if (failoverInProgressRef.current) return;
       failoverInProgressRef.current = true;
-      Message.warning(
-        `Primary leader hit quota limit. Failing over to backup leader ${backupLeader.label}...`
-      );
+      Message.warning(`Primary leader hit quota limit. Failing over to backup leader ${backupLeader.label}...`);
       void handleSwitchLeader(backupLeader, { failoverFromError: event.error }).catch((err: unknown) => {
         failoverInProgressRef.current = false;
         Message.error(`Automatic leader failover failed: ${err instanceof Error ? err.message : String(err)}`);

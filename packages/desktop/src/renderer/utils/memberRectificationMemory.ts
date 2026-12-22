@@ -134,11 +134,7 @@ async function syncRulesToHandbook(memberKey: string, newRules: string[]): Promi
  * Remove a single remembered rule (case-insensitive trimmed match) for a member.
  * Returns true if at least one matching entry was removed.
  */
-export function removeMemberRectification(params: {
-  memberKey?: string;
-  memberName?: string;
-  rule: string;
-}): boolean {
+export function removeMemberRectification(params: { memberKey?: string; memberName?: string; rule: string }): boolean {
   const { memberKey, memberName, rule } = params;
   const target = rule.trim().toLowerCase();
   if (!target) return false;
