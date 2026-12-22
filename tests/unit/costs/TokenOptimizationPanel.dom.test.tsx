@@ -86,8 +86,8 @@ describe('TokenOptimizationPanel', () => {
     expect(await screen.findByTestId('rtk-status-tag')).toHaveTextContent('Installed (rtk 0.48.0)');
   });
 
-  it('shows prompt-cache warning when auto-compaction threshold is configured aggressively low', async () => {
-    setTokenOptimizationSettings({ autoCompactThreshold: 55 });
+  it('shows prompt-cache warning when auto-compaction is enabled with an aggressively low threshold', async () => {
+    setTokenOptimizationSettings({ autoCompactEnabled: true, autoCompactThreshold: 55 });
     await renderPanel();
     expect(screen.getByTestId('token-opt-cache-warning')).toBeTruthy();
   });

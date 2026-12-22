@@ -35,6 +35,7 @@ type WorkspaceFolderSelectProps = {
   placeholder: string;
   recentLabel: string;
   chooseDifferentLabel: string;
+  showFullPath?: boolean;
   recentStorageKey?: string;
   triggerTestId?: string;
   menuTestId?: string;
@@ -48,6 +49,7 @@ const WorkspaceFolderSelect: React.FC<WorkspaceFolderSelectProps> = ({
   placeholder,
   recentLabel,
   chooseDifferentLabel,
+  showFullPath = false,
   recentStorageKey = DEFAULT_RECENT_WS_KEY,
   triggerTestId,
   menuTestId,
@@ -157,8 +159,11 @@ const WorkspaceFolderSelect: React.FC<WorkspaceFolderSelectProps> = ({
           style={{ transform: 'translateY(3px)' }}
         />
         {value ? (
-          <span className='min-w-0 flex-1 truncate text-sm leading-20px text-t-primary' title={value}>
-            {folderName}
+          <span
+            className={`min-w-0 flex-1 text-sm leading-20px text-t-primary ${showFullPath ? 'whitespace-normal [overflow-wrap:anywhere]' : 'truncate'}`}
+            title={value}
+          >
+            {showFullPath ? value : folderName}
           </span>
         ) : (
           <span className='min-w-0 flex-1 truncate text-sm leading-20px text-t-secondary'>{placeholder}</span>

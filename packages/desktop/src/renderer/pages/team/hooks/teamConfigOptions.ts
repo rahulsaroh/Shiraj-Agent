@@ -7,6 +7,11 @@ import type {
 
 // Only a newly provisioned team has a launch action. Reopening history must
 // never overwrite a later model switch made in the chat itself.
+const launching = new Map<string, Promise<void>>();
+/** A session-ready event can arrive before its model checks complete. */
+export function hasLaunchModels(teamId: string): boolean {
+  return launching.has(teamId) || launchActions.has(teamId);
+}
 const launchActions = new Map<string, () => Promise<void>>();
 
 /** Register the model checks to run once the new team's member runtimes exist. */
@@ -17,9 +22,13 @@ export function onTeamModelsReady(teamId: string, apply: () => Promise<void>): v
 /** Consume a pending launch once, even when multiple panes ensure the same team. */
 export async function applyLaunchModels(teamId: string): Promise<void> {
   const apply = launchActions.get(teamId);
-  if (!apply) return;
+  if (!apply) return launching.get(teamId);
   launchActions.delete(teamId);
-  await apply();
+  const promise = Promise.resolve()
+    .then(apply)
+    .finally(() => launching.delete(teamId));
+  launching.set(teamId, promise);
+  await promise;
 }
 
 type TeamConfigOptionsLoad = (conversation_id: string) => Promise<AcpConfigOptionDto[] | null>;

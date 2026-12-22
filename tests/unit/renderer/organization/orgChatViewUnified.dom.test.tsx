@@ -22,6 +22,13 @@ import type {
   OrgTeamNode,
 } from '@/types/organization';
 
+const { readTurnMock, onOrgEventMock } = vi.hoisted(() => ({
+  readTurnMock: vi.fn(),
+  onOrgEventMock: vi.fn(
+    (_listener: (event: { type: string; payload: Record<string, unknown>; seq?: number }) => void) => () => {}
+  ),
+}));
+
 const { runAgentTurnMock, useRuntimeViewMock, onResponseStreamMock } = vi.hoisted(() => ({
   runAgentTurnMock: vi.fn(),
   useRuntimeViewMock: vi.fn(),
@@ -114,7 +121,8 @@ vi.mock('@/common', () => ({
     org: {
       saveData: vi.fn(async () => undefined),
       loadData: vi.fn(async () => null),
-      onOrgEvent: vi.fn(() => () => {}),
+      onOrgEvent: onOrgEventMock,
+      readTurn: readTurnMock,
       decideDirectivePermission: vi.fn(async () => true),
     },
     conversation: {
@@ -274,6 +282,8 @@ describe('OrgChatView unified agent turn', () => {
     useRuntimeViewMock.mockReset().mockReturnValue({ isProcessing: false });
     projectAssistants.mockReset();
     runAgentTurnMock.mockReset();
+    readTurnMock.mockReset().mockResolvedValue(null);
+    onOrgEventMock.mockClear();
     openFolderWithMock.mockClear();
     runAgentTurnMock.mockImplementation(() => ({
       events: (async function* () {
@@ -294,6 +304,7 @@ describe('OrgChatView unified agent turn', () => {
       setSelectedTeam: vi.fn(),
       setSelectedProject: vi.fn(),
       addOrgConversation: vi.fn(),
+      setConversationWorking: vi.fn(),
       addDepartment: vi.fn(),
       addSubTeam: vi.fn(),
       addOrgProject: vi.fn(),
@@ -306,6 +317,101 @@ describe('OrgChatView unified agent turn', () => {
     };
   });
 
+  it('reconnects by saved run key after reload without a backend conversation or a second send', async () => {
+    const chat = makeCeoConversation([
+      { role: 'user', id: 'question', sender: 'User', timestamp: 1, content: 'check', mainRunKey: 'pending' },
+    ]);
+    storeState.conversations = [chat];
+    storeState.selectedConversationId = chat.id;
+    const frame = (command: string) => ({
+      type: 'tool_call',
+      msg_id: command,
+      conversation_id: 'new',
+      data: { call_id: command, name: 'exec_command', args: { command }, status: 'running' },
+    });
+    readTurnMock
+      .mockResolvedValueOnce({
+        status: 'running',
+        seq: 2,
+        tools: [frame('git status')],
+        thought: 'Inspecting files',
+        content: 'Partial answer',
+      })
+      .mockResolvedValueOnce({
+        status: 'completed',
+        completedAt: 20,
+        summary: 'Recovered answer',
+        conversationId: 'new',
+      });
+    renderView();
+    const emit = (event: Parameters<Parameters<typeof onOrgEventMock>[0]>[0]) => {
+      for (const [listener] of onOrgEventMock.mock.calls) listener(event);
+    };
+    emit({
+      type: 'org.directiveActivity',
+      seq: 2,
+      payload: { runId: 'run-pending', phase: 'responding', text: 'already included' },
+    });
+    emit({
+      type: 'org.directiveActivity',
+      seq: 3,
+      payload: { runId: 'run-pending', phase: 'tool', toolFrame: frame('git branch') },
+    });
+    const activity = await screen.findByRole('region', { name: 'Used tools' });
+    expect(within(activity).getByText('git branch')).toBeVisible();
+    expect(readTurnMock).toHaveBeenCalledWith('run-pending');
+    expect(within(activity).getByText('git status')).toBeVisible();
+    expect(within(activity).getByText(/Inspecting files/)).toBeVisible();
+    expect(activity).not.toContainElement(screen.getByText('Partial answer'));
+    act(() => {
+      emit({
+        type: 'org.directiveActivity',
+        payload: { runId: 'run-other', phase: 'tool', toolFrame: frame('other command') },
+      });
+      emit({
+        type: 'org.directiveActivity',
+        payload: { runId: 'run-pending', phase: 'tool', toolFrame: frame('git diff') },
+      });
+    });
+    expect(within(activity).getByText('git diff')).toBeVisible();
+    expect(screen.queryByText('other command')).toBeNull();
+    await act(async () => {
+      emit({ type: 'org.directiveEnded', payload: { runId: 'run-pending' } });
+    });
+    expect(screen.queryByText('Partial answer')).toBeNull();
+    expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backendConversationId: 'new',
+        messages: [chat.messages[0], expect.objectContaining({ role: 'assistant', content: 'Recovered answer' })],
+      })
+    );
+    expect(runAgentTurnMock).not.toHaveBeenCalled();
+  });
+
+  it('recovers a completed answer when the renderer missed the entire end of the turn', async () => {
+    const chat = makeCeoConversation([
+      { role: 'user', id: 'question', sender: 'User', timestamp: 1, content: 'check', mainRunKey: 'finished' },
+    ]);
+    storeState.conversations = [chat];
+    storeState.selectedConversationId = chat.id;
+    readTurnMock.mockResolvedValueOnce({
+      status: 'completed',
+      completedAt: 20,
+      summary: 'Saved answer',
+      conversationId: 'saved-backend',
+    });
+    renderView();
+    await waitFor(() => expect(storeState.addOrgConversation).toHaveBeenCalledTimes(1));
+    expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backendConversationId: 'saved-backend',
+        messages: [chat.messages[0], expect.objectContaining({ content: 'Saved answer' })],
+      })
+    );
+    expect(runAgentTurnMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Used tools' })).toBeNull();
+  });
+
   it('shows live CEO commands for a backend turn without a local turn', () => {
     storeState.conversations = [{ ...makeCeoConversation(), backendConversationId: 'backend-ceo' }];
     storeState.selectedConversationId = 'conv-ceo-1';
@@ -314,7 +420,7 @@ describe('OrgChatView unified agent turn', () => {
     renderView();
 
     expect(screen.getByText('Thinking...')).toBeInTheDocument();
-    const activity = screen.getByRole('region', { name: 'Reply' });
+    const activity = screen.getByRole('region', { name: 'Used tools' });
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
     const [receiveFrame] = onResponseStreamMock.mock.lastCall as unknown as [(frame: IResponseMessage) => void];
     act(() =>
@@ -593,7 +699,7 @@ describe('OrgChatView unified agent turn', () => {
     renderView();
     try {
       await sendPrompt('Check this project');
-      const activity = await screen.findByRole('region', { name: 'Reply' });
+      const activity = await screen.findByRole('region', { name: 'Used tools' });
       expect(activity).toHaveTextContent(/codex · GPT-Test/i);
       expect(activity).not.toHaveTextContent('Lead Model');
     } finally {
@@ -698,8 +804,8 @@ describe('OrgChatView unified agent turn', () => {
 
     storeState.selectedConversationId = ceo.id;
     renderView();
-    const reply = screen.getByRole('region', { name: 'Reply' });
-    expect(within(reply).getByText('Checking the workspace. Reviewing the files.')).toBeTruthy();
+    const reply = screen.getByRole('region', { name: 'Used tools' });
+    expect(reply.parentElement).not.toContainElement(screen.getByText('Checking the workspace. Reviewing the files.'));
     expect(screen.getByText('Reviewing permissions')).toBeVisible();
 
     await act(async () => {
@@ -707,10 +813,10 @@ describe('OrgChatView unified agent turn', () => {
       stream.close();
     });
     expect(screen.queryByText('Reviewing permissions')).toBeNull();
-    expect(within(screen.getByRole('region', { name: 'Reply' })).getByText('Review complete.')).toBeTruthy();
+    expect(screen.getByText('Review complete.').closest('[role=region]')).toBeNull();
   });
 
-  it('follows streamed output inside the reply and pauses while the reader scrolls up', () => {
+  it('follows streamed activity inside the card and pauses while the reader scrolls up', () => {
     let resize = () => {};
     vi.stubGlobal(
       'ResizeObserver',
@@ -723,8 +829,8 @@ describe('OrgChatView unified agent turn', () => {
       }
     );
     try {
-      render(<OrgMessageContent content={'Line\n\n'.repeat(120)} scrollable streaming />);
-      const reply = screen.getByRole('region', { name: 'Reply' });
+      render(<OrgMessageContent content='Answer' activityText={'Line\n\n'.repeat(120)} streaming />);
+      const reply = screen.getByRole('region', { name: 'Used tools' });
       let height = 800;
       let position = 0;
       Object.defineProperties(reply, {
@@ -822,33 +928,32 @@ describe('OrgChatView unified agent turn', () => {
   });
 
   it('shows live handoff activity without opening tool details', () => {
-    render(<OrgMessageContent content='' activityText='Handing off to Project Lead…' scrollable streaming />);
+    render(<OrgMessageContent content='' activityText='Handing off to Project Lead…' streaming />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Handing off to Project Lead…');
   });
 
   it('keeps the live viewport mounted when tool details are collapsed', () => {
     const { rerender } = render(<OrgMessageContent content='' streaming />);
-    const activity = screen.getByRole('region', { name: 'Reply' });
+    const activity = screen.getByRole('region', { name: 'Used tools' });
     rerender(<OrgMessageContent content={'[Starting agent Root CEO...]\nFirst update.'} streaming />);
     const toggle = within(activity).getByRole('button', { name: 'Used tools' });
     fireEvent.click(toggle);
     rerender(<OrgMessageContent content={'[Starting agent Root CEO...]\nA longer update.\n'.repeat(40)} streaming />);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('region', { name: 'Reply' })).toBe(activity);
+    expect(screen.getByRole('region', { name: 'Used tools' })).toBe(activity);
   });
 
   it('keeps startup notices under Used tools in an existing reply', () => {
     render(
       <OrgMessageContent
-        scrollable
         content={
           '[Starting agent Root CEO (model: hydrogen-low)...] [Warning: Linked assistant "canonical-root-ceo" not found or disabled. Falling back to default selection.]\nActual reply.'
         }
       />
     );
-    const reply = screen.getByRole('region', { name: 'Reply' });
-    expect(within(reply).getByText('Actual reply.')).toBeTruthy();
+    const reply = screen.getByRole('region', { name: 'Used tools' });
+    expect(reply).not.toContainElement(screen.getByText('Actual reply.'));
     expect(within(reply).queryByText(/Falling back/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Used tools' }));
     expect(within(reply).getByText(/Falling back/)).toBeTruthy();

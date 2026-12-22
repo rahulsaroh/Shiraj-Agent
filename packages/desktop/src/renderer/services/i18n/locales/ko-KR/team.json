@@ -1318,6 +1318,26 @@
     "selectReceiverAndMessage": "Select a target team"
   },
   "configModal": {
+    "capacity": {
+      "staged": "다음 실행",
+      "low": "낮음",
+      "medium": "중간",
+      "high": "높음",
+      "lowReason": "일상 점검 및 요약",
+      "mediumReason": "개발 및 조정",
+      "highReason": "복잡하거나 위험한 결정",
+      "title": "로컬 팀 설정",
+      "member": "팀원",
+      "current": "현재",
+      "suggested": "추천",
+      "result": "결과",
+      "unchanged": "변경 없음",
+      "applied": "저장됨",
+      "review": "호환성 또는 범위 확인",
+      "failed": "업데이트 실패",
+      "partial": "기본값 확인",
+      "scope": "대상 팀을 먼저 여세요"
+    },
     "openButtonTooltip": "모든 팀원의 모델 및 권한 구성",
     "title": "{{team}} — 모델 및 권한",
     "pendingChanges": "{{count}}명의 팀원 수정됨",

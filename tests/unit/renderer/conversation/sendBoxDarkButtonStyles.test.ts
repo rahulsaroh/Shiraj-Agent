@@ -66,6 +66,7 @@ describe('SendBox action button styles', () => {
     const rightToolsBody = getExactRuleBody('.sendbox-right-tools');
 
     expect(containerBody).toContain('container-type: inline-size');
+    expect(containerBody).toContain('border-top: 1px solid var(--chatbox-3d-divider)');
     expect(toolbarBody).toContain('flex-wrap: wrap');
     expect(toolsBody).toContain('flex-shrink: 0');
     expect(rightToolsBody).toContain('flex-wrap: wrap');
@@ -73,5 +74,49 @@ describe('SendBox action button styles', () => {
     expect(css).toContain('order: -1');
     expect(tsx).toContain('sendbox-toolbar-container');
     expect(tsx).toContain('sendbox-right-tools');
+  });
+
+  it('applies 3D beveled outer shell, glowing recessed input well, and raised pills across chat surfaces', () => {
+    const themeCss = readFileSync(
+      resolve(__dirname, '../../../../packages/desktop/src/renderer/styles/themes/default-color-scheme.css'),
+      'utf8'
+    );
+    const teamChatCss = readFileSync(
+      resolve(
+        __dirname,
+        '../../../../packages/desktop/src/renderer/pages/organization/components/teamChat/TeamChat.module.css'
+      ),
+      'utf8'
+    );
+    const guidCss = readFileSync(
+      resolve(__dirname, '../../../../packages/desktop/src/renderer/pages/guid/index.module.css'),
+      'utf8'
+    );
+
+    expect(themeCss).toContain('--chatbox-3d-shell-bg:');
+    expect(themeCss).toContain('--chatbox-3d-well-shadow-focus:');
+    expect(themeCss).toContain('--chatbox-3d-cost-border:');
+
+    const panelBody = getRuleBodyContainingSelector('.sendbox-panel:not(.sendbox-panel--dragging)');
+    const wellBody = getRuleBodyContainingSelector('.sendbox-input-well');
+    const costPillBody = getRuleBodyContainingSelector('.sendbox-token-estimator-pill');
+    const modelPillBody = getRuleBodyContainingSelector('.sendbox-right-tools .sendbox-model-btn');
+
+    expect(panelBody).toContain('var(--chatbox-3d-shell-bg)');
+    expect(wellBody).toContain('var(--chatbox-3d-well-border)');
+    expect(costPillBody).toContain('var(--chatbox-3d-cost-border)');
+    expect(modelPillBody).toContain('var(--chatbox-3d-pill-bg)');
+    expect(tsx).toContain('sendbox-input-well');
+    expect(tsx).toContain('sendbox-stop-pill');
+
+    expect(teamChatCss).toContain('var(--chatbox-3d-shell-bg)');
+    expect(teamChatCss).toContain('.inputWell:focus-within');
+    expect(guidCss).toContain('.guidInputWell');
+    expect(guidCss).toContain('var(--chatbox-3d-well-border-focus)');
+  });
+
+  it('preserves drag-and-drop visual fallback by excluding dragging state from 3D shell override', () => {
+    expect(css).toContain('.sendbox-panel:not(.sendbox-panel--dragging)');
+    expect(tsx).toContain('sendbox-panel--dragging');
   });
 });

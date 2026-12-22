@@ -9,6 +9,7 @@ import { Button, Message, Modal, Select, Spin, Tag, Tooltip } from '@arco-design
 import { Brain, Copy, Peoples, Robot, Shield } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
+import { getCapacityTierColor, recommendModelCapacity } from '@/common/team/modelCapacity';
 import {
   ALL_CLIS_SCOPE,
   applyMemberConfigToSameCli,
@@ -280,7 +281,7 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
           </div>
         </div>
       }
-      className='w-[94vw] max-w-[800px]'
+      className='w-[94vw] max-w-[920px]'
     >
       {loading ? (
         <div className='flex items-center justify-center py-48px'>
@@ -406,6 +407,17 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
                 !member.disabled &&
                 (sameCliCountByBackend.get(member.backendKey) ?? 0) > 1 &&
                 Boolean(draft.model || draft.mode);
+              const capacity = recommendModelCapacity({
+                name: member.name,
+                roleLabel: member.roleLabel,
+                isLeader: member.isLeader,
+                availableModels: member.models,
+              });
+              const reason = t(`team.configModal.capacity.${capacity.tier}Reason`);
+              const capacityTooltip =
+                capacity.suggestedModels.length > 0
+                  ? `${reason} ${t('team.configModal.capacity.suggested')} ${capacity.suggestedModels.join(', ')}`
+                  : reason;
 
               return (
                 <div
@@ -433,6 +445,17 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
                       <Tag size='small' bordered>
                         {member.backendLabel}
                       </Tag>
+                      <Tooltip content={capacityTooltip}>
+                        <Tag
+                          size='small'
+                          color={getCapacityTierColor(capacity.tier)}
+                          data-testid={`team-config-capacity-${member.id}`}
+                        >
+                          {t(`team.configModal.capacity.${capacity.tier}`, {
+                            defaultValue: `${capacity.label} capacity`,
+                          })}
+                        </Tag>
+                      </Tooltip>
                       {isDirty && (
                         <Tag size='small' color='orangered'>
                           {t('team.configModal.modified', { defaultValue: 'Modified' })}

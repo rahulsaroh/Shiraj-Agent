@@ -1318,6 +1318,26 @@
     "selectReceiverAndMessage": "Select a target team"
   },
   "configModal": {
+    "capacity": {
+      "staged": "Sonraki başlatma",
+      "low": "Düşük",
+      "medium": "Orta",
+      "high": "Yüksek",
+      "lowReason": "Rutin kontroller ve özetler",
+      "mediumReason": "Mühendislik ve koordinasyon",
+      "highReason": "Karmaşık veya riskli kararlar",
+      "title": "Yerel ekip ayarları",
+      "member": "Üye",
+      "current": "Mevcut",
+      "suggested": "Önerilen",
+      "result": "Sonuç",
+      "unchanged": "Değişmedi",
+      "applied": "Kaydedildi",
+      "review": "Uyumluluğu veya kapsamı kontrol edin",
+      "failed": "Güncelleme başarısız",
+      "partial": "Varsayılanları kontrol edin",
+      "scope": "Önce hedef ekibi açın"
+    },
     "openButtonTooltip": "Configure models & permissions for all teammates",
     "title": "{{team}} — Models & Permissions",
     "pendingChanges": "{{count}} teammate(s) modified",

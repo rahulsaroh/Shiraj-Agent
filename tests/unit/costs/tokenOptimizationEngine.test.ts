@@ -191,9 +191,28 @@ describe('Microcompact', () => {
 });
 
 describe('Automatic compaction policy', () => {
-  it('triggers native /compact once context crosses threshold after turn completes', () => {
+  const enabledAutoCompactSettings = {
+    ...DEFAULT_TOKEN_OPTIMIZATION_SETTINGS,
+    autoCompactEnabled: true,
+  };
+
+  it('is disabled by default so chats never auto-send compaction prompts unless opted in', () => {
+    expect(DEFAULT_TOKEN_OPTIMIZATION_SETTINGS.autoCompactEnabled).toBe(false);
     const decision = evaluateAutoCompaction({
       settings: DEFAULT_TOKEN_OPTIMIZATION_SETTINGS,
+      tokenUsage: { total_tokens: 90_000, context_tokens: 90_000 },
+      contextLimit: 100_000,
+      isBusy: false,
+      hasNativeCompact: false,
+      turnCount: 4,
+    });
+    expect(decision.shouldCompact).toBe(false);
+    expect(decision.reason).toBe('disabled');
+  });
+
+  it('triggers native /compact once context crosses threshold after turn completes when enabled', () => {
+    const decision = evaluateAutoCompaction({
+      settings: enabledAutoCompactSettings,
       tokenUsage: { total_tokens: 80_000, context_tokens: 80_000 },
       contextLimit: 100_000,
       isBusy: false,
@@ -208,7 +227,7 @@ describe('Automatic compaction policy', () => {
   it('refuses to compact mid-turn, below threshold, or during cooldown', () => {
     const now = 1_000_000;
     const busy = evaluateAutoCompaction({
-      settings: DEFAULT_TOKEN_OPTIMIZATION_SETTINGS,
+      settings: enabledAutoCompactSettings,
       tokenUsage: { total_tokens: 90_000, context_tokens: 90_000 },
       contextLimit: 100_000,
       isBusy: true,
@@ -217,7 +236,7 @@ describe('Automatic compaction policy', () => {
       nowMs: now,
     });
     const cooldown = evaluateAutoCompaction({
-      settings: DEFAULT_TOKEN_OPTIMIZATION_SETTINGS,
+      settings: enabledAutoCompactSettings,
       tokenUsage: { total_tokens: 90_000, context_tokens: 90_000 },
       contextLimit: 100_000,
       isBusy: false,
@@ -234,7 +253,7 @@ describe('Automatic compaction policy', () => {
   });
 
   it('defers aggressive low-threshold compaction when prompt cache hit rate is high', () => {
-    const aggressive = { ...DEFAULT_TOKEN_OPTIMIZATION_SETTINGS, autoCompactThreshold: 55 };
+    const aggressive = { ...enabledAutoCompactSettings, autoCompactThreshold: 55 };
     const deferred = evaluateAutoCompaction({
       settings: aggressive,
       tokenUsage: {

@@ -5,7 +5,7 @@
  */
 
 import { AuthType } from '@/common/types/provider/authType';
-import { maskApiKey } from '@/common/utils/protocolDetector';
+import { maskApiKey, parseApiKeys } from '@/common/utils/protocolDetector';
 import { createLogger } from '../utils/logger';
 const logger = createLogger('ApiKeyManager');
 
@@ -26,7 +26,7 @@ export class ApiKeyManager {
     this.authType = authType;
     this.envKey = this.getEnvironmentKey(authType);
     this.keys = this.parseKeys(keysString);
-    this.initializeWithRandomKey();
+    this.initializeWithFirstKey();
   }
 
   private getEnvironmentKey(authType: AuthType): string {
@@ -43,16 +43,11 @@ export class ApiKeyManager {
   }
 
   private parseKeys(keysString: string): string[] {
-    if (!keysString) return [];
-    return keysString
-      .split(/[,\n]/)
-      .map((k) => k.trim())
-      .filter((k) => k.length > 0);
+    return [...new Set(parseApiKeys(keysString))];
   }
 
-  private initializeWithRandomKey(): void {
+  private initializeWithFirstKey(): void {
     if (this.hasMultipleKeys()) {
-      this.currentIndex = Math.floor(Math.random() * this.keys.length);
       this.updateEnvironment();
     }
   }
@@ -78,7 +73,12 @@ export class ApiKeyManager {
     // Blacklist current failed key
     this.blacklistCurrentKey();
 
-    // Find next available (non-blacklisted) key
+    return this.selectAvailableKey();
+  }
+
+  /** Select a recovered key when the current credential is cooling down. */
+  selectAvailableKey(): boolean {
+    if (this.isKeyAvailable(this.currentIndex)) return true;
     const availableIndex = this.findNextAvailableKey();
 
     if (availableIndex !== -1) {

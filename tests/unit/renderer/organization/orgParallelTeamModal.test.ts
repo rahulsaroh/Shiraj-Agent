@@ -92,7 +92,9 @@ describe('Antigravity CLI runtime catalog & parallel team overrides', () => {
         writer: { assistantId: 'other', model: 'different-cli' },
       },
     };
+    const persist = vi.spyOn(ipcBridge.team.updateAgentModel, 'invoke').mockResolvedValue(undefined);
     await applyOrgTeamModels(team, settings);
+    expect(persist).toHaveBeenCalledTimes(2);
     expect(read).toHaveBeenCalledTimes(2);
     expect(change).toHaveBeenCalledExactlyOnceWith({
       team_id: 'active',
@@ -102,6 +104,7 @@ describe('Antigravity CLI runtime catalog & parallel team overrides', () => {
     });
     change.mockResolvedValueOnce({ confirmation: 'observed', config_options: options('medium') });
     await expect(applyOrgTeamModels(team, settings)).rejects.toThrow('team_model_switch_failed');
+    persist.mockRestore();
     read.mockRestore();
     change.mockRestore();
   });
@@ -251,8 +254,11 @@ describe('Antigravity CLI runtime catalog & parallel team overrides', () => {
       confirmation: 'observed',
       config_options: [{ ...option, current_value: 'gemini-neon-low' }],
     });
+    const persist = vi.spyOn(ipcBridge.team.updateAgentModel, 'invoke').mockResolvedValue(undefined);
     await applyLaunchModels(teamId);
     await applyLaunchModels(teamId);
+    expect(persist).toHaveBeenCalled();
+    persist.mockRestore();
     expect(change).toHaveBeenCalledExactlyOnceWith({
       team_id: teamId,
       conversation_id: 'conv-2',

@@ -1318,6 +1318,26 @@
     "selectReceiverAndMessage": "Select a target team"
   },
   "configModal": {
+    "capacity": {
+      "staged": "下次启动",
+      "low": "低需求",
+      "medium": "中需求",
+      "high": "高需求",
+      "lowReason": "常规检查和摘要",
+      "mediumReason": "工程和协调",
+      "highReason": "复杂或高风险决策",
+      "title": "本地团队配置",
+      "member": "成员",
+      "current": "当前",
+      "suggested": "建议",
+      "result": "结果",
+      "unchanged": "未更改",
+      "applied": "已保存",
+      "review": "检查兼容性或范围",
+      "failed": "更新失败",
+      "partial": "检查永久默认值",
+      "scope": "请先打开目标团队"
+    },
     "openButtonTooltip": "统一配置所有成员的模型与权限",
     "title": "{{team}} — 模型与权限",
     "pendingChanges": "已修改 {{count}} 名成员",

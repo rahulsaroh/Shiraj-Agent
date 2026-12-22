@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { execFile } from 'node:child_process';
+import { join } from 'node:path';
+import { parseAgyUsage } from '@/common/team/teamAdmin';
 import type { BrowserWindow } from 'electron';
 import { app, session } from 'electron';
 import { ipcBridge } from '@/common';
@@ -17,6 +20,21 @@ import { getGpuStatus, setGpuUserOverride } from '@process/utils/gpuRecovery';
 import { initApplicationBridgeCore } from './applicationBridgeCore';
 import type { IStartOnBootStatus } from '@/common/adapter/ipcBridge';
 import { restartApplication } from './restartApplication';
+
+let usageCache: { expires: number; pending: Promise<ReturnType<typeof parseAgyUsage>> } | undefined;
+function readAntigravityQuota() {
+  if (usageCache && usageCache.expires > Date.now()) return usageCache.pending;
+  const exe =
+    process.platform === 'win32' ? join(app.getPath('home'), 'AppData', 'Local', 'agy', 'bin', 'agy.exe') : 'agy';
+  const pending = new Promise<ReturnType<typeof parseAgyUsage>>((resolve) => {
+    const child = execFile(exe, ['usage'], { windowsHide: true, timeout: 18000, maxBuffer: 65536 }, (_error, out) =>
+      resolve(parseAgyUsage(out))
+    );
+    child.stdin?.end();
+  });
+  usageCache = { expires: Date.now() + 60000, pending };
+  return pending;
+}
 
 let mainWindowRef: BrowserWindow | null = null;
 
@@ -102,6 +120,7 @@ export function initApplicationBridge(): void {
   // Platform-agnostic handlers: systemInfo, updateSystemInfo, getPath
   initApplicationBridgeCore();
 
+  ipcBridge.application.antigravityQuota?.provider(readAntigravityQuota);
   ipcBridge.application.restart.provider(async () => {
     // Backend subprocess shutdown is handled by backendManager.stop() in the
     // main window's before-quit hook; agent children are killed transitively

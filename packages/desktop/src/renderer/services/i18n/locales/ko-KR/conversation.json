@@ -511,6 +511,11 @@
       "genericError": "음성 입력에 실패했습니다. 다시 시도해 주세요"
     },
     "jarvis": {
+      "mode": "Jarvis",
+      "unsupportedCommand": "부서 또는 프로젝트 열기, 작업 목록 보기, 업데이트 확인을 시도하세요.",
+      "opened": "{{name}}을 여는 중입니다.",
+      "targetNotFound": "{{name}}에 대한 고유한 일치 항목이 없습니다.",
+      "commandPlaceholder": "명령을 말하거나 입력하세요",
       "compute": {
         "label": "음성 합성 연산 방식",
         "cpu": "CPU",
@@ -519,7 +524,8 @@
         "webgpu": "최근 사용: WebGPU",
         "wasm": "최근 사용: CPU(WASM)",
         "fallback": "최근 사용: CPU 대체(WASM)",
-        "system": "최근 사용: 시스템 음성"
+        "system": "최근 사용: 시스템 음성",
+        "edge": "Last used: Edge Neural (Free)"
       },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
@@ -549,7 +555,35 @@
         "thinking": "Thinking",
         "speaking": "Speaking",
         "error": "Error"
-      }
+      },
+      "wakeWord": "Wake Word (“Hey Jarvis”)",
+      "hudTitle": "J.A.R.V.I.S. Online",
+      "hudSubtitle": "Speak or type any request — edit workspace files, run terminal commands, control app settings, or direct Organization teams.",
+      "executionMode": "Execution Mode",
+      "autonomousAgent": "Autonomous Agent",
+      "pickWorkspace": "Workspace",
+      "pickWorkspaceTooltip": "Select a workspace folder for Jarvis to edit files and run commands",
+      "newSession": "New Session",
+      "awaitingApproval": "Awaiting your approval",
+      "stopped": "Stopped.",
+      "approved": "Approved.",
+      "denied": "Denied.",
+      "noPendingApproval": "No pending approval.",
+      "sessionCleared": "Started a fresh Jarvis session.",
+      "modeAgent": "Autonomous Agent mode active.",
+      "modeOrganization": "Organization mode active.",
+      "workspaceSet": "Workspace set to {{path}}.",
+      "neuralLink": "NEURAL LINK",
+      "coreProtocol": "PROTOCOL",
+      "selectTarget": "SELECT",
+      "activeTools": "EXECUTING",
+      "telemetry": "TELEMETRY",
+      "voiceInput": "VOICE INPUT",
+      "subsystems": "SUBSYSTEM MATRIX",
+      "liveReadout": "LIVE OUTPUT FEED",
+      "transcriptLog": "LOG",
+      "transcriptTitle": "J.A.R.V.I.S. Transcript Log",
+      "ttsEngineLabel": "Voice Engine"
     },
     "handy": {
       "title": "Handy Dictate Anywhere",

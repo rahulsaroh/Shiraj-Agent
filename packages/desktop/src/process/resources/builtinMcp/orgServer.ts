@@ -149,10 +149,30 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
         return formatToolResponse(res);
       }
     );
+  }
+  if (['ceo', 'department_head', 'team_lead', 'project_head'].includes(role)) {
+    server.tool(
+      'get_team_capacity',
+      'Lists every teammate across one or all active teams with their name, role, current CLI/backend, current model, and recommended capacity tier (low / medium / high) plus a short cost-saving rationale. Call this FIRST before update_team_config instead of scanning files or guessing teammates.',
+      {
+        teamId: z.string().optional().describe('Backend team ID (omit or set allTeams: true to inspect all teams)'),
+        teamName: z.string().optional().describe('Team name to inspect if teamId is omitted'),
+        allTeams: z.boolean().optional().describe('When true, returns teammates from all active teams'),
+        compact: z.boolean().default(true),
+        cliFilter: z
+          .string()
+          .optional()
+          .describe('Optional filter to only return teammates using a specific CLI/backend (e.g. "antigravity")'),
+      },
+      async (args) => {
+        const res = await callBridgeTool('get_team_capacity', args);
+        return formatToolResponse(res);
+      }
+    );
 
     server.tool(
       'update_team_config',
-      'Updates the model and/or permission mode (e.g. "yolo", "default", "bypassPermissions") for teammates in an active Parallel Team. Accepts model IDs or display names (e.g. "gemini-4-neon-low" or "Gemini Neon (Low)"). Updates all teammates by default, or specific teammates via slotIds/memberNames.',
+      'Updates the CLI/assistant, model, provider, and/or permission mode (e.g. "yolo", "default", "bypassPermissions") for teammates in an active Parallel Team. Accepts model IDs or display names (e.g. "gemini-helium-medium" or "Gemini Helium (Medium)"), CLI names (e.g. "codex", "claude", "antigravity", "gemini", "aionrs"), exact assistantId, or provider names (e.g. "openai", "anthropic", "google"). Supports currentCli to bulk-update every teammate currently on a specific CLI.',
       {
         teamId: z
           .string()
@@ -167,6 +187,26 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
           .string()
           .optional()
           .describe('Permission mode to apply (e.g. "yolo", "default", "bypassPermissions", "auto")'),
+        cli: z
+          .string()
+          .optional()
+          .describe(
+            'CLI/backend to switch the teammate(s) to (e.g. "codex", "claude", "antigravity", "gemini", "aionrs")'
+          ),
+        currentCli: z
+          .string()
+          .optional()
+          .describe('Optional filter: only update teammates currently on this CLI/backend (e.g. "antigravity")'),
+        assistantId: z
+          .string()
+          .optional()
+          .describe('Exact assistant ID to switch the teammate(s) to (e.g. "bare:codex")'),
+        provider: z
+          .string()
+          .optional()
+          .describe(
+            'Model provider name or ID (e.g. "openai", "anthropic", "google", "openrouter") for provider-backed agents'
+          ),
         slotIds: z
           .array(z.string())
           .optional()
@@ -186,6 +226,21 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
       }
     );
 
+    server.tool(
+      'optimize_team_models',
+      'Preview capacity suggestions locally or apply an explicit model to an exact CLI. Scope is active team slots. No automatic downgrades.',
+      {
+        teamId: z.string().optional(),
+        allTeams: z.boolean().optional(),
+        currentCli: z.string().trim().min(1).optional(),
+        model: z.string().trim().min(1).optional(),
+        includeLeader: z.boolean().default(false),
+        apply: z.boolean().default(false),
+      },
+      async (args) => formatToolResponse(await callBridgeTool('optimize_team_models', args))
+    );
+  }
+  if (role === 'ceo' || role === 'department_head' || role === 'team_lead') {
     server.tool(
       'hire_into_team',
       "Copies one teammate into another team as a new, independent hire: own member id, own instructions, skills, model, and chat history, with the destination team's folder access. Chat history, private memory, credentials, source folder grants, imported knowledge, and the linked runtime assistant are NOT copied. Call with preview: true first to see the copy plan and warnings.",

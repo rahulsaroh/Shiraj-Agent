@@ -202,10 +202,10 @@ describe('ApiKeyManager', () => {
       expect(manager.getCurrentKey()).toBe('');
     });
 
-    it('initializes with random key for multiple keys', () => {
+    it('starts with the first key in configured order', () => {
       const manager = new ApiKeyManager('key1,key2,key3,key4,key5', AuthType.USE_OPENAI);
       const key = manager.getCurrentKey();
-      expect(['key1', 'key2', 'key3', 'key4', 'key5']).toContain(key);
+      expect(key).toBe('key1');
     });
   });
 

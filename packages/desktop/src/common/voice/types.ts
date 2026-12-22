@@ -21,6 +21,8 @@ export type VoiceMemoryEntry = {
 
 export type VoiceSttEngine = 'local' | 'gemini';
 
+export type VoiceTtsEngine = 'edge' | 'kokoro';
+
 export type VoiceComputePreference = 'auto' | 'gpu' | 'cpu';
 
 export type DictateShortcut = 'Ctrl+Shift+Space' | 'Alt+Space' | 'Ctrl+Shift+D';
@@ -32,11 +34,14 @@ export type VoiceSettings = {
   handsFree: boolean;
   turnPauseMs: (typeof VOICE_TURN_PAUSES_MS)[number];
   waitForOver: boolean;
+  wakeWordEnabled?: boolean;
   autoSpeak: boolean;
   bargeIn: boolean;
   sttEngine: VoiceSttEngine;
   geminiApiKey?: string;
   whisperModel: string;
+  ttsEngine: VoiceTtsEngine;
+  edgeVoice: string;
   kokoroVoice: string;
   kokoroDtype: 'q8' | 'q4' | 'fp32';
   localComputePreference: VoiceComputePreference;
@@ -53,10 +58,13 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   handsFree: true,
   turnPauseMs: 2500,
   waitForOver: false,
+  wakeWordEnabled: false,
   autoSpeak: true,
   bargeIn: true,
   sttEngine: 'local',
   whisperModel: 'onnx-community/whisper-small',
+  ttsEngine: 'edge',
+  edgeVoice: 'en-US-AndrewMultilingualNeural',
   kokoroVoice: 'bm_george',
   kokoroDtype: 'q8',
   localComputePreference: 'cpu',
@@ -84,6 +92,18 @@ export type VoiceTranscribeResult = {
   text: string;
   durationMs: number;
   model: string;
+};
+
+export type VoiceSynthesizeRequest = {
+  text: string;
+  voice: string;
+  rate?: string;
+};
+
+export type VoiceSynthesizeResult = {
+  audioBase64: string;
+  mimeType: string;
+  voice: string;
 };
 
 export type VoiceLearnRequest = {

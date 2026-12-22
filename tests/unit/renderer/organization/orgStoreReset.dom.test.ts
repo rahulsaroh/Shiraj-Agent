@@ -78,6 +78,7 @@ import {
 } from '@/renderer/pages/organization/store/useOrgStore';
 import {
   createProjectBackendTeam,
+  createTeamChatBackend,
   syncDepartmentRoster,
   syncProjectRoster,
 } from '@/renderer/pages/organization/store/orgBackendTeam';
@@ -92,6 +93,66 @@ describe('useOrgStore.resetToDefault', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('keeps a shared employee CLI across project clones and departments without copying permissions or matching names globally', async () => {
+    const original = getOrgStoreSnapshot();
+    const a = createDepartmentShell('A');
+    const b = { ...createDepartmentShell('B'), id: 'department-b' };
+    const member = { ...a.departmentCeoAgent, id: 'person', canonicalAgentId: 'shared', name: 'Reviewer' };
+    b.departmentCeoAgent = { ...member, id: 'other-assignment' };
+    const unrelated = { ...member, id: 'different', canonicalAgentId: 'different' };
+    a.departmentCeoAgent = { ...member, canonicalAgentId: 'legacy-id' };
+    const choice = { assistantId: 'bare:antigravity', backend: 'antigravity', model: 'gemini-helium-medium' };
+    const old = { assistantId: 'old', backend: 'codex', model: 'old', sessionMode: 'plan' };
+    setOrgStoreSnapshot({
+      activeScope: 'organization',
+      hierarchy: { ...original.hierarchy, departments: [a, b] },
+      members: [member, unrelated],
+      projects: ['one', 'two'].map((id) => ({
+        id,
+        name: id,
+        departmentId: a.id,
+        status: 'active' as const,
+        teamIds: [],
+        memberIds: [member.id],
+        backendTeamId: id + '-team',
+        cliDefaults: { byMemberId: { person: old }, byMemberName: { reviewer: old } },
+      })),
+      conversations: [],
+    });
+    const { result, unmount } = renderHook(() => useOrgStore());
+    try {
+      await act(async () =>
+        result.current.saveTeamCliDefaults('project', 'one', {
+          byMemberId: { person: { ...choice, sessionMode: 'yolo' } },
+        })
+      );
+      const snapshot = getOrgStoreSnapshot();
+      expect(snapshot.members[0].permanentCli).toEqual(choice);
+      expect(snapshot.hierarchy.departments[0].departmentCeoAgent.permanentCli).toEqual(choice);
+      expect(snapshot.members[1].permanentCli).toBeUndefined();
+      expect(snapshot.hierarchy.departments[1].departmentCeoAgent.permanentCli).toEqual(choice);
+      const clone = vi.mocked(createTeamChatBackend).mockResolvedValueOnce('fresh');
+      await act(async () => {
+        await result.current.openProjectTeamChat('two', true);
+      });
+      expect(clone).toHaveBeenCalledWith(
+        'two-team',
+        undefined,
+        expect.objectContaining({ byMemberName: { reviewer: { ...choice, sessionMode: 'plan' } } })
+      );
+      const create = vi.mocked(createProjectBackendTeam).mockResolvedValueOnce('dept-fresh');
+      await act(async () => {
+        await result.current.openDepartmentTeamChat(b.id, true);
+      });
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ preferredAssistantId: choice.assistantId, explicitModel: choice.model })
+      );
+    } finally {
+      unmount();
+      setOrgStoreSnapshot(original);
+    }
   });
 
   it('wipes cron jobs, projects and conversations back to defaults', async () => {
@@ -142,6 +203,38 @@ describe('Organization chat retention', () => {
 });
 
 describe('Organization parallel team defaults', () => {
+  it('clones the existing project team with lead assistant overrides in a new team chat', async () => {
+    const original = getOrgStoreSnapshot();
+    const dept = createDepartmentShell('Engineering');
+    setOrgStoreSnapshot({
+      activeScope: 'organization',
+      hierarchy: { ...original.hierarchy, departments: [dept] },
+      projects: [
+        {
+          id: 'project-cli',
+          name: 'Project',
+          departmentId: dept.id,
+          teamIds: [],
+          status: 'active',
+          leadAssistantId: 'bare:codex',
+          backendTeamId: 'old-team',
+        },
+      ],
+      conversations: [],
+    });
+    const { result, unmount } = renderHook(() => useOrgStore());
+    try {
+      const clone = vi.mocked(createTeamChatBackend).mockResolvedValueOnce('cloned-team');
+      await act(async () => {
+        await result.current.openProjectTeamChat('project-cli', true);
+      });
+      expect(clone).toHaveBeenCalledWith('old-team', undefined, { leaderAssistantId: 'bare:codex' });
+    } finally {
+      unmount();
+      setOrgStoreSnapshot(original);
+    }
+  });
+
   it.each(['project', 'department'] as const)(
     'saves %s settings without reloading and reuses them in a new chat',
     async (scope) => {
@@ -164,10 +257,8 @@ describe('Organization parallel team defaults', () => {
         const project = scope === 'project';
         const open = project ? result.current.openProjectTeamChat : result.current.openDepartmentTeamChat;
         const id = project ? 'gym' : dept.id;
-        const create = vi
-          .mocked(createProjectBackendTeam)
-          .mockResolvedValueOnce('first')
-          .mockResolvedValueOnce('second');
+        const create = vi.mocked(createProjectBackendTeam).mockReset().mockResolvedValueOnce('first');
+        if (!project) create.mockResolvedValueOnce('second');
         await act(async () => {
           await open(id, true, { ...defaults, leaderModel: 'initial' });
         });
@@ -184,16 +275,21 @@ describe('Organization parallel team defaults', () => {
         expect(after.conversations).toEqual(before.conversations);
         expect(after.selectedConversationId).toBe(before.selectedConversationId);
         expect((project ? after.projects[0] : after.hierarchy.departments[0]).backendTeamId).toBe('first');
+        const clone = vi.mocked(createTeamChatBackend).mockReset().mockResolvedValueOnce('second');
         await act(async () => {
           await open(id, true);
         });
-        expect(create).toHaveBeenLastCalledWith(
-          expect.objectContaining({
-            preferredAssistantId: 'bare:antigravity',
-            explicitModel: 'medium',
-            sessionMode: 'default',
-          })
-        );
+        if (project) {
+          expect(clone).toHaveBeenLastCalledWith('first', undefined, defaults);
+        } else {
+          expect(create).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+              preferredAssistantId: 'bare:antigravity',
+              explicitModel: 'medium',
+              sessionMode: 'default',
+            })
+          );
+        }
         expect(vi.mocked(sync).mock.calls.at(-1)?.at(-1)).toEqual(defaults);
         const snapshot = getOrgStoreSnapshot();
         expect(snapshot.conversations.map((chat) => chat.backendTeamId)).toEqual(['second', 'first']);

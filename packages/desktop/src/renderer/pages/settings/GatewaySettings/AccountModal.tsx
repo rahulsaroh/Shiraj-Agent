@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { parseApiKeys } from '@/common/utils/protocolDetector';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Form, Input, InputNumber, Message, Modal, Select, Tag } from '@arco-design/web-react';
@@ -246,22 +247,33 @@ export const AccountModal: React.FC<AccountModalProps> = ({ visible, account, in
 
   const handleFetchModels = async () => {
     const baseUrl = form.getFieldValue('baseUrl') || '';
-    const apiKey =
-      ((form.getFieldValue('apiKey') || '') as string)
-        .split(/[,\n]/)
-        .map((key) => key.trim())
-        .find(Boolean) || '';
+    const keys = [...new Set(parseApiKeys(form.getFieldValue('apiKey') || ''))];
     if (!baseUrl) {
       Message.warning('Please enter a Base URL first');
       return;
     }
     setFetchingModels(true);
     try {
-      const cleanUrl = baseUrl.trim().replace(/\/+$/, '');
+      let cleanUrl = baseUrl.trim().replace(/\/+$/, '');
+      const platform = form.getFieldValue('platform');
+      if (platform === 'gemini' && !cleanUrl.includes('/openai')) cleanUrl = `${cleanUrl}/openai`;
       const modelsEndpoint = cleanUrl.endsWith('/models') ? cleanUrl : `${cleanUrl}/models`;
-      const res = await fetch(modelsEndpoint, {
-        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-      });
+      let res: Response | undefined;
+      for (const apiKey of keys.length ? keys : ['']) {
+        const headers: Record<string, string> = {};
+        if (apiKey) {
+          if (platform === 'anthropic' && !oauthMetadata) {
+            headers['x-api-key'] = apiKey;
+            headers['anthropic-version'] = '2023-06-01';
+          } else {
+            headers.Authorization = `Bearer ${apiKey}`;
+          }
+        }
+        res = await fetch(modelsEndpoint, { headers });
+        if (![401, 402, 429].includes(res.status)) break;
+        await res.body?.cancel();
+      }
+      if (!res) return;
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.data)) {
@@ -297,12 +309,16 @@ export const AccountModal: React.FC<AccountModalProps> = ({ visible, account, in
     setSaving(true);
     try {
       const values = await form.validate();
+      const apiKey = oauthMetadata
+        ? (values.apiKey || '').trim()
+        : [...new Set(parseApiKeys(values.apiKey || ''))].join('\n');
+      const credentialsChanged = account?.apiKey !== apiKey;
       const updated: GatewayAccount = {
         id: account ? account.id : `acc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name: values.name.trim(),
         platform: values.platform,
         baseUrl: values.baseUrl.trim(),
-        apiKey: (values.apiKey || '').trim(),
+        apiKey,
         authType: oauthMetadata ? 'oauth' : 'apiKey',
         oauth: oauthMetadata,
         models: Array.isArray(values.models) ? values.models : [values.models],
@@ -311,9 +327,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({ visible, account, in
           requestsPerMinute: values.requestsPerMinute,
           tokensPerMinute: values.tokensPerMinute,
         },
-        quotaRemaining: account?.quotaRemaining,
-        status: account?.status ?? 'active',
-        cooldownUntil: account?.cooldownUntil,
+        quotaRemaining: credentialsChanged ? undefined : account?.quotaRemaining,
+        status: credentialsChanged && account?.status === 'rate_limited' ? 'active' : (account?.status ?? 'active'),
+        cooldownUntil: credentialsChanged ? undefined : account?.cooldownUntil,
       };
       await onSave(updated);
       onClose();

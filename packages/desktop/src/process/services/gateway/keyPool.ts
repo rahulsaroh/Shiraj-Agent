@@ -1,3 +1,5 @@
+import { parseApiKeys } from '@/common/utils/protocolDetector';
+
 type KeyPoolState = {
   keys: string[];
   current: number;
@@ -19,14 +21,7 @@ export class KeyPool {
     credentials: string,
     operation: (key: string) => Promise<Response>
   ): Promise<Response> {
-    const keys = [
-      ...new Set(
-        credentials
-          .split(/[,\n]/)
-          .map((key) => key.trim())
-          .filter(Boolean)
-      ),
-    ];
+    const keys = [...new Set(parseApiKeys(credentials))];
     // Local servers may intentionally accept no credential.
     if (keys.length === 0) keys.push('');
     let pool = this.pools.get(accountId);
@@ -47,7 +42,15 @@ export class KeyPool {
       // Only retry HTTP credential/quota failures; never replay a stream or an uncertain network failure.
       // oxlint-disable-next-line eslint/no-await-in-loop
       const response = await operation(keys[index]);
-      if (![401, 402, 429].includes(response.status)) {
+      let keyUnavailable = [401, 402, 429].includes(response.status);
+      if (!keyUnavailable && [403, 503].includes(response.status)) {
+        const details = await response.clone().text();
+        keyUnavailable =
+          /(?:rate[ _-]?limit|quota[ _-]?(?:exceeded|exhausted)|cooldown|insufficient[ _-]?(?:credits|quota)|resource[ _-]?exhausted)/i.test(
+            details
+          );
+      }
+      if (!keyUnavailable) {
         if (response.ok) pool.current = index;
         return response;
       }

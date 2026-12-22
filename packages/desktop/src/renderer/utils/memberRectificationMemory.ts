@@ -43,52 +43,20 @@ const writeStore = (store: RectificationStore): void => {
   }
 };
 
-const RECTIFICATION_PATTERNS: RegExp[] = [
-  /(?:^|[.!?\n]\s*)(?:no,?\s+(?:actually|that's wrong|don't|do not|use|it should be)|wrong,?\s+|not like that,?\s+|instead of\s+[^.!?\n]+,?\s+)([^.!?\n]+[.!?]?)/gi,
-  /(?:^|[.!?\n]\s*)(?:always|never|make sure to|remember to|remember that|from now on|next time|stop doing|please always|please never|please use|do not|don't|prefer)\s+([^.!?\n]+[.!?]?)/gi,
-  /(?:^|[.!?\n]\s*)(?:rule|convention|correction|rectification|preference|note to self):\s*([^.!?\n]+[.!?]?)/gi,
-];
-
 /**
- * Extract explicit or natural-language rectifications/corrections/preferences from a user message.
+ * Extract explicit `/remember <rule>` or `/learn <rule>` commands from a user message.
+ * Natural-language messages are intentionally NOT auto-captured so one-off task
+ * instructions (e.g. "instead of X, do Y") never get saved as permanent rules.
  */
 export function extractRectifications(message: string): string[] {
   const trimmed = message.trim();
   if (!trimmed) return [];
 
-  // Explicit `/remember <rule>` or `/learn <rule>` command
   const explicitMatch = trimmed.match(/^\/(?:remember|learn)\s+([\s\S]+)$/i);
-  if (explicitMatch) {
-    const rule = explicitMatch[1].trim().replace(/\s+/g, ' ').slice(0, MAX_RULE_LENGTH);
-    return rule.length >= 4 ? [rule] : [];
-  }
+  if (!explicitMatch) return [];
 
-  // Skip other slash commands
-  if (trimmed.startsWith('/')) return [];
-
-  const found: string[] = [];
-  const seen = new Set<string>();
-
-  for (const pattern of RECTIFICATION_PATTERNS) {
-    pattern.lastIndex = 0;
-    let match = pattern.exec(trimmed);
-    while (match !== null) {
-      const candidate = match[0]
-        .replace(/^[.!?\n]+\s*/, '')
-        .trim()
-        .replace(/\s+/g, ' ');
-      if (candidate.length >= 12 && candidate.length <= MAX_RULE_LENGTH) {
-        const key = candidate.toLowerCase();
-        if (!seen.has(key)) {
-          seen.add(key);
-          found.push(candidate);
-        }
-      }
-      match = pattern.exec(trimmed);
-    }
-  }
-
-  return found;
+  const rule = explicitMatch[1].trim().replace(/\s+/g, ' ').slice(0, MAX_RULE_LENGTH);
+  return rule.length >= 4 ? [rule] : [];
 }
 
 /**
@@ -160,6 +128,73 @@ async function syncRulesToHandbook(memberKey: string, newRules: string[]): Promi
   } catch {
     // Non-fatal in Web UI or if handbook does not exist yet
   }
+}
+
+/**
+ * Remove a single remembered rule (case-insensitive trimmed match) for a member.
+ * Returns true if at least one matching entry was removed.
+ */
+export function removeMemberRectification(params: {
+  memberKey?: string;
+  memberName?: string;
+  rule: string;
+}): boolean {
+  const { memberKey, memberName, rule } = params;
+  const target = rule.trim().toLowerCase();
+  if (!target) return false;
+
+  const keys = [memberKey?.trim(), normalizeNameKey(memberName)].filter((k): k is string => Boolean(k));
+  if (keys.length === 0) return false;
+
+  const store = readStore();
+  let removed = false;
+
+  for (const key of keys) {
+    const existing = store[key];
+    if (!existing || existing.length === 0) continue;
+    const filtered = existing.filter((entry) => entry.rule.trim().toLowerCase() !== target);
+    if (filtered.length !== existing.length) {
+      removed = true;
+      if (filtered.length === 0) {
+        delete store[key];
+      } else {
+        store[key] = filtered;
+      }
+    }
+  }
+
+  if (removed) {
+    writeStore(store);
+  }
+
+  return removed;
+}
+
+/**
+ * Clear all remembered rectifications for a member.
+ * Returns the number of entries removed across matching keys.
+ */
+export function clearMemberRectifications(params: { memberKey?: string; memberName?: string }): number {
+  const { memberKey, memberName } = params;
+  const keys = [memberKey?.trim(), normalizeNameKey(memberName)].filter((k): k is string => Boolean(k));
+  if (keys.length === 0) return 0;
+
+  const store = readStore();
+  let removedCount = 0;
+
+  for (const key of keys) {
+    const existing = store[key];
+    if (existing && existing.length > 0) {
+      removedCount += existing.length;
+      delete store[key];
+    }
+  }
+
+  if (removedCount > 0) {
+    writeStore(store);
+  }
+
+  return removedCount;
 }
 
 /**

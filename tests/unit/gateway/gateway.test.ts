@@ -114,6 +114,81 @@ describe('Gateway Tests', () => {
     store.clearLogs();
     expect(store.getLogs().total).toBe(0);
   });
+  it.each([
+    ['gemini', 'https://generativelanguage.googleapis.com/v1beta'],
+    ['anthropic', 'https://api.anthropic.com/v1'],
+    ['openai', 'https://api.openai.com/v1'],
+    ['kilocode', 'https://ai-gateway.kilo.ai/api/v1'],
+    ['github_copilot', 'https://api.githubcopilot.com'],
+    ['deepseek', 'https://api.deepseek.com/v1'],
+    ['groq', 'https://api.groq.com/openai/v1'],
+    ['openrouter', 'https://openrouter.ai/api/v1'],
+    ['custom', 'https://provider.example/v1'],
+  ] as const)('rotates mixed-delimiter credentials for %s', async (platform, baseUrl) => {
+    const store = new GatewayStore();
+    const router = new ComboRouter(store, new QuotaMonitor(store));
+    store.saveAccount({
+      id: platform,
+      name: platform,
+      platform,
+      baseUrl,
+      apiKey: 'first second,third\nfourth',
+      models: ['test-model'],
+      enabled: true,
+      status: 'active',
+    });
+    const seen: string[] = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const headers = new Headers(init?.headers);
+      const key = headers.get('x-api-key') ?? headers.get('authorization')?.replace('Bearer ', '') ?? '';
+      seen.push(key);
+      const status = key === 'first' ? 429 : key === 'second' ? 402 : key === 'third' ? 401 : 200;
+      return new Response('{}', { status, headers: { 'Retry-After': '30' } });
+    });
+    try {
+      const request = { model: 'test-model', messages: [{ role: 'user' as const, content: 'hi' }] };
+      expect((await router.executeChat(request)).response.status).toBe(200);
+      expect((await router.executeChat(request)).response.status).toBe(200);
+      expect(seen).toEqual(['first', 'second', 'third', 'fourth', 'fourth']);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('allows the first recovered credential after all keys hit their limit', async () => {
+    vi.useFakeTimers();
+    const store = new GatewayStore();
+    const router = new ComboRouter(store, new QuotaMonitor(store));
+    store.saveAccount({
+      id: 'recovery',
+      name: 'Recovery',
+      platform: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'first second',
+      models: ['test-model'],
+      enabled: true,
+      status: 'active',
+    });
+    let recovered = false;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const first = new Headers(init?.headers).get('authorization') === 'Bearer first';
+      return new Response('{}', {
+        status: recovered && first ? 200 : 429,
+        headers: { 'Retry-After': first ? '1' : '60' },
+      });
+    });
+    try {
+      const request = { model: 'test-model', messages: [{ role: 'user' as const, content: 'hi' }] };
+      await expect(router.executeChat(request)).rejects.toThrow();
+      recovered = true;
+      vi.advanceTimersByTime(1100);
+      expect((await router.executeChat(request)).response.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      fetchSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('QuotaMonitor', () => {

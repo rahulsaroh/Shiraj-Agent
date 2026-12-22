@@ -1,3 +1,6 @@
+import { reconcileRuntime } from '../admin/runtimeHealth';
+import { parseTeamAdmin } from '@/common/team/teamAdmin';
+import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
 import { ipcBridge } from '@/common';
 import { CostOwnerContext } from '@/renderer/components/costs/CostOwnerContext';
 import { getOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
@@ -166,6 +169,31 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
     async ({ input, files }) => {
       if (!team_id) throw new Error('Missing team id for team send');
 
+      const request = !files?.length && parseTeamAdmin(input);
+      if (request) {
+        if (!isLeader && !slot_id) throw new Error('Missing team slot');
+        await showAdmin(
+          t,
+          [team_id],
+          request,
+          Boolean(organizationTeam),
+          request.self || !isLeader ? slot_id : undefined
+        );
+        return;
+      }
+      if (
+        organizationTeam &&
+        assignedModel &&
+        assignedModel !== 'default' &&
+        slot_id &&
+        assistant_backend !== 'aionrs'
+      ) {
+        try {
+          await reconcileRuntime(ipcBridge, team_id, slot_id, conversation.id, true);
+        } catch {
+          throw new Error(t('agent.model.switchFailed'));
+        }
+      }
       const knowledge = organizationTeam ? await buildOrgTeamKnowledge(team_id, isLeader ? undefined : slot_id) : '';
       const nativeInput = knowledge ? `${input}\n\n---\n${knowledge}` : input;
       if (isLeader) {
@@ -179,7 +207,18 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
       onTeamRunAck?.(ack);
       if (organizationTeam) onPromptSent?.({ input, files, slot_id });
     },
-    [isLeader, organizationTeam, onPromptSent, onTeamRunAck, slot_id, team_id]
+    [
+      assignedModel,
+      assistant_backend,
+      conversation.id,
+      isLeader,
+      organizationTeam,
+      onPromptSent,
+      onTeamRunAck,
+      slot_id,
+      team_id,
+      t,
+    ]
   );
   const teamSendMessageOverride = team_id ? teamSendMessage : undefined;
   const resolvedAssistantBackend =

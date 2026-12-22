@@ -1318,6 +1318,26 @@
     "selectReceiverAndMessage": "Select a target team"
   },
   "configModal": {
+    "capacity": {
+      "staged": "次回起動時",
+      "low": "低負荷",
+      "medium": "中負荷",
+      "high": "高負荷",
+      "lowReason": "定期確認と要約",
+      "mediumReason": "開発と調整",
+      "highReason": "複雑で高リスクな判断",
+      "title": "ローカルチーム設定",
+      "member": "メンバー",
+      "current": "現在",
+      "suggested": "推奨",
+      "result": "結果",
+      "unchanged": "変更なし",
+      "applied": "保存済み",
+      "review": "互換性と範囲を確認",
+      "failed": "更新失敗",
+      "partial": "既定値を確認",
+      "scope": "対象チームを開いてください"
+    },
     "openButtonTooltip": "全メンバーのモデルと権限を一括設定",
     "title": "{{team}} — モデルと権限",
     "pendingChanges": "{{count}} 人のメンバーを変更済み",

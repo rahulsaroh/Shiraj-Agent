@@ -27,28 +27,43 @@
 .guidInputCardWrap {
   width: 100%;
   box-sizing: border-box;
-  background: var(--bg-2);
+  background: transparent;
 }
 
 .guidInputInner {
-  background: var(--bg-base, #fff);
-  border: 1px solid var(--color-border-3);
-  border-radius: 24px;
+  background: var(--chatbox-3d-shell-bg);
+  border: 1px solid var(--chatbox-3d-shell-border);
+  border-radius: 18px;
+  box-shadow: var(--chatbox-3d-shell-shadow);
   box-sizing: border-box;
 }
 
-:global([data-theme='dark']) .guidInputInner {
-  background: #262626;
-  border-color: #3a3a3a;
+.guidInputWell {
+  border: 1.5px solid var(--chatbox-3d-well-border);
+  border-radius: 12px;
+  background: var(--chatbox-3d-well-bg);
+  box-shadow: var(--chatbox-3d-well-shadow);
+  padding: 10px 12px;
+  box-sizing: border-box;
+  transition:
+    border-color var(--motion-base) var(--motion-ease),
+    box-shadow var(--motion-base) var(--motion-ease);
+}
+
+.guidInputWell:focus-within {
+  border-color: var(--chatbox-3d-well-border-focus);
+  box-shadow: var(--chatbox-3d-well-shadow-focus);
 }
 
 .actionRow {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   width: 100%;
   gap: 8px;
-  margin-top: auto;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--chatbox-3d-divider);
 }
 
 .actionTools {
@@ -66,31 +81,35 @@
   margin-inline-end: 0;
 }
 
-/* 方案E：模型 + 权限各自独立 tb-btn，中间有竖线分隔 */
 .actionConfigGroup {
   display: inline-flex;
   align-items: center;
-  gap: 0;
+  gap: 6px;
   min-width: 0;
   flex: 0 1 auto;
 }
 
-/* 首页输入框右下「模型 / 模式」按钮：与对话框 .sendbox-tools/.sendbox-actions 同款 */
+/* 首页输入框右下「模型 / 模式」按钮：3D 胶囊样式 */
 .actionSubmit :global(.sendbox-model-btn),
 .actionSubmit :global(.sendbox-model-btn:hover),
 .actionSubmit :global(.sendbox-model-btn:active),
 .actionSubmit :global(.sendbox-model-btn:focus),
 .actionSubmit :global(.sendbox-model-btn:focus-visible) {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  color: var(--text-secondary) !important;
+  background: var(--chatbox-3d-pill-bg) !important;
+  border: 1px solid var(--chatbox-3d-pill-border) !important;
+  box-shadow: var(--chatbox-3d-pill-shadow) !important;
+  color: var(--text-primary) !important;
+  border-radius: 9999px !important;
+  height: 30px !important;
+  padding-inline: 12px !important;
 }
 
 .actionSubmit :global(.sendbox-model-btn:hover),
 .actionSubmit :global(.sendbox-model-btn:active),
 .actionSubmit :global(.sendbox-model-btn:focus),
 .actionSubmit :global(.sendbox-model-btn:focus-visible) {
+  background: var(--chatbox-3d-pill-bg-hover) !important;
+  border-color: var(--chatbox-3d-well-border) !important;
   color: var(--text-primary) !important;
 }
 

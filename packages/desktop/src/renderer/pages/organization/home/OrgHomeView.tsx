@@ -1,0 +1,273 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useMemo } from 'react';
+import { Button, Message, Radio, Tag } from '@arco-design/web-react';
+import { Home, Lightning, NetworkTree, ChartHistogram, Mail } from '@icon-park/react';
+import { useTranslation } from 'react-i18next';
+import type { OrgProject } from '@/types/organization';
+import { useOrgStore } from '../store/useOrgStore';
+import { reconcilePins } from './homeDataUtils';
+import { OrgHomeDepartmentsTab } from './OrgHomeDepartmentsTab';
+import { OrgHomeActiveTab } from './OrgHomeActiveTab';
+import { OrgDepartmentOverview } from './OrgDepartmentOverview';
+import { OrgProjectDashboard } from './OrgProjectDashboard';
+import { useOrgHomeStore } from './useOrgHomeStore';
+import { SocialAnalyticsView } from '../dashboards/SocialAnalyticsView';
+import { FreelanceInboxView } from '../dashboards/FreelanceInboxView';
+import { useDashboardsStore } from '../dashboards/useDashboardsStore';
+import type { OrgHomeTab } from './types';
+import styles from './OrgHome.module.css';
+
+export const OrgHomeView: React.FC = () => {
+  const { t } = useTranslation();
+  const { hierarchy, projects, conversations, nodeStatuses, setOrgViewMode, setSelectedConversationId, openChat } =
+    useOrgStore();
+
+  const {
+    route,
+    pins,
+    events,
+    dateRange,
+    connectionsByProject,
+    setActiveTab,
+    openDepartment,
+    openProject,
+    setDateRange,
+    pinItem,
+    unpinItem,
+    reorderPins,
+    isPinned,
+    recordSourceEvents,
+    setProjectConnection,
+  } = useOrgHomeStore();
+
+  const { socialSnapshots, freelanceMessages, markMessageRead, dismissMessage, reprocessFreelanceFixture } =
+    useDashboardsStore();
+
+  const [extraTab, setExtraTab] = React.useState<'none' | 'social' | 'inbox'>('none');
+
+  const reconciledPins = useMemo(
+    () => reconcilePins(pins, hierarchy.departments, projects),
+    [pins, hierarchy.departments, projects]
+  );
+
+  const handleOpenDepartmentChat = (departmentId: string) => {
+    const res = openChat({ type: 'department_head', id: departmentId });
+    if (!res.ok && res.error) {
+      Message.error(res.error);
+      return;
+    }
+    setOrgViewMode('chat');
+  };
+
+  const handleOpenProjectChat = (project: OrgProject) => {
+    const res = openChat({ type: 'project_head', id: project.id, projectId: project.id });
+    if (!res.ok && res.error) {
+      Message.error(res.error);
+      return;
+    }
+    setOrgViewMode('chat');
+  };
+
+  const handleOpenConversation = (conversationId: string) => {
+    setSelectedConversationId(conversationId);
+    setOrgViewMode('chat');
+  };
+
+  const handleTogglePinProject = (project: OrgProject) => {
+    const pinId = `project:${project.id}`;
+    if (isPinned(pinId)) {
+      unpinItem(pinId);
+      return;
+    }
+    pinItem({
+      id: pinId,
+      kind: 'project',
+      departmentId: project.departmentId,
+      projectId: project.id,
+      title: project.name,
+    });
+  };
+
+  const handleTogglePinPanel = (project: OrgProject, panelKey: string, title: string) => {
+    const pinId = `panel:${project.id}:${panelKey}`;
+    if (isPinned(pinId)) {
+      unpinItem(pinId);
+      return;
+    }
+    pinItem({
+      id: pinId,
+      kind: 'panel',
+      departmentId: project.departmentId,
+      projectId: project.id,
+      panelKey,
+      title,
+      subtitle: project.name,
+    });
+  };
+
+  const activeDepartment =
+    route.level === 'department' || route.level === 'project'
+      ? hierarchy.departments.find((d) => d.id === route.departmentId)
+      : undefined;
+
+  const activeProject = route.level === 'project' ? projects.find((p) => p.id === route.projectId) : undefined;
+
+  const resolvedTab: OrgHomeTab = route.level === 'home' ? route.tab : 'departments';
+
+  return (
+    <div className={styles.shell} data-testid='org-home-view'>
+      <header className={styles.header}>
+        <div className='flex items-center gap-10px min-w-0'>
+          <Home size={16} />
+          <h1 className='text-15px font-semibold text-t-primary m-0'>
+            {t('team.organization.home.title', { defaultValue: 'Home' })}
+          </h1>
+          <Radio.Group
+            type='button'
+            size='small'
+            value={extraTab !== 'none' ? extraTab : route.level === 'home' ? resolvedTab : ''}
+            onChange={(value) => {
+              if (value === 'social' || value === 'inbox') {
+                setExtraTab(value);
+                return;
+              }
+              setExtraTab('none');
+              setActiveTab(value as OrgHomeTab);
+            }}
+          >
+            <Radio value='departments'>
+              <span className='inline-flex items-center gap-4px'>
+                <NetworkTree size={12} />
+                {t('team.organization.home.tabDepartments', { defaultValue: 'Departments' })}
+              </span>
+            </Radio>
+            <Radio value='active'>
+              <span className='inline-flex items-center gap-4px'>
+                <Lightning size={12} />
+                {t('team.organization.home.tabActive', { defaultValue: 'Active' })}
+                {reconciledPins.length > 0 && (
+                  <Tag size='small' bordered={false}>
+                    {reconciledPins.length}
+                  </Tag>
+                )}
+              </span>
+            </Radio>
+            <Radio value='social'>
+              <span className='inline-flex items-center gap-4px'>
+                <ChartHistogram size={12} />
+                {t('team.organization.home.tabSocial', { defaultValue: 'Social' })}
+              </span>
+            </Radio>
+            <Radio value='inbox'>
+              <span className='inline-flex items-center gap-4px'>
+                <Mail size={12} />
+                {t('team.organization.home.tabInbox', { defaultValue: 'Inbox' })}
+                {freelanceMessages.filter((m) => !m.read && !m.dismissed).length > 0 && (
+                  <Tag size='small' bordered={false}>
+                    {freelanceMessages.filter((m) => !m.read && !m.dismissed).length}
+                  </Tag>
+                )}
+              </span>
+            </Radio>
+          </Radio.Group>
+        </div>
+        <Button size='small' type='text' onClick={() => setOrgViewMode('canvas')}>
+          {t('team.organization.home.viewCanvas', { defaultValue: 'Org chart' })}
+        </Button>
+      </header>
+
+      <div className={styles.scrollBody}>
+        <div className={styles.container}>
+          {extraTab === 'social' ? (
+            <SocialAnalyticsView
+              snapshots={socialSnapshots}
+              onPinChannel={(ch) => {
+                const targetDept = hierarchy.departments[0]?.id ?? '';
+                const targetProj = projects[0]?.id ?? '';
+                if (!targetDept || !targetProj) return;
+                pinItem({
+                  id: `social:${ch.channelId}`,
+                  kind: 'panel',
+                  departmentId: targetDept,
+                  projectId: targetProj,
+                  panelKey: 'social',
+                  title: `${ch.channelName} (${ch.windowDays}d)`,
+                  subtitle: `${ch.views?.toLocaleString() ?? 'N/A'} views`,
+                });
+                Message.success(`Pinned ${ch.channelName} to Active.`);
+              }}
+            />
+          ) : extraTab === 'inbox' ? (
+            <FreelanceInboxView
+              messages={freelanceMessages}
+              onMarkRead={markMessageRead}
+              onDismiss={dismissMessage}
+              onReprocess={reprocessFreelanceFixture}
+            />
+          ) : route.level === 'project' && activeDepartment && activeProject ? (
+            <OrgProjectDashboard
+              department={activeDepartment}
+              project={activeProject}
+              departments={hierarchy.departments}
+              projects={projects}
+              conversations={conversations}
+              dateRange={dateRange}
+              focusPanel={route.focusPanel}
+              connectionOverride={connectionsByProject[activeProject.id]}
+              onUpdateConnection={setProjectConnection}
+              onRecordEvents={recordSourceEvents}
+              onBackHome={() => setActiveTab('departments')}
+              onBackDepartment={(departmentId) => openDepartment(departmentId)}
+              onOpenProjectChat={handleOpenProjectChat}
+              onOpenConversation={handleOpenConversation}
+              isPinned={isPinned}
+              onTogglePinProject={handleTogglePinProject}
+              onTogglePinPanel={handleTogglePinPanel}
+            />
+          ) : route.level === 'department' && activeDepartment ? (
+            <OrgDepartmentOverview
+              department={activeDepartment}
+              departments={hierarchy.departments}
+              projects={projects}
+              conversations={conversations}
+              nodeStatuses={nodeStatuses}
+              dateRange={dateRange}
+              onChangeDateRange={setDateRange}
+              onBackHome={() => setActiveTab('departments')}
+              onOpenProject={(departmentId, projectId) => openProject(departmentId, projectId)}
+              onOpenDepartmentChat={handleOpenDepartmentChat}
+              onOpenConversation={handleOpenConversation}
+              isPinned={isPinned}
+              onTogglePinProject={handleTogglePinProject}
+            />
+          ) : resolvedTab === 'active' ? (
+            <OrgHomeActiveTab
+              pins={reconciledPins}
+              events={events}
+              departments={hierarchy.departments}
+              projects={projects}
+              onOpenProject={openProject}
+              onReorderPin={reorderPins}
+              onUnpin={unpinItem}
+            />
+          ) : (
+            <OrgHomeDepartmentsTab
+              departments={hierarchy.departments}
+              projects={projects}
+              conversations={conversations}
+              nodeStatuses={nodeStatuses}
+              onOpenDepartment={openDepartment}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default OrgHomeView;

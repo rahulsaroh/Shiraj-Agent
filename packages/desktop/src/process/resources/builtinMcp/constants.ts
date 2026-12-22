@@ -42,6 +42,10 @@ export const BUILTIN_EXCEL_AUTOMATION_ID = 'builtin-excel-automation';
 export const BUILTIN_EXCEL_AUTOMATION_NAME = 'aionui-excel-automation';
 export const BUILTIN_EXCEL_AUTOMATION_SCRIPT = 'builtin-mcp-excel-automation';
 
+export const BUILTIN_GEMINI_IMAGE_ID = 'builtin-gemini-image';
+export const BUILTIN_GEMINI_IMAGE_NAME = 'aionui-gemini-image';
+export const BUILTIN_GEMINI_IMAGE_SCRIPT = 'builtin-mcp-gemini-image';
+
 export function isBuiltinOrgName(name?: string | null): boolean {
   if (!name) return false;
   return name === BUILTIN_ORG_MCP_NAME || name === BUILTIN_ORG_MCP_ID;

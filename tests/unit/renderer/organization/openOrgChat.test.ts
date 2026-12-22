@@ -306,6 +306,30 @@ describe('resolveOrgChatTarget', () => {
     expect(r1.agent.id).toBe('project-head-proj-no-team');
   });
 
+  it('uses the configured project CLI in a new chat even if the last chat used a different CLI', () => {
+    const project = makeProject({ id: 'proj-cli', teamIds: [], leadAssistantId: 'codex-cli' });
+    const previous = resolveOrgChatTarget(
+      { type: 'project_head', id: project.id },
+      hierarchy,
+      [project],
+      [],
+      'organization',
+      t
+    );
+    if ('error' in previous) throw new Error(previous.error);
+    const result = resolveOrgChatTarget(
+      { type: 'project_head', id: project.id, createNew: true },
+      hierarchy,
+      [project],
+      [{ ...previous.conversation, assistantId: 'kilo-cli', assistantModel: { modelId: 'kilo-model' } }],
+      'organization',
+      t
+    );
+    if ('error' in result) throw new Error(result.error);
+    expect(result.conversation.assistantId).toBe('codex-cli');
+    expect(result.conversation.assistantModel).toBeUndefined();
+  });
+
   it('creates then reuses member thread; uses project folder when opened from project', () => {
     const r1 = resolveOrgChatTarget(
       { type: 'member', id: 'agent-member', projectId: 'proj-1' },

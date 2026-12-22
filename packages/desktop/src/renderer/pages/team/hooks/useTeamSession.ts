@@ -1,4 +1,5 @@
 // src/renderer/pages/team/hooks/useTeamSession.ts
+import { listenForQuality } from '../admin/runtimeHealth';
 import { ipcBridge } from '@/common';
 import { memberHandbook } from '@/common/adapter/ipcBridge';
 import { normalizeTeamStatus } from '@/common/adapter/teamMapper';
@@ -38,6 +39,14 @@ type AgentStatusInfo = {
 export function useTeamSession(team: TTeam, warmupPhase?: TeamWarmupPhase) {
   const { mutate: mutateTeam } = useSWR(team.id ? `team/${team.id}` : null, () =>
     ipcBridge.team.get.invoke({ id: team.id })
+  );
+
+  useEffect(
+    () =>
+      listenForQuality(ipcBridge, team, () => {
+        void mutateTeam();
+      }),
+    [team, mutateTeam]
   );
 
   const [statusMap, setStatusMap] = useState<Map<string, AgentStatusInfo>>(() => {

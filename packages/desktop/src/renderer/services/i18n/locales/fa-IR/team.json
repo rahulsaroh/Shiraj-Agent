@@ -1318,6 +1318,26 @@
     "selectReceiverAndMessage": "Select a target team"
   },
   "configModal": {
+    "capacity": {
+      "staged": "اجرای بعدی",
+      "low": "کم",
+      "medium": "متوسط",
+      "high": "زیاد",
+      "lowReason": "بررسی روزمره و خلاصه",
+      "mediumReason": "مهندسی و هماهنگی",
+      "highReason": "تصمیم پیچیده یا پرخطر",
+      "title": "تنظیم محلی تیم",
+      "member": "عضو",
+      "current": "فعلی",
+      "suggested": "پیشنهاد",
+      "result": "نتیجه",
+      "unchanged": "بدون تغییر",
+      "applied": "ذخیره شد",
+      "review": "سازگاری یا محدوده را بررسی کنید",
+      "failed": "خطای به‌روزرسانی",
+      "partial": "پیش‌فرض‌ها را بررسی کنید",
+      "scope": "ابتدا تیم را باز کنید"
+    },
     "openButtonTooltip": "Configure models & permissions for all teammates",
     "title": "{{team}} — Models & Permissions",
     "pendingChanges": "{{count}} teammate(s) modified",

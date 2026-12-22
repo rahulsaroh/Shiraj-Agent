@@ -36,7 +36,8 @@ export const globalNavigate = (to: string, options?: NavigateOptions): void => {
 /** Mode owned by a static route. Entity routes resolve their own ownership. */
 export function getStaticRouteMode(pathname: string): 'workplace' | 'organization' | undefined {
   if (pathname === '/guid') return 'workplace';
-  if (pathname === '/organization' || pathname === '/today' || pathname === '/costs') return 'organization';
+  if (pathname === '/organization' || pathname === '/jarvis' || pathname === '/today' || pathname === '/costs')
+    return 'organization';
   return undefined;
 }
 

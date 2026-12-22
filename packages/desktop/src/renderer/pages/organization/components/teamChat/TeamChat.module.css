@@ -115,11 +115,29 @@
 .inputRow {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  border: 1px solid var(--org-line);
-  border-radius: var(--radius-md);
-  padding: 5px;
-  background: linear-gradient(var(--org-raised), var(--org-panel));
+  gap: 0;
+  border: 1px solid var(--chatbox-3d-shell-border);
+  border-radius: 18px;
+  padding: 12px 12px 10px;
+  background: var(--chatbox-3d-shell-bg);
+  box-shadow: var(--chatbox-3d-shell-shadow);
+  transition:
+    border-color var(--motion-base) var(--motion-ease),
+    box-shadow var(--motion-base) var(--motion-ease);
+}
+.inputWell {
+  position: relative;
+  border: 1.5px solid var(--chatbox-3d-well-border);
+  border-radius: 12px;
+  background: var(--chatbox-3d-well-bg);
+  box-shadow: var(--chatbox-3d-well-shadow);
+  transition:
+    border-color var(--motion-base) var(--motion-ease),
+    box-shadow var(--motion-base) var(--motion-ease);
+}
+.inputWell:focus-within {
+  border-color: var(--chatbox-3d-well-border-focus);
+  box-shadow: var(--chatbox-3d-well-shadow-focus);
 }
 .inputRow :global(.arco-textarea-wrapper),
 .inputRow :global(.arco-textarea) {
@@ -133,31 +151,69 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 4px 4px;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 2px 0;
+  border-top: 1px solid var(--chatbox-3d-divider);
   min-width: 0;
+}
+.composerPill,
+.composerToolbar :global(.chatbox-3d-pill.arco-btn) {
+  background: var(--chatbox-3d-pill-bg) !important;
+  border: 1px solid var(--chatbox-3d-pill-border) !important;
+  box-shadow: var(--chatbox-3d-pill-shadow) !important;
+  color: var(--text-primary) !important;
+  border-radius: 9999px !important;
+  height: 30px !important;
+  padding-inline: 12px !important;
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease);
+}
+.composerPill:hover:not(:disabled),
+.composerToolbar :global(.chatbox-3d-pill.arco-btn:hover:not(:disabled)) {
+  background: var(--chatbox-3d-pill-bg-hover) !important;
+  border-color: var(--chatbox-3d-well-border) !important;
+}
+.composerCta,
+.composerToolbar :global(.chat-send-action.arco-btn) {
+  background: var(--chatbox-3d-cta-bg) !important;
+  border: 1px solid var(--chatbox-3d-cta-border) !important;
+  box-shadow: var(--chatbox-3d-cta-shadow) !important;
+  color: var(--text-white) !important;
+  border-radius: 10px !important;
+  height: 32px !important;
+  padding-inline: 14px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+}
+.composerCta:hover:not(:disabled),
+.composerToolbar :global(.chat-send-action.arco-btn:hover:not(:disabled)) {
+  background: var(--chatbox-3d-cta-bg-hover) !important;
+  border-color: var(--chatbox-3d-well-border-focus) !important;
+  color: var(--text-white) !important;
+}
+.composerCta:disabled,
+.composerToolbar :global(.chat-send-action.arco-btn:disabled) {
+  background: var(--color-fill-3) !important;
+  border-color: var(--chatbox-3d-pill-border) !important;
+  box-shadow: none !important;
+  color: var(--text-disabled) !important;
+  opacity: 0.72 !important;
 }
 .inputActions {
   display: flex;
   flex-direction: row-reverse;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex-shrink: 0;
 }
-.inputActions > :first-child {
-  background: linear-gradient(
-    color-mix(in srgb, var(--org-accent) 80%, var(--org-panel)),
-    color-mix(in srgb, var(--org-accent) 45%, var(--org-panel))
-  );
-  border: 1px solid color-mix(in srgb, var(--org-accent) 65%, transparent);
-  color: var(--text-primary);
-}
-.inputActions > :first-child:disabled {
-  opacity: 0.4;
-}
 .inputRow:focus-within {
-  border-color: var(--org-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--org-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--chatbox-3d-well-border) 55%, var(--chatbox-3d-shell-border));
 }
 .liveCard {
   min-width: 0;
@@ -577,12 +633,9 @@
   margin-block: auto;
 }
 .projectWelcome .inputRow {
-  border-radius: 22px;
-  padding: 12px;
-  background: var(--color-fill-2);
-}
-.projectWelcome .composerInput {
-  min-height: 84px;
+  border-radius: 20px;
+  padding: 14px 14px 12px;
+  background: var(--chatbox-3d-shell-bg);
 }
 
 .composer {
@@ -600,13 +653,19 @@
 .composer .composerInput {
   display: block;
   width: 100%;
-  min-height: min(80px, 24dvh);
-  max-height: max(80px, 40dvh);
-  padding: 10px 12px;
+  height: 86px;
+  min-height: 86px;
+  max-height: 86px;
+  padding: 12px 14px;
   font-size: var(--text-lg);
   line-height: 1.5;
-  field-sizing: content;
-  resize: vertical;
+  overflow-y: auto;
+  resize: none;
+}
+.projectWelcome .composerInput {
+  height: 92px;
+  min-height: 92px;
+  max-height: 92px;
 }
 .composer .composerInput::placeholder {
   color: var(--text-secondary);
@@ -868,25 +927,12 @@
     background: linear-gradient(var(--surface-3), var(--surface-2));
   }
 
-  .inputRow {
-    background: linear-gradient(var(--surface-3), var(--bg-1));
-  }
-
   .inputRow :global(.arco-textarea)::placeholder {
     color: var(--text-secondary);
   }
 
   .reply .fileLink {
     color: var(--info);
-  }
-
-  .inputActions > :first-child:not(:disabled) {
-    background: var(--primary-button-bg);
-    border-color: var(--primary);
-  }
-
-  .inputActions > :first-child:not(:disabled):hover {
-    background: var(--primary-button-hover);
   }
 }
 

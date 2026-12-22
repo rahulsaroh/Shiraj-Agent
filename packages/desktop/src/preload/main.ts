@@ -8,9 +8,25 @@
 // back to fetch('sentry-ipc://...') which floods the DevTools Network panel.
 // Bundled into preload by `externalizeDepsPlugin({ exclude: [...] })` so
 // Electron's sandbox-mode preload doesn't try to resolve node_modules.
+import type { ChatFileRef } from '@/common/types/chatFile';
 import '@sentry/electron/preload';
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { ADAPTER_BRIDGE_EVENT_KEY } from '../common/adapter/constant';
+
+type OrgEventSubscriber = (payload: { type: string; payload?: unknown }) => void;
+const orgEventSubscribers = new Set<OrgEventSubscriber>();
+let orgEventAttached = false;
+
+const dispatchPreloadOrgEvent = (_event: unknown, payload: unknown): void => {
+  const typed = payload as { type: string; payload?: unknown };
+  for (const subscriber of orgEventSubscribers) {
+    try {
+      subscriber(typed);
+    } catch (error) {
+      console.error('[preload] org:event subscriber failed:', error);
+    }
+  }
+};
 
 /**
  * @description 注入到renderer进程中, 用于与main进程通信
@@ -448,13 +464,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   orgApprovalDecision: (params: { requestId: string; decision: 'allow' | 'allow_always' | 'deny' }) =>
     ipcRenderer.send('org:approval-decision', params),
   onOrgEvent: (callback: (payload: { type: string; payload?: unknown }) => void) => {
-    const subscription = (_event: unknown, payload: unknown) =>
-      callback(payload as { type: string; payload?: unknown });
-    ipcRenderer.on('org:event', subscription);
+    orgEventSubscribers.add(callback);
+    if (!orgEventAttached) {
+      orgEventAttached = true;
+      ipcRenderer.on('org:event', dispatchPreloadOrgEvent);
+    }
     return () => {
-      ipcRenderer.removeListener('org:event', subscription);
+      orgEventSubscribers.delete(callback);
+      if (orgEventSubscribers.size === 0 && orgEventAttached) {
+        orgEventAttached = false;
+        ipcRenderer.removeListener('org:event', dispatchPreloadOrgEvent);
+      }
     };
   },
+  orgReadTurn: (runId: string) => ipcRenderer.invoke('org:readTurn', runId),
   orgRunDirective: (params: {
     directive: string;
     fromNodeId: string;
@@ -468,7 +491,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     assistantId?: string;
     assistantModel?: { modelId: string; providerId?: string };
     assistantThoughtLevel?: string;
-    files?: Array<{ path: string; name?: string }>;
+    files?: ChatFileRef[];
     systemPrompt?: string;
     sessionContext?: string;
     historyFallback?: string;
@@ -736,12 +759,35 @@ contextBridge.exposeInMainWorld('electronAPI', {
   voiceUpdateSettings: (patch: unknown) => ipcRenderer.invoke('voice:updateSettings', patch),
   voiceWarmup: (model?: string) => ipcRenderer.invoke('voice:warmup', model),
   voiceTranscribe: (request: unknown) => ipcRenderer.invoke('voice:transcribe', request),
+  voiceSynthesizeEdge: (request: unknown) => ipcRenderer.invoke('voice:synthesizeEdge', request),
   voiceListMemories: (limit?: number) => ipcRenderer.invoke('voice:listMemories', limit),
   voiceAddMemory: (input: unknown) => ipcRenderer.invoke('voice:addMemory', input),
   voiceDeleteMemory: (id: string) => ipcRenderer.invoke('voice:deleteMemory', id),
   voiceClearMemories: () => ipcRenderer.invoke('voice:clearMemories'),
   voiceLearnFromTurn: (request: unknown) => ipcRenderer.invoke('voice:learnFromTurn', request),
   voiceBuildPromptContext: (query: string) => ipcRenderer.invoke('voice:buildPromptContext', query),
+  // 2027 LifeOS Sync, Routines, App Registry & Mentor APIs
+  lifeOsGetState: () => ipcRenderer.invoke('lifeos:getState'),
+  lifeOsGetSyncState: () => ipcRenderer.invoke('lifeos:getSyncState'),
+  lifeOsSetDriveConfig: (params: { folderId?: string; accessToken?: string }) =>
+    ipcRenderer.invoke('lifeos:setDriveConfig', params),
+  lifeOsSyncNow: () => ipcRenderer.invoke('lifeos:syncNow'),
+  lifeOsResolveConflict: (params: { syncId: string; resolution: 'keep_local' | 'keep_remote' }) =>
+    ipcRenderer.invoke('lifeos:resolveConflict', params),
+  lifeOsListApps: () => ipcRenderer.invoke('lifeos:listApps'),
+  lifeOsRegisterApp: (entry: unknown) => ipcRenderer.invoke('lifeos:registerApp', entry),
+  lifeOsLaunchApp: (request: unknown) => ipcRenderer.invoke('lifeos:launchApp', request),
+  lifeOsUpsertHabit: (habit: unknown) => ipcRenderer.invoke('lifeos:upsertHabit', habit),
+  lifeOsLogHabit: (input: unknown) => ipcRenderer.invoke('lifeos:logHabit', input),
+  lifeOsRecordMetric: (snapshot: unknown) => ipcRenderer.invoke('lifeos:recordMetric', snapshot),
+  lifeOsGetMorningBriefing: (date?: string) => ipcRenderer.invoke('lifeos:getMorningBriefing', date),
+  lifeOsGetGoodNightRoutine: (date?: string) => ipcRenderer.invoke('lifeos:getGoodNightRoutine', date),
+  lifeOsSetDepartments: (departments: unknown) => ipcRenderer.invoke('lifeos:setDepartments', departments),
+  lifeOsGetMentorSnapshot: (date?: string) => ipcRenderer.invoke('lifeos:getMentorSnapshot', date),
+  lifeOsUpsertOkr: (okr: unknown) => ipcRenderer.invoke('lifeos:upsertOkr', okr),
+  lifeOsUpsertContentItem: (item: unknown) => ipcRenderer.invoke('lifeos:upsertContentItem', item),
+  lifeOsAddRoiEntry: (entry: unknown) => ipcRenderer.invoke('lifeos:addRoiEntry', entry),
+  lifeOsGetRoiSummary: () => ipcRenderer.invoke('lifeos:getRoiSummary'),
   onVoiceDictateTrigger: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on('voice:dictateTrigger', handler);

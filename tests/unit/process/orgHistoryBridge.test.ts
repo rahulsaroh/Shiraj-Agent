@@ -11,6 +11,20 @@ import { orgTaskService } from '@/process/services/org/orgTaskService';
 
 const valid = { fromNodeId: 'root-ceo', toNodeId: 'ceo', directive: 'flip 2', idempotencyKey: 'key' };
 
+it('keeps backend file tags and restores legacy uploads without forwarding arbitrary fields', () => {
+  const files = [
+    { kind: 'upload', path: 'image-1(4).png' },
+    { kind: 'local', path: 'C:/note.txt' },
+    { kind: 'project', pe_id: 'p', relative_path: 'src/app.ts' },
+  ];
+  expect(
+    parseRunDirectiveParams({
+      ...valid,
+      files: [...files, { path: 'old.png', extra: true }, { kind: 'unknown', path: 'bad' }],
+    })?.files
+  ).toEqual([...files, { kind: 'upload', path: 'old.png' }]);
+});
+
 describe('runDirective historyFallback validation', () => {
   it('accepts and bounds a transcript independently of directive length', () => {
     expect(parseRunDirectiveParams({ ...valid, historyFallback: 'x'.repeat(24_001) })?.historyFallback).toHaveLength(

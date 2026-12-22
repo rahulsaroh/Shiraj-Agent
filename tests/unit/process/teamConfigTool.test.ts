@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setOrgBackendPortProviderForTests } from '@process/services/org/orgBackendClient';
-import { executeUpdateTeamConfig } from '@process/services/org/teamConfigTool';
+import { executeGetTeamCapacity, executeUpdateTeamConfig } from '@process/services/org/teamConfigTool';
 
 describe('executeUpdateTeamConfig', () => {
   const fetchMock = vi.fn();
@@ -140,5 +140,62 @@ describe('executeUpdateTeamConfig', () => {
         body: JSON.stringify({ model_id: 'gemini-4-neon-low' }),
       })
     );
+  });
+
+  it('reads per-runtime choices, matches exact CLIs and reports rejected writes', async () => {
+    const assistants = ['antigravity', 'antigravity-extra', 'claude'].map((assistant_backend, i) => ({
+      assistant_backend,
+      assistant_name: 'Monitor',
+      slot_id: String(i),
+      conversation_id: 'conv' + i,
+      role: i ? 'teammate' : 'leader',
+      assistant_id: 'bare:' + i,
+    }));
+    const writes: string[] = [];
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        writes.push(url);
+        return new Response('failed', { status: 409 });
+      }
+      const data = url.endsWith('/team-1')
+        ? { id: 'team-1', assistants }
+        : { config_options: [{ id: 'model', options: [{ value: url.includes('conv2') ? 'haiku' : 'helium-low' }] }] };
+      return Response.json({ success: true, data });
+    });
+    const result = await executeGetTeamCapacity({ teamId: 'team-1' });
+    expect(result.data?.teams[0].members[2].suggestedModels).toEqual(['haiku']);
+    const update = await executeUpdateTeamConfig({
+      teamId: 'team-1',
+      model: 'helium-low',
+      currentCli: 'antigravity',
+      includeLeader: true,
+    });
+    expect(writes).toHaveLength(1);
+    expect([update.success, update.data?.updatedCount]).toEqual([false, 0]);
+  });
+
+  it('protects the backend lead role and rejects false positive persistence acknowledgements', async () => {
+    const writes: string[] = [];
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') writes.push(url);
+      const assistants = ['lead', 'teammate'].map((role, i) => ({
+        role,
+        assistant_backend: 'antigravity',
+        assistant_id: 'bare:agy',
+        assistant_name: 'Agent' + i,
+        slot_id: String(i),
+        conversation_id: 'conv' + i,
+        model: 'old',
+      }));
+      return Response.json({ success: true, data: { id: 'team-1', assistants } });
+    });
+    const response = await executeUpdateTeamConfig({
+      teamId: 'team-1',
+      currentCli: 'antigravity',
+      model: 'gemini-helium-medium',
+    });
+    expect(writes).toEqual(['http://127.0.0.1:13400/api/teams/team-1/agents/1/model']);
+    expect(response.success).toBe(false);
+    expect(response.data?.updatedCount).toBe(0);
   });
 });

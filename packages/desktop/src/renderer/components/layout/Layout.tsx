@@ -8,6 +8,10 @@ import { ipcBridge } from '@/common';
 import { TEAM_MODE_ENABLED } from '@/common/config/constants';
 import PwaPullToRefresh from '@/renderer/components/layout/PwaPullToRefresh';
 import Titlebar from '@/renderer/components/layout/Titlebar';
+import JarvisHome from '@/renderer/pages/jarvis';
+import { isJarvisRouteAllowed } from '@/renderer/pages/jarvis/capabilities';
+import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
+import { JarvisVoiceCaptureBlockedContext } from '@/renderer/components/chat/JarvisVoiceButton';
 import { Layout as ArcoLayout, Button, Modal } from '@arco-design/web-react';
 import classNames from 'classnames';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -28,6 +32,7 @@ import { dispatchWorkspaceToggleEvent, WORKSPACE_STATE_EVENT } from '@renderer/u
 import { MIN_PREVIEW_PANEL_PX } from '@renderer/pages/conversation/utils/layoutCalc';
 import { PreviewPanel } from '@renderer/pages/conversation/Preview';
 import SplitViewLayout from '@renderer/pages/conversation/components/SplitViewLayout';
+import { setSplitSiderScopeOverride } from '@renderer/pages/conversation/splitViewStore';
 import { LayoutContext } from '@renderer/hooks/context/LayoutContext';
 import { NavigationHistoryProvider } from '@renderer/hooks/context/NavigationHistoryContext';
 import { useDeepLink } from '@renderer/hooks/system/useDeepLink';
@@ -219,6 +224,30 @@ const Layout: React.FC<{
   useDesktopTurnNotification();
   const navigate = useNavigate();
   const location = useLocation();
+  const isJarvisHome = location.pathname === '/jarvis';
+  const { activeScope } = useOrgStore();
+  const jarvisAllowed = isJarvisHome || isJarvisRouteAllowed(location.pathname, activeScope);
+  const [jarvisOpen, setJarvisOpen] = useState(isJarvisHome);
+  useEffect(() => {
+    if (isJarvisHome) {
+      setSplitSiderScopeOverride(null);
+      setJarvisOpen(true);
+    } else if (!jarvisAllowed) setJarvisOpen(false);
+  }, [isJarvisHome, jarvisAllowed]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'j') {
+        event.preventDefault();
+        if (isJarvisHome) {
+          void navigate(-1);
+        } else {
+          setJarvisOpen((prev) => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isJarvisHome, navigate]);
   const currentProject = useCurrentProject();
   const isOrganizationRoute = location.pathname.startsWith('/organization');
   const isConversationRoute =
@@ -581,9 +610,16 @@ const Layout: React.FC<{
                       : undefined
                 }
               >
-                <SplitViewLayout>
-                  <Outlet />
-                </SplitViewLayout>
+                <JarvisVoiceCaptureBlockedContext.Provider value={!jarvisAllowed || jarvisOpen || isJarvisHome}>
+                  {!isJarvisHome && (
+                    <SplitViewLayout>
+                      <Outlet />
+                    </SplitViewLayout>
+                  )}
+                  {jarvisAllowed && (jarvisOpen || isJarvisHome) && (
+                    <JarvisHome home={isJarvisHome} onClose={() => setJarvisOpen(false)} />
+                  )}
+                </JarvisVoiceCaptureBlockedContext.Provider>
                 <PwaPullToRefresh />
                 <Suspense fallback={null}>
                   <UpdateModal />

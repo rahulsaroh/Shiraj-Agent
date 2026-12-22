@@ -300,13 +300,18 @@ describe('httpBridge', () => {
   });
 
   describe('stubProvider', () => {
-    it('returns default value and logs warning', async () => {
+    it('returns default value and logs warning once per stub instance', async () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       const provider = stubProvider('test', 42);
-      const result = await provider.invoke();
+      const first = await provider.invoke();
+      const second = await provider.invoke();
+      const third = await provider.invoke();
 
-      expect(result).toBe(42);
+      expect(first).toBe(42);
+      expect(second).toBe(42);
+      expect(third).toBe(42);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(warnSpy).toHaveBeenCalledWith('[httpBridge] stub: test not yet implemented in backend');
     });
   });

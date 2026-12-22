@@ -517,6 +517,11 @@
       "emptyTranscript": "No speech was detected"
     },
     "jarvis": {
+      "mode": "Jarvis",
+      "unsupportedCommand": "Спробуйте відкрити відділ чи проєкт, переглянути завдання або перевірити оновлення.",
+      "opened": "Відкривається {{name}}.",
+      "targetNotFound": "Немає однозначного збігу для {{name}}.",
+      "commandPlaceholder": "Промовте або введіть команду",
       "compute": {
         "label": "Обчислення для синтезу мовлення",
         "cpu": "CPU",
@@ -525,7 +530,8 @@
         "webgpu": "Останній режим: WebGPU",
         "wasm": "Останній режим: CPU (WASM)",
         "fallback": "Останній режим: перехід на CPU (WASM)",
-        "system": "Останній режим: системний голос"
+        "system": "Останній режим: системний голос",
+        "edge": "Last used: Edge Neural (Free)"
       },
       "title": "Jarvis Local Voice",
       "handsFree": "Hands-Free VAD",
@@ -555,7 +561,35 @@
         "thinking": "Thinking",
         "speaking": "Speaking",
         "error": "Error"
-      }
+      },
+      "wakeWord": "Wake Word (“Hey Jarvis”)",
+      "hudTitle": "J.A.R.V.I.S. Online",
+      "hudSubtitle": "Speak or type any request — edit workspace files, run terminal commands, control app settings, or direct Organization teams.",
+      "executionMode": "Execution Mode",
+      "autonomousAgent": "Autonomous Agent",
+      "pickWorkspace": "Workspace",
+      "pickWorkspaceTooltip": "Select a workspace folder for Jarvis to edit files and run commands",
+      "newSession": "New Session",
+      "awaitingApproval": "Awaiting your approval",
+      "stopped": "Stopped.",
+      "approved": "Approved.",
+      "denied": "Denied.",
+      "noPendingApproval": "No pending approval.",
+      "sessionCleared": "Started a fresh Jarvis session.",
+      "modeAgent": "Autonomous Agent mode active.",
+      "modeOrganization": "Organization mode active.",
+      "workspaceSet": "Workspace set to {{path}}.",
+      "neuralLink": "NEURAL LINK",
+      "coreProtocol": "PROTOCOL",
+      "selectTarget": "SELECT",
+      "activeTools": "EXECUTING",
+      "telemetry": "TELEMETRY",
+      "voiceInput": "VOICE INPUT",
+      "subsystems": "SUBSYSTEM MATRIX",
+      "liveReadout": "LIVE OUTPUT FEED",
+      "transcriptLog": "LOG",
+      "transcriptTitle": "J.A.R.V.I.S. Transcript Log",
+      "ttsEngineLabel": "Voice Engine"
     },
     "handy": {
       "title": "Handy Dictate Anywhere",

@@ -172,7 +172,7 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
     const nextModel: Record<string, string> = {};
     const nextMode: Record<string, string> = {};
     for (const entry of roster) {
-      const saved =
+      const local =
         entry.isLeader && cliDefaults
           ? {
               assistantId: cliDefaults.leaderAssistantId,
@@ -181,6 +181,7 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
               sessionMode: cliDefaults.leaderSessionMode,
             }
           : (cliDefaults?.byMemberId?.[entry.id] ?? cliDefaults?.byMemberName?.[entry.name.trim().toLowerCase()]);
+      const saved = entry.member?.permanentCli ? { ...local, ...entry.member.permanentCli } : local;
       const savedOption =
         saved &&
         (cliOptionById.get(saved.assistantId ?? '') ?? cliOptions.find((option) => option.backend === saved.backend));

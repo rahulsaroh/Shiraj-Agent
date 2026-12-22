@@ -369,15 +369,17 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                   </div>
 
                   <div
-                    className={classNames(
-                      styles.messageBubble,
-                      'p-10px rounded-12px text-xs leading-relaxed border shadow-xs select-text whitespace-pre-wrap break-words',
-                      isUser
-                        ? 'bg-message-user border-[var(--color-border-2)] text-t-primary rounded-tr-2px'
-                        : msg.role === 'system'
-                          ? 'bg-warning/10 border-warning/30 text-t-primary rounded-tl-2px'
-                          : 'bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px'
-                    )}
+                    className={
+                      !isUser && msg.role !== 'system'
+                        ? 'w-full min-w-0 select-text break-words text-t-primary'
+                        : classNames(
+                            styles.messageBubble,
+                            'p-10px rounded-12px text-xs leading-relaxed border shadow-xs select-text whitespace-pre-wrap break-words',
+                            isUser
+                              ? 'bg-message-user border-[var(--color-border-2)] text-t-primary rounded-tr-2px'
+                              : 'bg-warning/10 border-warning/30 text-t-primary rounded-tl-2px'
+                          )
+                    }
                   >
                     {isUser ? (
                       <>
@@ -421,7 +423,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
           <div className='flex w-full mr-auto'>
             <div className='flex flex-col gap-4px min-w-0 max-w-full'>
               {(streamingContent || liveToolMessages?.length || liveStepText) && (
-                <div className='p-10px rounded-12px text-xs leading-relaxed border shadow-xs select-text whitespace-pre-wrap break-words bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px relative group'>
+                <div className='min-w-0 text-xs leading-relaxed select-text break-words text-t-primary relative group'>
                   <OrgMessageContent
                     workspacePath={workspacePath}
                     content={streamingContent || ''}
@@ -453,19 +455,21 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
           isPasting={attachments.isPasting}
         />
         <div className={styles.inputRow}>
-          <Input.TextArea
-            {...attachments.paste}
-            {...compositionHandlers}
-            value={inputText}
-            onChange={setInputText}
-            onKeyDown={handleKeyDown}
-            placeholder={t('team.organization.slotInputPlaceholder', {
-              defaultValue: 'Message {{name}}...',
-              name: memberDisplayName,
-            })}
-            rows={2}
-            className={styles.composerInput}
-          />
+          <div className={styles.inputWell}>
+            <Input.TextArea
+              {...attachments.paste}
+              {...compositionHandlers}
+              value={inputText}
+              onChange={setInputText}
+              onKeyDown={handleKeyDown}
+              placeholder={t('team.organization.slotInputPlaceholder', {
+                defaultValue: 'Message {{name}}...',
+                name: memberDisplayName,
+              })}
+              rows={2}
+              className={styles.composerInput}
+            />
+          </div>
           <div className={styles.composerToolbar}>
             <OrgModelSelector
               currentModel={member.model}
@@ -473,17 +477,6 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
               disabled={isExecuting || isChangingModel}
             />
             <div className={styles.inputActions}>
-              <JarvisVoiceButton
-                latestAssistantMessage={(() => {
-                  for (let i = messages.length - 1; i >= 0; i--) {
-                    if (messages[i].role === 'assistant' && messages[i].content?.trim()) {
-                      return { id: messages[i].id, content: messages[i].content };
-                    }
-                  }
-                  return null;
-                })()}
-                onSendPrompt={(prompt) => onSendMessage(prompt)}
-              />
               <Button
                 type='primary'
                 size='small'
@@ -495,17 +488,28 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                   isChangingModel
                 }
                 onClick={() => void handleSend()}
-                className='!rounded-8px !h-32px !w-32px flex items-center justify-center shrink-0'
+                className={classNames(styles.composerCta, 'chat-send-action !px-10px shrink-0')}
                 aria-label={t('team.organization.send', { defaultValue: 'Send' })}
               />
               <Button
                 type='text'
                 size='mini'
-                icon={<Copy size={13} theme='outline' />}
+                icon={<Copy size={14} theme='outline' />}
                 disabled={!inputText.trim()}
                 onClick={() => void copyToClipboard(inputText, 'input')}
                 aria-label={t('common.copy')}
-                className='!rounded-8px !h-26px !w-32px flex items-center justify-center shrink-0 text-t-secondary hover:text-primary disabled:opacity-50'
+                className='!rounded-8px !size-28px !p-0 flex items-center justify-center shrink-0 text-t-secondary hover:text-t-primary disabled:opacity-45'
+              />
+              <JarvisVoiceButton
+                latestAssistantMessage={(() => {
+                  for (let i = messages.length - 1; i >= 0; i--) {
+                    if (messages[i].role === 'assistant' && messages[i].content?.trim()) {
+                      return { id: messages[i].id, content: messages[i].content };
+                    }
+                  }
+                  return null;
+                })()}
+                onSendPrompt={(prompt) => onSendMessage(prompt)}
               />
             </div>
           </div>

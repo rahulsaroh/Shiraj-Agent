@@ -95,6 +95,8 @@ export interface OrgAgentMember {
    * generic synthetic profile. Distinct from `id`/`canonicalAgentId` (teammate
    * identity) and `backendSlotId` (per-chat runtime slot identity). */
   linkedAssistantId?: string;
+  /** Explicit CLI and model shared across this employee's assignments. */
+  permanentCli?: OrgMemberCliOverride;
   /** Execution engine (CLI agent backend) used to run this member. Defaults to 'settings'. */
   executionEngine?: OrgExecutionEngine;
   /** Preferred permission / session mode for this teammate (e.g. 'default', 'auto_edit', 'yolo'). */
@@ -623,3 +625,23 @@ export const MAX_DELEGATION_DEPTH = 6;
 export const MAX_TEAM_DEPTH = 5;
 
 export * from './orgTasks';
+
+/** Read-only recovery for a renderer reloading during a desktop directive. */
+export type OrgTurnSnapshot =
+  | {
+      status: 'running';
+      seq: number;
+      tools: import('@/common/adapter/ipcBridge').IResponseMessage[];
+      thought: string;
+      content: string;
+      tokenUsage?: OrgConversationMessage['tokenUsage'];
+      contextLimit?: number;
+    }
+  | {
+      status: 'completed';
+      summary: string;
+      conversationId?: string;
+      completedAt: number;
+      tokenUsage?: OrgConversationMessage['tokenUsage'];
+      contextLimit?: number;
+    };

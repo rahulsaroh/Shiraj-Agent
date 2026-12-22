@@ -8,6 +8,7 @@ import { conversation } from '@/common/adapter/ipcBridge';
 import {
   clearCostLedgerForTesting,
   loadPriceTable,
+  recordTokenUsageTurn,
   resetPriceTableToDefault,
   savePriceTable,
   setQuotaLimits,
@@ -154,5 +155,28 @@ describe('SendBoxTokenEstimator provider quota', () => {
     });
 
     expect(await screen.findByText('In $4.5 · Out $18')).toBeVisible();
+  });
+
+  it('uses recorded per-turn ledger cost instead of re-pricing past tokens when switching models', async () => {
+    vi.spyOn(conversation.getProviderQuota, 'invoke').mockResolvedValue([]);
+    recordTokenUsageTurn({
+      conversationId: 'org-conv-1',
+      turnId: 'turn-1',
+      provider: 'google',
+      model: 'gemini-4-neon-high',
+      usage: { total_tokens: 100_000, breakdown: { input_tokens: 100_000, output_tokens: 0 } },
+    });
+
+    await renderEstimator({
+      conversationId: 'backend-conv-1',
+      costConversationId: 'org-conv-1',
+      modelName: 'Expensive Model',
+      modelId: 'claude-opus-4',
+      tokenUsage: { total_tokens: 100_000, breakdown: { input_tokens: 100_000, output_tokens: 0 } },
+      cumulativeUsage: { total_tokens: 100_000, breakdown: { input_tokens: 100_000, output_tokens: 0 } },
+    });
+
+    // 100K input tokens recorded at Gemini Neon ($3 / 1M) = $0.30, NOT re-priced at Opus.
+    expect(screen.getByTestId('sendbox-token-estimator')).toHaveTextContent('~$0.30');
   });
 });

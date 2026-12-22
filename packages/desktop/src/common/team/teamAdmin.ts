@@ -1,0 +1,205 @@
+import { recommendModelCapacity, type ModelCapacityOptionLike, type ModelCapacityTier } from './modelCapacity';
+
+export type AdminRequest = {
+  cli?: string;
+  nextCli?: string;
+  model?: string;
+  mode?: string;
+  self?: boolean;
+  task?: string;
+  review?: boolean;
+  persist?: boolean;
+};
+
+const normalize = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/** Only complete, affirmative configuration commands may produce writes. */
+export function parseTeamAdmin(input: string): AdminRequest | undefined {
+  if (
+    input.trim().endsWith('?') &&
+    /^(?:please )?(?:enable|disable|set|switch|change|restore) .*\b(?:models?|cli|yolo|permissions)\b/i.test(
+      input.trim()
+    )
+  )
+    return { review: true };
+  const text = input
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/[.!?]+$/, '')
+    .replace(/^please /, '');
+  if (
+    /^(?:list|show|name)(?: me)? (?:all |my |the )?(?:team members|teammates|team roster)(?: and their (?:models|clis|cli\/model))?$/.test(
+      text
+    )
+  )
+    return {};
+  if (
+    !input.trim().endsWith('?') &&
+    /^save (?:the )?current (?:cli and model|model and cli) (?:assignments )?for all teammates permanently$/.test(text)
+  )
+    return { persist: true };
+  if (/^(?:enable|set) yolo (?:for|on) (?:everyone|all teammates|the whole team)$/.test(text)) return { mode: 'yolo' };
+  if (/^(?:disable yolo|restore default permissions) for (?:everyone|all teammates)$/.test(text))
+    return { mode: 'default' };
+  const switchCli = text.match(
+    /^(?:set|switch|change) (your cli|(?:all|every) ([\w-]+) (?:cli|teammates?)) to ([\w-]+)(?: cli)? (?:with |using )?(?:model )?([\w./:+-]+(?: (?:medium|high|low))?)$/
+  );
+  if (switchCli && !/^(?:helium|gemini-helium)$/.test(switchCli[3]))
+    return { self: switchCli[1] === 'your cli', cli: switchCli[2], nextCli: switchCli[3], model: switchCli[4] };
+  const all = text.match(
+    /^(?:set|change|switch) (?:the )?(?:model (?:of|for) all teammates|all teammates|all teammate models) to ([\w./:+-]+(?: (?:low|medium|high))?)$/
+  );
+  if (all) return { cli: '*', model: all[1] };
+  const match = text.match(
+    /^(?:change|switch|set) (?:the )?(?:model (?:of|for) (?:every|all) ([\w-]+)(?: cli)?(?: teammates?)?|(?:every|all) ([\w-]+)(?: cli(?: models?)?| models?)|((?:your|my) model)) to ([\w./:+-]+(?: (?:low|medium|high|mini|pro|xhigh))?)(?:\. (.+))?$/
+  );
+  if (match) {
+    const [, first, second, self, model, rest] = match;
+    // Mixed requests can add cost/quality analysis, but never broaden the explicit write.
+    if (
+      rest &&
+      !rest
+        .split(/[.!?]+ */)
+        .every(
+          (sentence) =>
+            /^(?:also )?(?:check|recommend|suggest|name|list|tell|show|compare|let'?s change) /.test(sentence) &&
+            /\b(?:cost|models?|teammates?|quality|cli)\b/.test(sentence) &&
+            !/\b(?:not|never|except|unless|exclude|excluding|instead|only|skip|avoid|don't|stop|cancel|before|after|if|preview|wait|without changing|code|files?|implement|build)\b/.test(
+              sentence
+            )
+        )
+    )
+      return undefined;
+    return { cli: first ?? second, model, self: Boolean(self) };
+  }
+  if (/^(?:change|switch|set) (?:your|my) cli to [\w-]+$/.test(text)) return { review: true, self: true };
+  const review = text.match(
+    /^(?:recommend|suggest|optimize|optimise|show|compare|list|check) (?:the |all |best |low.cost |recommended |team |teammate |cheaper |available |cli\/)*(?:models?|model assignments|model costs|team cost|team capacity|clis)(?: for (?:all )?(?:teammates|team members|my team))?(?: for (.+))?$/
+  );
+  if (review) return { task: review[1] };
+  if (/^(?:optimi[sz]e|reduce|lower|save) (?:the |my )?(?:team |teammate |model )?(?:costs?|token usage)$/.test(text))
+    return {};
+  if (
+    /^(?:change|switch|set|assign|update) (?:the )?(?:(?:models?|cli) (?:of|for) (?:all|every)|(?:all|every) [\w-]+ (?:models?|cli))\b/.test(
+      text
+    ) &&
+    !/\b(?:implement|code|build|test|fix|files?)\b/.test(text)
+  )
+    return { review: true };
+  if (
+    /^(?:change|switch|set|assign|update) (?:the )?(?:cli\/model|cli|model|models|clis) (?:of|for|to) (?:all |every |my |the )?(?:teammates?|team members?|team)\b/.test(
+      text
+    ) &&
+    !/\b(?:code|implement|fix|file|app|build)\b/.test(text)
+  )
+    return { review: true };
+  return undefined;
+}
+
+export type CatalogEntry = ModelCapacityOptionLike & {
+  tier?: ModelCapacityTier;
+  inputCost?: number;
+  outputCost?: number;
+  quotaRemaining?: number;
+  local?: boolean;
+  reliable?: boolean;
+  reliability?: number;
+  tools?: boolean;
+  coding?: boolean;
+  context?: number;
+};
+
+export type AdminMember = {
+  slot_id: string;
+  assistant_name: string;
+  assistant_backend: string;
+  role: string;
+  model?: string;
+  conversation_id: string;
+};
+
+/** Use availability and capability evidence first. Never infer price from a model name. */
+export function recommendForTask(member: AdminMember, catalog: CatalogEntry[], task = '', failedValidation = false) {
+  const role = {
+    name: member.assistant_name,
+    roleLabel: member.role,
+    isLeader: member.role === 'leader',
+    task,
+    failedValidation,
+  };
+  const { tier } = recommendModelCapacity(role);
+  const price = (m: CatalogEntry) =>
+    m.inputCost !== undefined && m.outputCost !== undefined ? m.inputCost + m.outputCost : Infinity;
+  const family = (model: string) => model.replace(/[-_. ](?:xhigh|high|medium|low)$/i, '');
+  const sameFamily = (m: CatalogEntry) => !!member.model && family(m.value) === family(member.model);
+  const eligible = catalog
+    .filter(
+      (m) =>
+        (m.quotaRemaining === undefined || m.quotaRemaining > 0) &&
+        m.reliable !== false &&
+        m.tools !== false &&
+        (!/developer|engineer|code|programmer/i.test(role.name) || m.coding !== false) &&
+        (m.context === undefined || m.context >= task.length) &&
+        (m.tier
+          ? m.tier === tier
+          : recommendModelCapacity({ ...role, availableModels: [m] }).suggestedModels.length > 0)
+    )
+    .toSorted(
+      (a, b) =>
+        Number((a.quotaRemaining ?? 100) < 10) - Number((b.quotaRemaining ?? 100) < 10) ||
+        (b.reliability ?? 2 / 3) - (a.reliability ?? 2 / 3) ||
+        (Number.isFinite(price(a)) && Number.isFinite(price(b)) ? price(a) - price(b) : 0) ||
+        Number(sameFamily(b)) - Number(sameFamily(a)) ||
+        (a.quotaRemaining !== undefined && b.quotaRemaining !== undefined ? b.quotaRemaining - a.quotaRemaining : 0) ||
+        price(a) - price(b) ||
+        Number(!!b.local) - Number(!!a.local)
+    );
+  return {
+    tier,
+    matched: eligible.length > 0,
+    suggestion: eligible[0]?.value ?? (!catalog.length ? member.model : undefined),
+  };
+}
+
+/** Resolve exact IDs and labels, including the CLI-specific Helium shorthand. */
+export function resolveTeamModel(cli: string, requested: string, options: CatalogEntry[]) {
+  const key = normalize(requested);
+  const helium =
+    cli === 'antigravity' && /^(?:gemini )?helium (low|medium|high)$/.test(key)
+      ? 'gemini-' + key.replace(/^gemini /, '').replace(' ', '-')
+      : undefined;
+  const matches = options.filter(
+    (o) => normalize(o.value) === key || normalize(o.label ?? '') === key || o.value === helium
+  );
+  return matches.length === 1 ? matches[0].value : !options.length ? helium : undefined;
+}
+
+/** Read only the standard CLI's per-family remaining percentages, ignoring account details. */
+export function parseAgyUsage(text: string) {
+  const result: Array<{ family: string; windowMinutes: number; remainingPercent: number }> = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = line
+      .trim()
+      .match(
+        /^(Gemini Models|Claude and GPT models)\s+(Weekly|Five Hour) Limit Remaining\s+(\d+(?:\.\d+)?)%(?:\s+|$)/i
+      );
+    if (match && Number(match[3]) <= 100)
+      result.push({
+        family: /^gemini/i.test(match[1]) ? 'gemini' : 'claude-gpt',
+        windowMinutes: /weekly/i.test(match[2]) ? 10080 : 300,
+        remainingPercent: Number(match[3]),
+      });
+  }
+  return result;
+}
+
+export function familyQuota(model: string, windows: ReturnType<typeof parseAgyUsage>) {
+  const family = /^gemini/i.test(model) ? 'gemini' : /^(claude|gpt)/i.test(model) ? 'claude-gpt' : undefined;
+  const values = windows.filter((w) => w.family === family).map((w) => w.remainingPercent);
+  return values.length ? Math.min(...values) : undefined;
+}

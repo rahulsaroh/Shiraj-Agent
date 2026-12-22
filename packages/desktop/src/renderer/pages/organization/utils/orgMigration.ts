@@ -351,10 +351,27 @@ export function reconcileConversationsWithProjects(
     }
     if (conv.projectId) {
       const projectExists = nextProjects.some((p) => p.id === conv.projectId);
-      if (!projectExists) {
-        console.warn('[reconcileConversationsWithProjects] Conversation project missing:', conv.id, conv.projectId);
+      if (projectExists) {
+        return conv;
       }
-      return conv;
+      // Heal dangling projectId left behind by deleted projects: rebind to the team's
+      // active project when available, or detach projectId so the chat stays accessible.
+      const resolvedTeamId =
+        conv.teamId && teamToDept.has(conv.teamId)
+          ? conv.teamId
+          : teamToDept.has(conv.sourceNodeId)
+            ? conv.sourceNodeId
+            : teamToDept.has(conv.targetNodeId)
+              ? conv.targetNodeId
+              : undefined;
+      const replacementProjectId = resolvedTeamId ? teamToProject.get(resolvedTeamId) : undefined;
+      const { projectId: _missingProjectId, ...withoutProject } = conv;
+      migratedCount++;
+      return {
+        ...withoutProject,
+        ...(replacementProjectId ? { projectId: replacementProjectId } : {}),
+        ...(resolvedTeamId ? { teamId: resolvedTeamId } : {}),
+      };
     }
 
     // Try to match via team (sourceNodeId or targetNodeId is a team)

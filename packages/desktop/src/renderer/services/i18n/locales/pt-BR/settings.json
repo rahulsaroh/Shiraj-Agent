@@ -5,7 +5,7 @@
   "orgAgentTimeout": "Organization agent inactivity timeout",
   "orgAgentTimeoutDesc": "Seconds without agent activity before stopping an Organization agent. Set to 0 to disable. The first response is allowed at least 120 seconds. Applies to new runs.",
   "addMultipleApiKeys": "Add multiple API keys",
-  "gatewayMultiApiKeyTip": "Enter keys from your accounts for this provider, one per line or separated by commas. The Hub switches to the next key on invalid credentials, exhausted credits, or rate limits, and keeps using the working key. Select a model under Model Provider Hub (Gateway) in chats.",
+  "gatewayMultiApiKeyTip": "Enter keys from your accounts for this provider, separated by commas, spaces, or new lines. The Hub switches to the next key on invalid credentials, exhausted credits, or rate limits, and keeps using the working key. Select a model under Model Provider Hub (Gateway) in chats.",
   "title": "Configurações",
   "skillsHub": {
     "builtinDescriptions": {

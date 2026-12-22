@@ -10,8 +10,11 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_ORG_AGENT_TIMEOUT_SECONDS,
   OrgTurnFrameTracker,
   _resetOrgDirectivePermissionsForTests,
+  computeOrgInactivityLimitMs,
+  parseOrgAgentTimeoutSeconds,
   readAutoApproveMode,
   resolveOrgDirectivePermission,
 } from '@/process/services/org/orgExecutionService';
@@ -98,5 +101,24 @@ describe('Organization auto-approval persistence', () => {
 describe('resolveOrgDirectivePermission', () => {
   it('returns false for unknown or already-resolved requests', () => {
     expect(resolveOrgDirectivePermission('no-such-request', { allowed: true })).toBe(false);
+  });
+});
+
+describe('Organization agent inactivity timeout parsing and limits', () => {
+  it('honors 0 (disabled) instead of falling back to default timeout', () => {
+    expect(parseOrgAgentTimeoutSeconds(0)).toBe(0);
+    expect(parseOrgAgentTimeoutSeconds('0')).toBe(0);
+    expect(parseOrgAgentTimeoutSeconds(JSON.stringify(0))).toBe(0);
+    expect(computeOrgInactivityLimitMs(0, false)).toBeNull();
+    expect(computeOrgInactivityLimitMs(0, true)).toBeNull();
+  });
+
+  it('defaults missing or invalid settings to 300s and preserves timeouts larger than 120s before content', () => {
+    expect(parseOrgAgentTimeoutSeconds(null)).toBe(DEFAULT_ORG_AGENT_TIMEOUT_SECONDS);
+    expect(parseOrgAgentTimeoutSeconds(undefined)).toBe(DEFAULT_ORG_AGENT_TIMEOUT_SECONDS);
+    expect(parseOrgAgentTimeoutSeconds('')).toBe(DEFAULT_ORG_AGENT_TIMEOUT_SECONDS);
+    expect(computeOrgInactivityLimitMs(300, false)).toBe(300_000);
+    expect(computeOrgInactivityLimitMs(60, false)).toBe(120_000);
+    expect(computeOrgInactivityLimitMs(60, true)).toBe(60_000);
   });
 });

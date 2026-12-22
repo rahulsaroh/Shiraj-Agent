@@ -9,7 +9,29 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import AgentMemberPill from '@/renderer/pages/organization/components/AgentMemberPill';
+import WorkspaceFolderSelect from '@renderer/components/workspace/WorkspaceFolderSelect';
 import type { OrgAgentMember } from '@/types/organization';
+
+describe('Project folder display', () => {
+  const path = 'G:\\My Drive\\Life\\Video Recording';
+  const props = {
+    value: path,
+    onChange: () => {},
+    placeholder: 'Choose folder',
+    recentLabel: 'Recent',
+    chooseDifferentLabel: 'Browse folder',
+  };
+
+  it('shows the complete selected project path', () => {
+    const { getByText } = render(<WorkspaceFolderSelect {...props} showFullPath />);
+    expect(getByText(path)).toBeTruthy();
+  });
+
+  it('shows the placeholder when a project folder is missing', () => {
+    const { getByText } = render(<WorkspaceFolderSelect {...props} value='' showFullPath />);
+    expect(getByText(props.placeholder)).toBeTruthy();
+  });
+});
 
 describe('Commit D: Interactions, Tooltips and Filters', () => {
   describe('Member Hover Tooltip Content', () => {

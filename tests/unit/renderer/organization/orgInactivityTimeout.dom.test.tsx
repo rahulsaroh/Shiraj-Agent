@@ -246,4 +246,29 @@ describe('Inactivity-based stale timeout and automations', () => {
     expect(result.current.nodeStatuses[dept.id]).toBe('idle');
     expect(result.current.nodeStatuses[team.id]).toBe('idle');
   });
+
+  it('shares a single onOrgEvent subscription across multiple concurrent useOrgStore consumers', () => {
+    resetOrgStoreForTesting();
+    let activeSubscriptions = 0;
+    const onOrgEventSpy = vi.spyOn(ipcBridge.org, 'onOrgEvent').mockImplementation(() => {
+      activeSubscriptions += 1;
+      return () => {
+        activeSubscriptions -= 1;
+      };
+    });
+
+    const hooks = Array.from({ length: 12 }, () => renderHook(() => useOrgStore()));
+    expect(onOrgEventSpy).toHaveBeenCalledTimes(1);
+    expect(activeSubscriptions).toBe(1);
+
+    // Unmounting first 11 consumers keeps the single shared listener alive
+    for (let i = 0; i < 11; i += 1) {
+      hooks[i].unmount();
+    }
+    expect(activeSubscriptions).toBe(1);
+
+    // Unmounting the final consumer releases the listener cleanly
+    hooks[11].unmount();
+    expect(activeSubscriptions).toBe(0);
+  });
 });

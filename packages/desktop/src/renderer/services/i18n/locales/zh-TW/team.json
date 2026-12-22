@@ -1318,6 +1318,26 @@
     "selectReceiverAndMessage": "Select a target team"
   },
   "configModal": {
+    "capacity": {
+      "staged": "下次啟動",
+      "low": "低需求",
+      "medium": "中需求",
+      "high": "高需求",
+      "lowReason": "例行檢查和摘要",
+      "mediumReason": "工程和協調",
+      "highReason": "複雜或高風險決策",
+      "title": "本機團隊設定",
+      "member": "成員",
+      "current": "目前",
+      "suggested": "建議",
+      "result": "結果",
+      "unchanged": "未變更",
+      "applied": "已儲存",
+      "review": "檢查相容性或範圍",
+      "failed": "更新失敗",
+      "partial": "檢查永久預設值",
+      "scope": "請先開啟目標團隊"
+    },
     "openButtonTooltip": "統一設定所有成員的模型與權限",
     "title": "{{team}} — 模型與權限",
     "pendingChanges": "已修改 {{count}} 名成員",

@@ -114,33 +114,34 @@ const GuidInputCard: React.FC<GuidInputCardProps> = ({
       }}
       {...dragHandlers}
     >
-      {/* inner white card — narrower than outer wrap */}
+      {/* 3D outer shell with glowing inner input well */}
       <div
-        className={`${styles.guidInputInner} relative p-12px flex flex-col bg-dialog-fill-0`}
+        className={`${styles.guidInputInner} relative p-12px pb-10px flex flex-col`}
         style={{
           transition: 'box-shadow 0.25s ease, border-color 0.25s ease',
           borderColor: isFileDragging ? 'rgb(var(--primary-3))' : borderColor,
-          boxShadow: isInputActive && !isFileDragging ? activeShadow : 'none',
+          boxShadow: 'var(--chatbox-3d-shell-shadow)',
         }}
       >
-        <Input.TextArea
-          ref={inputRef}
-          autoSize={textareaAutoSize}
-          placeholder={placeholder}
-          spellCheck={false}
-          className={`text-14px focus:b-none rounded-xl !bg-transparent !b-none !resize-none !py-0 !pe-0 !ps-7px ${styles.lightPlaceholder}`}
-          value={input}
-          onChange={onInputChange}
-          onPaste={onPaste}
-          onFocus={onFocus}
-          onBlur={onBlur}
-          {...compositionHandlers}
-          onKeyDown={handleKeyDown}
-          data-testid='guid-input'
-        />
-        <div style={{ height: 12, flexShrink: 0 }} aria-hidden='true' />
+        <div className={styles.guidInputWell}>
+          <Input.TextArea
+            ref={inputRef}
+            autoSize={textareaAutoSize}
+            placeholder={placeholder}
+            spellCheck={false}
+            className={`text-15px focus:b-none rounded-xl !bg-transparent !b-none !resize-none !py-2px !px-2px ${styles.lightPlaceholder}`}
+            value={input}
+            onChange={onInputChange}
+            onPaste={onPaste}
+            onFocus={onFocus}
+            onBlur={onBlur}
+            {...compositionHandlers}
+            onKeyDown={handleKeyDown}
+            data-testid='guid-input'
+          />
+        </div>
         {files.length > 0 && (
-          <div className='flex flex-wrap items-center gap-8px mt-12px mb-12px'>
+          <div className='flex flex-wrap items-center gap-8px mt-10px'>
             {files.map((path) => (
               <FilePreview key={path} path={path} onRemove={() => onRemoveFile(path)} />
             ))}

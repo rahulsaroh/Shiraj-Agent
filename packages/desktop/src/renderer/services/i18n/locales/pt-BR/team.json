@@ -1318,6 +1318,26 @@
     "selectReceiverAndMessage": "Select a target team"
   },
   "configModal": {
+    "capacity": {
+      "staged": "Próxima inicialização",
+      "low": "Baixa",
+      "medium": "Média",
+      "high": "Alta",
+      "lowReason": "Verificações e resumos",
+      "mediumReason": "Engenharia e coordenação",
+      "highReason": "Decisões complexas ou arriscadas",
+      "title": "Configuração local da equipe",
+      "member": "Membro",
+      "current": "Atual",
+      "suggested": "Sugestão",
+      "result": "Resultado",
+      "unchanged": "Sem alteração",
+      "applied": "Salvo",
+      "review": "Verifique compatibilidade ou escopo",
+      "failed": "Falha na atualização",
+      "partial": "Verifique os padrões",
+      "scope": "Abra a equipe primeiro"
+    },
     "openButtonTooltip": "Configure models & permissions for all teammates",
     "title": "{{team}} — Models & Permissions",
     "pendingChanges": "{{count}} teammate(s) modified",

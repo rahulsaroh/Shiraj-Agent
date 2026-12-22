@@ -678,6 +678,7 @@ export interface IRendererLogEntry {
 // ---------------------------------------------------------------------------
 
 export const application = {
+  antigravityQuota:bridge.buildProvider<Array<{family:string;windowMinutes:number;remainingPercent:number}>,void>('application.antigravity-quota'),
   restart: bridge.buildProvider<IAppRestartResult, void>('restart-app'),
   openDevTools: bridge.buildProvider<boolean, void>('open-dev-tools'),
   isDevToolsOpened: bridge.buildProvider<boolean, void>('is-dev-tools-opened'),
@@ -3058,6 +3059,7 @@ type OrgDirectiveResult = {
 };
 
 type OrgElectronApi = {
+  orgReadTurn?: (runId: string) => Promise<import('@/types/organization').OrgTurnSnapshot | null>;
   orgRunDirective?: (params: {
     fromNodeId: string;
     toNodeId: string;
@@ -3072,7 +3074,7 @@ type OrgElectronApi = {
     assistantId?: string;
     assistantModel?: { modelId: string; providerId?: string };
     assistantThoughtLevel?: string;
-    files?: Array<{ path: string; name?: string }>;
+    files?: ChatFileRef[];
     systemPrompt?: string;
     sessionContext?: string;
     historyFallback?: string;
@@ -3661,8 +3663,12 @@ export const org = {
     }
     return () => {};
   },
+  readTurn: async (runId: string) => getOrgElectronApi()?.orgReadTurn?.(runId) ?? null,
+
   /** Typed main-process org events (run progress, ask_user, approvals, proposals). */
-  onOrgEvent: (callback: (event: { type: string; payload?: Record<string, unknown> }) => void): (() => void) => {
+  onOrgEvent: (
+    callback: (event: { type: string; payload?: Record<string, unknown>; seq?: number }) => void
+  ): (() => void) => {
     const unsubscribe = getOrgElectronApi()?.onOrgEvent?.((raw) => {
       let decoded: unknown = raw;
       if (typeof raw === 'string') {
@@ -3672,9 +3678,9 @@ export const org = {
           return;
         }
       }
-      const event = decoded as { type?: string; payload?: Record<string, unknown> };
+      const event = decoded as { type?: string; payload?: Record<string, unknown>; seq?: number };
       if (event && typeof event.type === 'string') {
-        callback({ type: event.type, payload: event.payload ?? {} });
+        callback({ type: event.type, payload: event.payload ?? {}, seq: event.seq });
       }
     });
     return unsubscribe ?? (() => {});

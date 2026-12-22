@@ -15,7 +15,12 @@ import { getDataPath } from '@process/utils';
 import { assertWithinScope } from '@process/services/org/pathGuard';
 import { getMasterRoot, resolveEffectiveScope } from '@process/services/org/orgScope';
 import { scanFolderCompact } from '@process/services/org/scanFolder';
-import { executeUpdateTeamConfig, type UpdateTeamConfigArgs } from '@process/services/org/teamConfigTool';
+import {
+  executeGetTeamCapacity,
+  executeUpdateTeamConfig,
+  type GetTeamCapacityArgs,
+  type UpdateTeamConfigArgs,
+} from '@process/services/org/teamConfigTool';
 import {
   cloneGitHubSkillSource,
   cleanupGitHubSkillSource,
@@ -746,6 +751,8 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'coach_member',
       'rule_history',
       'update_member',
+      'get_team_capacity',
+      'optimize_team_models',
       'update_team_config',
       'attach_github_knowledge',
       'import_github_skills',
@@ -793,6 +800,8 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
       'coach_member',
       'rule_history',
       'update_member',
+      'get_team_capacity',
+      'optimize_team_models',
       'update_team_config',
       'attach_github_knowledge',
       'import_github_skills',
@@ -834,6 +843,9 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     }
   } else if (role === 'project_head') {
     const allowed = new Set([
+      'get_team_capacity',
+      'optimize_team_models',
+      'update_team_config',
       'assign_task',
       'assign_parallel_tasks',
       'get_status',
@@ -1299,15 +1311,80 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     broadcastOrgLiveStep({ step: `Asking user: ${args.question}`, tool, args });
   }
 
-  if (tool === 'update_team_config') {
-    broadcastOrgLiveStep({ step: 'Updating team models/permissions', tool, args });
+  if (['get_team_capacity', 'update_team_config', 'optimize_team_models'].includes(tool)) {
     try {
-      return await executeUpdateTeamConfig(args as UpdateTeamConfigArgs, { teamId });
-    } catch (error) {
+      const requested = typeof args.teamId === 'string' ? args.teamId.trim() : '';
+      if (workerProfile === 'worker') return { success: false, error: 'Workers cannot change team configuration' };
+      let scoped = teamId;
+      if (role !== 'ceo') {
+        const { orgStorageService } = await import('@process/services/org/orgStorageService');
+        const permitted = new Set<string>();
+        if (role === 'team_lead' && teamId) permitted.add(teamId);
+        if (role === 'project_head' || role === 'department_head') {
+          const projects = await orgStorageService.getProjects('organization');
+          for (const p of projects) {
+            if (
+              p.backendTeamId &&
+              (role === 'project_head' ? projectId && p.id === projectId : deptId && p.departmentId === deptId)
+            )
+              permitted.add(p.backendTeamId);
+          }
+          if (role === 'department_head' && deptId) {
+            const hierarchy = JSON.parse(
+              (await orgStorageService.loadData('aionui:org-hierarchy')) || '{}'
+            ) as import('@/types/organization').OrgHierarchy;
+            const department = hierarchy.departments?.find((d) => d.id === deptId);
+            if (department?.backendTeamId) permitted.add(department.backendTeamId);
+            for (const t of department?.teams ?? []) if (t.backendTeamId) permitted.add(t.backendTeamId);
+          }
+        }
+        scoped = requested || teamId || (permitted.size === 1 ? [...permitted][0] : undefined);
+        if (args.allTeams || !scoped || !permitted.has(scoped))
+          return { success: false, error: 'Team outside assigned scope' };
+      }
+      broadcastOrgLiveStep({ step: 'Team configuration', tool, args });
+      if (tool !== 'optimize_team_models') {
+        const response =
+          tool === 'update_team_config'
+            ? await executeUpdateTeamConfig(args as UpdateTeamConfigArgs, { teamId: scoped })
+            : await executeGetTeamCapacity(args as GetTeamCapacityArgs, { teamId: scoped });
+        return { success: response.success, result: response.data, error: response.error };
+      }
+      const cli = typeof args.currentCli === 'string' ? args.currentCli.trim() : undefined;
+      if (
+        args.apply === true &&
+        (!cli || typeof args.model !== 'string' || !args.model.trim() || (!args.allTeams && !requested && !scoped))
+      )
+        return { success: false, error: 'Specify team, current CLI and model' };
+      const plan = await executeGetTeamCapacity({
+        teamId: requested || scoped,
+        allTeams: args.allTeams === true,
+        cliFilter: cli,
+        compact: true,
+      });
+      if (args.apply !== true || !plan.data) return { success: plan.success, result: plan.data, error: plan.error };
+      const results = [];
+      for (const team of plan.data.teams) {
+        const result = await executeUpdateTeamConfig({
+          teamId: team.teamId,
+          currentCli: cli,
+          model: String(args.model),
+          includeLeader: args.includeLeader === true,
+        });
+        results.push({
+          teamId: team.teamId,
+          success: result.success,
+          count: result.data?.updatedCount,
+          error: result.error,
+        });
+      }
       return {
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
+        success: results.length > 0 && results.every((r) => r.success),
+        result: { results },
+        error: results.length ? results.find((r) => !r.success)?.error : 'No matching team',
       };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
 

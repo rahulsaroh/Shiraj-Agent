@@ -33,15 +33,6 @@ export class OpenAIRotatingClient extends RotatingApiClient<OpenAI> {
     this.baseConfig = config;
   }
 
-  protected getCurrentApiKey(): string | undefined {
-    if (this.apiKeyManager?.hasMultipleKeys()) {
-      // For OpenAI, try to get from environment first
-      return process.env.OPENAI_API_KEY || this.apiKeyManager.getCurrentKey();
-    }
-    // Use base class method for single key
-    return super.getCurrentApiKey();
-  }
-
   // Convenience methods for common OpenAI operations
   async createChatCompletion(
     params: OpenAI.Chat.Completions.ChatCompletionCreateParams,

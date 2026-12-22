@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { OrgTurnSnapshot } from '@/types/organization';
+import type { IResponseMessage } from '@/common/adapter/ipcBridge';
 import { ipcMain } from 'electron';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('orgExecutionBridge');
@@ -11,6 +13,7 @@ import { projectOrgRun, sortRunsForInbox } from '@/common/types/run/durableRun';
 import { bridge } from '@/common/platform/bridge';
 import type { OrgEngineContext } from '../services/org/orgExecutionEngine';
 import {
+  parseOrgAttachments,
   cancelRun,
   executeDirective,
   recoverInFlightRuns,
@@ -95,15 +98,7 @@ export function parseRunDirectiveParams(params: unknown): OrgEngineContext | nul
   const depth = typeof depthRaw === 'number' && Number.isFinite(depthRaw) ? Math.max(0, Math.floor(depthRaw)) : 0;
   const priority = params.priority;
   const targetType = params.targetType;
-  const files = Array.isArray(params.files)
-    ? params.files
-        .filter(
-          (f): f is { path: string; name?: string } =>
-            isRecord(f) && typeof f.path === 'string' && f.path.length > 0 && f.path.length <= 4096
-        )
-        .slice(0, 20)
-        .map((f) => Object.assign({ path: f.path }, typeof f.name === `string` ? { name: f.name } : {}))
-    : undefined;
+  const files = parseOrgAttachments(params.files);
   return {
     fromNodeId,
     toNodeId,
@@ -432,7 +427,28 @@ export function registerOrgExecutionBridge(): void {
 
   // --- Org execution event broadcast (main -> renderer) ---------------------
   const orgRenderers = new Set<Electron.WebContents>();
-  const directiveRenderers = new Set<{ sender: Electron.WebContents; runId: string }>();
+  type LiveSnapshot = Extract<OrgTurnSnapshot, { status: 'running' }>;
+  const directiveRenderers = new Set<{ sender: Electron.WebContents; runId: string; snapshot: LiveSnapshot }>();
+  ipcMain.handle('org:readTurn', async (event, runId: unknown): Promise<OrgTurnSnapshot | null> => {
+    if (typeof runId !== 'string' || !runId.startsWith('run-') || runId.length > 256) return null;
+    // Reload keeps the original WebContents. Never replay commands to another window.
+    const active = [...directiveRenderers].find((entry) => entry.runId === runId && entry.sender === event.sender);
+    if (active) return active.snapshot;
+    const row = await orgRunManager.getRun(runId);
+    if (row?.status !== 'completed' || !isRecord(row.resultPayload)) return null;
+    const result = row.resultPayload;
+    if (typeof result.summary !== 'string' || !result.summary) return null;
+    return {
+      status: 'completed',
+      completedAt: row.completedAt ?? row.updatedAt,
+      summary: result.summary,
+      conversationId: typeof result.conversationId === 'string' ? result.conversationId : undefined,
+      tokenUsage: isRecord(result.tokenUsage)
+        ? (result.tokenUsage as unknown as import('@/common/config/storage').TokenUsageData)
+        : undefined,
+      contextLimit: typeof result.contextLimit === 'number' ? result.contextLimit : undefined,
+    };
+  });
   const senderOf = (e: unknown): Electron.WebContents | undefined => (e as { sender?: Electron.WebContents })?.sender;
   const trackRenderer = (e: unknown): void => {
     const s = senderOf(e);
@@ -441,11 +457,40 @@ export function registerOrgExecutionBridge(): void {
   const trackDirectiveRenderer = (event: unknown, runId: string): (() => void) => {
     const sender = senderOf(event);
     if (!sender) return () => {};
-    const subscription = { sender, runId };
+    const snapshot: LiveSnapshot = { status: 'running', seq: 0, tools: [], thought: '', content: '' };
+    const subscription = { sender, runId, snapshot };
     directiveRenderers.add(subscription);
-    return () => directiveRenderers.delete(subscription);
+    return () => {
+      directiveRenderers.delete(subscription);
+      try {
+        if (!sender.isDestroyed())
+          sender.send('org:event', JSON.stringify({ type: 'org.directiveEnded', payload: { runId } }));
+      } catch {
+        // A closing window must not change the directive's outcome.
+      }
+    };
   };
   const broadcastOrgEvent = (event: OrgEvent): void => {
+    if (event.type === 'org.directiveActivity' && isRecord(event.payload)) {
+      const activity = event.payload;
+      for (const { runId, snapshot } of directiveRenderers) {
+        if (runId !== activity.runId) continue;
+        snapshot.seq = event.seq;
+        if (activity.phase === 'tool' && isRecord(activity.toolFrame)) {
+          snapshot.tools.push(activity.toolFrame as unknown as IResponseMessage);
+          if (snapshot.tools.length > 128) snapshot.tools.shift();
+        } else if (activity.phase === 'thought' && typeof activity.text === 'string') {
+          snapshot.thought = activity.text;
+        } else if (activity.phase === 'responding' && typeof activity.text === 'string') {
+          snapshot.content = (activity.replace ? '' : snapshot.content) + activity.text;
+        } else if (activity.phase === 'usage' && isRecord(activity.tokenUsage)) {
+          snapshot.tokenUsage = activity.tokenUsage as unknown as import('@/common/config/storage').TokenUsageData;
+          if (typeof activity.contextLimit === 'number') {
+            snapshot.contextLimit = activity.contextLimit;
+          }
+        }
+      }
+    }
     // Tool frames contain commands and results for the renderer handling this directive.
     const toolActivity =
       event.type === 'org.directiveActivity' && isRecord(event.payload) && event.payload.phase === 'tool';

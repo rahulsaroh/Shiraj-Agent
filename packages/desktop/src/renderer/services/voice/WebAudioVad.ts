@@ -27,6 +27,13 @@ const BUFFER_SIZE = 2048;
 const PRE_ROLL_FRAMES = 5;
 const INTERRUPTION_MS = 160;
 
+let liveMicLevel = 0;
+
+/** Read the latest smoothed microphone amplitude (0..1) for real-time HUD visualizers. */
+export function getLiveMicAudioLevel(): number {
+  return liveMicLevel;
+}
+
 /**
  * Anti-aliased box-averaged downsampler to 16kHz mono.
  * Prevents high-frequency aliasing when downsampling from 44.1kHz/48kHz.
@@ -163,6 +170,8 @@ export class WebAudioVad {
 
   private processFrame(frame: Float32Array, sampleRate: number): void {
     const rms = computeRms(frame);
+    const normalized = Math.min(1, rms * 14);
+    liveMicLevel = liveMicLevel * 0.65 + normalized * 0.35;
     const now = performance.now();
 
     if (this.options.shouldIgnoreAudio()) {
@@ -276,6 +285,7 @@ export class WebAudioVad {
 
   destroy(): void {
     this.destroyed = true;
+    liveMicLevel = 0;
     this.isSpeaking = false;
     this.speechChunks = [];
     this.preRoll = [];

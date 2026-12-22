@@ -174,18 +174,36 @@ describe('RotatingApiClient', () => {
       expect(status.blacklisted.length).toBeGreaterThan(0);
     });
 
-    it('does not rotate key on last attempt', async () => {
+    it('tries every configured key in order on quota and rate-limit errors', async () => {
+      const client = new TestRotatingApiClient('key1 key2,key3\nkey4', AuthType.USE_OPENAI, { retryDelay: 0 });
+      const operation = vi
+        .fn()
+        .mockRejectedValueOnce({ status: 429 })
+        .mockRejectedValueOnce({ status: 402 })
+        .mockRejectedValueOnce({ status: 429 })
+        .mockResolvedValueOnce('success');
+      await expect(client.executeWithRetry(operation)).resolves.toBe('success');
+      expect(operation.mock.calls.map(([key]) => key)).toHaveLength(4);
+      expect(client.getKeyStatus()?.current).toBe(4);
+    });
+
+    it('does not retry any exhausted key until it recovers', async () => {
+      const client = new TestRotatingApiClient('key1 key2', AuthType.USE_OPENAI, { retryDelay: 0 });
+      const operation = vi.fn().mockRejectedValue({ status: 429 });
+      await expect(client.executeWithRetry(operation)).rejects.toEqual({ status: 429 });
+      await expect(client.executeWithRetry(operation)).rejects.toThrow('All API keys are cooling down');
+      expect(operation).toHaveBeenCalledTimes(2);
+    });
+
+    it('remembers the next key after the last retry attempt', async () => {
       // Use real ApiKeyManager with multiple keys
       const client = new TestRotatingApiClient('key1,key2', AuthType.USE_OPENAI, { maxRetries: 1 });
       const operation = vi.fn().mockRejectedValue({ status: 429 });
 
       await expect(client.executeWithRetry(operation)).rejects.toEqual({ status: 429 });
       expect(operation).toHaveBeenCalledTimes(1);
-      // No rotation should happen on last attempt
-      const status = client.getKeyStatus();
-      expect(status).toBeTruthy();
-      // Blacklist should still be empty because it's the last attempt
-      expect(status.blacklisted.length).toBe(0);
+      expect(client.getKeyStatus()?.blacklisted).toEqual([1]);
+      expect(client.getKeyStatus()?.current).toBe(2);
     });
   });
 

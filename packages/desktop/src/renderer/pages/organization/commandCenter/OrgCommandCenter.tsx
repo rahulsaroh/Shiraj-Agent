@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Message } from '@arco-design/web-react';
 import { Checklist, Code, DashboardOne, FolderOpen, Lock, NetworkTree, Peoples, Target } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import type { OrgProject, OrgTeamNode } from '@/types/organization';
 import type { OrgCommandCenterTab, OrgTask, OrgTaskViewPreset } from '@/types/orgTasks';
 import { useOrgStore } from '../store/useOrgStore';
@@ -24,6 +25,7 @@ import styles from './CommandCenter.module.css';
 
 export const OrgCommandCenter: React.FC = () => {
   const { t } = useTranslation();
+  const location = useLocation();
   const {
     commandCenterTab,
     setCommandCenterTab,
@@ -39,6 +41,16 @@ export const OrgCommandCenter: React.FC = () => {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [taskProjectFilter, setTaskProjectFilter] = useState<string | undefined>(undefined);
   const [taskGoalFilter, setTaskGoalFilter] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    const taskId = new URLSearchParams(location.search).get('task');
+    if (!taskId) return;
+    setTaskPreset('all');
+    setTaskProjectFilter(undefined);
+    setTaskGoalFilter(undefined);
+    setSelectedTaskId(taskId);
+    setCommandCenterTab('tasks');
+  }, [location.key, location.search, setCommandCenterTab]);
 
   useEffect(() => {
     void ensureInitialBackendSync();

@@ -904,6 +904,9 @@ export interface ElectronBridgeAPI {
   voiceTranscribe?: (
     request: import('../../voice/types').VoiceTranscribeRequest
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceTranscribeResult>>;
+  voiceSynthesizeEdge?: (
+    request: import('../../voice/types').VoiceSynthesizeRequest
+  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceSynthesizeResult>>;
   voiceListMemories?: (
     limit?: number
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceMemoryEntry[]>>;
@@ -920,6 +923,74 @@ export interface ElectronBridgeAPI {
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceMemoryEntry[]>>;
   voiceBuildPromptContext?: (query: string) => Promise<import('../../voice/types').VoiceIpcResult<string>>;
   onVoiceDictateTrigger?: (callback: () => void) => () => void;
+  // 2027 LifeOS Sync, Routines, App Registry & Mentor APIs
+  lifeOsGetState?: () => Promise<
+    import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsStoreData>
+  >;
+  lifeOsGetSyncState?: () => Promise<
+    import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsSyncState>
+  >;
+  lifeOsSetDriveConfig?: (params: {
+    folderId?: string;
+    accessToken?: string;
+  }) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsSyncState>>;
+  lifeOsSyncNow?: () => Promise<
+    import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsSyncResult>
+  >;
+  lifeOsResolveConflict?: (params: {
+    syncId: string;
+    resolution: 'keep_local' | 'keep_remote';
+  }) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsSyncConflict>>;
+  lifeOsListApps?: () => Promise<
+    import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsAppEntry[]>
+  >;
+  lifeOsRegisterApp?: (
+    entry: import('../../lifeos/types').LifeOsAppEntry
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsAppEntry>>;
+  lifeOsLaunchApp?: (
+    request: import('../../lifeos/types').LifeOsAppLaunchRequest
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsAppLaunchResult>>;
+  lifeOsUpsertHabit?: (
+    habit: import('../../lifeos/types').LifeOsHabitDefinition
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsHabitDefinition>>;
+  lifeOsLogHabit?: (input: {
+    habitId: string;
+    date?: string;
+    completed: boolean;
+    value?: number;
+    unit?: string;
+    notes?: string;
+  }) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsHabitLog>>;
+  lifeOsRecordMetric?: (
+    snapshot: import('../../lifeos/types').LifeOsMetricSnapshot
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsMetricSnapshot>>;
+  lifeOsGetMorningBriefing?: (
+    date?: string
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsBriefing>>;
+  lifeOsGetGoodNightRoutine?: (date?: string) => Promise<
+    import('../../lifeos/types').LifeOsIpcResult<{
+      briefing: import('../../lifeos/types').LifeOsBriefing;
+      checkIns: import('../../lifeos/types').LifeOsRoutineCheckIn[];
+    }>
+  >;
+  lifeOsSetDepartments?: (
+    departments: import('../../lifeos/types').LifeOsDepartmentSummary[]
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsDepartmentSummary[]>>;
+  lifeOsGetMentorSnapshot?: (
+    date?: string
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsMentorSnapshot>>;
+  lifeOsUpsertOkr?: (
+    okr: import('../../lifeos/types').LifeOsOkr
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsOkr>>;
+  lifeOsUpsertContentItem?: (
+    item: import('../../lifeos/types').LifeOsContentItem
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsContentItem>>;
+  lifeOsAddRoiEntry?: (
+    entry: import('../../lifeos/types').LifeOsRoiEntry
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsRoiEntry>>;
+  lifeOsGetRoiSummary?: () => Promise<
+    import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsRoiSummary>
+  >;
 }
 
 export type BackendStartupFailureReason =

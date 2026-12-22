@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { VoiceComputePreference, VoiceSettings } from '@/common/voice/types';
+import type { VoiceComputePreference, VoiceSettings, VoiceTtsEngine } from '@/common/voice/types';
 
 type Dtype = VoiceSettings['kokoroDtype'];
 type Device = 'webgpu' | 'wasm';
@@ -18,6 +18,18 @@ type KokoroInstance = {
 };
 
 const KOKORO_MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+
+export const EDGE_VOICE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'en-US-AndrewMultilingualNeural', label: 'Andrew (Multilingual · English + Hindi)' },
+  { value: 'en-US-AvaMultilingualNeural', label: 'Ava (Multilingual · English + Hindi)' },
+  { value: 'en-US-BrianMultilingualNeural', label: 'Brian (Multilingual Deep · English + Hindi)' },
+  { value: 'hi-IN-MadhurNeural', label: 'Madhur (Hindi Male · Natural)' },
+  { value: 'hi-IN-SwaraNeural', label: 'Swara (Hindi Female · Natural)' },
+  { value: 'en-IN-PrabhatNeural', label: 'Prabhat (Indian English Male)' },
+  { value: 'en-IN-NeerjaExpressiveNeural', label: 'Neerja (Indian English Female · Expressive)' },
+  { value: 'en-GB-OliverNeural', label: 'Oliver (British Male · Jarvis)' },
+  { value: 'en-GB-HollieNeural', label: 'Hollie (British Female)' },
+];
 
 export const KOKORO_VOICE_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'bm_george', label: 'George (British Male · Jarvis)' },
@@ -54,7 +66,7 @@ export function splitIntoSentences(text: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-type SpeechBackend = Device | 'system' | 'fallback' | 'idle';
+type SpeechBackend = Device | 'edge' | 'system' | 'fallback' | 'idle';
 
 class KokoroTtsService {
   private backend: SpeechBackend = 'idle';
@@ -82,7 +94,14 @@ class KokoroTtsService {
   private failedKey?: string;
   private audioCtx: AudioContext | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
-  private queue: Array<{ text: string; voice: string; dtype: Dtype; preference: VoiceComputePreference }> = [];
+  private queue: Array<{
+    text: string;
+    voice: string;
+    dtype: Dtype;
+    preference: VoiceComputePreference;
+    ttsEngine: VoiceTtsEngine;
+    edgeVoice: string;
+  }> = [];
   private isProcessing = false;
   private generationToken = 0;
   private finishPlayback?: () => void;
@@ -185,9 +204,16 @@ class KokoroTtsService {
     return entry;
   }
 
-  enqueue(text: string, voice = 'bm_george', dtype: Dtype = 'q8', preference: VoiceComputePreference = 'cpu'): void {
+  enqueue(
+    text: string,
+    voice = 'bm_george',
+    dtype: Dtype = 'q8',
+    preference: VoiceComputePreference = 'cpu',
+    ttsEngine: VoiceTtsEngine = 'edge',
+    edgeVoice = 'en-US-AndrewMultilingualNeural'
+  ): void {
     for (const sentence of splitIntoSentences(text)) {
-      this.queue.push({ text: sentence, voice, dtype, preference });
+      this.queue.push({ text: sentence, voice, dtype, preference, ttsEngine, edgeVoice });
     }
     if (this.queue.length && !this.isProcessing) void this.drainQueue();
   }
@@ -218,7 +244,35 @@ class KokoroTtsService {
     try {
       while (this.queue.length && token === this.generationToken) {
         const item = this.queue.shift()!;
-        const { text, voice, dtype, preference } = item;
+        const { text, voice, dtype, preference, ttsEngine, edgeVoice } = item;
+        if (ttsEngine === 'edge' && typeof window !== 'undefined' && window.electronAPI?.voiceSynthesizeEdge) {
+          const hasDevanagari = /[\u0900-\u097F]/.test(text);
+          const targetVoice =
+            hasDevanagari && !edgeVoice.includes('Multilingual') && !edgeVoice.startsWith('hi-IN-')
+              ? /(Ava|Swara|Neerja|Hollie|Emma)/i.test(edgeVoice)
+                ? 'hi-IN-SwaraNeural'
+                : 'hi-IN-MadhurNeural'
+              : edgeVoice;
+          try {
+            const res = await window.electronAPI.voiceSynthesizeEdge({ text, voice: targetVoice });
+            if (token !== this.generationToken) break;
+            if (res?.success && res.data?.audioBase64) {
+              const binary = atob(res.data.audioBase64);
+              const bytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+              }
+              const ctx = this.getAudioContext();
+              const audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+              if (token !== this.generationToken) break;
+              this.setBackend('edge');
+              await this.playAudioBuffer(audioBuffer, token);
+              continue;
+            }
+          } catch {
+            // Edge TTS failed (e.g. offline); fall back gracefully to local Kokoro / system voice.
+          }
+        }
         if (/[\u0900-\u097F]/.test(text)) {
           await this.speakWithBrowserSynthesis(text, token);
           continue;
@@ -245,6 +299,7 @@ class KokoroTtsService {
           // Speak immediately while the model downloads. Never replay this item.
           void entry.promise.catch(() => {
             if (this.model !== entry) return;
+            this.model = undefined;
             if (useGpu) this.gpuFailed = true;
             else this.failedKey = key;
           });
@@ -286,17 +341,14 @@ class KokoroTtsService {
     }
   }
 
-  private playPcm(samples: Float32Array, sampleRate: number, token: number): Promise<void> {
+  private playAudioBuffer(buffer: AudioBuffer, token: number): Promise<void> {
     return new Promise((resolve) => {
-      if (token !== this.generationToken || samples.length === 0) {
+      if (token !== this.generationToken || buffer.length === 0) {
         resolve();
         return;
       }
 
       const ctx = this.getAudioContext();
-      const buffer = ctx.createBuffer(1, samples.length, sampleRate);
-      buffer.copyToChannel(new Float32Array(samples), 0);
-
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
@@ -313,6 +365,16 @@ class KokoroTtsService {
       this.playbackStartedAt = ctx.currentTime;
       source.start(this.playbackStartedAt);
     });
+  }
+
+  private playPcm(samples: Float32Array, sampleRate: number, token: number): Promise<void> {
+    if (token !== this.generationToken || samples.length === 0) {
+      return Promise.resolve();
+    }
+    const ctx = this.getAudioContext();
+    const buffer = ctx.createBuffer(1, samples.length, sampleRate);
+    buffer.copyToChannel(new Float32Array(samples), 0);
+    return this.playAudioBuffer(buffer, token);
   }
 
   private speakWithBrowserSynthesis(text: string, token: number): Promise<void> {
@@ -333,7 +395,9 @@ class KokoroTtsService {
       }
       utterance.lang = hasDevanagari ? 'hi-IN' : 'en-US';
       utterance.rate = 1.02;
+      const safetyTimer = setTimeout(() => finish(), Math.max(12_000, text.length * 140));
       const finish = () => {
+        clearTimeout(safetyTimer);
         if (this.finishPlayback === finish) this.finishPlayback = undefined;
         resolve();
       };

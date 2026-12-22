@@ -1,6 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BackendHttpError } from '@/common/adapter/httpBridge';
-import { createTeamConfigOptionsPort } from '@/renderer/pages/team/hooks/teamConfigOptions';
+import {
+  applyLaunchModels,
+  hasLaunchModels,
+  onTeamModelsReady,
+  createTeamConfigOptionsPort,
+} from '@/renderer/pages/team/hooks/teamConfigOptions';
+
+it('keeps concurrent warmups waiting on one launch check', async () => {
+  let finish = () => {};
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const check = vi.fn(() => pending);
+  onTeamModelsReady('new', check);
+  const first = applyLaunchModels('new');
+  const second = applyLaunchModels('new');
+  await Promise.resolve();
+  expect(hasLaunchModels('new')).toBe(true);
+  expect(check).toHaveBeenCalledOnce();
+  finish();
+  await Promise.all([first, second]);
+  expect(hasLaunchModels('new')).toBe(false);
+});
 
 describe('createTeamConfigOptionsPort', () => {
   const configOptionsResponse = {

@@ -28,6 +28,7 @@ import { initOrgArtifactBridge } from './orgArtifactBridge';
 import { registerPipelineBridge } from './pipelineBridge';
 import { registerHandbookBridge } from './handbookBridge';
 import { registerVoiceBridge } from './voiceBridge';
+import { registerLifeOsBridge } from './lifeOsBridge';
 import { getGatewayService } from '../services/gateway';
 
 export type BridgeDependencies = Record<string, never>;
@@ -57,6 +58,7 @@ export function initAllBridges(_deps: BridgeDependencies = {}): void {
   registerPipelineBridge();
   registerHandbookBridge();
   registerVoiceBridge();
+  registerLifeOsBridge();
   void getGatewayService()
     .start()
     .catch((err) => {

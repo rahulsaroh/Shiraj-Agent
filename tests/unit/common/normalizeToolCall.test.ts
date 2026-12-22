@@ -223,4 +223,45 @@ describe('normalizeToolCall', () => {
       }),
     ]);
   });
+
+  it('handles tool_call messages with missing name without throwing', () => {
+    const result = normalizeToolCall({
+      id: 'tc-missing-name',
+      conversation_id: 'conversation-1',
+      type: 'tool_call',
+      content: {
+        call_id: 'call_12752196364450394572',
+        status: 'completed',
+      },
+    } as unknown as IMessageToolCall);
+
+    expect(result).toMatchObject({
+      key: 'call_12752196364450394572',
+      name: '',
+      status: 'completed',
+      category: 'other',
+    });
+  });
+
+  it('handles tool_group items with missing name without throwing', () => {
+    const results = normalizeToolGroup({
+      id: 'tg-missing-name',
+      conversation_id: 'conversation-1',
+      type: 'tool_group',
+      content: [
+        {
+          call_id: 'tg-call-1',
+          status: 'Success',
+          description: 'completed',
+        },
+      ],
+    } as unknown as IMessageToolGroup);
+
+    expect(results[0]).toMatchObject({
+      key: 'tg-call-1',
+      name: '',
+      status: 'completed',
+      category: 'other',
+    });
+  });
 });

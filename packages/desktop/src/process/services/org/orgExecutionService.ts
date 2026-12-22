@@ -18,6 +18,7 @@
  * `org.approvalRequested` events; it executes nothing.
  */
 
+import type { ChatFileRef } from '@/common/types/chatFile';
 import { FOLDER_BOUND_CONVERSATION_ERROR, orgFolderBoundaryService } from './orgFolderBoundaryService';
 import { reserveVerification, CONFINED_BACKEND_ID } from './confined/verification';
 import { confinedRun, openRunSocket } from './confined/pipeClient';
@@ -80,15 +81,48 @@ const logger = createLogger('orgExecutionService');
 
 export { readAutoApproveMode, setOrgBackendPortProviderForTests };
 
+export const DEFAULT_ORG_AGENT_TIMEOUT_SECONDS = 300;
+
+/**
+ * Parse a persisted `aionui:org-agent-timeout-seconds` setting value.
+ * Honors `0` ("Set to 0 to disable") instead of treating it as unset.
+ */
+export function parseOrgAgentTimeoutSeconds(raw: unknown): number {
+  if (raw === null || raw === undefined) return DEFAULT_ORG_AGENT_TIMEOUT_SECONDS;
+  let candidate: unknown = raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return DEFAULT_ORG_AGENT_TIMEOUT_SECONDS;
+    try {
+      candidate = JSON.parse(trimmed);
+    } catch {
+      candidate = Number(trimmed);
+    }
+  }
+  const parsed = typeof candidate === 'number' ? candidate : Number(candidate);
+  if (Number.isFinite(parsed) && parsed >= 0) {
+    return Math.min(3600, Math.round(parsed));
+  }
+  return DEFAULT_ORG_AGENT_TIMEOUT_SECONDS;
+}
+
+/**
+ * Compute inactivity watchdog limit in milliseconds, or `null` when disabled (`0`).
+ * Pre-content turns are guaranteed at least 120s without truncating larger configured limits.
+ */
+export function computeOrgInactivityLimitMs(timeoutSeconds: number, sawContent: boolean): number | null {
+  if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0) return null;
+  const floorMs = sawContent ? 45_000 : 120_000;
+  return Math.max(timeoutSeconds * 1000, floorMs);
+}
+
 async function readAgentTimeoutSeconds(): Promise<number> {
   try {
     const raw = await orgStorageService.loadData('aionui:org-agent-timeout-seconds');
-    const parsed = typeof raw === 'number' ? raw : Number(raw);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    return parseOrgAgentTimeoutSeconds(raw);
   } catch {
-    // fall through to default
+    return DEFAULT_ORG_AGENT_TIMEOUT_SECONDS;
   }
-  return 45;
 }
 
 type AssistantSummary = {
@@ -432,7 +466,7 @@ export interface OrgDirectiveStepParams {
   assistantId?: string;
   assistantModel?: OrgAgentModelConfig;
   assistantThoughtLevel?: string;
-  files?: Array<{ path: string; name?: string }>;
+  files?: ChatFileRef[];
   systemPrompt?: string;
   sessionContext?: string;
   historyFallback?: string;
@@ -443,7 +477,7 @@ export interface OrgDirectiveStepParams {
 type ExecuteCoreTurnParams = {
   conversationId: string;
   prompt: string;
-  files?: Array<{ path: string; name?: string }>;
+  files?: ChatFileRef[];
   runId: string;
   projectId?: string;
   agentName: string;
@@ -537,6 +571,7 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
             if (!delta || delta.total_tokens <= 0) return;
             if (latestTokenUsage && latestTokenUsage.total_tokens === delta.total_tokens) return;
             latestTokenUsage = delta;
+            lastActivity = Date.now();
             emitOrgEvent('org.directiveActivity', {
               runId,
               phase: 'usage',
@@ -547,7 +582,8 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
           .catch(() => {});
       }
       if (waitingForPermission) return;
-      const limitMs = Math.max(sawContent ? timeoutSeconds * 1000 : 120_000, 45_000);
+      const limitMs = computeOrgInactivityLimitMs(timeoutSeconds, sawContent);
+      if (limitMs === null) return;
       if (Date.now() - lastActivity > limitMs) {
         runError = `Organization agent inactivity timeout after ${Math.round(limitMs / 1000)}s`;
         finished = true;

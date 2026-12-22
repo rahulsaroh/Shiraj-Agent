@@ -7,6 +7,7 @@
 import { ipcBridge } from '@/common';
 import type { VoiceMemoryEntry, VoiceModeState, VoiceSettings } from '@/common/voice/types';
 import { DEFAULT_VOICE_SETTINGS } from '@/common/voice/types';
+import { stripWakeWord } from '@/renderer/pages/jarvis/capabilities';
 import { kokoroTtsService } from '@/renderer/services/voice/KokoroTtsService';
 import { WebAudioVad } from '@/renderer/services/voice/WebAudioVad';
 import { isElectronDesktop } from '@/renderer/utils/platform';
@@ -15,9 +16,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 type UseJarvisVoiceOptions = {
   /** Opt in for this window only, without changing saved chat voice settings. */
   sessionEnabled?: boolean;
+  /** Send the original transcription to a structured command resolver. */
+  rawTranscript?: boolean;
   conversationId?: string;
   latestAssistantMessage?: { id: string; content: string } | null;
-  onSendPrompt: (prompt: string) => Promise<void | false> | void;
+  onSendPrompt: (prompt: string, memoryContext?: string) => Promise<void | false> | void;
+  onStateChange?: (state: {
+    voiceState: VoiceModeState;
+    isUserSpeaking: boolean;
+    isSpeaking: boolean;
+    lastTranscript: string;
+  }) => void;
 };
 
 type VoiceCaptureSession = {
@@ -27,6 +36,7 @@ type VoiceCaptureSession = {
 };
 
 const OVER_CUE = /^[\p{P}\s]*over[\p{P}\s]*$/iu;
+const WAKE_WORD_BYPASS = /^(?:stop|cancel|abort|approve|allow|deny|reject)[\p{P}\s]*$/iu;
 
 function extractStreamTextChunk(data: unknown): string {
   if (typeof data === 'string') {
@@ -45,7 +55,9 @@ export function useJarvisVoice({
   conversationId,
   latestAssistantMessage,
   onSendPrompt,
+  onStateChange,
   sessionEnabled,
+  rawTranscript = false,
 }: UseJarvisVoiceOptions) {
   const [savedSettings, setSettings] = useState<VoiceSettings>(cachedVoiceSettings);
   const settings =
@@ -61,11 +73,20 @@ export function useJarvisVoice({
   settingsRef.current = settings;
   const onSendPromptRef = useRef(onSendPrompt);
   onSendPromptRef.current = onSendPrompt;
+  const onStateChangeRef = useRef(onStateChange);
+  onStateChangeRef.current = onStateChange;
+  const rawTranscriptRef = useRef(rawTranscript);
+  rawTranscriptRef.current = rawTranscript;
+
+  useEffect(() => {
+    onStateChangeRef.current?.({ voiceState, isUserSpeaking, isSpeaking, lastTranscript });
+  }, [voiceState, isUserSpeaking, isSpeaking, lastTranscript]);
 
   // Buffers incomplete sentence text per msg_id for streaming TTS
   const streamSentenceBufferRef = useRef<Map<string, string>>(new Map());
   const interruptedStreamIdsRef = useRef<Set<string>>(new Set());
   const spokenMessageIdsRef = useRef<Set<string>>(new Set());
+  const streamSpokenTextRef = useRef<string>('');
 
   const stopSpeaking = useCallback(() => {
     for (const id of streamSentenceBufferRef.current.keys()) {
@@ -77,6 +98,7 @@ export function useJarvisVoice({
   }, []);
 
   // Speak completed assistant messages in non-responseStream views (e.g., Organization Mode)
+  // or when Turn 1 streaming TTS missed the initial response before subscribing.
   useEffect(() => {
     if (!latestAssistantMessage?.id || !latestAssistantMessage.content?.trim()) {
       return;
@@ -88,11 +110,25 @@ export function useJarvisVoice({
     if (!settingsRef.current.enabled || !settingsRef.current.autoSpeak) {
       return;
     }
+    const normalizedMsg = latestAssistantMessage.content.replace(/\s+/g, ' ').trim();
+    const normalizedStreamed = streamSpokenTextRef.current.replace(/\s+/g, ' ').trim();
+    if (
+      normalizedStreamed &&
+      (normalizedStreamed === normalizedMsg ||
+        normalizedStreamed.includes(normalizedMsg) ||
+        normalizedMsg.startsWith(normalizedStreamed))
+    ) {
+      streamSpokenTextRef.current = '';
+      return;
+    }
+    streamSpokenTextRef.current = '';
     kokoroTtsService.enqueue(
       latestAssistantMessage.content,
       settingsRef.current.kokoroVoice,
       settingsRef.current.kokoroDtype,
-      settingsRef.current.localComputePreference
+      settingsRef.current.localComputePreference,
+      settingsRef.current.ttsEngine,
+      settingsRef.current.edgeVoice
     );
   }, [latestAssistantMessage?.id, latestAssistantMessage?.content]);
 
@@ -181,11 +217,14 @@ export function useJarvisVoice({
           const speakable = combined.slice(0, lastBoundary + 1);
           const remainder = combined.slice(lastBoundary + 1);
           streamSentenceBufferRef.current.set(msgId, remainder);
+          streamSpokenTextRef.current += ` ${speakable}`;
           kokoroTtsService.enqueue(
             speakable,
             settingsRef.current.kokoroVoice,
             settingsRef.current.kokoroDtype,
-            settingsRef.current.localComputePreference
+            settingsRef.current.localComputePreference,
+            settingsRef.current.ttsEngine,
+            settingsRef.current.edgeVoice
           );
         } else {
           streamSentenceBufferRef.current.set(msgId, combined);
@@ -194,24 +233,30 @@ export function useJarvisVoice({
         const trailing = streamSentenceBufferRef.current.get(msgId);
         streamSentenceBufferRef.current.delete(msgId);
         if (trailing?.trim()) {
+          streamSpokenTextRef.current += ` ${trailing}`;
           kokoroTtsService.enqueue(
             trailing,
             settingsRef.current.kokoroVoice,
             settingsRef.current.kokoroDtype,
-            settingsRef.current.localComputePreference
+            settingsRef.current.localComputePreference,
+            settingsRef.current.ttsEngine,
+            settingsRef.current.edgeVoice
           );
         }
       }
     };
 
     const unsubMain = ipcBridge.conversation.responseStream.on(handleStreamMessage);
-    const unsubAcp = ipcBridge.acpConversation.responseStream.on(handleStreamMessage);
+    const acpStream = ipcBridge.acpConversation?.responseStream;
+    const unsubAcp =
+      acpStream && acpStream !== ipcBridge.conversation.responseStream ? acpStream.on(handleStreamMessage) : undefined;
 
     return () => {
       unsubMain();
-      unsubAcp();
+      unsubAcp?.();
       streamSentenceBufferRef.current.clear();
       interruptedStreamIdsRef.current.clear();
+      streamSpokenTextRef.current = '';
     };
   }, [conversationId]);
 
@@ -254,10 +299,21 @@ export function useJarvisVoice({
           return;
         }
 
+        if (settingsRef.current.wakeWordEnabled && !WAKE_WORD_BYPASS.test(transcript)) {
+          const wake = stripWakeWord(transcript);
+          if (!wake.matched || !wake.command) {
+            setLastTranscript(transcript);
+            setVoiceState(settingsRef.current.enabled ? 'listening' : 'idle');
+            return;
+          }
+          transcript = wake.command;
+        }
+
         setLastTranscript(transcript);
         setVoiceState('thinking');
 
         let finalPrompt = transcript;
+        let memoryContext: string | undefined;
         if (settingsRef.current.adaptiveMemoryEnabled) {
           if (window.electronAPI.voiceLearnFromTurn) {
             await window.electronAPI.voiceLearnFromTurn({ userText: transcript });
@@ -269,7 +325,8 @@ export function useJarvisVoice({
           if (window.electronAPI.voiceBuildPromptContext) {
             const ctxRes = await window.electronAPI.voiceBuildPromptContext(transcript);
             if (ctxRes?.success && ctxRes.data) {
-              finalPrompt = `${ctxRes.data}\n\n${transcript}`;
+              memoryContext = ctxRes.data;
+              if (!rawTranscriptRef.current) finalPrompt = `${memoryContext}\n\n${transcript}`;
             }
           }
         }
@@ -277,7 +334,8 @@ export function useJarvisVoice({
         if (!capture.active) {
           return;
         }
-        await onSendPromptRef.current(finalPrompt);
+        if (rawTranscriptRef.current) await onSendPromptRef.current(transcript, memoryContext);
+        else await onSendPromptRef.current(finalPrompt);
         if (capture.active) {
           setVoiceState((prev) => (prev === 'thinking' && settingsRef.current.enabled ? 'listening' : prev));
         }

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { parseTeamAdmin } from '@/common/team/teamAdmin';
+import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
 import { resolveLocaleKey } from '@/common/utils';
 import AssistantSelectionArea from '@renderer/pages/guid/components/AssistantSelectionArea';
 import {
@@ -65,7 +67,7 @@ import { resolveAssistantName } from '@/renderer/utils/model/assistantDisplay';
 import { estimateTurnTokenUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
 import type { TokenUsageData } from '@/common/config/storage';
 import { recordTokenUsageTurn } from '@/common/costs';
-import { SendBoxTokenEstimator } from '@/renderer/components/costs';
+import { SendBoxTokenEstimator, SessionCostBadge } from '@/renderer/components/costs';
 import ContextUsageIndicator from '@/renderer/components/agent/ContextUsageIndicator';
 import { useAutoCompaction } from '@/renderer/hooks/agent/useAutoCompaction';
 import { useTokenOptimization } from '@/common/costs/optimization';
@@ -113,8 +115,10 @@ import { getFuzzyMatchIndices, useSlashCommandController } from '@/renderer/hook
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import { expandAntigravitySlashCommand, getAntigravitySlashCommands } from '@/common/chat/slash/antigravityCommands';
 import {
+  clearMemberRectifications,
   extractRectifications,
   formatMemberRectificationBlock,
+  removeMemberRectification,
   saveMemberRectifications,
 } from '@/renderer/utils/memberRectificationMemory';
 
@@ -269,6 +273,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const [editingMember, setEditingMember] = useState<OrgAgentMember | null>(null);
   const [editingDepartment, setEditingDepartment] = useState<OrgDepartmentNode | null>(null);
   const [parallelLaunchTarget, setParallelLaunchTarget] = useState<'project' | 'department' | null>(null);
+  const promptedNewProjectIdsRef = useRef<Set<string>>(new Set());
   const [knowledgeMember, setKnowledgeMember] = useState<OrgAgentMember | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -850,6 +855,19 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       if ((!prompt && !files.length) || executingMemberIds[member.id] || pendingModelUpdates.current.has(member.id))
         return;
 
+      const admin = !files.length && parseTeamAdmin(prompt);
+      if (admin) {
+        const id = activeTeam?.backendTeamId || activeProject?.backendTeamId;
+        const limited = member.id !== activeTeam?.teamLeadAgent.id || admin.self;
+        await showAdmin(
+          t,
+          id && (!limited || member.backendSlotId) ? [id] : [],
+          admin,
+          true,
+          limited ? member.backendSlotId : undefined
+        );
+        return;
+      }
       const conv = getMemberConversation(member);
       setExecutingMemberIds((prev) => ({ ...prev, [member.id]: true }));
       setConversationWorking(conv.id, true);
@@ -1077,7 +1095,150 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     () => (activeThreadId ? activeChatTurns.get(activeThreadId) : undefined),
     [activeThreadId]
   );
-  const activeTurn = useSyncExternalStore(subscribeToChatTurns, getActiveChatTurn);
+  const localTurn = useSyncExternalStore(subscribeToChatTurns, getActiveChatTurn);
+  const tail = activeConversation?.messages.at(-1);
+  const pendingKey = tail?.role === 'user' ? tail.mainRunKey : undefined;
+  const [recovered, setRecovered] = useState<{ runId: string; turn: ActiveChatTurn }>();
+  const activeTurn = localTurn ?? (recovered?.runId === `run-${pendingKey}` ? recovered.turn : undefined);
+
+  const executingLabel = t('team.organization.executing');
+  const workingLabel = t('messages.activity.working');
+  const thinkingLabel = t('conversation.thinking.label');
+  const respondingLabel = t('team.organization.responding');
+  const permissionLabel = t('messages.permissionRequest');
+  // A reload loses activeChatTurns and the original invoke promise. Observe the
+  // saved run key without sending or resuming the directive a second time.
+  useEffect(() => {
+    if (!pendingKey || !activeThreadId || localTurn || !ipcBridge.org.readTurn) return;
+    const runId = `run-${pendingKey}`;
+    let disposed = false;
+    let ended = false;
+    let revision = 0;
+    let turn: ActiveChatTurn | undefined;
+    const buffered: Array<{ seq?: number; payload: Record<string, unknown> }> = [];
+    const apply = (payload: Record<string, unknown>) => {
+      if (!turn) return;
+      if (payload.phase === 'tool' && payload.toolFrame) {
+        const tools = mergeOrgToolFrame(
+          payload.toolFrame as import('@/common/adapter/ipcBridge').IResponseMessage,
+          turn.tools
+        );
+        turn = { ...turn, tools, step: hasRunningToolMessages(tools) ? executingLabel : workingLabel };
+      } else if (payload.phase === 'thought' && typeof payload.text === 'string') {
+        turn = { ...turn, thoughtText: payload.text, step: thinkingLabel };
+      } else if (payload.phase === 'responding' && typeof payload.text === 'string') {
+        turn = { ...turn, content: (payload.replace ? '' : turn.content) + payload.text, step: respondingLabel };
+      } else if (payload.phase === 'approval') {
+        turn = { ...turn, step: permissionLabel };
+      } else if (payload.phase === 'usage' && payload.tokenUsage && typeof payload.tokenUsage === 'object') {
+        turn = {
+          ...turn,
+          tokenUsage: payload.tokenUsage as TokenUsageData,
+          ...(typeof payload.contextLimit === 'number' ? { contextLimit: payload.contextLimit } : {}),
+        };
+      }
+    };
+    const read = async () => {
+      const request = ++revision;
+      const snapshot = await ipcBridge.org.readTurn(runId);
+      if (disposed || request !== revision || getActiveChatTurn()) return;
+      if (snapshot?.status === 'running') {
+        if (ended) return;
+        const tools = snapshot.tools.reduce<ToolMessage[]>((list, frame) => mergeOrgToolFrame(frame, list), []);
+        turn = {
+          controller: new AbortController(),
+          cancel: () => ipcBridge.org.cancel({ runId }),
+          step: hasRunningToolMessages(tools) ? executingLabel : thinkingLabel,
+          activityLines: [],
+          thoughtText: snapshot.thought,
+          content: snapshot.content,
+          tools,
+          ...(snapshot.tokenUsage ? { tokenUsage: snapshot.tokenUsage } : {}),
+          ...(typeof snapshot.contextLimit === 'number' ? { contextLimit: snapshot.contextLimit } : {}),
+        };
+        for (const event of buffered) {
+          if (event.seq === undefined || event.seq > snapshot.seq) apply(event.payload);
+        }
+        buffered.length = 0;
+        setRecovered({ runId, turn });
+        setConversationWorking(activeThreadId, true);
+        return;
+      }
+      ended = true;
+      buffered.length = 0;
+      if (snapshot?.status !== 'completed') return;
+      const chat = getOrgStoreSnapshot().conversations.find((item) => item.id === activeThreadId);
+      if (!chat || chat.messages.at(-1)?.mainRunKey !== pendingKey) return;
+      const id = `msg-${pendingKey}-a`;
+      const reply: OrgConversationMessage = {
+        id,
+        sender: chat.targetAgentName || currentTargetAgent.name,
+        role: 'assistant',
+        content: snapshot.summary,
+        timestamp: snapshot.completedAt,
+        tokenUsage: snapshot.tokenUsage,
+        ...(turn?.tools.length ? { toolMessages: turn.tools } : {}),
+      };
+      const usage = snapshot.tokenUsage;
+      const turns = usage ? { ...chat.turnsTokenUsage, [id]: usage } : chat.turnsTokenUsage;
+      addOrgConversation({
+        ...chat,
+        messages: [...chat.messages, reply],
+        summary: snapshot.summary.slice(0, 80),
+        backendConversationId: snapshot.conversationId ?? chat.backendConversationId,
+        contextLimit: snapshot.contextLimit ?? chat.contextLimit,
+        ...(usage && turns
+          ? {
+              tokenUsage: usage,
+              turnsTokenUsage: turns,
+              cumulativeTokenUsage: chat.cumulativeTokenUsage
+                ? sumTokenUsages({ previous: chat.cumulativeTokenUsage, [id]: usage })
+                : sumTokenUsages(turns),
+            }
+          : {}),
+      });
+    };
+    const refresh = (): void => {
+      void read().catch((error: unknown) => {
+        console.warn('[OrgChatView] Could not restore turn', error);
+      });
+    };
+    const unsubscribe = ipcBridge.org.onOrgEvent((event) => {
+      if (disposed || ended || event.payload?.runId !== runId) return;
+      if (event.type === 'org.directiveEnded') {
+        ended = true;
+        setRecovered(undefined);
+        setConversationWorking(activeThreadId, false);
+        refresh();
+      } else if (event.type === 'org.directiveActivity') {
+        if (!turn) buffered.push({ seq: event.seq, payload: event.payload });
+        else {
+          apply(event.payload);
+          setRecovered({ runId, turn });
+        }
+      }
+    });
+    refresh();
+    return () => {
+      disposed = true;
+      unsubscribe();
+      setRecovered(undefined);
+      if (turn && !ended) setConversationWorking(activeThreadId, false);
+    };
+  }, [
+    activeThreadId,
+    pendingKey,
+    localTurn,
+    getActiveChatTurn,
+    currentTargetAgent.name,
+    addOrgConversation,
+    setConversationWorking,
+    executingLabel,
+    workingLabel,
+    thinkingLabel,
+    respondingLabel,
+    permissionLabel,
+  ]);
   const isExecuting = Boolean(activeTurn);
   const backendConversationId = activeConversation?.backendConversationId ?? '';
   const { isProcessing: backendIsWorking } = useConversationRuntimeView(backendConversationId);
@@ -1134,7 +1295,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     ? ((activeConversation ? activeConversation.assistantModel : draftAssistantModel) ?? nativeModel)
     : currentAgentModel;
   const ceoUsage = useMemo(() => {
-    if (!isCeoChat) return null;
     const turns = activeConversation?.turnsTokenUsage ?? {};
     const messageTurns = Object.fromEntries(
       (activeConversation?.messages ?? []).flatMap((message) =>
@@ -1148,9 +1308,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     const live = activeTurn?.tokenUsage;
     if (!live) return completed ?? null;
     return completed ? sumTokenUsages({ completed, live }) : live;
-  }, [isCeoChat, activeConversation, activeTurn?.tokenUsage]);
+  }, [activeConversation, activeTurn?.tokenUsage]);
   const ceoUsageProps = {
     conversationId: backendConversationId || undefined,
+    costConversationId: activeConversation?.id,
     modelKey: JSON.stringify([selectedAssistantId, composerModel?.providerId, composerModel?.modelId]),
     modelId: composerModel?.modelId,
     modelName: composerModel?.modelName || composerModel?.modelId,
@@ -1445,6 +1606,18 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const projectWelcome = Boolean(
     activeProject && !activeConversation?.backendTeamId && !messages.length && !showWorking
   );
+
+  useEffect(() => {
+    if (!projectWelcome || !activeProject) return;
+    const hasConfiguredTeam =
+      Boolean(
+        activeProject.backendTeamId || activeProject.cliDefaults?.leaderAssistantId || activeProject.leadAssistantId
+      ) || conversations.some((c) => c.projectId === activeProject.id && Boolean(c.backendTeamId));
+    if (hasConfiguredTeam) return;
+    if (promptedNewProjectIdsRef.current.has(activeProject.id)) return;
+    promptedNewProjectIdsRef.current.add(activeProject.id);
+    setParallelLaunchTarget('project');
+  }, [projectWelcome, activeProject, conversations]);
   const lastChatMessageIndex = messages.findLastIndex((message) => !message.cliSwitch);
 
   const canResumeInterruptedTask = useMemo(() => {
@@ -1457,7 +1630,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   }, [isExecuting, messages, isHaltedMessage]);
 
   const stopExecution = useCallback(async () => {
-    const turn = getActiveChatTurn();
+    const turn = getActiveChatTurn() ?? activeTurn;
     if (!turn || turn.controller.signal.aborted) return;
     turn.controller.abort();
     try {
@@ -1465,7 +1638,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     } catch (error) {
       console.warn('[OrgChatView] Failed to cancel turn:', error);
     }
-  }, [getActiveChatTurn]);
+  }, [getActiveChatTurn, activeTurn]);
 
   // Core execution logic that can reuse an existing user message (for retry/resume)
   const executeTurn = useCallback(
@@ -2183,6 +2356,24 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       const memberKey = `org:${currentTargetAgent.id}`;
       const memberName = currentTargetAgent.name;
 
+      const request = !attachments.files.length && parseTeamAdmin(prompt);
+      if (request) {
+        const id =
+          activeConversation?.backendTeamId ||
+          activeProject?.backendTeamId ||
+          activeTeam?.backendTeamId ||
+          (!activeProject && !activeTeam && !isCeoChat ? activeDept?.backendTeamId : undefined);
+        const departments = isCeoChat ? hierarchy.departments : activeDept ? [activeDept] : [];
+        const ids = id
+          ? [id]
+          : activeProject || activeTeam
+            ? []
+            : departments.flatMap((d) => d.teams.flatMap((team) => (team.backendTeamId ? [team.backendTeamId] : [])));
+        const self =
+          activeTeam && currentTargetAgent.id !== activeTeam.teamLeadAgent.id ? currentTargetAgent : undefined;
+        await showAdmin(t, self && !self.backendSlotId ? [] : ids, request, true, self?.backendSlotId);
+        return;
+      }
       if (/^\/remember(?:\s+|$)/i.test(prompt)) {
         attachments.clear();
         const extracted = extractRectifications(prompt);
@@ -2204,19 +2395,35 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         return;
       }
 
-      // Automatically capture natural-language rectifications/corrections for this member
-      let newlySavedRules: string[] = [];
-      const detected = extractRectifications(prompt);
-      if (detected.length > 0) {
-        newlySavedRules = saveMemberRectifications({ memberKey, memberName, rules: detected });
-        if (newlySavedRules.length > 0) {
+      if (/^\/forget(?:\s+|$)/i.test(prompt)) {
+        attachments.clear();
+        const targetRule = prompt.replace(/^\/forget\s*/i, '').trim();
+        if (targetRule) {
+          const removed = removeMemberRectification({ memberKey, memberName, rule: targetRule });
+          Message.info(
+            removed
+              ? t('messages.memory.removed', {
+                  name: memberName,
+                  defaultValue: `Removed rule from ${memberName}'s memory`,
+                })
+              : t('messages.memory.notFound', {
+                  defaultValue: 'No matching remembered rule found',
+                })
+          );
+        } else {
+          const count = clearMemberRectifications({ memberKey, memberName });
           Message.success(
-            t('messages.memory.saved', {
-              name: memberName,
-              defaultValue: `Saved correction to ${memberName}'s memory`,
-            })
+            count > 0
+              ? t('messages.memory.cleared', {
+                  name: memberName,
+                  defaultValue: `Cleared ${memberName}'s remembered rules`,
+                })
+              : t('messages.memory.empty', {
+                  defaultValue: 'No remembered rules to clear',
+                })
           );
         }
+        return;
       }
 
       let finalPrompt = expandAntigravitySlashCommand(prompt);
@@ -2229,7 +2436,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       }
 
       const isFirstTurn = !activeConversation || activeConversation.messages.length === 0;
-      if (isFirstTurn || newlySavedRules.length > 0) {
+      if (isFirstTurn) {
         const memoryBlock = formatMemberRectificationBlock({ memberKey, memberName });
         if (memoryBlock) {
           finalPrompt = `${memoryBlock}\n\n${finalPrompt}`;
@@ -2245,6 +2452,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       currentAgentModel,
       currentTargetAgent.id,
       currentTargetAgent.name,
+      currentTargetAgent,
+      activeProject,
+      activeTeam,
+      activeDept,
+      isCeoChat,
+      hierarchy,
       activeConversation,
       clearActiveOrgConversation,
       executeTurn,
@@ -2362,15 +2575,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const handleNewConversation = () => {
     if (!activeProject && !isCeoChat && activeConversation?.type === 'agent_direct' && activeTargetAgent) {
       const isDeptHead = Boolean(activeDept && activeDept.departmentCeoAgent?.id === activeTargetAgent.id);
-      if (isDeptHead && activeDept?.cliDefaults) {
-        void openDepartmentTeamChat(
-          activeDept.id,
-          true,
-          undefined,
-          isSideBySidePane ? activeConversation.id : undefined
-        ).catch((error: unknown) => Message.error(t('team.organization.openChatFailed', { error: String(error) })));
-        return;
-      }
       const newConvId = isDeptHead
         ? `conv-dept-${activeDept!.id}-${Date.now()}`
         : `conv-direct-${activeTargetAgent.id}-${Date.now()}`;
@@ -2402,38 +2606,13 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       return;
     }
     if (activeProject) {
-      if (hasProjectTeam(activeProject, hierarchy, conversations)) {
-        void openProjectTeamChat(
-          activeProject.id,
-          true,
-          undefined,
-          isSideBySidePane ? activeConversation?.id : undefined
-        ).catch((error: unknown) => {
-          Message.error(t('team.organization.openChatFailed', { error: String(error) }));
-        });
-        return;
-      }
-      const newConvId = `conv-proj-${activeProject.id}-${Date.now()}`;
-      addOrgConversation({
-        ...newChatRuntime(activeConversation),
-        id: newConvId,
-        title: `${activeProject.name} - Chat`,
-        type: 'team_execution',
-        sourceNodeId: activeProject.id,
-        targetNodeId: activeProject.id,
-        targetAgentId: activeProjectHead?.id,
-        targetRole: 'project_head',
-        projectId: activeProject.id,
-        timestamp: Date.now(),
-        summary: '',
-        messages: [],
-      });
-      selectConversationInView(newConvId);
-      setInputPrompt('');
-      setDraftsByThreadId((prev) => {
-        const next = { ...prev };
-        delete next[newConvId];
-        return next;
+      void openProjectTeamChat(
+        activeProject.id,
+        true,
+        undefined,
+        isSideBySidePane ? activeConversation?.id : undefined
+      ).catch((error: unknown) => {
+        Message.error(t('team.organization.openChatFailed', { error: String(error) }));
       });
       return;
     }
@@ -3066,6 +3245,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           </div>
 
           <div className='flex items-center gap-8px shrink-0'>
+            {activeConversation && (
+              <SessionCostBadge
+                conversationId={activeConversation.id}
+                onClick={() => void navigate('/settings/costs')}
+              />
+            )}
             {isCeoChat && <SendBoxTokenEstimator {...ceoUsageProps} draftText='' position='bottom' />}
             {activeProject ? (
               <>
@@ -3430,13 +3615,13 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 return (
                   <div
                     key={msg.id}
-                    className={classNames('flex max-w-800px w-full', isUser ? 'ml-auto flex-row-reverse' : 'mr-auto')}
+                    className={classNames('flex w-full', isUser ? 'max-w-800px ml-auto flex-row-reverse' : 'max-w-[75%] mr-auto')}
                   >
                     {/* Bubble */}
                     <div
                       className={classNames(
-                        'flex flex-col gap-4px min-w-0 max-w-[85%]',
-                        isUser ? 'items-end' : 'items-start'
+                        'flex flex-col gap-4px min-w-0',
+                        isUser ? 'max-w-[85%] items-end' : 'w-full items-start'
                       )}
                     >
                       <div className='flex items-center gap-6px text-xs text-t-tertiary select-none px-2px'>
@@ -3457,15 +3642,17 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       </div>
 
                       <div
-                        className={classNames(
-                          'p-14px rounded-14px text-sm leading-relaxed border shadow-sm select-text whitespace-pre-wrap break-words',
-                          msg.role !== 'system' && teamChatStyles.messageBubble,
-                          isUser
-                            ? 'bg-message-user border-[var(--color-border-2)] text-t-primary rounded-tr-2px'
-                            : msg.role === 'system'
-                              ? 'bg-warning-light-1 border-warning/30 text-t-primary rounded-tl-2px'
-                              : 'bg-[var(--color-bg-2)] border-[var(--color-border-2)] text-t-primary rounded-tl-2px'
-                        )}
+                        className={
+                          !isUser && msg.role !== 'system'
+                            ? 'w-full min-w-0 select-text break-words text-t-primary'
+                            : classNames(
+                                'p-14px rounded-14px text-sm leading-relaxed border shadow-sm select-text whitespace-pre-wrap break-words',
+                                msg.role !== 'system' && teamChatStyles.messageBubble,
+                                isUser
+                                  ? 'bg-message-user border-[var(--color-border-2)] text-t-primary rounded-tr-2px'
+                                  : 'bg-warning-light-1 border-warning/30 text-t-primary rounded-tl-2px'
+                              )
+                        }
                       >
                         {isUser ? (
                           <>
@@ -3479,7 +3666,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                               content={displayContent}
                               toolMessages={msg.toolMessages}
                               durationMs={msg.durationMs}
-                              scrollable={isCeoChat && msg.role !== 'system'}
                             />
                             {msg.tokenUsage && (
                               <div className='mt-6px'>
@@ -3702,52 +3888,52 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
               {/* Live execution indicator */}
               {showWorking && (
-                <div className='flex max-w-800px w-full mr-auto'>
-                  <div className='flex flex-col gap-4px min-w-0 flex-1 max-w-[85%]'>
+                <div className='flex w-full mr-auto'>
+                  <div className='flex flex-col gap-4px min-w-0 flex-1'>
                     <span className='text-xs font-semibold text-t-secondary px-2px'>{currentTargetAgent.name}</span>
-                    <div className={classNames(teamChatStyles.liveCard, 'group')}>
-                      <div className={teamChatStyles.liveHeader}>
-                        <span
-                          role='status'
-                          className='inline-flex min-w-0 items-center gap-6px text-xs font-medium text-t-secondary'
-                        >
-                          <span className='size-7px rounded-full bg-primary animate-pulse shrink-0' />
-                          <span className='truncate' title={liveStepText}>
-                            {liveStepText}
+                    <OrgMessageContent
+                      workspacePath={activeWorkspacePath}
+                      content={streamingContent}
+                      toolMessages={liveToolMessages}
+                      activityText={liveActivityText}
+                      streaming
+                      activityHeader={
+                        <div className={teamChatStyles.liveHeader}>
+                          <span
+                            role='status'
+                            className='inline-flex min-w-0 items-center gap-6px text-xs font-medium text-t-secondary'
+                          >
+                            <span className='size-7px rounded-full bg-primary animate-pulse shrink-0' />
+                            <span className='truncate' title={liveStepText}>
+                              {liveStepText}
+                            </span>
                           </span>
-                        </span>
-                        <div className='flex items-center gap-4px shrink-0'>
-                          {streamingContent && (
-                            <Button
-                              size='mini'
-                              type='text'
-                              icon={<Copy size={11} theme='outline' />}
-                              onClick={() => void copyToClipboard(streamingContent, 'streaming')}
-                              aria-label={t('messages.copy', { defaultValue: 'Copy' })}
-                              className='!px-4px !h-20px text-t-tertiary hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity'
-                            />
-                          )}
-                          {isExecuting && (
-                            <Button
-                              size='mini'
-                              type='secondary'
-                              icon={<Close size={12} theme='outline' />}
-                              onClick={stopExecution}
-                              className='!text-xs !h-22px !px-8px text-t-secondary hover:text-t-primary'
-                            >
-                              {t('team.organization.stop', { defaultValue: 'Stop' })}
-                            </Button>
-                          )}
+                          <div className='flex items-center gap-4px shrink-0'>
+                            {streamingContent && (
+                              <Button
+                                size='mini'
+                                type='text'
+                                icon={<Copy size={11} theme='outline' />}
+                                onClick={() => void copyToClipboard(streamingContent, 'streaming')}
+                                aria-label={t('messages.copy', { defaultValue: 'Copy' })}
+                                className='!px-4px !h-20px text-t-tertiary hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity'
+                              />
+                            )}
+                            {isExecuting && (
+                              <Button
+                                size='mini'
+                                type='secondary'
+                                icon={<Close size={12} theme='outline' />}
+                                onClick={stopExecution}
+                                className='!text-xs !h-22px !px-8px text-t-secondary hover:text-t-primary'
+                              >
+                                {t('team.organization.stop', { defaultValue: 'Stop' })}
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                      <OrgMessageContent
-                        workspacePath={activeWorkspacePath}
-                        content={streamingContent}
-                        toolMessages={liveToolMessages}
-                        activityText={liveActivityText}
-                        streaming
-                      />
-                    </div>
+                      }
+                    />
                   </div>
                 </div>
               )}
@@ -3840,9 +4026,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 onRemove={attachments.remove}
                 isPasting={attachments.isPasting}
               />
-              <div className='relative'>
+              <div className={teamChatStyles.inputWell}>
                 {orgSlashController.isOpen && (
-                  <div className='absolute bottom-full left-0 right-0 mb-6px z-50'>
+                  <div className='absolute bottom-full left-0 right-0 mb-8px z-50'>
                     <SlashCommandMenu
                       title={t('common.commandPalette.slashCommands.title', { defaultValue: 'Slash Commands' })}
                       hint={t('common.commandPalette.shortcuts.slashCommandsDescription', {
@@ -3873,8 +4059,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               </div>
 
               <div className={teamChatStyles.composerToolbar}>
-                <div className='flex items-center gap-6px flex-wrap min-w-0'>
-                  {isCeoChat && <SendBoxTokenEstimator {...ceoUsageProps} draftText={inputPrompt} />}
+                <div className='flex items-center gap-8px flex-wrap min-w-0'>
+                  <SendBoxTokenEstimator {...ceoUsageProps} draftText={inputPrompt} />
                   {supportsCliSwitch && (!projectWelcome || !presetAssistants.length) && renderCliSelector()}
                   <OrgModelSelector
                     currentModel={composerModel}
@@ -3885,111 +4071,119 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     onSelectModel={selectComposerModel}
                     disabled={showWorking || changingModelIds.includes(currentTargetAgent.id)}
                   />
-                  <div className='flex items-center gap-4px ps-6px border-s border-[var(--color-border-2)]'>
-                    <Popover
-                      trigger='click'
-                      position='tl'
-                      title={
-                        <div className='font-semibold text-sm text-t-primary'>
-                          {t('team.organization.autoApprovePermissionsTitle', {
-                            defaultValue: 'Auto-approve agent tool permissions',
+                </div>
+
+                <div className='flex items-center gap-4px shrink-0 ms-auto'>
+                  <Popover
+                    trigger='click'
+                    position='tl'
+                    title={
+                      <div className='font-semibold text-sm text-t-primary'>
+                        {t('team.organization.autoApprovePermissionsTitle', {
+                          defaultValue: 'Auto-approve agent tool permissions',
+                        })}
+                      </div>
+                    }
+                    content={
+                      <div className='flex flex-col gap-12px max-w-320px p-4px'>
+                        <div className='text-xs text-t-secondary leading-snug'>
+                          {t('team.organization.autoApprovePermissionsHelp', {
+                            defaultValue:
+                              'When on, agent tool requests (including shell commands) are allowed without asking. Folder and shell guards still apply.',
                           })}
                         </div>
-                      }
-                      content={
-                        <div className='flex flex-col gap-12px max-w-320px p-4px'>
-                          <div className='text-xs text-t-secondary leading-snug'>
-                            {t('team.organization.autoApprovePermissionsHelp', {
-                              defaultValue:
-                                'When on, agent tool requests (including shell commands) are allowed without asking. Folder and shell guards still apply.',
-                            })}
-                          </div>
-                          <Radio.Group
-                            direction='vertical'
-                            value={autoApprovePermissions}
-                            onChange={(val: string) => setAutoApprovePermissions(val as AutoApprovePermissionsMode)}
-                            className='flex flex-col gap-8px'
-                          >
-                            <Radio value='plan'>
-                              <div className='flex flex-col'>
-                                <span className='text-xs font-medium text-t-primary'>
-                                  {t('team.organization.autoApproveModePlan', { defaultValue: 'Plan Mode' })}
-                                </span>
-                                <span className='text-xs text-t-tertiary'>
-                                  {t('team.organization.autoApproveModePlanDesc', {
-                                    defaultValue: 'Read-only planning — writes and shell commands are blocked',
-                                  })}
-                                </span>
-                              </div>
-                            </Radio>
-                            <Radio value='off'>
-                              <div className='flex flex-col'>
-                                <span className='text-xs font-medium text-t-primary'>
-                                  {t('team.organization.autoApproveModeOff', { defaultValue: 'Off' })}
-                                </span>
-                                <span className='text-xs text-t-tertiary'>
-                                  {t('team.organization.autoApproveModeOffDesc', {
-                                    defaultValue: 'Ask for confirmation on all agent tool requests',
-                                  })}
-                                </span>
-                              </div>
-                            </Radio>
-                            <Radio value='read_only'>
-                              <div className='flex flex-col'>
-                                <span className='text-xs font-medium text-t-primary'>
-                                  {t('team.organization.autoApproveModeReadOnly', {
-                                    defaultValue: 'Read-only tools only',
-                                  })}
-                                </span>
-                                <span className='text-xs text-t-tertiary'>
-                                  {t('team.organization.autoApproveModeReadOnlyDesc', {
-                                    defaultValue: 'Auto-approve scan_folder, list_org, get_status, list_project_tasks',
-                                  })}
-                                </span>
-                              </div>
-                            </Radio>
-                            <Radio value='yolo'>
-                              <div className='flex flex-col'>
-                                <span className='text-xs font-medium text-t-primary'>
-                                  {t('team.organization.autoApproveModeYolo', { defaultValue: 'YOLO' })}
-                                </span>
-                                <span className='text-xs text-t-tertiary'>
-                                  {t('team.organization.autoApproveModeYoloDesc', {
-                                    defaultValue: 'Auto-approve all tool and shell requests',
-                                  })}
-                                </span>
-                              </div>
-                            </Radio>
-                          </Radio.Group>
-                        </div>
-                      }
-                    >
-                      <Button
-                        size='small'
-                        type='text'
-                        icon={<Setting size={13} theme='outline' />}
-                        aria-pressed={autoApprovePermissions !== 'off'}
-                        className={classNames(
-                          '!rounded-8px !size-28px !p-0',
-                          autoApprovePermissions !== 'off' ? '!text-primary' : 'text-t-secondary hover:text-t-primary'
-                        )}
-                        title={t('team.organization.autoApprovePermissionsTitle', {
-                          defaultValue: 'Auto-approve agent tool permissions',
-                        })}
-                        aria-label={t('team.organization.autoApprovePermissionsTitle', {
-                          defaultValue: 'Auto-approve agent tool permissions',
-                        })}
-                      />
-                    </Popover>
-
+                        <Radio.Group
+                          direction='vertical'
+                          value={autoApprovePermissions}
+                          onChange={(val: string) => setAutoApprovePermissions(val as AutoApprovePermissionsMode)}
+                          className='flex flex-col gap-8px'
+                        >
+                          <Radio value='plan'>
+                            <div className='flex flex-col'>
+                              <span className='text-xs font-medium text-t-primary'>
+                                {t('team.organization.autoApproveModePlan', { defaultValue: 'Plan Mode' })}
+                              </span>
+                              <span className='text-xs text-t-tertiary'>
+                                {t('team.organization.autoApproveModePlanDesc', {
+                                  defaultValue: 'Read-only planning — writes and shell commands are blocked',
+                                })}
+                              </span>
+                            </div>
+                          </Radio>
+                          <Radio value='off'>
+                            <div className='flex flex-col'>
+                              <span className='text-xs font-medium text-t-primary'>
+                                {t('team.organization.autoApproveModeOff', { defaultValue: 'Off' })}
+                              </span>
+                              <span className='text-xs text-t-tertiary'>
+                                {t('team.organization.autoApproveModeOffDesc', {
+                                  defaultValue: 'Ask for confirmation on all agent tool requests',
+                                })}
+                              </span>
+                            </div>
+                          </Radio>
+                          <Radio value='read_only'>
+                            <div className='flex flex-col'>
+                              <span className='text-xs font-medium text-t-primary'>
+                                {t('team.organization.autoApproveModeReadOnly', {
+                                  defaultValue: 'Read-only tools only',
+                                })}
+                              </span>
+                              <span className='text-xs text-t-tertiary'>
+                                {t('team.organization.autoApproveModeReadOnlyDesc', {
+                                  defaultValue: 'Auto-approve scan_folder, list_org, get_status, list_project_tasks',
+                                })}
+                              </span>
+                            </div>
+                          </Radio>
+                          <Radio value='yolo'>
+                            <div className='flex flex-col'>
+                              <span className='text-xs font-medium text-t-primary'>
+                                {t('team.organization.autoApproveModeYolo', { defaultValue: 'YOLO' })}
+                              </span>
+                              <span className='text-xs text-t-tertiary'>
+                                {t('team.organization.autoApproveModeYoloDesc', {
+                                  defaultValue: 'Auto-approve all tool and shell requests',
+                                })}
+                              </span>
+                            </div>
+                          </Radio>
+                        </Radio.Group>
+                      </div>
+                    }
+                  >
                     <Button
                       size='small'
                       type='text'
-                      icon={<PlayOne size={13} theme='outline' />}
-                      aria-pressed={autoResumeOnError}
-                      title={t('team.organization.autoResumeTooltip', {
-                        defaultValue: 'Automatically resume interrupted or errored tasks (up to 3 attempts)',
+                      icon={<Setting size={15} theme='outline' />}
+                      aria-pressed={autoApprovePermissions !== 'off'}
+                      className={classNames(
+                        '!rounded-8px !size-28px !p-0',
+                        autoApprovePermissions !== 'off' ? '!text-primary' : 'text-t-secondary hover:text-t-primary'
+                      )}
+                      title={t('team.organization.autoApprovePermissionsTitle', {
+                        defaultValue: 'Auto-approve agent tool permissions',
                       })}
+                      aria-label={t('team.organization.autoApprovePermissionsTitle', {
+                        defaultValue: 'Auto-approve agent tool permissions',
+                      })}
+                    />
+                  </Popover>
+
+                  <Tooltip
+                    content={`${
+                      autoResumeOnError
+                        ? t('team.organization.autoResumeOn', { defaultValue: 'Auto-resume: On' })
+                        : t('team.organization.autoResumeOff', { defaultValue: 'Auto-resume: Off' })
+                    } — ${t('team.organization.autoResumeTooltip', {
+                      defaultValue: 'Automatically resume interrupted or errored tasks (up to 3 attempts)',
+                    })}`}
+                  >
+                    <Button
+                      size='small'
+                      type='text'
+                      icon={<PlayOne size={15} theme={autoResumeOnError ? 'filled' : 'outline'} />}
+                      aria-pressed={autoResumeOnError}
                       aria-label={
                         autoResumeOnError
                           ? t('team.organization.autoResumeOn', { defaultValue: 'Auto-resume: On' })
@@ -3997,21 +4191,28 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       }
                       onClick={() => setAutoResumeOnError(!autoResumeOnError)}
                       className={classNames(
-                        '!rounded-8px !size-28px !p-0',
-                        autoResumeOnError ? '!text-primary' : 'text-t-secondary hover:text-t-primary'
+                        '!rounded-8px !size-28px !p-0 relative transition-all border border-solid',
+                        autoResumeOnError
+                          ? '!bg-primary/15 !text-primary !border-primary/40 hover:!bg-primary/25'
+                          : '!bg-transparent !text-t-tertiary !border-transparent opacity-60 hover:opacity-100 hover:!text-t-primary hover:!bg-fill-2'
                       )}
-                    />
-                  </div>
-                </div>
+                    >
+                      {autoResumeOnError && (
+                        <span
+                          aria-hidden='true'
+                          className='absolute top-3px right-3px size-5px rounded-full bg-primary'
+                        />
+                      )}
+                    </Button>
+                  </Tooltip>
 
-                <div className='flex items-center gap-4px shrink-0'>
                   {canResumeInterruptedTask && currentAgentModel && (
                     <Button
                       type='secondary'
                       size='small'
                       icon={<PlayOne size={13} theme='outline' />}
                       onClick={() => void resumeExecution()}
-                      className='!rounded-8px !px-12px !h-28px !font-medium shrink-0'
+                      className='!rounded-10px !px-12px !h-30px !font-medium shrink-0'
                     >
                       {t('team.organization.resume', { defaultValue: 'Resume' })}
                     </Button>
@@ -4029,18 +4230,18 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     onSendPrompt={(prompt) => handleSendMessage(prompt)}
                   />
                   <Button
-                    size='mini'
+                    size='small'
                     type='text'
-                    icon={<Copy size={13} theme='outline' />}
+                    icon={<Copy size={15} theme='outline' />}
                     disabled={!inputPrompt.trim()}
                     onClick={() => void copyToClipboard(inputPrompt, 'input')}
                     aria-label='Copy input'
-                    className='!rounded-8px !h-26px !px-8px text-t-secondary hover:text-primary disabled:opacity-50'
+                    className='!rounded-8px !size-28px !p-0 text-t-secondary hover:text-t-primary disabled:opacity-45'
                   />
                   <Button
                     type='primary'
                     size='small'
-                    icon={isExecuting ? <Close size={13} theme='outline' /> : <Send size={13} theme='outline' />}
+                    icon={isExecuting ? <Close size={14} theme='outline' /> : <Send size={14} theme='outline' />}
                     loading={false}
                     disabled={
                       !isExecuting &&
@@ -4050,7 +4251,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         changingModelIds.includes(currentTargetAgent.id))
                     }
                     onClick={() => void (isExecuting ? stopExecution() : handleSendMessage())}
-                    className='chat-send-action !rounded-8px !px-14px !h-28px !font-medium shrink-0'
+                    className={classNames(teamChatStyles.composerCta, 'chat-send-action shrink-0 ms-4px')}
                   >
                     {isExecuting
                       ? t('team.organization.stop', { defaultValue: 'Stop' })

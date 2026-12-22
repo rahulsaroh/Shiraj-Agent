@@ -48,7 +48,10 @@ describe.skipIf(!existsSync(backendBinary))('Native backend with a multi-key Hub
       for await (const chunk of req) body += chunk;
       seenKeys.push(req.headers.authorization || '');
       if (exhausted || req.headers.authorization !== 'Bearer working-key') {
-        res.writeHead(402, { 'Content-Type': 'application/json' });
+        res.writeHead(req.headers.authorization === 'Bearer rate-limited-key' ? 429 : 402, {
+          'Content-Type': 'application/json',
+          'Retry-After': '30',
+        });
         res.end(JSON.stringify({ error: { code: 402, message: 'Insufficient credits' } }));
       } else if (JSON.parse(body).stream) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -101,7 +104,7 @@ describe.skipIf(!existsSync(backendBinary))('Native backend with a multi-key Hub
       name: 'OpenRouter accounts',
       platform: 'openrouter',
       baseUrl: `http://127.0.0.1:${address.port}/v1`,
-      apiKey: 'spent-key\nrate-limited-key,other-spent-key\nworking-key',
+      apiKey: 'spent-key\nrate-limited-key,other-spent-key working-key',
       models: ['test-model'],
       enabled: true,
       status: 'active',

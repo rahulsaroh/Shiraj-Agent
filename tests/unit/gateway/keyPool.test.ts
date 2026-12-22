@@ -16,8 +16,21 @@ describe('API key fallback', () => {
   it('tries every distinct key even when there are more than three', async () => {
     const pool = new KeyPool();
     const send = vi.fn(async (key: string) => new Response('', { status: key === 'fourth' ? 200 : 402 }));
-    await pool.execute('account', ' first,second\r\nsecond,third\nfourth ', send);
+    await pool.execute('account', ' first,second\r\nsecond third\tfourth ', send);
     expect(send.mock.calls.map(([key]) => key)).toEqual(['first', 'second', 'third', 'fourth']);
+  });
+
+  it('moves through keys as successive calls exhaust them', async () => {
+    const pool = new KeyPool();
+    const exhausted = new Set<string>();
+    const send = vi.fn(async (key: string) => new Response(key, { status: exhausted.has(key) ? 429 : 200 }));
+    const credentials = 'first second,third';
+    expect(await (await pool.execute('account', credentials, send)).text()).toBe('first');
+    exhausted.add('first');
+    expect(await (await pool.execute('account', credentials, send)).text()).toBe('second');
+    exhausted.add('second');
+    expect(await (await pool.execute('account', credentials, send)).text()).toBe('third');
+    expect(send.mock.calls.map(([key]) => key)).toEqual(['first', 'first', 'second', 'second', 'third']);
   });
 
   it('returns the final failure and avoids retrying exhausted keys until recovery', async () => {
@@ -38,6 +51,21 @@ describe('API key fallback', () => {
     vi.advanceTimersByTime(31_000);
     await pool.execute('account', 'a,b', send);
     expect(send).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    [403, 'quota_exceeded'],
+    [503, 'provider cooldown'],
+  ] as const)('rotates on an explicit HTTP %s credential limit', async (status, message) => {
+    const pool = new KeyPool();
+    const send = vi.fn(
+      async (key: string) =>
+        new Response(key === 'first' ? JSON.stringify({ error: { message } }) : key, {
+          status: key === 'first' ? status : 200,
+        })
+    );
+    expect(await (await pool.execute('account', 'first second', send)).text()).toBe('second');
+    expect(send.mock.calls.map(([key]) => key)).toEqual(['first', 'second']);
   });
 
   it('does not rotate on malformed requests or moderation failures', async () => {

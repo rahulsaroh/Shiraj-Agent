@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { parseTeamAdmin } from '@/common/team/teamAdmin';
 import { ipcBridge } from '@/common';
 import AtFileMenu from '@/renderer/components/chat/AtFileMenu';
 import AtSessionMenu from '@/renderer/components/chat/AtSessionMenu';
@@ -53,8 +54,10 @@ import type { SlashCommandItem } from '@/common/chat/slash/types';
 import { buildSkillSlashCommands, mergeSlashCommands } from '@/common/chat/slash/mergeSlashCommands';
 import { expandAntigravitySlashCommand, getAntigravitySlashCommands } from '@/common/chat/slash/antigravityCommands';
 import {
+  clearMemberRectifications,
   extractRectifications,
   formatMemberRectificationBlock,
+  removeMemberRectification,
   saveMemberRectifications,
 } from '@/renderer/utils/memberRectificationMemory';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -1687,29 +1690,55 @@ const SendBox: React.FC<{
       return;
     }
 
-    // Automatically capture natural-language rectifications/corrections for teammates
+    // Handle explicit `/forget [rule]` without an LLM round-trip
+    if (/^\/forget(?:\s+|$)/i.test(trimmedFinal)) {
+      const targetRule = trimmedFinal.replace(/^\/forget\s*/i, '').trim();
+      const targetKey =
+        memberKey || (conversationContext?.assistantId ? `assistant:${conversationContext.assistantId}` : undefined);
+      const targetName = memberName || conversationContext?.assistantId;
+      if (!targetKey && !targetName) {
+        setIsLoading(false);
+        return;
+      }
+      if (targetRule) {
+        const removed = removeMemberRectification({
+          memberKey: targetKey,
+          memberName: targetName,
+          rule: targetRule,
+        });
+        Message.info(
+          removed
+            ? t('messages.memory.removed', {
+                name: memberName || 'assistant',
+                defaultValue: `Removed rule from ${memberName || 'assistant'}'s memory`,
+              })
+            : t('messages.memory.notFound', {
+                defaultValue: 'No matching remembered rule found',
+              })
+        );
+      } else {
+        const count = clearMemberRectifications({
+          memberKey: targetKey,
+          memberName: targetName,
+        });
+        Message.success(
+          count > 0
+            ? t('messages.memory.cleared', {
+                name: memberName || 'assistant',
+                defaultValue: `Cleared ${memberName || 'assistant'}'s remembered rules`,
+              })
+            : t('messages.memory.empty', {
+                defaultValue: 'No remembered rules to clear',
+              })
+        );
+      }
+      setIsLoading(false);
+      return;
+    }
+
     const memoryMemberKey =
       memberKey || (conversationContext?.assistantId ? `assistant:${conversationContext.assistantId}` : undefined);
     const memoryMemberName = memberName;
-    let newlySavedRules: string[] = [];
-    if (memoryMemberName || memoryMemberKey) {
-      const detected = extractRectifications(trimmedFinal);
-      if (detected.length > 0) {
-        newlySavedRules = saveMemberRectifications({
-          memberKey: memoryMemberKey,
-          memberName: memoryMemberName,
-          rules: detected,
-        });
-        if (newlySavedRules.length > 0) {
-          Message.success(
-            t('messages.memory.saved', {
-              name: memoryMemberName || 'assistant',
-              defaultValue: `Saved correction to ${memoryMemberName || 'assistant'}'s memory`,
-            })
-          );
-        }
-      }
-    }
 
     // Fallback expansion for /clear and /compact when the active CLI doesn't natively handle them
     const hasNativeClear = (slash_commands ?? []).some((cmd) => cmd.name.toLowerCase() === 'clear');
@@ -1725,8 +1754,12 @@ const SendBox: React.FC<{
         : 'Summarize our conversation so far concisely (key decisions, files touched, current state, and next steps) so we can continue cleanly with compact context.';
     }
 
-    // Prepend remembered corrections on the first message of a session or when new rules were just saved
-    if ((memoryMemberName || memoryMemberKey) && (messageList.length === 0 || newlySavedRules.length > 0)) {
+    // Prepend explicitly saved rules on the first message of a session only
+    if (
+      (memoryMemberName || memoryMemberKey) &&
+      messageList.length === 0 &&
+      !(isTeamConversation && parseTeamAdmin(finalMessage))
+    ) {
       const memoryBlock = formatMemberRectificationBlock({
         memberKey: memoryMemberKey,
         memberName: memoryMemberName,
@@ -1878,15 +1911,29 @@ const SendBox: React.FC<{
     </Tooltip>
   ) : null;
 
-  const stopButton = (
-    <Button
-      shape='circle'
-      type='secondary'
-      className='bg-animate sendbox-stop-button'
-      icon={<div className='mx-auto size-12px bg-6'></div>}
-      onClick={stopHandler}
-    ></Button>
-  );
+  const stopLabel = t('team.organization.stop', { defaultValue: 'Stop' });
+  const stopButton =
+    isSingleLine || isMobileCompact ? (
+      <Button
+        shape='circle'
+        type='secondary'
+        className='bg-animate sendbox-stop-button'
+        icon={<div className='mx-auto size-12px bg-6'></div>}
+        onClick={stopHandler}
+        aria-label={stopLabel}
+      ></Button>
+    ) : (
+      <Button
+        type='primary'
+        size='small'
+        className='sendbox-stop-pill'
+        icon={<CloseSmall theme='outline' size='16' />}
+        onClick={stopHandler}
+        data-testid='sendbox-stop-btn'
+      >
+        {stopLabel}
+      </Button>
+    );
 
   const renderActionButtons = () => {
     if (allowSendWhileLoading && (isLoading || loading)) {
@@ -2048,7 +2095,7 @@ const SendBox: React.FC<{
       )}
       <div
         ref={containerRef}
-        className={`sendbox-panel relative p-16px border-3 b bg-dialog-fill-0 b-solid rd-20px flex flex-col ${isOverlayOpen ? 'overflow-visible' : 'overflow-hidden'} ${isFileDragging ? 'b-dashed sendbox-panel--dragging' : ''}`}
+        className={`sendbox-panel relative p-12px pb-10px border-3 b bg-dialog-fill-0 b-solid rd-18px flex flex-col ${isOverlayOpen ? 'overflow-visible' : 'overflow-hidden'} ${isFileDragging ? 'b-dashed sendbox-panel--dragging' : ''}`}
         style={{
           transition: 'box-shadow 0.25s ease, border-color 0.25s ease',
           ...(isFileDragging
@@ -2060,7 +2107,7 @@ const SendBox: React.FC<{
             : {
                 borderWidth: '1px',
                 borderColor: isInputActive ? activeBorderColor : inactiveBorderColor,
-                boxShadow: isInputActive ? activeShadow : 'none',
+                boxShadow: 'var(--chatbox-3d-shell-shadow)',
               }),
         }}
         {...dragHandlers}
@@ -2249,13 +2296,13 @@ const SendBox: React.FC<{
             </div>
           )}
           <div
-            className={`sendbox-highlight-container ${isSingleLine ? 'sendbox-highlight-container--single' : ''}`}
+            className={`sendbox-highlight-container ${isSingleLine ? 'sendbox-highlight-container--single' : 'sendbox-input-well'}`}
             style={{
               width: isSingleLine ? 'auto' : '100%',
               flex: isSingleLine ? 1 : 'none',
               minWidth: 0,
               maxWidth: '100%',
-              marginBottom: isSingleLine ? 0 : '8px',
+              marginBottom: 0,
               minHeight: isSingleLine ? '20px' : undefined,
             }}
           >

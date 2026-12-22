@@ -14,7 +14,6 @@
 
 import type { TokenUsageData } from '@/common/config/storage';
 import type { ChatFileRef } from '@/common/types/chatFile';
-import { chatFileRefPath } from '@/common/types/chatFile';
 import { hasRunningToolMessages, normalizeToolMessages } from '@/common/chat/normalizeToolCall';
 import type { ToolMessage } from '@/common/chat/normalizeToolCall';
 import { composeMessage, transformMessage } from '@/common/chat/chatLib';
@@ -527,12 +526,7 @@ export function runAgentTurn(options: RunAgentTurnOptions): RunAgentTurnResult {
               modelId: conversation.assistantModel.modelId,
               providerId: conversation.assistantModel.providerId,
             },
-            files: files?.length
-              ? files.map((f) => ({
-                  path: chatFileRefPath(f),
-                  name: f.kind === 'local' ? f.path.split(/[\\/]/).pop() : undefined,
-                }))
-              : undefined,
+            files: files?.length ? files : undefined,
             systemPrompt: buildRoleSystemPrompt(options),
             sessionContext,
             historyFallback: historyFallback || undefined,

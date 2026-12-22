@@ -171,6 +171,21 @@ function saveOpenConversations(scope: OrgScope, ids: string[]): void {
   }
 }
 
+/**
+ * Persists the selected conversation to both the durable store and localStorage
+ * so synchronous reload restore never reads a stale id and resurrects a closed pane.
+ */
+function saveSelectedConversation(id: string | null): void {
+  saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, id);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEYS.SELECTED_CONVERSATION, JSON.stringify(id));
+    } catch {
+      // Non-fatal: the durable save above is the source of truth.
+    }
+  }
+}
+
 /** Storage key for one scope's saved pane layout (layouts are per scope). */
 function openConversationsKey(scope: OrgScope): string {
   return `${STORAGE_KEYS.OPEN_CONVERSATIONS_PREFIX}:${scope}`;
@@ -406,7 +421,7 @@ type OrgStoreState = {
   selectedTeamId: string | null;
   selectedProjectId: string | null;
   focusedNodeId: string | null;
-  orgViewMode: 'chat' | 'canvas' | 'split' | 'command_center';
+  orgViewMode: 'home' | 'chat' | 'canvas' | 'split' | 'command_center';
   commandCenterTab: OrgCommandCenterTab;
   activeFilter: 'all' | 'active' | 'dormant' | 'shared';
   selectedConversationId: string | null;
@@ -624,6 +639,11 @@ function createInitialState(): OrgStoreState {
       localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(allProjects));
     } catch {}
   }
+  if (conversationReconciled.migratedCount > 0) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CONVERSATIONS, JSON.stringify(allConversations));
+    } catch {}
+  }
 
   projectsByScope = {
     workplace: allProjects.filter((p) => p.mode === 'workplace'),
@@ -693,10 +713,10 @@ function createInitialState(): OrgStoreState {
     cronJobs: loadStored(STORAGE_KEYS.CRON_JOBS, createDefaultOrgCronJobs),
     approvedLineups: loadStored<ApprovedLineupRecord[]>(STORAGE_KEYS.APPROVED_LINEUPS, () => []),
     orgAgentTimeoutSeconds: (() => {
-      const stored = loadStored<unknown>(STORAGE_KEYS.AGENT_TIMEOUT_SECONDS, () => 45);
+      const stored = loadStored<unknown>(STORAGE_KEYS.AGENT_TIMEOUT_SECONDS, () => 300);
       return typeof stored === 'number' && Number.isFinite(stored)
         ? Math.max(0, Math.min(3600, Math.round(stored)))
-        : 45;
+        : 300;
     })(),
     autoApprovePermissions: (() => {
       const loaded = loadStored<unknown>(STORAGE_KEYS.AUTO_APPROVE_PERMISSIONS, () => 'off');
@@ -841,7 +861,7 @@ function pruneExpiredOrgChats(): void {
   const conversations = conversationsByScope[activeScope];
   const selection = conversations.some((chat) => chat.id === selectedConversationId) ? selectedConversationId : null;
   globalState = { ...globalState, conversations, selectedConversationId: selection };
-  if (selection !== selectedConversationId) saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, selection);
+  if (selection !== selectedConversationId) saveSelectedConversation(selection);
   saveScopedConversations(conversations, activeScope, false);
   notify();
 }
@@ -852,6 +872,8 @@ function notify() {
 }
 
 let unsubscribeOrgEvent: (() => void) | null = null;
+let orgRetentionTimer: ReturnType<typeof setInterval> | null = null;
+let activeOrgStoreConsumers = 0;
 
 function mapRunStatusToNodeStatus(status: string): OrgNodeStatus {
   switch (status) {
@@ -1910,6 +1932,33 @@ async function syncFromPersistentStore(): Promise<void> {
       } catch {}
     }
 
+    const combinedProjects = [...nextProjects, ...projectsByScope[otherScope]];
+    const combinedProjectIds = new Set(combinedProjects.map((project) => project.id));
+    const hasMissingProjectRefs =
+      nextConversations.some((conv) => Boolean(conv.projectId && !combinedProjectIds.has(conv.projectId))) ||
+      conversationsByScope[otherScope].some((conv) =>
+        Boolean(conv.projectId && !combinedProjectIds.has(conv.projectId))
+      );
+    if (hasMissingProjectRefs) {
+      const healedCurrent = reconcileConversationsWithProjects(nextHierarchy, combinedProjects, nextConversations);
+      const healedOther = reconcileConversationsWithProjects(
+        nextHierarchy,
+        combinedProjects,
+        conversationsByScope[otherScope]
+      );
+      if (healedCurrent.migratedCount > 0) {
+        nextConversations = healedCurrent.conversations;
+        scopeChanged = true;
+      }
+      if (healedOther.migratedCount > 0) {
+        conversationsByScope[otherScope] = healedOther.conversations;
+        otherConversationsChanged = true;
+      }
+      if (healedCurrent.migratedCount > 0 || healedOther.migratedCount > 0) {
+        saveStored(STORAGE_KEYS.CONVERSATIONS, [...nextConversations, ...conversationsByScope[otherScope]]);
+      }
+    }
+
     projectsByScope[mode] = nextProjects;
     conversationsByScope[mode] = nextConversations;
 
@@ -1925,7 +1974,7 @@ async function syncFromPersistentStore(): Promise<void> {
         conversations: nextConversations,
         selectedConversationId,
       };
-      saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, selectedConversationId);
+      saveSelectedConversation(selectedConversationId);
     }
     if (otherConversationsChanged && globalState.activeScope === otherScope) {
       globalState = { ...globalState, conversations: conversationsByScope[otherScope] };
@@ -1939,7 +1988,7 @@ async function syncFromPersistentStore(): Promise<void> {
         // The user explicitly closed every pane in this scope: keep it closed.
         if (globalState.openConversationIds.length > 0 || globalState.selectedConversationId !== null) {
           globalState = { ...globalState, openConversationIds: [], selectedConversationId: null };
-          saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, null);
+          saveSelectedConversation(null);
           layoutChanged = true;
         }
       } else if ((storedLayout && storedLayout.length > 0) || globalState.openConversationIds.length > 0) {
@@ -1959,7 +2008,7 @@ async function syncFromPersistentStore(): Promise<void> {
             ...(selectedChanged ? { selectedConversationId: reconciled.selectedId } : {}),
           };
           if (openChanged) saveOpenConversations(mode, reconciled.openIds);
-          if (selectedChanged) saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, reconciled.selectedId);
+          if (selectedChanged) saveSelectedConversation(reconciled.selectedId);
           layoutChanged = true;
         }
       }
@@ -2001,33 +2050,45 @@ export function useOrgStore() {
   const state = useSyncExternalStore(subscribeToOrgStore, getOrgStoreSnapshot, getOrgStoreSnapshot);
 
   useEffect(() => {
+    activeOrgStoreConsumers += 1;
     if (!hydrationPromise) {
       hydrationPromise = syncFromPersistentStore().then(pruneExpiredOrgChats);
     }
-    const retentionTimer = setInterval(() => void hydrationPromise?.then(pruneExpiredOrgChats), 60_000);
-    // Subscribe to main-process org events (read-model). Events are applied
-    // to globalState and broadcast to subscribers via notify().
-    const orgApi = ipcBridge.org as {
-      onOrgEvent?: (callback: (event: unknown) => void) => () => void;
-    };
-    unsubscribeOrgEvent = orgApi.onOrgEvent?.((rawEvent) => {
-      const event = rawEvent as { type?: string; payload?: unknown } | undefined;
-      if (!event?.type) return;
-      if (event.type === 'org.stateChanged') {
-        void refreshFromPersistentStore();
-        return;
-      }
-      const next = applyOrgEvent(globalState, { type: event.type, payload: event.payload });
-      if (next !== globalState) {
-        globalState = next;
-        notify();
-      }
-    });
+    if (!orgRetentionTimer) {
+      orgRetentionTimer = setInterval(() => void hydrationPromise?.then(pruneExpiredOrgChats), 60_000);
+    }
+    // Subscribe once across all mounted useOrgStore() consumers so we don't leak
+    // per-component ipcRenderer listeners or apply the same org event N times.
+    if (!unsubscribeOrgEvent) {
+      const orgApi = ipcBridge.org as {
+        onOrgEvent?: (callback: (event: unknown) => void) => () => void;
+      };
+      unsubscribeOrgEvent =
+        orgApi.onOrgEvent?.((rawEvent) => {
+          const event = rawEvent as { type?: string; payload?: unknown } | undefined;
+          if (!event?.type) return;
+          if (event.type === 'org.stateChanged') {
+            void refreshFromPersistentStore();
+            return;
+          }
+          const next = applyOrgEvent(globalState, { type: event.type, payload: event.payload });
+          if (next !== globalState) {
+            globalState = next;
+            notify();
+          }
+        }) ?? null;
+    }
     return () => {
-      clearInterval(retentionTimer);
-      if (unsubscribeOrgEvent) {
-        unsubscribeOrgEvent();
-        unsubscribeOrgEvent = null;
+      activeOrgStoreConsumers = Math.max(0, activeOrgStoreConsumers - 1);
+      if (activeOrgStoreConsumers === 0) {
+        if (orgRetentionTimer) {
+          clearInterval(orgRetentionTimer);
+          orgRetentionTimer = null;
+        }
+        if (unsubscribeOrgEvent) {
+          unsubscribeOrgEvent();
+          unsubscribeOrgEvent = null;
+        }
       }
     };
   }, []);
@@ -2139,7 +2200,7 @@ export function useOrgStore() {
               ...(selectedChanged ? { selectedConversationId: reconciled.selectedId } : {}),
             };
             if (openChanged) saveOpenConversations(scope, reconciled.openIds);
-            if (selectedChanged) saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, reconciled.selectedId);
+            if (selectedChanged) saveSelectedConversation(reconciled.selectedId);
             notify();
           }
         }
@@ -2206,7 +2267,7 @@ export function useOrgStore() {
     notify();
   }, []);
 
-  const setOrgViewMode = useCallback((mode: 'chat' | 'canvas' | 'split' | 'command_center') => {
+  const setOrgViewMode = useCallback((mode: 'home' | 'chat' | 'canvas' | 'split' | 'command_center') => {
     globalState = { ...globalState, orgViewMode: mode };
     notify();
   }, []);
@@ -2237,7 +2298,7 @@ export function useOrgStore() {
       selectedConversationId: id,
       openConversationIds: nextOpen,
     };
-    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, id);
+    saveSelectedConversation(id);
     saveOpenConversations(globalState.activeScope, nextOpen);
     notify();
   }, []);
@@ -2267,7 +2328,7 @@ export function useOrgStore() {
       selectedConversationId: conversationId,
       orgViewMode: 'chat',
     };
-    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, conversationId);
+    saveSelectedConversation(conversationId);
     saveOpenConversations(globalState.activeScope, next);
     notify();
   }, []);
@@ -2283,7 +2344,7 @@ export function useOrgStore() {
       openConversationIds: next,
       selectedConversationId: nextSelected,
     };
-    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, nextSelected);
+    saveSelectedConversation(nextSelected);
     saveOpenConversations(globalState.activeScope, next);
     notify();
   }, []);
@@ -2304,7 +2365,7 @@ export function useOrgStore() {
       selectedConversationId: nextSelected,
     };
     saveScopedConversations(nextConversations, globalState.activeScope);
-    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, nextSelected);
+    saveSelectedConversation(nextSelected);
     saveOpenConversations(globalState.activeScope, nextOpen);
     notify();
   }, []);
@@ -2451,7 +2512,7 @@ export function useOrgStore() {
     persistHierarchyAndProjects({ hierarchy: nextHierarchy, projects: nextProjects }, globalState.activeScope);
     saveScopedConversations(nextConversations);
     saveStored(STORAGE_KEYS.CRON_JOBS, nextCronJobs);
-    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, nextSelection);
+    saveSelectedConversation(nextSelection);
     removedCronJobs.forEach((job) => {
       void ipcBridge.cron.removeJob.invoke({ job_id: job.id }).catch(() => {});
     });
@@ -2513,7 +2574,7 @@ export function useOrgStore() {
     };
     persistHierarchyAndProjects({ hierarchy: coherentHierarchy, projects: nextProjects }, globalState.activeScope);
     saveScopedConversations(nextConversations);
-    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, nextSelection);
+    saveSelectedConversation(nextSelection);
     notify();
     return true;
   }, []);
@@ -2679,6 +2740,20 @@ export function useOrgStore() {
       currentHierarchy.rootCeo.ceoAgent.id === agentId || agentId === 'root-ceo' || agentId === 'agent-root-ceo';
 
     const isChiefOfStaff = currentHierarchy.rootCeo.chiefOfStaffAgent?.id === agentId;
+    const pool = [
+      ...globalState.members,
+      ...currentHierarchy.departments.flatMap((d) => assignmentMembers(undefined, d)),
+    ];
+    const matched = pool.find((m) => m.id === agentId);
+    const key = matched ? employeeKey(matched) : agentId;
+    const patch = (m: OrgAgentMember): OrgAgentMember =>
+      m.id === agentId || employeeKey(m) === key
+        ? {
+            ...m,
+            model,
+            permanentCli: { assistantId: m.linkedAssistantId, backend: m.assistant_backend, model: model.modelId },
+          }
+        : m;
 
     const nextHierarchy: OrgHierarchy = {
       ...currentHierarchy,
@@ -2691,32 +2766,20 @@ export function useOrgStore() {
             ? { ...currentHierarchy.rootCeo.chiefOfStaffAgent, model }
             : currentHierarchy.rootCeo.chiefOfStaffAgent,
       },
-      departments: currentHierarchy.departments.map((dept) => {
-        const isDeptHead = dept.departmentCeoAgent.id === agentId;
-        const isPm = dept.pmAgent?.id === agentId;
-        return Object.assign(dept, {
-          departmentCeoAgent: isDeptHead ? { ...dept.departmentCeoAgent, model } : dept.departmentCeoAgent,
-          pmAgent: isPm && dept.pmAgent ? { ...dept.pmAgent, model } : dept.pmAgent,
-          teams: dept.teams.map((team) => {
-            const isTeamLead = team.teamLeadAgent.id === agentId;
-            const isHr = team.hrCoordinatorAgent?.id === agentId;
-            return {
-              ...team,
-              teamLeadAgent: isTeamLead ? { ...team.teamLeadAgent, model } : team.teamLeadAgent,
-              hrCoordinatorAgent:
-                isHr && team.hrCoordinatorAgent ? { ...team.hrCoordinatorAgent, model } : team.hrCoordinatorAgent,
-              specialistMembers: team.specialistMembers.map((member) =>
-                member.id === agentId || member.canonicalAgentId === agentId ? { ...member, model } : member
-              ),
-            };
-          }),
-        });
-      }),
+      departments: currentHierarchy.departments.map((dept) => ({
+        ...dept,
+        departmentCeoAgent: patch(dept.departmentCeoAgent),
+        pmAgent: dept.pmAgent && patch(dept.pmAgent),
+        teams: mapTeamsRecursive(dept.teams, (t) => ({
+          ...t,
+          teamLeadAgent: patch(t.teamLeadAgent),
+          hrCoordinatorAgent: t.hrCoordinatorAgent && patch(t.hrCoordinatorAgent),
+          specialistMembers: t.specialistMembers.map(patch),
+          members: t.members?.map(patch),
+        })),
+      })),
     };
-
-    const nextMembers = (globalState.members || []).map((m) =>
-      m.id === agentId || m.canonicalAgentId === agentId ? Object.assign(m, { model }) : m
-    );
+    const nextMembers = globalState.members.map(patch);
 
     const nextConversations = globalState.conversations.map((c) =>
       c.targetAgentId === agentId ? { ...c, targetAgentModel: model } : c
@@ -2874,8 +2937,16 @@ export function useOrgStore() {
           notify();
         }
         if (!chat || createNew) {
+          const permanent = employeeSettings(
+            undefined,
+            assignmentMembers(undefined, department, team),
+            team.teamLeadAgent,
+            team.backendTeamId || chat?.backendTeamId
+          );
           const backendTeamId = chat?.backendTeamId
-            ? await createTeamChatBackend(team.backendTeamId || chat.backendTeamId, team)
+            ? permanent
+              ? await createTeamChatBackend(team.backendTeamId || chat.backendTeamId, team, permanent)
+              : await createTeamChatBackend(team.backendTeamId || chat.backendTeamId, team)
             : await createProjectBackendTeam({
                 name: team.name,
                 workspacePath:
@@ -2884,6 +2955,8 @@ export function useOrgStore() {
                   department.workspacePath ||
                   globalState.hierarchy.rootCeo.workspacePath ||
                   '',
+                preferredAssistantId: permanent?.leaderAssistantId,
+                explicitModel: permanent?.leaderModel,
                 preferredBackend: team.teamLeadAgent.assistant_backend || team.teamLeadAgent.executionEngine,
                 preferredModel: team.teamLeadAgent.model,
                 masterRoot: department.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
@@ -2911,7 +2984,7 @@ export function useOrgStore() {
             orgViewMode: 'chat',
             commandCenterTab: 'tasks',
           };
-          saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, chat.id);
+          saveSelectedConversation(chat.id);
           saveOpenConversations('organization', [chat.id]);
         }
         notify();
@@ -2944,6 +3017,12 @@ export function useOrgStore() {
           if (!(await saveStoredWithRetry(STORAGE_KEYS.HIERARCHY, hierarchy))) throw failure;
           globalState = { ...globalState, hierarchy };
         }
+        const project = scope === 'project' ? globalState.projects.find((p) => p.id === id) : undefined;
+        await rememberPreset(
+          cliDefaults,
+          project,
+          globalState.hierarchy.departments.find((d) => d.id === (project?.departmentId ?? id))
+        );
         notify();
       }),
     []
@@ -2967,7 +3046,10 @@ export function useOrgStore() {
       const operation = enqueueOrgMutation(async () => {
         const project = globalState.projects.find((item) => item.id === projectId);
         if (!project) throw new Error('Project is unavailable.');
-        const settings = cliOverrides ?? project.cliDefaults;
+        const localSettings: OrgTeamCliOverrides | undefined =
+          cliOverrides ??
+          project.cliDefaults ??
+          (project.leadAssistantId ? { leaderAssistantId: project.leadAssistantId } : undefined);
         const department = globalState.hierarchy.departments.find((item) => item.id === project.departmentId);
         const getChats = () =>
           globalState.activeScope === 'organization'
@@ -3005,7 +3087,13 @@ export function useOrgStore() {
           (!createNew || Boolean(cliOverrides) ? currentSelectedProjectChat : undefined) ||
           allProjectChats.find((item) => Boolean(item.backendTeamId));
         const assignedLead = assignedProjectTeam(project, department)?.teamLeadAgent;
-        const candidateBackendTeamId = activeExistingChat?.backendTeamId || project.backendTeamId;
+        const candidateBackendTeamId =
+          activeExistingChat?.backendTeamId ||
+          project.backendTeamId ||
+          allProjectChats.find((item) => Boolean(item.backendTeamId))?.backendTeamId;
+        const settings =
+          cliOverrides ??
+          employeeSettings(localSettings, assignmentMembers(project, department), assignedLead, candidateBackendTeamId);
         let verifiedBackendTeamId: string | undefined;
         if (candidateBackendTeamId && !createNew) {
           try {
@@ -3043,31 +3131,45 @@ export function useOrgStore() {
             department?.departmentCeoAgent;
           const projectLeaderName =
             projectHead && projectHead.id !== department?.departmentCeoAgent?.id ? projectHead.name : project.name;
-          const backendTeamId =
-            candidateBackendTeamId && createNew && !settings
-              ? await createTeamChatBackend(candidateBackendTeamId)
-              : await createProjectBackendTeam({
-                  name: project.name,
-                  leaderName: projectLeaderName,
-                  workspacePath:
-                    project.workspacePath ||
-                    project.path ||
-                    department?.workspacePath ||
-                    globalState.hierarchy.rootCeo.workspacePath ||
-                    '',
-                  description: project.description,
-                  preferredAssistantId: settings?.leaderAssistantId || projectHead?.linkedAssistantId,
-                  preferredBackend:
-                    settings?.leaderBackend || projectHead?.assistant_backend || projectHead?.executionEngine,
-                  preferredModel: assignedLead?.model || project.model || projectHead?.model,
-                  explicitModel: settings?.leaderModel,
-                  sessionMode: settings?.leaderSessionMode,
-                  masterRoot: department?.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
-                });
+          let backendTeamId: string | undefined;
+          if (candidateBackendTeamId && createNew) {
+            try {
+              // Always clone from the existing backend team when starting a new
+              // chat so every teammate added to the project team is preserved,
+              // applying any leader/teammate CLI overrides on the cloned slots.
+              backendTeamId = await createTeamChatBackend(candidateBackendTeamId, undefined, settings);
+            } catch (cloneErr) {
+              console.warn(
+                `[useOrgStore] Failed to clone project backendTeamId '${candidateBackendTeamId}' for project '${projectId}'; recreating.`,
+                cloneErr
+              );
+            }
+          }
+          if (!backendTeamId) {
+            backendTeamId = await createProjectBackendTeam({
+              name: project.name,
+              leaderName: projectLeaderName,
+              workspacePath:
+                project.workspacePath ||
+                project.path ||
+                department?.workspacePath ||
+                globalState.hierarchy.rootCeo.workspacePath ||
+                '',
+              description: project.description,
+              preferredAssistantId: settings?.leaderAssistantId || projectHead?.linkedAssistantId,
+              preferredBackend:
+                settings?.leaderBackend || projectHead?.assistant_backend || projectHead?.executionEngine,
+              preferredModel: project.model || assignedLead?.model || projectHead?.model,
+              explicitModel: settings?.leaderModel,
+              sessionMode: settings?.leaderSessionMode,
+              masterRoot: department?.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
+            });
+          }
           try {
             const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
             if (createdTeam?.id) {
-              await syncProjectRoster(createdTeam, project, department, globalState.members, settings);
+              const roster = assignmentMembers(project, department);
+              await syncProjectRoster(createdTeam, project, department, [...roster, ...globalState.members], settings);
             }
           } catch (syncErr) {
             console.warn('[useOrgStore] Initial project roster sync warning:', syncErr);
@@ -3102,6 +3204,7 @@ export function useOrgStore() {
           const saved = await ipcBridge.org.saveProjects({ projects: nextProjects, mode: 'organization' });
           if (saved === false) throw new Error(i18next.t('common.saveFailed'));
         }
+        if (cliOverrides) await rememberPreset(cliOverrides, project, department);
         resolvedBackendTeamId = chat.backendTeamId || project.backendTeamId || '';
         if (globalState.activeScope === 'organization' && paneConversationId) {
           setSelectedConversationId(chat.id, paneConversationId);
@@ -3115,7 +3218,7 @@ export function useOrgStore() {
             openConversationIds: [chat.id],
             orgViewMode: 'chat',
           };
-          saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, chat.id);
+          saveSelectedConversation(chat.id);
           saveOpenConversations('organization', [chat.id]);
         }
         notify();
@@ -3146,7 +3249,14 @@ export function useOrgStore() {
       const operation = enqueueOrgMutation(async () => {
         const department = globalState.hierarchy.departments.find((item) => item.id === departmentId);
         if (!department) throw new Error('Department is unavailable.');
-        const settings = cliOverrides ?? department.cliDefaults;
+        const settings =
+          cliOverrides ??
+          employeeSettings(
+            department.cliDefaults,
+            assignmentMembers(undefined, department),
+            department.departmentCeoAgent,
+            department.backendTeamId
+          );
         const getChats = () =>
           globalState.activeScope === 'organization'
             ? globalState.conversations
@@ -3247,6 +3357,7 @@ export function useOrgStore() {
             throw new Error(i18next.t('common.saveFailed'));
           }
         }
+        if (cliOverrides) await rememberPreset(cliOverrides, undefined, department);
         resolvedBackendTeamId = chat.backendTeamId || department.backendTeamId || '';
         if (globalState.activeScope === 'organization' && paneConversationId) {
           setSelectedConversationId(chat.id, paneConversationId);
@@ -3260,7 +3371,7 @@ export function useOrgStore() {
             openConversationIds: [chat.id],
             orgViewMode: 'chat',
           };
-          saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, chat.id);
+          saveSelectedConversation(chat.id);
           saveOpenConversations('organization', [chat.id]);
         }
         notify();
@@ -3448,7 +3559,7 @@ export function useOrgStore() {
         };
         persistHierarchyAndProjects(next, activeScope);
         saveScopedConversations(nextConversations);
-        saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, nextSelection);
+        saveSelectedConversation(nextSelection);
         notify();
         return true;
       }),
@@ -3577,7 +3688,7 @@ export function useOrgStore() {
     saveStored(STORAGE_KEYS.CRON_JOBS, nextCron);
     notify();
 
-    void ipcBridge.cron.addJob
+    return ipcBridge.cron.addJob
       ?.invoke?.({
         name: `Org: ${normalizedJob.name}`,
         description: `Department: ${normalizedJob.departmentId}`,
@@ -3596,6 +3707,7 @@ export function useOrgStore() {
         if (created?.id && created.id !== normalizedJob.id) {
           updateOrgCronJobImperative(normalizedJob.id, { backendJobId: created.id });
         }
+        return created;
       })
       ?.catch((err) => {
         console.warn('[useOrgStore] Sync add cron job failed:', err);
@@ -3661,27 +3773,9 @@ export function useOrgStore() {
         (i18next.isInitialized ? (i18next.t(key, opts as Record<string, string>) as string) : key) ||
         key;
 
-      if (
-        target.type === 'department_head' &&
-        target.createNew &&
-        globalState.activeScope === 'organization' &&
-        globalState.hierarchy.departments.find((dept) => dept.id === target.id)?.cliDefaults
-      ) {
-        void openDepartmentTeamChat(target.id, true).catch((error: unknown) => {
-          reportOrganizationError(String(error), () => openChat(target));
-        });
-        return { ok: true };
-      }
       if (target.type === 'project_head' && globalState.activeScope === 'organization') {
         const project = globalState.projects.find((item) => item.id === target.id);
-        const hasHistory = globalState.conversations.some(
-          (chat) => chat.projectId === target.id && chat.mode !== 'workplace'
-        );
-        if (
-          (target.createNew || !hasHistory) &&
-          project &&
-          hasProjectTeam(project, globalState.hierarchy, globalState.conversations)
-        ) {
+        if (project) {
           void openProjectTeamChat(project.id, Boolean(target.createNew)).catch((error: unknown) => {
             reportOrganizationError(String(error), () => openChat(target));
           });
@@ -3792,14 +3886,14 @@ export function useOrgStore() {
       lastActiveConversationByScope[globalState.activeScope] = resolvedConv.id;
 
       globalState = { ...globalState, ...(nextState as OrgStoreState) };
-      saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, resolvedConv.id);
+      saveSelectedConversation(resolvedConv.id);
       saveOpenConversations(globalState.activeScope, nextOpen);
       persistHierarchyAndProjects({ hierarchy: nextHierarchy, projects: nextProjects }, globalState.activeScope);
       saveScopedConversations(nextConversations);
       notify();
       return { ok: true };
     },
-    [openDepartmentTeamChat, openProjectTeamChat]
+    [openProjectTeamChat]
   );
 
   /**
@@ -3910,7 +4004,7 @@ export function useOrgStore() {
       orgViewMode: 'chat',
       openChatError: null,
     };
-    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, resolvedConv.id);
+    saveSelectedConversation(resolvedConv.id);
     saveOpenConversations(globalState.activeScope, nextOpen);
     persistHierarchyAndProjects({ hierarchy: nextHierarchy, projects: nextProjects }, globalState.activeScope);
     saveScopedConversations(nextConversations);
@@ -4063,6 +4157,13 @@ export function getOrganizationTeamIdForBackend(backendTeamId: string): string |
   return chats.find((chat) => chat.backendTeamId === backendTeamId)?.teamId;
 }
 
+/** Read a chat by its Organization ID even while a different scope is visible. */
+export function getOrganizationConversation(id: string): OrgConversation | undefined {
+  const chats =
+    globalState.activeScope === 'organization' ? globalState.conversations : conversationsByScope.organization || [];
+  return chats.find((chat) => chat.id === id);
+}
+
 /** Returns native runtime IDs owned by Organization teams, projects, and chats. */
 export function getOrganizationBackendTeamIds(): Set<string> {
   const ids = new Set<string>();
@@ -4139,7 +4240,7 @@ export function selectOrganizationTargetForBackend({
       orgViewMode: 'chat',
     };
     lastActiveConversationByScope.organization = matchedChat.id;
-    saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, matchedChat.id);
+    saveSelectedConversation(matchedChat.id);
     saveOpenConversations('organization', nextOpen);
     notify();
     return true;
@@ -4792,6 +4893,15 @@ export function setAutoApprovePermissionsInStore(mode: boolean | AutoApprovePerm
 }
 
 export function resetOrgStoreForTesting(): void {
+  activeOrgStoreConsumers = 0;
+  if (orgRetentionTimer) {
+    clearInterval(orgRetentionTimer);
+    orgRetentionTimer = null;
+  }
+  if (unsubscribeOrgEvent) {
+    unsubscribeOrgEvent();
+    unsubscribeOrgEvent = null;
+  }
   hydrationPromise = null;
   globalState = createInitialState();
   listeners.clear();
@@ -5000,4 +5110,198 @@ export async function mergeDepartmentsInStore(
   }
 
   return mergeResult;
+}
+
+type MemberChoice = import('@/types/organization').OrgMemberCliOverride;
+type RuntimeSlot = import('@/common/types/team/teamTypes').TeamAssistant;
+const employeeKey = (m: OrgAgentMember) => m.canonicalAgentId || m.id;
+const rosterName = (name: string) => name.trim().toLowerCase();
+
+function assignmentMembers(project?: OrgProject, department?: OrgDepartmentNode, team?: OrgTeamNode) {
+  const teams = team ? [team] : flattenTeams(department?.teams ?? []);
+  const collect = (t: OrgTeamNode) => [
+    t.teamLeadAgent,
+    ...(t.hrCoordinatorAgent ? [t.hrCoordinatorAgent] : []),
+    ...t.specialistMembers,
+    ...(t.members ?? []),
+  ];
+  const selected = teams.filter((t) => !project || project.teamIds?.includes(t.id)).flatMap(collect);
+  if (project) {
+    const ids = new Set(project.memberIds);
+    selected.push(
+      ...[
+        ...globalState.hierarchy.departments.flatMap((d) => flattenTeams(d.teams).flatMap(collect)),
+        ...globalState.members,
+      ].filter((m) => ids.has(m.id) || ids.has(m.canonicalAgentId))
+    );
+  } else if (department && !team)
+    selected.push(department.departmentCeoAgent, ...(department.pmAgent ? [department.pmAgent] : []));
+  return [...new Map(selected.map((m) => [m.id, m])).values()];
+}
+
+function uniqueEmployee(roster: OrgAgentMember[], match: (member: OrgAgentMember) => boolean) {
+  const matches = new Map(roster.filter(match).map((m) => [employeeKey(m), m]));
+  return matches.size === 1 ? [...matches.values()][0] : undefined;
+}
+
+// Preserve local permission modes. Only the assistant and model follow the employee.
+function employeeSettings(
+  settings: OrgTeamCliOverrides | undefined,
+  roster: OrgAgentMember[],
+  leader?: OrgAgentMember,
+  sourceId?: string
+) {
+  const bindings = sourceId ? getAssignmentSlots(sourceId) : undefined;
+  const next = { ...settings, byMemberId: { ...settings?.byMemberId }, byMemberName: { ...settings?.byMemberName } };
+  let changed = false;
+  for (const member of roster) {
+    const choice = member.permanentCli;
+    if (!choice) continue;
+    changed = true;
+    for (const key of [member.id, member.canonicalAgentId, bindings?.[member.id], member.backendSlotId]) {
+      if (key) next.byMemberId[key] = { ...next.byMemberId[key], ...choice };
+    }
+    const name = rosterName(member.name);
+    if (uniqueEmployee(roster, (m) => rosterName(m.name) === name))
+      next.byMemberName[name] = { ...next.byMemberName[name], ...choice };
+  }
+  if (leader?.permanentCli) {
+    changed = true;
+    next.leaderAssistantId = leader.permanentCli.assistantId;
+    next.leaderBackend = leader.permanentCli.backend;
+    next.leaderModel = leader.permanentCli.model;
+  }
+  return changed ? next : settings;
+}
+
+async function persistEmployees(changes: Map<string, MemberChoice>) {
+  if (!changes.size) return;
+  const patch = (m: OrgAgentMember) => {
+    const choice = changes.get(m.id) ?? changes.get(employeeKey(m));
+    if (!choice) return m;
+    const { assistantId, backend, model } = choice;
+    return {
+      ...m,
+      permanentCli: { assistantId, backend, model },
+      linkedAssistantId: assistantId,
+      assistant_backend: backend,
+      model: model
+        ? {
+            modelId: model,
+            ...(backend === 'aionrs' && m.linkedAssistantId === assistantId && m.model?.providerId
+              ? { providerId: m.model.providerId }
+              : {}),
+          }
+        : undefined,
+    };
+  };
+  const members = globalState.members.map(patch);
+  const hierarchy = {
+    ...globalState.hierarchy,
+    lastUpdated: Date.now(),
+    departments: globalState.hierarchy.departments.map((d) => ({
+      ...d,
+      departmentCeoAgent: patch(d.departmentCeoAgent),
+      pmAgent: d.pmAgent && patch(d.pmAgent),
+      teams: mapTeamsRecursive(d.teams, (t) => ({
+        ...t,
+        teamLeadAgent: patch(t.teamLeadAgent),
+        hrCoordinatorAgent: t.hrCoordinatorAgent && patch(t.hrCoordinatorAgent),
+        specialistMembers: t.specialistMembers.map(patch),
+        members: t.members?.map(patch),
+      })),
+    })),
+  };
+  globalState = { ...globalState, members, hierarchy };
+  notify();
+  for (const [key, value] of [
+    [STORAGE_KEYS.MEMBERS, members],
+    [STORAGE_KEYS.HIERARCHY, hierarchy],
+  ] as const) {
+    if (!(await saveStoredWithRetry(key, value))) throw new Error(i18next.t('common.saveFailed'));
+  }
+}
+
+async function rememberPreset(settings: OrgTeamCliOverrides, project?: OrgProject, department?: OrgDepartmentNode) {
+  const roster = assignmentMembers(project, department);
+  const changes = new Map<string, MemberChoice>();
+  for (const m of roster) {
+    const name = rosterName(m.name);
+    const choice =
+      settings.byMemberId?.[m.id] ??
+      settings.byMemberId?.[m.canonicalAgentId] ??
+      (uniqueEmployee(roster, (x) => rosterName(x.name) === name) ? settings.byMemberName?.[name] : undefined);
+    if (choice?.assistantId && choice.backend) {
+      changes.set(m.id, choice);
+      changes.set(employeeKey(m), choice);
+    }
+  }
+  await persistEmployees(changes);
+}
+
+/** Resolve slots inside the owning roster before propagating by durable identity. */
+export async function syncTeamDefaults(teamId: string, slots: RuntimeSlot[]): Promise<Set<string>> {
+  return enqueueOrgMutation(async () => {
+    const verified = new Set<string>();
+    if (globalState.activeScope !== 'organization') return verified;
+    const chat = globalState.conversations.find((c) => c.backendTeamId === teamId);
+    const project = globalState.projects.find((p) => p.backendTeamId === teamId || p.id === chat?.projectId);
+    const department = globalState.hierarchy.departments.find(
+      (d) => d.id === (project?.departmentId ?? chat?.departmentId) || d.backendTeamId === teamId
+    );
+    const team = flattenTeams(department?.teams ?? globalState.hierarchy.departments.flatMap((d) => d.teams)).find(
+      (t) => t.id === chat?.teamId || t.backendTeamId === teamId
+    );
+    if (!project && !department && !team) return verified;
+    const roster = assignmentMembers(project, department, project ? undefined : team);
+    const bindings = getAssignmentSlots(teamId) ?? {};
+    const changes = new Map<string, MemberChoice>();
+    const defaults = {
+      ...project?.cliDefaults,
+      byMemberId: { ...project?.cliDefaults?.byMemberId },
+      byMemberName: { ...project?.cliDefaults?.byMemberName },
+    };
+    for (const slot of slots) {
+      if (!slot.model || !slot.assistant_id || !slot.assistant_backend) continue;
+      const name = rosterName(slot.assistant_name);
+      const ids = Object.keys(bindings).filter((k) => bindings[k] === slot.slot_id);
+      const bound = uniqueEmployee(roster, (m) => ids.includes(m.id) || m.backendSlotId === slot.slot_id);
+      const named = uniqueEmployee(roster, (m) => rosterName(m.name) === name);
+      const member =
+        bound ??
+        (!ids.length && slots.filter((s) => rosterName(s.assistant_name) === name).length === 1 ? named : undefined);
+      const choice = { assistantId: slot.assistant_id, backend: slot.assistant_backend, model: slot.model };
+      if (member) {
+        changes.set(member.id, choice);
+        changes.set(employeeKey(member), choice);
+      }
+      if (project) {
+        if (slot.role === 'leader') {
+          defaults.leaderModel = slot.model;
+          defaults.leaderBackend = slot.assistant_backend;
+          defaults.leaderAssistantId = slot.assistant_id;
+        }
+        if (member) defaults.byMemberId[member.id] = { ...defaults.byMemberId[member.id], ...choice };
+        if (named || slot.role === 'leader')
+          defaults.byMemberName[name] = { ...defaults.byMemberName[name], ...choice };
+      }
+      if (member || (project && slot.role === 'leader')) verified.add(slot.slot_id);
+    }
+    await persistEmployees(changes);
+    if (project && verified.size) {
+      const projects = globalState.projects.map((p) =>
+        p === project ? { ...p, cliDefaults: defaults, updatedAt: Date.now() } : p
+      );
+      if (!(await ipcBridge.org.saveProjects({ projects, mode: 'organization' }))) return new Set<string>();
+      projectsByScope.organization = projects;
+      globalState = { ...globalState, projects };
+      saveStored(STORAGE_KEYS.PROJECTS, projects);
+      notify();
+      const saved = ((await ipcBridge.org.getProjects({ mode: 'organization' })) as OrgProject[]).find(
+        (p) => p.id === project.id
+      );
+      if (JSON.stringify(saved?.cliDefaults) !== JSON.stringify(defaults)) return new Set<string>();
+    }
+    return verified;
+  });
 }

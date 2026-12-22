@@ -312,7 +312,7 @@ export const THIRD_PARTY_KEY_PATTERNS: Array<{ pattern: RegExp; name: string; pr
 export function parseApiKeys(api_keyString: string): string[] {
   if (!api_keyString) return [];
   return api_keyString
-    .split(/[,\n]/)
+    .split(/[,\s]+/)
     .map((k) => k.trim())
     .filter((k) => k.length > 0);
 }

@@ -59,7 +59,8 @@ import SiderEmptyState from './SiderEmptyState';
 import OrgCronJobManager from '@/renderer/pages/organization/components/OrgCronJobManager';
 import type { DepartmentRowAction } from './SiderDepartmentHeader';
 
-import { NetworkTree, SunOne, Wallet, Checklist, Plus, Lightning, FoldUpOne } from '@icon-park/react';
+import { NetworkTree, SunOne, Wallet, Checklist, Plus, Lightning, FoldUpOne, Voice, Home } from '@icon-park/react';
+import { navigateOrgHome } from '@/renderer/pages/organization/home/useOrgHomeStore';
 
 const RECENT_CEO_CHAT_COUNT = 2;
 
@@ -168,6 +169,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     null
   );
 
+  const isHomeActive = location.pathname === '/organization' && orgViewMode === 'home';
   const isCanvasActive = location.pathname === '/organization' && orgViewMode === 'canvas';
   const isAutomationsActive = location.pathname === '/automation';
   const isTodayActive = location.pathname === '/today';
@@ -817,6 +819,18 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const handleNewChat = (deptId: string, proj: OrgProject) => {
     setSelectedDepartment(deptId);
     setSelectedProject(proj.id);
+    const hasConfiguredTeam =
+      Boolean(proj.backendTeamId || proj.cliDefaults?.leaderAssistantId || proj.leadAssistantId) ||
+      conversations.some((c) => c.projectId === proj.id && Boolean(c.backendTeamId));
+    if (!hasConfiguredTeam) {
+      // First chat for a new project: open the project view so it asks for the
+      // team leader CLI once before creating the backend team.
+      setSelectedConversationId(null);
+      setOrgViewMode('chat');
+      onSessionClick?.();
+      void navigate('/organization');
+      return;
+    }
     const result = openChat({ type: 'project_head', id: proj.id, createNew: true });
     if (result.ok) {
       setOrgViewMode('chat');
@@ -979,6 +993,17 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   if (collapsed) {
     return (
       <div className='flex flex-col gap-4px items-center px-4px'>
+        <Tooltip {...siderTooltipProps} content={t('conversation.chat.jarvis.mode')} position='right'>
+          <SiderNavRow
+            icon={<Voice size={16} theme='outline' fill='currentColor' />}
+            label=''
+            selected={location.pathname === '/jarvis'}
+            onClick={() => {
+              onSessionClick?.();
+              void navigate('/jarvis');
+            }}
+          />
+        </Tooltip>
         <Tooltip
           {...siderTooltipProps}
           content={t('team.organization.talkToRootCeo', { defaultValue: 'Talk to Root CEO' })}
@@ -999,6 +1024,23 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
               setOrgViewMode('canvas');
               setSelectedConversationId(null);
               clearOrgSelection();
+              onSessionClick?.();
+              void navigate('/organization');
+            }}
+          />
+        </Tooltip>
+        <Tooltip
+          {...siderTooltipProps}
+          content={t('team.organization.home.title', { defaultValue: 'Home' })}
+          position='right'
+        >
+          <SiderNavRow
+            icon={<Home size={16} theme='outline' fill='currentColor' />}
+            label=''
+            selected={isHomeActive}
+            onClick={() => {
+              navigateOrgHome({ level: 'home', tab: 'departments' });
+              setOrgViewMode('home');
               onSessionClick?.();
               void navigate('/organization');
             }}
@@ -1076,6 +1118,15 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       <div className='flex-1 overflow-y-auto custom-scrollbar'>
         {/* Primary Actions */}
         <div className='px-12px pt-12px mb-12px flex flex-col gap-10px'>
+          <SiderNavRow
+            icon={<Voice size={16} theme='outline' fill='currentColor' />}
+            label={t('conversation.chat.jarvis.mode')}
+            selected={location.pathname === '/jarvis'}
+            onClick={() => {
+              onSessionClick?.();
+              void navigate('/jarvis');
+            }}
+          />
           <div className='flex items-center gap-8px'>
             <div className='flex-1 min-w-0'>
               <SiderCommandCard
@@ -1175,6 +1226,33 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 <Lightning size={14} theme='outline' fill='currentColor' />
                 <span className='text-xs leading-none truncate w-full text-center'>
                   {t('team.organization.automationShort', { defaultValue: 'Automation' })}
+                </span>
+              </Button>
+            </Tooltip>
+            <Tooltip
+              {...siderTooltipProps}
+              content={t('team.organization.home.title', { defaultValue: 'Home' })}
+              position='top'
+            >
+              <Button
+                type='text'
+                size='mini'
+                data-testid='sider-org-home-btn'
+                onClick={() => {
+                  navigateOrgHome({ level: 'home', tab: 'departments' });
+                  setOrgViewMode('home');
+                  onSessionClick?.();
+                  void navigate('/organization');
+                }}
+                className={classNames(
+                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px relative min-w-0',
+                  styles.quickLinkPill,
+                  isHomeActive && styles.quickLinkPillActive
+                )}
+              >
+                <Home size={14} theme='outline' fill='currentColor' />
+                <span className='text-xs leading-none truncate w-full text-center'>
+                  {t('team.organization.home.title', { defaultValue: 'Home' })}
                 </span>
               </Button>
             </Tooltip>
@@ -1336,11 +1414,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 const activeDeptChatIds = activeDepartmentChatIds.get(dept.id);
                 const hasActiveDeptProjects = activeProjects.some((project) => project.departmentId === dept.id);
                 const subTab =
-                  activeFilter === 'active'
-                    ? hasActiveDeptProjects
-                      ? 'projects'
-                      : 'chats'
-                    : (deptSubTabs[dept.id] ?? 'chats');
+                  deptSubTabs[dept.id] ??
+                  (activeFilter === 'active' ? (hasActiveDeptProjects ? 'projects' : 'chats') : 'chats');
                 const deptChatsExpanded = activeFilter === 'active' || expandedDeptChats.has(dept.id);
                 const deptChats = conversations
                   .filter((c) => {
@@ -1451,9 +1526,16 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                       projectsCount={filteredProjects.length}
                       subTab={subTab}
                       onOpenChat={() => handleOpenDepartmentChat(dept.id)}
+                      onOpenOverview={() => {
+                        setSelectedDepartment(dept.id);
+                        navigateOrgHome({ level: 'department', departmentId: dept.id });
+                        setOrgViewMode('home');
+                        onSessionClick?.();
+                        void navigate('/organization');
+                      }}
                       onNewChat={() => handleOpenDepartmentChat(dept.id, true)}
                       onToggleExpand={() => toggleDept(dept.id)}
-                      onToggleSubTab={activeFilter === 'active' ? undefined : (tab) => setDeptSubTab(dept.id, tab)}
+                      onToggleSubTab={(tab) => setDeptSubTab(dept.id, tab)}
                       onAction={(action: DepartmentRowAction) => {
                         if (action === 'edit' || action === 'set-folder' || action === 'merge') {
                           handleOpenEntityEdit('department', dept, { departmentId: dept.id });

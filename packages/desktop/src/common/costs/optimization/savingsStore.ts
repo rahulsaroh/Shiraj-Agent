@@ -16,7 +16,7 @@ import {
   type TokenSavingsSummary,
 } from './types';
 
-const SETTINGS_STORAGE_KEY = 'aionui:token-optimization:settings';
+const SETTINGS_STORAGE_KEY = 'aionui:token-optimization:settings:v2';
 const EVENTS_STORAGE_KEY = 'aionui:token-optimization:events';
 const MAX_STORED_EVENTS = 500;
 

@@ -37,6 +37,7 @@ vi.mock('@/renderer/pages/team/hooks/TeamTabsContext', () => ({
   useTeamTabs: () => teamTabsState,
 }));
 
+import { Modal } from '@arco-design/web-react';
 import TeamChatView from '@/renderer/pages/team/components/TeamChatView';
 import { ipcBridge } from '@/common';
 
@@ -521,5 +522,62 @@ describe('TeamChatView', () => {
 
   it('is wrapped in React.memo to keep inactive chat views quiet on team switches', () => {
     expect((TeamChatView as unknown as { $$typeof: symbol }).$$typeof).toBe(Symbol.for('react.memo'));
+  });
+
+  it('routes a mixed model request locally before organization knowledge and both native send paths', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'Lead', backend: 'antigravity' } });
+    const roster: string[][] = JSON.parse(
+      process.env.ADMIN_REPLAY ?? '[["Lead","antigravity","gemini-helium-medium"]]'
+    );
+    const assistants = roster.map(([assistant_name, assistant_backend, model], i) => ({
+      slot_id: String(i),
+      assistant_backend,
+      assistant_name,
+      model,
+      conversation_id: String(i),
+      status: 'dormant',
+      role: i ? 'teammate' : 'leader',
+    }));
+    const get = vi
+      .spyOn(ipcBridge.team.get, 'invoke')
+      .mockResolvedValue({ assistants } as Awaited<ReturnType<typeof ipcBridge.team.get.invoke>>);
+    const options = vi.spyOn(ipcBridge.team.getConfigOptions, 'invoke').mockResolvedValue({ config_options: [] });
+    const leader = vi.spyOn(ipcBridge.team.sendMessage, 'invoke').mockRejectedValue(new Error('unexpected leader'));
+    const specialist = vi
+      .spyOn(ipcBridge.team.sendMessageToAgent, 'invoke')
+      .mockRejectedValue(new Error('unexpected specialist'));
+    const modal = vi.spyOn(Modal, 'info').mockImplementation(() => ({}) as ReturnType<typeof Modal.info>);
+    try {
+      render(
+        <TeamChatView
+          team_id='sandbox'
+          slot_id='0'
+          isLeader
+          organizationTeam
+          conversation={{
+            id: 'test',
+            type: 'acp',
+            name: 'Lead',
+            created_at: 1,
+            updated_at: 1,
+            extra: { backend: 'antigravity', workspace: '/tmp' },
+          }}
+        />
+      );
+      await screen.findByTestId('mock-acp-chat');
+      const props = acpChatMock.mock.calls.at(-1) as unknown as [
+        { teamSendMessage: (p: { input: string; files: never[] }) => Promise<void> },
+      ];
+      await props[0].teamSendMessage({
+        input:
+          'change model of every antigravity cli to helium medium. also check for those teammate which can work on low parameter model without compromizing quality but to save cost. lets change the cli/model of all teammates. name all teammates and tell me what model they need to run to get the best result with low cost.',
+        files: [],
+      });
+      expect(modal).toHaveBeenCalledOnce();
+      expect(options).toHaveBeenCalledTimes(assistants.length);
+      expect(leader.mock.calls.length + specialist.mock.calls.length).toBe(0);
+    } finally {
+      for (const spy of [get, options, leader, specialist, modal]) spy.mockRestore();
+    }
   });
 });

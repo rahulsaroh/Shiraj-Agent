@@ -125,8 +125,11 @@ const EXPLORE_TOOL_NAME_RE =
 const SEARCH_TOOL_NAME_RE = /(?:grep|search|find|glob|\brg\b)/i;
 const LIST_TOOL_NAME_RE = /^(?:list|ls|list_dir|listdir)$/i;
 
-const looksLikeEditTool = (name: string): boolean => {
-  const normalized = name.trim();
+const normalizeToolName = (name?: string): string => (typeof name === 'string' ? name.trim() : '');
+
+const looksLikeEditTool = (name?: string): boolean => {
+  const normalized = normalizeToolName(name);
+  if (!normalized) return false;
   if (EDIT_TOOL_NAME_RE.test(normalized)) return true;
   const lower = normalized.toLowerCase();
   return (
@@ -137,29 +140,32 @@ const looksLikeEditTool = (name: string): boolean => {
   );
 };
 
-const looksLikeCreateTool = (name: string): boolean => {
-  const normalized = name.trim();
+const looksLikeCreateTool = (name?: string): boolean => {
+  const normalized = normalizeToolName(name);
+  if (!normalized) return false;
   if (CREATE_TOOL_NAME_RE.test(normalized)) return true;
   const lower = normalized.toLowerCase();
   return lower.includes('create file') || lower.includes('write file');
 };
 
-const looksLikeCommandTool = (name: string): boolean => {
-  const normalized = name.trim();
+const looksLikeCommandTool = (name?: string): boolean => {
+  const normalized = normalizeToolName(name);
+  if (!normalized) return false;
   if (COMMAND_TOOL_NAME_RE.test(normalized)) return true;
   const lower = normalized.toLowerCase();
   return lower.includes('command') || lower.includes('terminal') || lower.includes('shell');
 };
 
-const looksLikeExploreTool = (name: string): boolean => {
-  const normalized = name.trim();
+const looksLikeExploreTool = (name?: string): boolean => {
+  const normalized = normalizeToolName(name);
+  if (!normalized) return false;
   if (EXPLORE_TOOL_NAME_RE.test(normalized)) return true;
   const lower = normalized.toLowerCase();
   return lower.includes('read') || lower.includes('search') || lower.includes('grep') || lower.includes('glob');
 };
 
 const classifyCategory = (
-  name: string,
+  name?: string,
   kind?: string,
   confirmationType?: string,
   hasFileChanges?: boolean
@@ -179,11 +185,12 @@ const classifyCategory = (
   return 'other';
 };
 
-const classifyExploreAction = (name: string, kind?: string): NormalizedExploreAction => {
-  if (kind === 'search' || kind === 'grep' || kind === 'glob' || SEARCH_TOOL_NAME_RE.test(name)) {
+const classifyExploreAction = (name?: string, kind?: string): NormalizedExploreAction => {
+  const safeName = normalizeToolName(name);
+  if (kind === 'search' || kind === 'grep' || kind === 'glob' || SEARCH_TOOL_NAME_RE.test(safeName)) {
     return 'searched';
   }
-  if (kind === 'list' || LIST_TOOL_NAME_RE.test(name)) {
+  if (kind === 'list' || LIST_TOOL_NAME_RE.test(safeName)) {
     return 'listed';
   }
   return 'analyzed';
@@ -402,6 +409,7 @@ const getResultDisplayText = (
 export function normalizeToolGroup(message: IMessageToolGroup): NormalizedToolCall[] {
   if (!Array.isArray(message.content)) return [];
   return message.content.map(({ name, call_id, description, confirmationDetails, status, result_display }) => {
+    const safeName = typeof name === 'string' ? name : '';
     let desc = typeof description === 'string' ? description.slice(0, 120) : '';
     const type = confirmationDetails?.type;
     if (type === 'edit') desc = confirmationDetails.file_name;
@@ -478,7 +486,7 @@ export function normalizeToolGroup(message: IMessageToolGroup): NormalizedToolCa
 
     return {
       key: call_id,
-      name,
+      name: safeName,
       status: normalizeToolGroupStatus(status),
       description: desc,
       input,
@@ -651,6 +659,7 @@ function normalizeToolCallStatus(status?: string): NormalizedToolStatus {
 export function normalizeToolCall(message: IMessageToolCall): NormalizedToolCall | undefined {
   const { call_id, name, status, input, output, args, description } = message.content;
   if (!call_id) return undefined;
+  const safeName = typeof name === 'string' ? name : '';
 
   const rawParams = isRecord(input) && Object.keys(input).length > 0 ? input : isRecord(args) ? args : undefined;
   const displayInput = input
@@ -690,7 +699,7 @@ export function normalizeToolCall(message: IMessageToolCall): NormalizedToolCall
 
   return {
     key: call_id,
-    name,
+    name: safeName,
     status: normalizeToolCallStatus(status),
     description: resolvedDescription,
     input: displayInput,

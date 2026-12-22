@@ -334,4 +334,31 @@ describe('reconcileConversationsWithProjects', () => {
     const second = reconcileConversationsWithProjects(hierarchy, first.projects, first.conversations);
     expect(second.migratedCount).toBe(0);
   });
+
+  it('heals conversations referencing deleted or missing project IDs', () => {
+    const hierarchy = makeHierarchy();
+    const projects = makeProjects();
+    const staleWithReplacement: OrgConversation = {
+      ...makeConversation('conv-deleted-gym-proj', 'team-gym', 'dept-apps'),
+      projectId: 'proj-deleted-old',
+    };
+    const staleWithoutReplacement: OrgConversation = {
+      ...makeConversation('conv-deleted-unmapped-proj', 'team-aionui', 'dept-apps'),
+      projectId: 'proj-deleted-other',
+    };
+
+    const first = reconcileConversationsWithProjects(hierarchy, projects, [
+      staleWithReplacement,
+      staleWithoutReplacement,
+    ]);
+
+    expect(first.migratedCount).toBe(2);
+    expect(first.conversations[0].projectId).toBe('proj-gym');
+    expect(first.conversations[0].teamId).toBe('team-gym');
+    expect(first.conversations[1].projectId).toBeUndefined();
+    expect(first.conversations[1].teamId).toBe('team-aionui');
+
+    const second = reconcileConversationsWithProjects(hierarchy, first.projects, first.conversations);
+    expect(second.migratedCount).toBe(0);
+  });
 });

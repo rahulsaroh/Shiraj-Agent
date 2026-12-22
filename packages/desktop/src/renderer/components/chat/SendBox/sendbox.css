@@ -1,5 +1,58 @@
 /* Sendbox component styles */
 
+/* 3D Outer Shell & Glowing Recessed Input Well */
+.sendbox-panel:not(.sendbox-panel--dragging) {
+  background: var(--chatbox-3d-shell-bg) !important;
+  border-color: var(--chatbox-3d-shell-border);
+  box-shadow: var(--chatbox-3d-shell-shadow) !important;
+  border-radius: 18px;
+}
+
+.sendbox-input-well {
+  border: 1.5px solid var(--chatbox-3d-well-border);
+  border-radius: 12px;
+  background: var(--chatbox-3d-well-bg);
+  box-shadow: var(--chatbox-3d-well-shadow);
+  padding: 10px 14px;
+  box-sizing: border-box;
+  transition:
+    border-color var(--motion-base) var(--motion-ease),
+    box-shadow var(--motion-base) var(--motion-ease);
+}
+
+.sendbox-input-well:focus-within {
+  border-color: var(--chatbox-3d-well-border-focus);
+  box-shadow: var(--chatbox-3d-well-shadow-focus);
+}
+
+.sendbox-input-well .sendbox-highlight-layer {
+  inset: 10px 14px;
+}
+
+.sendbox-stop-pill,
+.sendbox-stop-pill.arco-btn,
+.sendbox-stop-pill.arco-btn-primary {
+  background: var(--chatbox-3d-cta-bg) !important;
+  border: 1px solid var(--chatbox-3d-cta-border) !important;
+  box-shadow: var(--chatbox-3d-cta-shadow) !important;
+  color: var(--text-white) !important;
+  border-radius: 10px !important;
+  height: 32px !important;
+  padding-inline: 14px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+}
+
+.sendbox-stop-pill:hover:not(:disabled),
+.sendbox-stop-pill.arco-btn:hover:not(:disabled) {
+  background: var(--chatbox-3d-cta-bg-hover) !important;
+  border-color: var(--chatbox-3d-well-border-focus) !important;
+  color: var(--text-white) !important;
+}
+
 /* Send button layout - keep Arco primary states from drawing a square block */
 .send-button-custom,
 .send-button-custom.arco-btn,
@@ -32,8 +85,10 @@
 
 .send-button-custom--enabled,
 .send-button-custom--enabled.arco-btn {
+  background: var(--chatbox-3d-cta-bg) !important;
   background-color: rgb(var(--primary-6)) !important;
-  border-color: rgb(var(--primary-6)) !important;
+  border-color: var(--chatbox-3d-cta-border) !important;
+  box-shadow: var(--chatbox-3d-cta-shadow) !important;
   color: var(--text-white) !important;
 }
 
@@ -45,8 +100,9 @@
 .send-button-custom--enabled.arco-btn:not(:disabled):focus,
 .send-button-custom--enabled:not(:disabled):focus-visible,
 .send-button-custom--enabled.arco-btn:not(:disabled):focus-visible {
+  background: var(--chatbox-3d-cta-bg-hover) !important;
   background-color: rgb(var(--primary-7)) !important;
-  border-color: rgb(var(--primary-7)) !important;
+  border-color: var(--chatbox-3d-well-border-focus) !important;
   color: var(--text-white) !important;
 }
 
@@ -277,7 +333,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   transform: none !important;
 }
 
-/* Conversation sendbox model/permission pills: blend into background */
+/* Conversation sendbox model/permission pills: 3D raised pill style */
 .sendbox-tools .sendbox-model-btn,
 .sendbox-tools .sendbox-model-btn:hover,
 .sendbox-tools .sendbox-model-btn:active,
@@ -293,11 +349,13 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 .sendbox-actions .sendbox-model-btn:active,
 .sendbox-actions .sendbox-model-btn:focus,
 .sendbox-actions .sendbox-model-btn:focus-visible {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  color: var(--text-secondary) !important;
-  padding-inline: 8px !important;
+  background: var(--chatbox-3d-pill-bg) !important;
+  border: 1px solid var(--chatbox-3d-pill-border) !important;
+  box-shadow: var(--chatbox-3d-pill-shadow) !important;
+  color: var(--text-primary) !important;
+  border-radius: 9999px !important;
+  height: 30px !important;
+  padding-inline: 12px !important;
 }
 
 .sendbox-tools .sendbox-model-btn:hover,
@@ -312,6 +370,32 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 .sendbox-actions .sendbox-model-btn:active,
 .sendbox-actions .sendbox-model-btn:focus,
 .sendbox-actions .sendbox-model-btn:focus-visible {
+  background: var(--chatbox-3d-pill-bg-hover) !important;
+  border-color: var(--chatbox-3d-well-border) !important;
+  color: var(--text-primary) !important;
+}
+
+.sendbox-token-estimator-pill,
+.sendbox-token-estimator-pill.arco-btn {
+  background: var(--chatbox-3d-cost-bg) !important;
+  border: 1px solid var(--chatbox-3d-cost-border) !important;
+  box-shadow: var(--chatbox-3d-cost-shadow) !important;
+  color: var(--chatbox-3d-cost-text) !important;
+  border-radius: 9999px !important;
+  height: 30px !important;
+  padding-inline: 12px !important;
+  font-weight: 500 !important;
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+.sendbox-token-estimator-pill:hover,
+.sendbox-token-estimator-pill.arco-btn:hover,
+.sendbox-token-estimator-pill:focus-visible,
+.sendbox-token-estimator-pill.arco-btn:focus-visible {
+  border-color: var(--chatbox-3d-well-border-focus) !important;
   color: var(--text-primary) !important;
 }
 
@@ -507,6 +591,9 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 
 .sendbox-toolbar-container {
   container-type: inline-size;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--chatbox-3d-divider);
 }
 
 .sendbox-toolbar {
@@ -514,7 +601,7 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 8px;
+  gap: 8px 10px;
   width: 100%;
   min-width: 0;
 }
@@ -529,8 +616,8 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
-  margin-inline-start: auto;
+  gap: 6px 8px;
+  margin-inline-end: auto;
   min-width: 0;
   max-width: 100%;
 }
@@ -721,7 +808,16 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 
   .sendbox-highlight-container {
     min-height: 22px !important;
-    margin-bottom: 4px !important;
+    margin-bottom: 0 !important;
+  }
+
+  .sendbox-input-well {
+    padding: 8px 10px;
+  }
+
+  .sendbox-toolbar-container {
+    margin-top: 8px;
+    padding-top: 8px;
   }
 
   /* Mobile placeholder shares the input's 14px font for consistency. */

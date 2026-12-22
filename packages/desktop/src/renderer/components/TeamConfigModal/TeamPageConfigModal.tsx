@@ -258,6 +258,7 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
     async (changes: TeamConfigMemberChange[]): Promise<TeamConfigApplyResult> => {
       const errors: Record<string, string> = {};
       let leaderSessionMode: string | undefined;
+      const confirmed: TeamAssistant[] = [];
 
       for (const change of changes) {
         const assistant = assistants.find((a) => a.slot_id === change.id);
@@ -295,6 +296,8 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
                 await revalidateAcpConfigOptions(assistant.conversation_id);
               }
             }
+            const model = change.model?.modelId || change.rawModelValue;
+            if (team.mode === 'organization' && model) confirmed.push({ ...assistant, model });
           }
 
           if (change.modeChanged && change.mode) {
@@ -320,10 +323,15 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
           .catch(() => {});
       }
 
+      if (confirmed.length) {
+        const { syncTeamDefaults } = await import('@renderer/pages/organization/store/useOrgStore');
+        const saved = await syncTeamDefaults(team.id, confirmed);
+        for (const m of confirmed) if (!saved.has(m.slot_id)) errors[m.slot_id] = t('common.saveFailed');
+      }
       await globalMutate(`team/${team.id}`);
       return { errors };
     },
-    [assistants, snapshots, providerMap, team.id, globalMutate, t]
+    [assistants, snapshots, providerMap, team.id, team.mode, globalMutate, t]
   );
 
   return (

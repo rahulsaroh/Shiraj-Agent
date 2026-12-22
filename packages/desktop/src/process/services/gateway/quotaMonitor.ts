@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { parseApiKeys } from '@/common/utils/protocolDetector';
 import type { GatewayAccount } from '@/common/types/gateway/gatewayTypes';
 import type { GatewayStore } from './gatewayStore';
 
@@ -19,7 +20,7 @@ export class QuotaMonitor {
     if (account.status === 'disabled') return false;
 
     const now = Date.now();
-    if (account.cooldownUntil && account.cooldownUntil > now) {
+    if (new Set(parseApiKeys(account.apiKey)).size <= 1 && account.cooldownUntil && account.cooldownUntil > now) {
       return false;
     }
 
@@ -49,6 +50,8 @@ export class QuotaMonitor {
 
     // 1. Check for Rate Limit / Quota Exceeded (429 or 403 quota)
     if (statusCode === 429) {
+      // Multi-key accounts are governed by each credential's Retry-After in KeyPool.
+      if (new Set(parseApiKeys(account.apiKey)).size > 1) return;
       let cooldownSeconds = 60; // default 60 seconds
       if (normHeaders['retry-after']) {
         const parsed = parseInt(normHeaders['retry-after'], 10);

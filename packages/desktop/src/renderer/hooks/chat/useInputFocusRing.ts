@@ -5,8 +5,8 @@ export const useInputFocusRing = () => {
   const isDarkTheme = theme === 'dark';
 
   return {
-    activeBorderColor: isDarkTheme ? '#4D4B87' : '#E1E0FF',
-    inactiveBorderColor: isDarkTheme ? '#3a3a4a' : '#c9cacf',
-    activeShadow: isDarkTheme ? '0px 2px 20px rgba(77, 75, 135, 0.45)' : '0px 2px 20px rgba(225, 224, 255, 0.6)',
+    activeBorderColor: isDarkTheme ? 'rgba(131, 206, 255, 0.55)' : 'var(--chatbox-3d-well-border)',
+    inactiveBorderColor: 'var(--chatbox-3d-shell-border)',
+    activeShadow: 'var(--chatbox-3d-shell-shadow)',
   };
 };

@@ -240,7 +240,11 @@ export function resolveOrgChatTarget(
     const existing = target.createNew ? undefined : latest;
     const conv: OrgConversation = {
       ...(existing ?? {
-        ...newChatRuntime(latest?.targetAgentId && latest.targetAgentId !== agent.id ? undefined : latest),
+        ...(project.leadAssistantId
+          ? { assistantId: project.leadAssistantId }
+          : project.model
+            ? {}
+            : newChatRuntime(latest?.targetAgentId && latest.targetAgentId !== agent.id ? undefined : latest)),
         id: `conv-proj-${project.id}-${now}`,
         title: t('team.organization.newChat', { defaultValue: 'New chat' }),
         timestamp: now,

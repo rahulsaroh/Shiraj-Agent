@@ -1,4 +1,5 @@
 import React from 'react';
+import { Message } from '@arco-design/web-react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountModal } from '@renderer/pages/settings/GatewaySettings/AccountModal';
@@ -10,6 +11,7 @@ beforeEach(() =>
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('Hub API key entry', () => {
@@ -18,17 +20,39 @@ describe('Hub API key entry', () => {
     render(<AccountModal visible initialPlatform='openrouter' onClose={vi.fn()} onSave={onSave} />);
     const field = screen.getByPlaceholderText('settings.apiKeyPlaceholder');
     expect(field.tagName).toBe('TEXTAREA');
-    fireEvent.change(field, { target: { value: 'first-account-key\nsecond-account-key' } });
+    fireEvent.change(field, {
+      target: { value: 'first-account-key second-account-key,third-account-key\nfirst-account-key' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save Account' }));
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
         expect.objectContaining({
           platform: 'openrouter',
-          apiKey: 'first-account-key\nsecond-account-key',
+          apiKey: 'first-account-key\nsecond-account-key\nthird-account-key',
           models: expect.arrayContaining(['deepseek/deepseek-r1']),
         })
       )
     );
+  });
+
+  it('fetches available models using the next key after a rate limit', async () => {
+    const success = vi.spyOn(Message, 'success').mockImplementation(() => undefined);
+    const fetchModels = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('{}', { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ data: [{ id: 'working-model' }] }));
+    vi.stubGlobal('fetch', fetchModels);
+    render(<AccountModal visible initialPlatform='openrouter' onClose={vi.fn()} onSave={vi.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText('settings.apiKeyPlaceholder'), {
+      target: { value: 'first-key second-key' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Fetch Models from Provider' }));
+    await waitFor(() => expect(success).toHaveBeenCalled());
+    expect(fetchModels).toHaveBeenCalledTimes(2);
+    expect(fetchModels.mock.calls.map(([, options]) => options.headers.Authorization)).toEqual([
+      'Bearer first-key',
+      'Bearer second-key',
+    ]);
   });
 
   it('does not save when the account URL is missing', async () => {

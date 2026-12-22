@@ -388,7 +388,7 @@ export class ComboRouter {
     let clean = baseUrl.trim().replace(/\/+$/, '');
     if (isAnthropicNative(baseUrl, platform)) {
       if (!clean.endsWith('/v1/messages')) {
-        clean = `${clean}/v1/messages`;
+        clean = clean.endsWith('/v1') ? `${clean}/messages` : `${clean}/v1/messages`;
       }
       return clean;
     }

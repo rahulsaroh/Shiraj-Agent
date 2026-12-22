@@ -421,6 +421,41 @@ describe('durable pane layout across reloads', () => {
     expect(second.result.current.selectedConversationId).toBe('conv-ceo-test');
   });
 
+  it('keeps the previously selected pane closed after reload when that pane is closed', async () => {
+    const hierarchy = seedHierarchy();
+    const dept = hierarchy.departments[0];
+    const deptConversation: OrgConversation = {
+      ...makeAgentDirectConversation('conv-dept-live', dept.departmentCeoAgent.id, Date.now() - 2000),
+      departmentId: dept.id,
+    };
+    const first = await mountStore({
+      hierarchy,
+      conversations: [makeCeoConversation(hierarchy), deptConversation],
+      selectedId: 'conv-ceo-test',
+    });
+
+    act(() => {
+      first.result.current.openDirectReportPane({ type: 'department_head', id: dept.id });
+    });
+    expect(first.result.current.openConversationIds).toEqual(['conv-ceo-test', 'conv-dept-live']);
+
+    // Close the pane whose id was originally stored in localStorage[SELECTED].
+    act(() => {
+      first.result.current.closeOpenConversation('conv-ceo-test');
+    });
+    expect(first.result.current.openConversationIds).toEqual(['conv-dept-live']);
+    expect(first.result.current.selectedConversationId).toBe('conv-dept-live');
+    expect(localStorage.getItem(STORAGE.SELECTED)).toBe(JSON.stringify('conv-dept-live'));
+    expect(savedOrgData[STORAGE.OPEN_ORG]).toBe(JSON.stringify(['conv-dept-live']));
+    first.unmount();
+
+    const second = await remountStore();
+    await flushHydration();
+    expect(second.result.current.openConversationIds).toEqual(['conv-dept-live']);
+    expect(second.result.current.selectedConversationId).toBe('conv-dept-live');
+    expect(savedOrgData[STORAGE.OPEN_ORG]).toBe(JSON.stringify(['conv-dept-live']));
+  });
+
   it('drops dead ids, dedupes, caps at three panes, and keeps the selected chat visible', async () => {
     const hierarchy = seedHierarchy();
     const agentId = hierarchy.rootCeo.ceoAgent.id;

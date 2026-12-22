@@ -14,6 +14,17 @@ import type {
 import { DEFAULT_VOICE_SETTINGS } from '@/common/voice/types';
 import { ensureDirectory, getDataPath } from '@process/utils';
 
+function computeRms(samples: Float32Array): number {
+  if (samples.length === 0) return 0;
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) {
+    sum += samples[i] * samples[i];
+  }
+  return Math.sqrt(sum / samples.length);
+}
+
+const SILENCE_HALLUCINATION = /^(?:you|thank you\.?|thanks for watching\.?|bye\.?|okay\.?)$/i;
+
 function normalizePcm(samples: Float32Array): Float32Array {
   let peak = 0;
   for (let i = 0; i < samples.length; i++) {
@@ -106,9 +117,14 @@ export class LocalWhisperService {
         ensureDirectory(cacheDir);
         transformers.env.cacheDir = cacheDir;
 
+        const useQuantizedLarge = this.model.includes('large-v3-turbo') || this.model.includes('medium');
+        const pipelineOptions = useQuantizedLarge
+          ? ({ dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' } } as const)
+          : undefined;
         const loaded = (await transformers.pipeline(
           'automatic-speech-recognition',
-          this.model
+          this.model,
+          pipelineOptions
         )) as unknown as AsrPipeline;
 
         this.transcriber = loaded;
@@ -140,7 +156,12 @@ export class LocalWhisperService {
     }
 
     const startedAt = Date.now();
-    const pcm = normalizePcm(new Float32Array(request.audio));
+    const rawSamples = new Float32Array(request.audio);
+    const rms = computeRms(rawSamples);
+    if (rms < 0.004) {
+      return { text: '', durationMs: 0, model: this.model };
+    }
+    const pcm = normalizePcm(rawSamples);
 
     if (settings?.sttEngine === 'gemini') {
       const apiKey = settings.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
@@ -179,16 +200,27 @@ export class LocalWhisperService {
 
     const asr = await this.ensureLoaded();
     const isEnglishOnly = this.model.endsWith('.en');
-    const lang = request.language?.trim();
+    const rawLang = request.language?.trim().toLowerCase();
+    const mappedLang =
+      rawLang === 'hi' || rawLang === 'hindi' || rawLang === 'hinglish'
+        ? 'hindi'
+        : rawLang === 'en' || rawLang === 'english'
+          ? 'english'
+          : rawLang && rawLang !== 'auto'
+            ? rawLang
+            : undefined;
     const options = isEnglishOnly
       ? undefined
-      : lang && lang !== 'auto'
-        ? { language: lang, task: 'transcribe' }
+      : mappedLang
+        ? { language: mappedLang, task: 'transcribe' }
         : { task: 'transcribe' };
     const output = await asr(pcm, options);
 
     const rawText = Array.isArray(output) ? (output[0]?.text ?? '') : (output?.text ?? '');
-    const text = rawText.replace(/\[BLANK_AUDIO\]/gi, '').trim();
+    const cleaned = rawText.replace(/\[BLANK_AUDIO\]/gi, '').trim();
+    const sampleRate = request.sampleRate || 16000;
+    const text =
+      rms < 0.015 && rawSamples.length < sampleRate * 1.8 && SILENCE_HALLUCINATION.test(cleaned) ? '' : cleaned;
 
     return {
       text,

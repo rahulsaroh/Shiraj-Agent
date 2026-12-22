@@ -1320,6 +1320,26 @@
     "selectReceiverAndMessage": "Select a target team"
   },
   "configModal": {
+    "capacity": {
+      "staged": "Наступний запуск",
+      "low": "Низька",
+      "medium": "Середня",
+      "high": "Висока",
+      "lowReason": "Звичайні перевірки та підсумки",
+      "mediumReason": "Розробка та координація",
+      "highReason": "Складні або ризиковані рішення",
+      "title": "Локальні налаштування команди",
+      "member": "Учасник",
+      "current": "Зараз",
+      "suggested": "Рекомендація",
+      "result": "Результат",
+      "unchanged": "Без змін",
+      "applied": "Збережено",
+      "review": "Перевірте сумісність і межі",
+      "failed": "Помилка оновлення",
+      "partial": "Перевірте типові налаштування",
+      "scope": "Спершу відкрийте команду"
+    },
     "openButtonTooltip": "Configure models & permissions for all teammates",
     "title": "{{team}} — Models & Permissions",
     "pendingChanges": "{{count}} teammate(s) modified",

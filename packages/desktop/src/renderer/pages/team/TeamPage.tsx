@@ -68,6 +68,13 @@ import {
 } from '@/renderer/pages/organization/store/useOrgStore';
 import { getDescendantTeamIds } from './utils/teamStorage';
 import { TeamPageConfigModal } from '@/renderer/components/TeamConfigModal';
+import { TeamLeaderControl } from './components/TeamLeaderControl';
+import {
+  cloneTeamWithNewLeader,
+  isQuotaExhaustedError,
+  useTeamBackupLeader,
+  type TeamLeaderProfile,
+} from './hooks/useTeamBackupLeader';
 
 const MoveToOrgModal = React.lazy(() => import('@/renderer/pages/organization/move/MoveToOrgModal'));
 
@@ -583,6 +590,9 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     hierarchy: orgHierarchy,
     projects: orgStoreProjects,
     selectedProjectId,
+    conversations: orgStoreConversations,
+    addOrgConversation,
+    setSelectedConversationId: setOrgSelectedConversationId,
   } = useOrgStore();
   const [isMoveToOrgVisible, setIsMoveToOrgVisible] = useState(false);
   const [isTeamConfigVisible, setIsTeamConfigVisible] = useState(false);
@@ -627,6 +637,40 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   const assistantRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
+  const { backupLeader, setBackupLeader } = useTeamBackupLeader(team.id);
+  const failoverInProgressRef = useRef(false);
+
+  const handleSwitchLeader = useCallback(
+    async (nextLeader: TeamLeaderProfile, options?: { failoverFromError?: string }) => {
+      const nextBackup = options?.failoverFromError ? null : backupLeader;
+      const newTeamId = await cloneTeamWithNewLeader(team, nextLeader, nextBackup);
+      const sourceOrgChat = orgStoreConversations.find((chat) => chat.backendTeamId === team.id);
+      if (sourceOrgChat) {
+        const nextChatId = `project-team-chat-${newTeamId}`;
+        addOrgConversation({
+          ...sourceOrgChat,
+          id: nextChatId,
+          title: sourceOrgChat.title || team.name,
+          backendTeamId: newTeamId,
+          timestamp: Date.now(),
+          messages: [],
+        });
+        setOrgSelectedConversationId(nextChatId);
+      } else {
+        void navigate(`/team/${encodeURIComponent(newTeamId)}`);
+      }
+      if (options?.failoverFromError) {
+        await ipcBridge.team.sendMessage
+          .invoke({
+            team_id: newTeamId,
+            input: `[Leader Failover] The previous team leader hit a quota/rate limit (${options.failoverFromError}). You are now the active team leader (${nextLeader.label}). Review the current team state and continue the work without losing context.`,
+          })
+          .catch(() => {});
+      }
+    },
+    [addOrgConversation, backupLeader, navigate, orgStoreConversations, setOrgSelectedConversationId, team]
+  );
+
   // 视图模式（并行/单聊），按团队记忆。单聊 = 全屏当前选中成员。
   const [viewMode, setViewMode] = useTeamViewMode(team.id);
   const isSingleView = viewMode === 'single';
@@ -634,6 +678,26 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
 
   const activeAssistant = assistants.find((assistant) => assistant.slot_id === activeSlotId);
   const leadAssistant = assistants.find((assistant) => assistant.role === 'leader');
+
+  useEffect(() => {
+    if (!backupLeader || !leadAssistant?.slot_id) return;
+    const unsubscribe = ipcBridge.team.agentRuntimeStatusChanged.on((event) => {
+      if (event.team_id !== team.id || event.slot_id !== leadAssistant.slot_id) return;
+      if (event.status !== 'failed' || !isQuotaExhaustedError(event.error)) return;
+      if (failoverInProgressRef.current) return;
+      failoverInProgressRef.current = true;
+      Message.warning(
+        `Primary leader hit quota limit. Failing over to backup leader ${backupLeader.label}...`
+      );
+      void handleSwitchLeader(backupLeader, { failoverFromError: event.error }).catch((err: unknown) => {
+        failoverInProgressRef.current = false;
+        Message.error(`Automatic leader failover failed: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, [backupLeader, handleSwitchLeader, leadAssistant?.slot_id, team.id]);
   const teamRun = useTeamRunView(team.id);
   const watchdog = useTeamWatchdog({ team_id: team.id, teamRun, statusMap, assistants, enabled: !isWorkplaceTeam });
 
@@ -1034,6 +1098,12 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                   />
                 </Tooltip>
               )}
+              <TeamLeaderControl
+                team={team}
+                backupLeader={backupLeader}
+                onSetBackupLeader={setBackupLeader}
+                onSwitchLeader={(nextLeader) => handleSwitchLeader(nextLeader)}
+              />
               {headerExtra}
               <Tooltip content={t('conversation.browser.title', 'Browser')} position='bottom'>
                 <Button

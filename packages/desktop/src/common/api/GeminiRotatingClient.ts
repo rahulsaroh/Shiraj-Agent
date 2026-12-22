@@ -52,13 +52,6 @@ export class GeminiRotatingClient extends RotatingApiClient<GoogleGenAI> {
     });
   }
 
-  protected getCurrentApiKey(): string | undefined {
-    if (this.apiKeyManager?.hasMultipleKeys()) {
-      return process.env.GEMINI_API_KEY || this.apiKeyManager.getCurrentKey();
-    }
-    return super.getCurrentApiKey();
-  }
-
   async generateContent(prompt: string, config?: GenerateContentParameters['config']): Promise<unknown> {
     return await this.executeWithRetry(async (client) => {
       const request: GenerateContentParameters = {

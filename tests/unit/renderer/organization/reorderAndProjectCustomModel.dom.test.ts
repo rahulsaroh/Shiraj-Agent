@@ -5,7 +5,9 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import React from 'react';
+import type { Assistant } from '@/common/types/agent/assistantTypes';
 import type { OrgHierarchy, OrgProject } from '@/types/organization';
 import { createProjectBackendTeam, pickLeadAssistant } from '@/renderer/pages/organization/store/orgBackendTeam';
 
@@ -42,6 +44,19 @@ vi.mock('@/renderer/services/i18n', () => ({
   default: {
     t: (key: string, opts?: Record<string, unknown>) => (opts?.defaultValue as string) || key,
   },
+}));
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string, opts?: Record<string, unknown>) => (opts?.defaultValue as string) || key }),
+}));
+
+vi.mock('@/renderer/components/knowledge', () => ({
+  KnowledgeChip: () => null,
+  MemberKnowledgePanel: () => null,
+}));
+
+vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
+  useModelProviderList: () => ({ providers: [], getAvailableModels: () => [], formatModelLabel: undefined }),
 }));
 
 const makeHierarchy = (): OrgHierarchy => ({
@@ -163,6 +178,35 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
       selectedProjectId: null,
       selectedDepartmentId: null,
     });
+  });
+
+  it('offers enabled CLI assistants in the project model dropdown and saves the chosen assistant', async () => {
+    const { ipcBridge } = await import('@/common');
+    const { getOrgStoreSnapshot } = await import('@/renderer/pages/organization/store/useOrgStore');
+    const { OrgEntityEditModal } = await import('@/renderer/pages/organization/components/OrgEntityEditModal');
+    const assistants = ['codex', 'claude', 'gemini'].map(
+      (backend) =>
+        ({
+          id: `bare:${backend}`,
+          name: backend,
+          source: 'generated',
+          enabled: true,
+          team_selectable: true,
+          agent: { type: 'acp', source: 'builtin', acp_backend: backend },
+        }) as Assistant
+    );
+    vi.mocked(ipcBridge.assistants.list.invoke).mockResolvedValueOnce(assistants);
+    const project = getOrgStoreSnapshot().projects[0];
+    render(
+      React.createElement(OrgEntityEditModal, { visible: true, entity: 'project', data: project, onClose: vi.fn() })
+    );
+    fireEvent.click(await screen.findByText('Custom Model: custom-llama-3'));
+    const codex = await screen.findByText('codex (codex)');
+    expect(screen.getByText('claude (claude)')).toBeTruthy();
+    expect(screen.getByText('gemini (gemini)')).toBeTruthy();
+    fireEvent.click(codex);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(getOrgStoreSnapshot().projects[0].leadAssistantId).toBe('bare:codex'));
   });
 
   it('reorders departments correctly when dragging up or down', async () => {

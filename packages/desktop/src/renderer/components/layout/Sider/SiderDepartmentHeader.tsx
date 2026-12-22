@@ -94,6 +94,7 @@ type SiderDepartmentHeaderProps = {
   projectsCount: number;
   subTab: 'chats' | 'teams' | 'projects';
   onOpenChat: () => void;
+  onOpenOverview?: () => void;
   onNewChat?: () => void;
   onToggleExpand: () => void;
   onToggleSubTab?: (tab: 'chats' | 'teams' | 'projects') => void;
@@ -111,6 +112,7 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
   projectsCount: _projectsCount,
   subTab,
   onOpenChat,
+  onOpenOverview,
   onNewChat,
   onToggleExpand,
   onToggleSubTab,
@@ -231,12 +233,20 @@ export const SiderDepartmentHeader: React.FC<SiderDepartmentHeaderProps> = ({
             className='min-w-0 !h-auto !p-0 !inline-flex items-center gap-5px !text-t-primary'
             onClick={(e) => {
               e.stopPropagation();
-              onOpenChat();
+              if (onOpenOverview) onOpenOverview();
+              else onOpenChat();
             }}
-            aria-label={t('team.organization.openDepartmentChat', {
-              defaultValue: 'Open chat with {{name}}',
-              name: department.name,
-            })}
+            aria-label={
+              onOpenOverview
+                ? t('team.organization.home.openDepartmentOverview', {
+                    defaultValue: 'Open overview for {{name}}',
+                    name: department.name,
+                  })
+                : t('team.organization.openDepartmentChat', {
+                    defaultValue: 'Open chat with {{name}}',
+                    name: department.name,
+                  })
+            }
           >
             <DepartmentIcon department={department} />
             <span className='block truncate text-xs font-semibold'>{department.name}</span>

@@ -1,3 +1,4 @@
+import { parseApiKeys } from '@/common/utils/protocolDetector';
 import { ApiKeyManager } from './ApiKeyManager';
 import type { AuthType } from '@/common/types/provider/authType';
 
@@ -62,11 +63,11 @@ export abstract class RotatingApiClient<T> {
     this.originalApiKeys = api_keys;
     this.createClientFn = createClientFn;
     this.options = {
-      maxRetries: options.maxRetries ?? DEFAULT_MAX_RETRIES,
+      maxRetries: options.maxRetries ?? Math.max(DEFAULT_MAX_RETRIES, new Set(parseApiKeys(api_keys)).size),
       retryDelay: options.retryDelay ?? DEFAULT_RETRY_DELAY,
     };
 
-    if (api_keys && (api_keys.includes(',') || api_keys.includes('\n'))) {
+    if (parseApiKeys(api_keys).length > 1) {
       this.apiKeyManager = new ApiKeyManager(api_keys, authType);
     }
 
@@ -95,25 +96,7 @@ export abstract class RotatingApiClient<T> {
   }
 
   private extractFirstKey(): string | undefined {
-    if (!this.originalApiKeys) return undefined;
-
-    if (this.isSingleKey()) {
-      return this.originalApiKeys.trim() || undefined;
-    }
-
-    const keys = this.parseMultipleKeys();
-    return keys[0] || undefined;
-  }
-
-  private isSingleKey(): boolean {
-    return !this.originalApiKeys.includes(',') && !this.originalApiKeys.includes('\n');
-  }
-
-  private parseMultipleKeys(): string[] {
-    return this.originalApiKeys
-      .split(/[,\n]/)
-      .map((key) => key.trim())
-      .filter((key) => key);
+    return parseApiKeys(this.originalApiKeys)[0];
   }
 
   protected isRetryableError(error: unknown): boolean {
@@ -122,8 +105,8 @@ export abstract class RotatingApiClient<T> {
     const apiError = error as ApiError;
     const status = apiError.status || apiError.code;
 
-    // Retry on 401 (unauthorized), 429 (rate limit), 503 (service unavailable), and 5xx errors
-    return status === 401 || status === 429 || status === 503 || (status >= 500 && status < 600);
+    // Retry on 401 (unauthorized), 402 (quota), 429 (rate limit), 503 (service unavailable), and 5xx errors
+    return status === 401 || status === 402 || status === 429 || status === 503 || (status >= 500 && status < 600);
   }
 
   protected delay(ms: number): Promise<void> {
@@ -135,6 +118,14 @@ export abstract class RotatingApiClient<T> {
       throw new Error('Client not initialized - no valid API key provided');
     }
 
+    if (this.apiKeyManager?.hasMultipleKeys()) {
+      const priorKey = this.apiKeyManager.getCurrentKey();
+      if (!this.apiKeyManager.selectAvailableKey()) {
+        throw Object.assign(new Error('All API keys are cooling down'), { status: 429 });
+      }
+      if (this.apiKeyManager.getCurrentKey() !== priorKey) this.initializeClient();
+    }
+
     let lastError: unknown;
 
     for (let attempt = 0; attempt < this.options.maxRetries; attempt++) {
@@ -144,17 +135,14 @@ export abstract class RotatingApiClient<T> {
         lastError = error;
 
         const isLastAttempt = attempt === this.options.maxRetries - 1;
-        const canRotateKey = this.apiKeyManager?.hasMultipleKeys() && this.isRetryableError(error) && !isLastAttempt;
+        if (!this.isRetryableError(error)) break;
 
-        if (canRotateKey && this.apiKeyManager.rotateKey()) {
+        if (this.apiKeyManager?.hasMultipleKeys()) {
+          if (!this.apiKeyManager.rotateKey()) break;
           this.initializeClient();
-          await this.delay(this.options.retryDelay * (attempt + 1));
-          continue;
         }
 
-        if (!this.isRetryableError(error) || isLastAttempt) {
-          break;
-        }
+        if (isLastAttempt) break;
 
         // Regular retry with delay
         await this.delay(this.options.retryDelay * (attempt + 1));

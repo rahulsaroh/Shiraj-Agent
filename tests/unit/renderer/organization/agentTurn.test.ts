@@ -181,6 +181,7 @@ describe('runAgentTurn', () => {
       threadId: 't1',
       target: { type: 'ceo', id: 'root-ceo' },
       userText: 'hello',
+      files: [{ kind: 'upload', path: 'image-1(4).png' }],
       agent: hierarchy.rootCeo.ceoAgent,
       workspacePath: '/root',
       systemContext: 'ctx',
@@ -196,6 +197,7 @@ describe('runAgentTurn', () => {
         targetId: 'agent-root-ceo',
         fromNodeId: 'root-ceo',
         directive: expect.stringContaining('hello'),
+        files: [{ kind: 'upload', path: 'image-1(4).png' }],
       })
     );
     expect(resumeSpy).not.toHaveBeenCalled();

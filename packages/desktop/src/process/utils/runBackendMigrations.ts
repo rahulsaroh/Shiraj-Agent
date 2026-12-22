@@ -21,6 +21,8 @@ import {
   BUILTIN_DESKTOP_CONTROL_SCRIPT,
   BUILTIN_EXCEL_AUTOMATION_NAME,
   BUILTIN_EXCEL_AUTOMATION_SCRIPT,
+  BUILTIN_GEMINI_IMAGE_NAME,
+  BUILTIN_GEMINI_IMAGE_SCRIPT,
   BUILTIN_ORG_MCP_NAME,
   BUILTIN_ORG_SCRIPT,
 } from '../resources/builtinMcp/constants';
@@ -273,6 +275,33 @@ function buildBuiltinExcelAutomationServer(): McpImportServer {
   };
 }
 
+function buildBuiltinGeminiImageServer(): McpImportServer {
+  const scriptPath = getBuiltinMcpScriptPath(BUILTIN_GEMINI_IMAGE_SCRIPT);
+  const serverConfig = {
+    command: 'node',
+    args: [scriptPath],
+    env: {
+      GEMINI_API_KEY: '',
+      GEMINI_IMAGE_MODEL: 'gemini-2.5-flash-image',
+    },
+  };
+
+  return {
+    name: BUILTIN_GEMINI_IMAGE_NAME,
+    description:
+      'Dedicated Google Gemini image generation & editing MCP server (gemini-2.5-flash-image). Set GEMINI_API_KEY in server env.',
+    enabled: false,
+    builtin: true,
+    transport: {
+      type: 'stdio',
+      command: serverConfig.command,
+      args: serverConfig.args,
+      env: serverConfig.env,
+    },
+    original_json: JSON.stringify({ mcpServers: { [BUILTIN_GEMINI_IMAGE_NAME]: serverConfig } }, null, 2),
+  };
+}
+
 function buildDefaultMcpServers(): McpImportServer[] {
   const chromeConfig = {
     command: 'npx',
@@ -296,6 +325,7 @@ function buildDefaultMcpServers(): McpImportServer[] {
     buildBuiltinOrgServer(),
     buildBuiltinDesktopControlServer(),
     buildBuiltinExcelAutomationServer(),
+    buildBuiltinGeminiImageServer(),
   ];
 }
 
@@ -564,6 +594,30 @@ async function ensureBootstrapMcpServersInDb(configFile: ConfigFile): Promise<vo
         data: {
           transport: desiredExcelServer.transport,
           original_json: desiredExcelServer.original_json,
+        },
+      });
+    }
+  }
+
+  const existingGeminiImageServer = existing.find((server) => server.name === BUILTIN_GEMINI_IMAGE_NAME);
+  if (existingGeminiImageServer) {
+    const desiredGeminiImageServer = buildBuiltinGeminiImageServer();
+    const existingEnv =
+      existingGeminiImageServer.transport.type === 'stdio' ? existingGeminiImageServer.transport.env : undefined;
+    const mergedEnv = {
+      ...(desiredGeminiImageServer.transport.type === 'stdio' ? desiredGeminiImageServer.transport.env : undefined),
+      ...existingEnv,
+    };
+    const desiredTransport =
+      desiredGeminiImageServer.transport.type === 'stdio'
+        ? { ...desiredGeminiImageServer.transport, env: mergedEnv }
+        : desiredGeminiImageServer.transport;
+    const geminiTransportChanged = !isSameStdioTransport(existingGeminiImageServer.transport, desiredTransport);
+    if (geminiTransportChanged) {
+      await mcpService.updateServer.invoke({
+        id: existingGeminiImageServer.id,
+        data: {
+          transport: desiredTransport,
         },
       });
     }

@@ -93,6 +93,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
   const [projectRepoIds, setProjectRepoIds] = useState<string[]>([]);
   const [draftProjectId] = useState(() => `proj-${Date.now()}`);
   const [modelId, setModelId] = useState('');
+  const [projectAssistantId, setProjectAssistantId] = useState('');
   const [parentDeptId, setParentDeptId] = useState('');
   const [folderPath, setFolderPath] = useState('');
   const [folderPaths, setFolderPaths] = useState<string[]>([]);
@@ -235,6 +236,20 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     return list;
   }, [assistants, data]);
 
+  const projectCliOptions = useMemo(() => {
+    const options = assistants
+      .filter((assistant) => assistant.enabled !== false && assistant.team_selectable !== false)
+      .filter((assistant) => assistantRuntimeKey(assistant) !== 'aionrs')
+      .map((assistant) => ({ label: `${assistant.name} (${assistantRuntimeKey(assistant)})`, value: assistant.id }));
+    if (projectAssistantId && !options.some((option) => option.value === projectAssistantId)) {
+      options.unshift({
+        label: assistants.find((a) => a.id === projectAssistantId)?.name ?? projectAssistantId,
+        value: projectAssistantId,
+      });
+    }
+    return options;
+  }, [assistants, projectAssistantId]);
+
   useEffect(() => {
     if (!visible) return;
     if (!data) {
@@ -244,6 +259,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setMemberPrompt('');
       setMemberMcp('');
       setModelId('');
+      setProjectAssistantId('');
       setReportsToMemberId('');
       setMemberAssistantId('');
       return;
@@ -327,6 +343,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setProjectStatus((project.status ?? 'active') as 'active' | 'dormant' | 'done');
       setProjectRepoIds(project.context?.repos ?? []);
       setModelId(project.model?.modelId ?? '');
+      setProjectAssistantId(project.cliDefaults?.leaderAssistantId ?? project.leadAssistantId ?? '');
     }
   }, [visible, data, entity]);
 
@@ -511,6 +528,9 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
         : undefined;
 
       const existingProject = data as OrgProject | null;
+      const previousAssistantId =
+        existingProject?.cliDefaults?.leaderAssistantId ?? existingProject?.leadAssistantId ?? '';
+      const cliDefaults = existingProject?.cliDefaults;
       const resolvedProjectId = existingProject?.id ?? draftProjectId;
       const departmentChanged = Boolean(
         existingProject && projectDeptId && existingProject.departmentId !== projectDeptId
@@ -533,7 +553,17 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
         description: description.trim() || undefined,
         status: projectStatus,
         model: selectedModel,
-        leadAssistantId: (data as OrgProject | null)?.leadAssistantId,
+        leadAssistantId: projectAssistantId || undefined,
+        cliDefaults:
+          (cliDefaults || existingProject?.backendTeamId) && projectAssistantId !== previousAssistantId
+            ? {
+                ...cliDefaults,
+                leaderAssistantId: projectAssistantId || undefined,
+                leaderBackend: projectAssistantId ? undefined : 'aionrs',
+                leaderModel: undefined,
+                leaderSessionMode: undefined,
+              }
+            : cliDefaults,
         backendTeamId: (data as OrgProject | null)?.backendTeamId,
       });
       if (departmentChanged) {
@@ -557,6 +587,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     memberPrompt,
     memberMcp,
     modelId,
+    projectAssistantId,
     parentDeptId,
     folderPath,
     folderPaths,
@@ -610,6 +641,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           <div className='min-w-0 flex-1'>
             <WorkspaceFolderSelect
               value={path}
+              showFullPath={isProject}
               onChange={(nextPath) =>
                 setPaths((current) => current.map((item, itemIndex) => (itemIndex === index ? nextPath : item)))
               }
@@ -1247,12 +1279,21 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>{t('common.model', { defaultValue: 'Model' })}</span>
                 <Select
-                  value={modelId}
-                  onChange={setModelId}
+                  value={projectAssistantId ? `cli:${projectAssistantId}` : modelId || undefined}
+                  onChange={(value) => {
+                    const cli = projectCliOptions.find((option) => `cli:${option.value}` === value);
+                    setProjectAssistantId(cli?.value ?? '');
+                    setModelId(cli ? '' : (value ?? ''));
+                  }}
                   showSearch
                   allowClear
                   placeholder={t('conversation.selectModel', { defaultValue: 'Select or enter custom model...' })}
                 >
+                  {projectCliOptions.map((opt) => (
+                    <Select.Option key={`cli:${opt.value}`} value={`cli:${opt.value}`}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
                   {configuredModelOptions.map((opt) => (
                     <Select.Option key={opt.value} value={opt.value}>
                       {opt.label}

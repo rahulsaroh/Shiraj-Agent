@@ -21,6 +21,7 @@ import {
   type OrganizationErrorNotification,
 } from '@/renderer/components/chat/chatError';
 import { OrgCommandCenter } from './commandCenter';
+import { OrgHomeView } from './home/OrgHomeView';
 import { OrgMasterFolderModal } from './components/OrgMasterFolderModal';
 import { OrgParallelTeamModal, type ParallelTeamRosterMember } from './components/teamChat/OrgParallelTeamModal';
 import { OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states';
@@ -221,9 +222,10 @@ export const OrganizationPage: React.FC = () => {
     if (activeBackendTeamId && (rosterVersion || projectRosterVersion || deptRosterVersion)) void retryTeam();
   }, [activeBackendTeamId, rosterVersion, projectRosterVersion, deptRosterVersion, retryTeam]);
 
+  const isHome = orgViewMode === 'home';
   const isCommandCenter = orgViewMode === 'command_center';
   const isSplitView = orgViewMode === 'split';
-  const showChatPane = orgViewMode !== 'canvas' && !isCommandCenter;
+  const showChatPane = orgViewMode !== 'canvas' && !isCommandCenter && !isHome;
   const validOpenConversationIds = useMemo(
     () => openConversationIds.filter((id) => conversations.some((chat) => chat.id === id)),
     [openConversationIds, conversations]
@@ -250,6 +252,11 @@ export const OrganizationPage: React.FC = () => {
         }}
       />
       <div className='flex min-h-0 flex-1 overflow-hidden'>
+        {isHome && (
+          <div className='flex-1 h-full min-w-0'>
+            <OrgHomeView />
+          </div>
+        )}
         {isCommandCenter && (
           <div className='flex-1 h-full min-w-0'>
             <OrgCommandCenter />

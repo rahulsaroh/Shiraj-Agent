@@ -199,11 +199,11 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
         title={t('conversation.modelDisabled', { defaultValue: 'Model selection disabled' })}
         size='small'
         shape='round'
-        className={classNames('!text-xs !h-26px !px-10px flex items-center gap-6px', className)}
+        className={classNames('chatbox-3d-pill !text-xs !h-30px !px-12px flex items-center gap-6px', className)}
         style={{ cursor: 'default' }}
       >
-        <Brain theme='outline' size='13' fill={iconColors.secondary} className='shrink-0' />
-        <span className='truncate max-w-140px'>{displayLabel}</span>
+        <Brain theme='outline' size='14' fill={iconColors.secondary} className='shrink-0' />
+        <span className='truncate max-w-160px'>{displayLabel}</span>
       </Button>
     );
   }
@@ -324,12 +324,12 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
         size='small'
         shape='round'
         className={classNames(
-          '!text-xs !h-26px !px-10px flex items-center gap-6px hover:!border-primary transition-colors',
+          'chatbox-3d-pill !text-xs !h-30px !px-12px flex items-center gap-6px hover:!border-primary transition-colors',
           className
         )}
       >
-        <Brain theme='outline' size='13' fill={iconColors.secondary} className='shrink-0 text-primary' />
-        <span className='truncate max-w-160px font-medium'>{displayLabel}</span>
+        <Brain theme='outline' size='14' fill={iconColors.secondary} className='shrink-0 text-t-secondary' />
+        <span className='truncate max-w-180px font-medium text-t-primary'>{displayLabel}</span>
         <Down theme='outline' size='11' className='shrink-0 text-t-tertiary' />
       </Button>
     </Dropdown>
@@ -448,12 +448,12 @@ export const OrgCliSelector: React.FC<OrgCliSelectorProps> = ({
         aria-label={label ?? t('team.organization.switchCli')}
         title={disabled ? t('team.organization.cliDisabledWhileRunning') : t('team.organization.switchCli')}
         className={classNames(
-          '!text-xs !h-26px !px-10px flex items-center gap-6px hover:!border-primary transition-colors',
+          'chatbox-3d-pill !text-xs !h-30px !px-12px flex items-center gap-6px hover:!border-primary transition-colors',
           className
         )}
       >
-        <Robot theme='outline' size='13' fill={iconColors.secondary} className='shrink-0 text-primary' />
-        <span className='truncate max-w-140px font-medium'>{label ?? activeLabel}</span>
+        <Robot theme='outline' size='14' fill={iconColors.secondary} className='shrink-0 text-t-secondary' />
+        <span className='truncate max-w-150px font-semibold text-t-primary'>{label ?? activeLabel}</span>
         <Down theme='outline' size='11' className='shrink-0 text-t-tertiary' />
       </Button>
     </Dropdown>

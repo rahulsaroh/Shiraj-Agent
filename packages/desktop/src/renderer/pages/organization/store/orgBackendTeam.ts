@@ -100,12 +100,18 @@ export async function applyOrgTeamModels(team: TTeam, settings: OrgTeamCliOverri
             value: model,
           });
           await publishTeamModelChange(conversation_id, option.id, model, response);
-          continue;
+          const confirmed =
+            response.config_options ?? (await ipcBridge.team.getConfigOptions.invoke(target)).config_options;
+          if (findConfigOption(confirmed, 'model', ['model'])?.current_value !== model)
+            throw new Error('team_model_not_confirmed');
         }
         // Refresh even when the runtime already matches but the open picker is stale.
-        await mutate(['acp-config-options', conversation_id], snapshot?.config_options ?? null, { revalidate: false });
+        if (!option || option.current_value === model)
+          await mutate(['acp-config-options', conversation_id], snapshot?.config_options ?? null, {
+            revalidate: false,
+          });
       }
-      if (slot.model !== model) {
+      if (slot.model !== model || slot.assistant_backend !== 'aionrs') {
         await ipcBridge.team.updateAgentModel.invoke({ team_id: team.id, slot_id: slot.slot_id, model_id: model });
       }
     } catch (error) {
@@ -357,7 +363,7 @@ export function syncAssignmentRoster(assignment: TTeam, team: OrgTeamNode): Prom
           role: 'teammate',
           assistant_id: assistantId,
           assistant_name: employee.name,
-          model: employee.model?.modelId,
+          model: employee.permanentCli?.model ?? employee.model?.modelId,
           whenToUseHint: employee.title,
         },
       });
@@ -375,28 +381,77 @@ export function syncAssignmentRoster(assignment: TTeam, team: OrgTeamNode): Prom
 }
 
 /** Start an independent chat with the current roster and folder, preserving the source history. */
-export async function createTeamChatBackend(sourceId: string, orgTeam?: OrgTeamNode): Promise<string> {
+export async function createTeamChatBackend(
+  sourceId: string,
+  orgTeam?: OrgTeamNode,
+  cliOverrides?: OrgTeamCliOverrides
+): Promise<string> {
   const existing = await ipcBridge.team.get.invoke({ id: sourceId });
   const source = existing && orgTeam ? await syncAssignmentRoster(existing, orgTeam) : existing;
   if (!source?.assistants.some((assistant) => assistant.role === 'leader')) {
     throw new Error('The team has no available leader.');
   }
+  const agents = await Promise.all(
+    source.assistants.map(
+      async ({ slot_id, role, assistant_id, assistant_name, model, knowledgeRepoIds, whenToUseHint }) => {
+        const normName = assistant_name.trim().toLowerCase();
+        const override =
+          role === 'leader'
+            ? {
+                assistantId: cliOverrides?.leaderAssistantId,
+                backend: cliOverrides?.leaderBackend,
+                model: cliOverrides?.leaderModel,
+              }
+            : (cliOverrides?.byMemberId?.[slot_id] ?? cliOverrides?.byMemberName?.[normName]);
+        let nextAssistantId = assistant_id;
+        if (override?.assistantId || override?.backend) {
+          try {
+            const picked = await pickLeadAssistant(override.assistantId, override.backend);
+            nextAssistantId = picked.id;
+          } catch {
+            throw new Error('Assigned CLI unavailable for ' + assistant_name);
+          }
+        }
+        const nextModel = override?.model?.trim() || model;
+        return {
+          role,
+          assistant_id: nextAssistantId,
+          assistant_name,
+          model: nextModel,
+          knowledgeRepoIds,
+          whenToUseHint,
+        };
+      }
+    )
+  );
   const created = await ipcBridge.team.create.invoke({
     name: source.name,
     user_id: source.user_id,
     workspace: source.workspace,
     workspace_mode: source.workspace_mode,
     mode: 'organization',
-    agents: source.assistants.map(({ role, assistant_id, assistant_name, model, knowledgeRepoIds, whenToUseHint }) => ({
-      role,
-      assistant_id,
-      assistant_name,
-      model,
-      knowledgeRepoIds,
-      whenToUseHint,
-    })),
+    agents,
   });
   if (!created?.id) throw new Error('Failed to create team chat.');
+  const byMemberId = { ...cliOverrides?.byMemberId };
+  for (const slot of created.assistants ?? []) {
+    const requested = agents.find((a) => a.assistant_name === slot.assistant_name && a.role === slot.role);
+    if (requested?.model && slot.role !== 'leader')
+      byMemberId[slot.slot_id] = { assistantId: requested.assistant_id, model: requested.model };
+  }
+  if (created.assistants?.length)
+    onTeamModelsReady(created.id, () =>
+      applyOrgTeamModels(created, {
+        ...cliOverrides,
+        leaderModel: agents.find((a) => a.role === 'leader')?.model,
+        leaderAssistantId: agents.find((a) => a.role === 'leader')?.assistant_id,
+        byMemberId,
+      })
+    );
+  const nextSessionMode = cliOverrides?.leaderSessionMode?.trim() || source.session_mode?.trim();
+  if (nextSessionMode) {
+    await ipcBridge.team.setSessionMode.invoke({ team_id: created.id, session_mode: nextSessionMode }).catch(() => {});
+  }
   return created.id;
 }
 
@@ -507,6 +562,7 @@ export function syncDepartmentRoster(
           override?.backend || member.assistant_backend || member.executionEngine
         );
       } catch {
+        if (override?.assistantId || override?.backend) throw new Error('Assigned CLI unavailable for ' + member.name);
         resolvedAssistant = await pickLeadAssistant();
       }
       const resolvedBackend = teamRuntimeKey(resolvedAssistant);
@@ -601,8 +657,13 @@ export function syncProjectRoster(
 
     for (const member of candidates) {
       const normName = member.name.trim().toLowerCase();
-      if (!normName || seenNames.has(normName)) continue;
+      if (!normName) continue;
       const override = cliOverrides?.byMemberId?.[member.id] ?? cliOverrides?.byMemberName?.[normName];
+      if (seenNames.has(normName)) {
+        const matches = result.assistants.filter((slot) => slot.assistant_name.trim().toLowerCase() === normName);
+        if (matches.length === 1 && override) bySlot[matches[0].slot_id] = override;
+        continue;
+      }
       let resolvedAssistant: Assistant;
       try {
         resolvedAssistant = await pickLeadAssistant(
@@ -610,6 +671,7 @@ export function syncProjectRoster(
           override?.backend || member.assistant_backend || member.executionEngine
         );
       } catch {
+        if (override?.assistantId || override?.backend) throw new Error('Assigned CLI unavailable for ' + member.name);
         resolvedAssistant = await pickLeadAssistant();
       }
       const resolvedBackend = teamRuntimeKey(resolvedAssistant);

@@ -46,7 +46,7 @@ export const DEFAULT_TOKEN_OPTIMIZATION_SETTINGS: TokenOptimizationSettings = {
   microcompactEnabled: true,
   smartToolLimitsEnabled: true,
   duplicateDetectionEnabled: true,
-  autoCompactEnabled: true,
+  autoCompactEnabled: false,
   rtkEnabled: true,
 };
 

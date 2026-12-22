@@ -8,6 +8,14 @@
  * Tracks and runs main-process Organization directives with a supplied
  * agent-turn executor. The desktop chat cutover still needs that executor.
  */
+import {
+  chatFileRefPath,
+  isChatFileRef,
+  uploadFileRef,
+  localFileRef,
+  projectFileRef,
+  type ChatFileRef,
+} from '@/common/types/chatFile';
 import type { TokenUsageData } from '@/common/config/storage';
 import { MAX_DELEGATION_DEPTH, type OrgAgentModelConfig } from '@/types/organization';
 import { createLogger } from '@/common/utils/logger';
@@ -15,6 +23,27 @@ import { emitOrgEvent } from './orgEventBus';
 import { orgRunManager, type OrgRunManager, type OrgRunStatus, type OrgDirectiveStatus } from './orgRunManager';
 import { orgTaskCancellationService, orgTaskStateMachine } from './orgTaskExecutionService';
 const logger = createLogger('orgExecutionEngine');
+
+/** Keep source tags through IPC and resume. Older directives stored paths only. */
+export function parseOrgAttachments(value: unknown): ChatFileRef[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const files: ChatFileRef[] = [];
+  for (const item of value as unknown[]) {
+    if (!item || typeof item !== 'object') continue;
+    const ref = 'kind' in item ? item : { ...item, kind: 'upload' };
+    if (!isChatFileRef(ref)) continue;
+    const path = chatFileRefPath(ref);
+    if (!path || path.length > 4096) continue;
+    if (ref.kind === 'project') {
+      if (!ref.pe_id || ref.pe_id.length > 4096) continue;
+      files.push(projectFileRef(ref.pe_id, path));
+    } else {
+      files.push(ref.kind === 'local' ? localFileRef(path) : uploadFileRef(path));
+    }
+    if (files.length === 20) break;
+  }
+  return files;
+}
 
 /** Swappable run manager (production uses the singleton; tests inject an in-memory one). */
 let runManager: OrgRunManager = orgRunManager;
@@ -64,7 +93,7 @@ export interface OrgEngineContext {
   assistantModel?: OrgAgentModelConfig;
   assistantThoughtLevel?: string;
   /** Attachment file refs forwarded to the backend message (paths only, renderer never reads them). */
-  files?: Array<{ path: string; name?: string }>;
+  files?: ChatFileRef[];
   /** Extra system prompt for a newly created backend conversation. */
   systemPrompt?: string;
   /** Session-scoped context block deduplicated on warm conversations. */
@@ -147,7 +176,7 @@ function directiveIdentityFields(ctx: Partial<OrgEngineContext>): unknown[] {
     ctx.targetId,
     ctx.backendConversationId,
     ctx.assistantId,
-    ctx.files?.map((f) => f.path),
+    ctx.files?.map(chatFileRefPath),
     ctx.systemPrompt,
     ...(ctx.assistantModel ? [ctx.assistantModel] : []),
     ...(ctx.assistantThoughtLevel ? [{ thoughtLevel: ctx.assistantThoughtLevel }] : []),
@@ -580,12 +609,7 @@ export async function resumeRun(runId: string, runStep?: OrgEngineContext['runSt
   if (directive.filesJson) {
     try {
       const parsed: unknown = JSON.parse(directive.filesJson);
-      if (Array.isArray(parsed)) {
-        resumedFiles = parsed.filter(
-          (f): f is { path: string; name?: string } =>
-            Boolean(f) && typeof f === 'object' && typeof (f as { path?: unknown }).path === 'string'
-        );
-      }
+      resumedFiles = parseOrgAttachments(parsed);
     } catch {
       resumedFiles = undefined;
     }

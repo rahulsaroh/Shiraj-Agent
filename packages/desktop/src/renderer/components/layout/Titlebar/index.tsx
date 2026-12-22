@@ -12,6 +12,7 @@ import {
   Remind,
   Search,
   ViewGridList,
+  Voice,
 } from '@icon-park/react';
 import { Button, Message, Tooltip } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
@@ -173,6 +174,13 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
 
   const handleSelectScope = useCallback(
     (scope: 'workplace' | 'organization') => {
+      if (location.pathname === '/jarvis') {
+        setSplitSiderScopeOverride(null);
+        void navigate(scope === 'organization' ? '/organization' : getWorkplaceReturnRoute(), {
+          state: { requestedMode: scope },
+        });
+        return;
+      }
       if (hasBlankSplitPane()) {
         // When a blank split canvas is waiting for a chat selection, keep the
         // user's current chat visible on the left while switching the sidebar
@@ -485,7 +493,7 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
             onMouseEnter={() => preloadRouteForPath(getWorkplaceReturnRoute())}
             aria-label={t('team.navigation.workplace')}
             title={t('team.navigation.workplace')}
-            aria-pressed={!isOrgActive}
+            aria-pressed={!isOrgActive && location.pathname !== '/jarvis'}
             className='app-titlebar__scope'
             icon={<Briefcase theme={!isOrgActive ? 'filled' : 'outline'} size={14} />}
           />
@@ -496,9 +504,20 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
             onMouseEnter={() => preloadRouteForPath('/organization')}
             aria-label={t('team.navigation.organization')}
             title={t('team.navigation.organization')}
-            aria-pressed={isOrgActive}
+            aria-pressed={isOrgActive && location.pathname !== '/jarvis'}
             className='app-titlebar__scope'
             icon={<NetworkTree theme={isOrgActive ? 'filled' : 'outline'} size={14} />}
+          />
+          <Button
+            type='text'
+            size='small'
+            onClick={() => void navigate('/jarvis')}
+            aria-label={t('conversation.chat.jarvis.mode')}
+            data-testid='jarvis-mode-entry'
+            title={`${t('conversation.chat.jarvis.mode')} (Ctrl+Shift+J)`}
+            aria-pressed={location.pathname === '/jarvis'}
+            className='app-titlebar__scope'
+            icon={<Voice theme={location.pathname === '/jarvis' ? 'filled' : 'outline'} size={14} />}
           />
         </div>
 

@@ -72,8 +72,21 @@ export const TeamPermissionProvider: React.FC<{
         warmupSession,
         getConfigOptions: (targetTeamId, conversation_id) =>
           ipcBridge.team.getConfigOptions.invoke({ team_id: targetTeamId, conversation_id }),
-        setConfigOption: (conversation_id, option_id, value) =>
-          ipcBridge.team.setConfigOption.invoke({ team_id, conversation_id, option_id, value }),
+        setConfigOption: async (conversation_id, option_id, value) => {
+          const result = await ipcBridge.team.setConfigOption.invoke({ team_id, conversation_id, option_id, value });
+          if (
+            option_id === 'model' ||
+            result.config_options?.some((o) => o.id === option_id && o.category === 'model')
+          ) {
+            const team = await ipcBridge.team.get.invoke({ id: team_id });
+            const member = team.assistants.find((m) => m.conversation_id === conversation_id);
+            if (team.mode === 'organization' && member && member.model === value) {
+              const { syncTeamDefaults } = await import('@renderer/pages/organization/store/useOrgStore');
+              await syncTeamDefaults(team_id, [member]);
+            }
+          }
+          return result;
+        },
         isConfigOptionBlocked: (conversation_id, _option_id, category) =>
           startingConversationIdsRef.current.has(conversation_id) ||
           (conversation_id === leaderConversationId &&

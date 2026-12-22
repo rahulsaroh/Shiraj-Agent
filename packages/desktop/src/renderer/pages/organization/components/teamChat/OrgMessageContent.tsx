@@ -122,9 +122,9 @@ export const OrgMessageContent: React.FC<{
   toolMessages?: ToolMessage[];
   durationMs?: number;
   activityText?: string | null;
-  scrollable?: boolean;
+  activityHeader?: React.ReactNode;
   streaming?: boolean;
-}> = ({ content, workspacePath, toolMessages, durationMs, activityText, scrollable = false, streaming = false }) => {
+}> = ({ content, workspacePath, toolMessages, durationMs, activityText, activityHeader, streaming = false }) => {
   const { t } = useTranslation();
   const openLocalFile = useLocalFilePreview(workspacePath ?? undefined);
   const [expanded, setExpanded] = useState(streaming);
@@ -136,7 +136,7 @@ export const OrgMessageContent: React.FC<{
   const liveActivity = streaming ? activityText : undefined;
   const activityDetails = [activity, streaming ? undefined : activityText].filter(Boolean).join('\n');
   const hasActivity = Boolean(activityDetails || toolMessages?.length);
-  const hasViewport = streaming || (scrollable && Boolean(reply || (expanded && hasActivity)));
+  const hasViewport = streaming || hasActivity;
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -151,125 +151,130 @@ export const OrgMessageContent: React.FC<{
     const observer = new ResizeObserver(scrollToLatest);
     observer.observe(body);
     return () => observer.disconnect();
-  }, [streaming, content, activityText, toolMessages?.length]);
+  }, [streaming, activityDetails, activityText, toolMessages?.length]);
 
   return (
     <>
-      <div
-        ref={viewportRef}
-        className={streaming ? styles.liveReplyViewport : hasViewport ? styles.replyViewport : undefined}
-        tabIndex={hasViewport ? 0 : undefined}
-        role={hasViewport ? 'region' : undefined}
-        aria-label={hasViewport ? t('common.reply', { defaultValue: 'Reply' }) : undefined}
-        onScroll={(event) => {
-          const viewport = event.currentTarget;
-          followScroll.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 24;
-        }}
-      >
-        <div ref={bodyRef}>
-          {liveActivity && (
-            <div
-              role='status'
-              className='mb-8px whitespace-pre-wrap break-words font-mono text-xs text-t-secondary leading-relaxed'
-            >
-              {liveActivity}
-            </div>
-          )}
-          {hasActivity && (
-            <div className='w-full whitespace-normal'>
-              <Button
-                type='text'
-                size='mini'
-                className='!text-xs !font-medium !text-t-secondary hover:!text-t-primary !px-6px !py-2px !h-24px rounded-6px hover:!bg-fill-2'
-                icon={expanded ? <Down size={12} aria-hidden /> : <Right size={12} aria-hidden />}
-                aria-expanded={expanded}
-                aria-controls={detailsId}
-                onClick={() => setExpanded((value) => !value)}
-              >
-                {t('messages.activity.usedTools', { defaultValue: 'Used tools' })}
-              </Button>
-            </div>
-          )}
-          {hasActivity && (
-            <div id={detailsId} hidden={!expanded}>
-              {expanded && (
+      {hasViewport && (
+        <div className={streaming ? styles.liveCard + ' group' : undefined}>
+          {activityHeader}
+          <div
+            ref={viewportRef}
+            className={streaming ? styles.liveReplyViewport : styles.replyViewport}
+            tabIndex={streaming || expanded ? 0 : undefined}
+            role='region'
+            aria-label={t('messages.activity.usedTools', { defaultValue: 'Used tools' })}
+            onScroll={(event) => {
+              const viewport = event.currentTarget;
+              followScroll.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 24;
+            }}
+          >
+            <div ref={bodyRef}>
+              {liveActivity && (
                 <div
-                  className={
-                    streaming
-                      ? styles.activityDetails
-                      : 'mt-6px mb-10px p-10px rounded-8px bg-[var(--bg-1)] border border-[var(--color-border-2)]/70 text-xs flex flex-col gap-6px'
-                  }
+                  role='status'
+                  className='mb-8px whitespace-pre-wrap break-words font-mono text-xs text-t-secondary leading-relaxed'
                 >
-                  {toolMessages && toolMessages.length > 0 && (
-                    <MessageToolGroupSummary
-                      manualExpansion={streaming}
-                      messages={toolMessages}
-                      durationMs={durationMs}
-                      workspacePath={workspacePath}
-                    />
-                  )}
-                  {activityDetails && (
-                    <div className='whitespace-pre-wrap break-words text-t-secondary font-mono text-xs leading-relaxed'>
-                      {activityDetails}
+                  {liveActivity}
+                </div>
+              )}
+              {hasActivity && (
+                <div className='w-full whitespace-normal'>
+                  <Button
+                    type='text'
+                    size='mini'
+                    className='!text-xs !font-medium !text-t-secondary hover:!text-t-primary !px-6px !py-2px !h-24px rounded-6px hover:!bg-fill-2'
+                    icon={expanded ? <Down size={12} aria-hidden /> : <Right size={12} aria-hidden />}
+                    aria-expanded={expanded}
+                    aria-controls={detailsId}
+                    onClick={() => setExpanded((value) => !value)}
+                  >
+                    {t('messages.activity.usedTools', { defaultValue: 'Used tools' })}
+                  </Button>
+                </div>
+              )}
+              {hasActivity && (
+                <div id={detailsId} hidden={!expanded}>
+                  {expanded && (
+                    <div
+                      className={
+                        streaming
+                          ? styles.activityDetails
+                          : 'mt-6px mb-10px p-10px rounded-8px bg-[var(--bg-1)] border border-[var(--color-border-2)]/70 text-xs flex flex-col gap-6px'
+                      }
+                    >
+                      {toolMessages && toolMessages.length > 0 && (
+                        <MessageToolGroupSummary
+                          manualExpansion={streaming}
+                          messages={toolMessages}
+                          durationMs={durationMs}
+                          workspacePath={workspacePath}
+                        />
+                      )}
+                      {activityDetails && (
+                        <div className='whitespace-pre-wrap break-words text-t-secondary font-mono text-xs leading-relaxed'>
+                          {activityDetails}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               )}
             </div>
-          )}
-          {reply && (
-            <div className={styles.reply}>
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                urlTransform={(url) => (resolveChatFileLink(url, workspacePath) ? url : defaultUrlTransform(url))}
-                components={{
-                  input: ({ checked }) => <Checkbox checked={checked} disabled />,
-                  a: ({ href, children }) => {
-                    const reference = href && resolveChatFileLink(href, workspacePath);
-                    return reference ? (
-                      <Button
-                        type='text'
-                        size='mini'
-                        className={styles.fileLink}
-                        title={reference.rawReference}
-                        onClick={() => void openLocalFile(reference.filePath, reference)}
-                      >
-                        {children}
-                      </Button>
-                    ) : (
-                      <a href={href} target='_blank' rel='noreferrer'>
-                        {children}
-                      </a>
-                    );
-                  },
-                  code: ({ className, children }) => {
-                    const reference =
-                      !className && typeof children === 'string' && !children.includes('\n')
-                        ? resolveChatFileLink(children, workspacePath)
-                        : null;
-                    const code = <code className={className}>{children}</code>;
-                    return reference ? (
-                      <Button
-                        type='text'
-                        size='mini'
-                        className={styles.fileLink}
-                        title={reference.rawReference}
-                        onClick={() => void openLocalFile(reference.filePath, reference)}
-                      >
-                        {code}
-                      </Button>
-                    ) : (
-                      code
-                    );
-                  },
-                }}
-              >
-                {reply}
-              </ReactMarkdown>
-            </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
+      {reply && (
+        <div className={styles.reply}>
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            urlTransform={(url) => (resolveChatFileLink(url, workspacePath) ? url : defaultUrlTransform(url))}
+            components={{
+              input: ({ checked }) => <Checkbox checked={checked} disabled />,
+              a: ({ href, children }) => {
+                const reference = href && resolveChatFileLink(href, workspacePath);
+                return reference ? (
+                  <Button
+                    type='text'
+                    size='mini'
+                    className={styles.fileLink}
+                    title={reference.rawReference}
+                    onClick={() => void openLocalFile(reference.filePath, reference)}
+                  >
+                    {children}
+                  </Button>
+                ) : (
+                  <a href={href} target='_blank' rel='noreferrer'>
+                    {children}
+                  </a>
+                );
+              },
+              code: ({ className, children }) => {
+                const reference =
+                  !className && typeof children === 'string' && !children.includes('\n')
+                    ? resolveChatFileLink(children, workspacePath)
+                    : null;
+                const code = <code className={className}>{children}</code>;
+                return reference ? (
+                  <Button
+                    type='text'
+                    size='mini'
+                    className={styles.fileLink}
+                    title={reference.rawReference}
+                    onClick={() => void openLocalFile(reference.filePath, reference)}
+                  >
+                    {code}
+                  </Button>
+                ) : (
+                  code
+                );
+              },
+            }}
+          >
+            {reply}
+          </ReactMarkdown>
+        </div>
+      )}
     </>
   );
 };

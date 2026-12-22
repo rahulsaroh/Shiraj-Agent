@@ -4,20 +4,29 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { VoiceComputePreference, VoiceModeState } from '@/common/voice/types';
+import type { VoiceComputePreference, VoiceModeState, VoiceTtsEngine } from '@/common/voice/types';
 import { DEFAULT_VOICE_SETTINGS, VOICE_TURN_PAUSES_MS } from '@/common/voice/types';
 import { useJarvisVoice } from '@/renderer/hooks/system/useJarvisVoice';
-import { KOKORO_VOICE_OPTIONS, kokoroTtsService } from '@/renderer/services/voice/KokoroTtsService';
+import { EDGE_VOICE_OPTIONS, KOKORO_VOICE_OPTIONS, kokoroTtsService } from '@/renderer/services/voice/KokoroTtsService';
 import { isElectronDesktop } from '@/renderer/utils/platform';
 import { Button, Drawer, Empty, Input, Message, Popover, Select, Switch, Tag, Tooltip } from '@arco-design/web-react';
-import { Delete, PauseOne, SettingTwo, Voice, VolumeNotice } from '@icon-park/react';
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { Config, Delete, PauseOne, Voice, VolumeNotice } from '@icon-park/react';
+import React, { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type JarvisVoiceButtonProps = {
+  sessionEnabled?: boolean;
+  onSessionEnabledChange?: (enabled: boolean) => void;
+  rawTranscript?: boolean;
   conversationId?: string;
   latestAssistantMessage?: { id: string; content: string } | null;
-  onSendPrompt: (prompt: string) => Promise<void | false> | void;
+  onSendPrompt: (prompt: string, memoryContext?: string) => Promise<void | false> | void;
+  onStateChange?: (state: {
+    voiceState: VoiceModeState;
+    isUserSpeaking: boolean;
+    isSpeaking: boolean;
+    lastTranscript: string;
+  }) => void;
 };
 
 const STATE_COLOR_MAP: Record<VoiceModeState, string> = {
@@ -29,10 +38,16 @@ const STATE_COLOR_MAP: Record<VoiceModeState, string> = {
   error: 'red',
 };
 
-const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
+export const JarvisVoiceCaptureBlockedContext = createContext(false);
+
+const JarvisVoiceControls: React.FC<JarvisVoiceButtonProps> = ({
   conversationId,
   latestAssistantMessage,
   onSendPrompt,
+  onStateChange,
+  sessionEnabled,
+  onSessionEnabledChange,
+  rawTranscript,
 }) => {
   const { t, i18n } = useTranslation();
   const seconds = new Intl.NumberFormat(i18n?.language, { style: 'unit', unit: 'second' });
@@ -57,6 +72,9 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
     conversationId,
     latestAssistantMessage,
     onSendPrompt,
+    onStateChange,
+    sessionEnabled,
+    rawTranscript,
   });
 
   useEffect(() => {
@@ -100,6 +118,19 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
           size='small'
           checked={settings.handsFree}
           onChange={(checked) => void updateSettings({ handsFree: checked })}
+        />
+      </div>
+
+      <div className='flex items-center justify-between'>
+        <span className='text-xs text-t-primary'>
+          {t('conversation.chat.jarvis.wakeWord', { defaultValue: 'Wake Word (“Hey Jarvis”)' })}
+        </span>
+        <Switch
+          size='small'
+          aria-label={t('conversation.chat.jarvis.wakeWord', { defaultValue: 'Wake Word (“Hey Jarvis”)' })}
+          checked={settings.wakeWordEnabled === true}
+          disabled={!settings.handsFree}
+          onChange={(wakeWordEnabled) => void updateSettings({ wakeWordEnabled })}
         />
       </div>
 
@@ -182,8 +213,12 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
             value={settings.whisperModel}
             onChange={(val) => void updateSettings({ whisperModel: String(val) })}
             options={[
-              { value: 'onnx-community/whisper-base', label: 'Whisper Base (Fast)' },
-              { value: 'onnx-community/whisper-small', label: 'Whisper Small (Better Hindi/Hinglish)' },
+              {
+                value: 'onnx-community/whisper-large-v3-turbo',
+                label: 'Whisper Large v3 Turbo (Best Hindi/Hinglish)',
+              },
+              { value: 'onnx-community/whisper-small', label: 'Whisper Small (Balanced Hindi/Hinglish)' },
+              { value: 'onnx-community/whisper-base', label: 'Whisper Base (Fastest)' },
             ]}
           />
         </div>
@@ -211,8 +246,23 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
           onChange={(val) => void updateSettings({ language: String(val) })}
           options={[
             { value: 'auto', label: 'Auto (Hindi + English)' },
+            { value: 'hi', label: 'Hindi / Hinglish (हिन्दी)' },
             { value: 'en', label: 'English' },
-            { value: 'hi', label: 'Hindi (हिन्दी)' },
+          ]}
+        />
+      </div>
+
+      <div className='flex flex-col gap-1'>
+        <span className='text-xs text-t-secondary'>
+          {t('conversation.chat.jarvis.ttsEngineLabel', { defaultValue: 'Voice Engine' })}
+        </span>
+        <Select
+          size='small'
+          value={settings.ttsEngine ?? 'edge'}
+          onChange={(val) => void updateSettings({ ttsEngine: val as VoiceTtsEngine })}
+          options={[
+            { value: 'edge', label: 'Edge Neural (Free · Natural Hindi + English)' },
+            { value: 'kokoro', label: 'Kokoro Local (100% Offline · English)' },
           ]}
         />
       </div>
@@ -221,12 +271,21 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
         <span className='text-xs text-t-secondary'>
           {t('conversation.chat.jarvis.voiceLabel', { defaultValue: 'Voice' })}
         </span>
-        <Select
-          size='small'
-          value={settings.kokoroVoice}
-          onChange={(val) => void updateSettings({ kokoroVoice: String(val) })}
-          options={KOKORO_VOICE_OPTIONS}
-        />
+        {(settings.ttsEngine ?? 'edge') === 'edge' ? (
+          <Select
+            size='small'
+            value={settings.edgeVoice ?? DEFAULT_VOICE_SETTINGS.edgeVoice}
+            onChange={(val) => void updateSettings({ edgeVoice: String(val) })}
+            options={EDGE_VOICE_OPTIONS}
+          />
+        ) : (
+          <Select
+            size='small'
+            value={settings.kokoroVoice}
+            onChange={(val) => void updateSettings({ kokoroVoice: String(val) })}
+            options={KOKORO_VOICE_OPTIONS}
+          />
+        )}
       </div>
 
       <div className='flex flex-col gap-1'>
@@ -291,8 +350,11 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
             status={voiceState === 'error' ? 'danger' : undefined}
             size='small'
             shape='circle'
-            onClick={() => void toggleVoiceMode()}
-            icon={isSpeaking ? <VolumeNotice size={16} /> : <Voice size={16} />}
+            className={!settings.enabled ? '!size-28px !p-0 text-t-secondary hover:text-t-primary' : '!size-28px !p-0'}
+            onClick={() =>
+              onSessionEnabledChange ? onSessionEnabledChange(!settings.enabled) : void toggleVoiceMode()
+            }
+            icon={isSpeaking ? <VolumeNotice size={15} /> : <Voice size={15} />}
             aria-label={t('conversation.chat.jarvis.title', { defaultValue: 'Jarvis Local Voice' })}
             data-testid='jarvis-voice-toggle'
           />
@@ -319,7 +381,8 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
             type='text'
             size='mini'
             shape='circle'
-            icon={<SettingTwo size={14} />}
+            className='!size-28px !p-0 text-t-secondary hover:text-t-primary'
+            icon={<Config size={15} />}
             aria-label={t('conversation.chat.jarvis.settingsTooltip', { defaultValue: 'Jarvis Voice Settings' })}
             data-testid='jarvis-voice-settings'
           />
@@ -376,6 +439,11 @@ const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
       </Drawer>
     </>
   );
+};
+
+const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = (props) => {
+  const captureBlocked = useContext(JarvisVoiceCaptureBlockedContext);
+  return captureBlocked && props.sessionEnabled === undefined ? null : <JarvisVoiceControls {...props} />;
 };
 
 export default JarvisVoiceButton;

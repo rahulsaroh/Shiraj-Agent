@@ -15,6 +15,7 @@ import {
   resolvePriceEntry,
   resolvePricingModel,
   subscribePriceTable,
+  useCostLedger,
 } from '@/common/costs';
 import { formatCostAmount, formatTokenCount } from '@/renderer/components/agent/ContextUsageIndicator';
 import { formatNumber } from '@/renderer/services/i18n/format';
@@ -27,6 +28,8 @@ import { useNavigate } from 'react-router-dom';
 export type SendBoxTokenEstimatorProps = {
   /** Conversation whose active provider account supplies the quota. */
   conversationId?: string;
+  /** Ledger conversation/run ID when it differs from the quota conversationId (e.g. Org chat). */
+  costConversationId?: string;
   position?: 'top' | 'bottom';
   /** Stable selection identity, including the provider when the picker has one. */
   modelKey?: string;
@@ -59,6 +62,7 @@ type ProviderQuota = Awaited<ReturnType<typeof conversation.getProviderQuota.inv
  */
 export const SendBoxTokenEstimator: React.FC<SendBoxTokenEstimatorProps> = ({
   conversationId,
+  costConversationId,
   position = 'top',
   modelKey,
   draftText,
@@ -73,6 +77,9 @@ export const SendBoxTokenEstimator: React.FC<SendBoxTokenEstimatorProps> = ({
   const navigate = useNavigate();
   const locale = i18n?.language ?? 'en-US';
   const priceTable = useSyncExternalStore(subscribePriceTable, loadPriceTable, loadPriceTable);
+  const { getSpendForRun } = useCostLedger();
+  const ledgerConversationId = costConversationId ?? conversationId;
+  const ledgerSpend = ledgerConversationId ? getSpendForRun(ledgerConversationId) : undefined;
   const resolvedModel = useMemo(
     () => resolvePricingModel([modelId, modelName], priceTable),
     [modelId, modelName, priceTable]
@@ -116,10 +123,14 @@ export const SendBoxTokenEstimator: React.FC<SendBoxTokenEstimatorProps> = ({
   const metrics = useMemo(() => extractTokenMetrics(activeUsage), [activeUsage]);
   const priceEntry = useMemo(() => resolvePriceEntry(resolvedModel, priceTable), [resolvedModel, priceTable]);
 
-  const sessionCost = useMemo(
+  const estimatedSessionCost = useMemo(
     () => estimateUsageCost(resolvedModel, activeUsage, priceTable),
     [resolvedModel, activeUsage, priceTable]
   );
+  const sessionCost =
+    ledgerSpend && ledgerSpend.entryCount > 0
+      ? { amount: ledgerSpend.totalSpend, currency: 'USD', estimated: true }
+      : estimatedSessionCost;
 
   const draftTokens = useMemo(() => estimateTokenCount(draftText), [draftText]);
   const draftCost = useMemo(
@@ -276,11 +287,12 @@ export const SendBoxTokenEstimator: React.FC<SendBoxTokenEstimatorProps> = ({
       <Button
         type='text'
         size='mini'
+        shape='round'
         data-testid='sendbox-token-estimator'
         onClick={() => void navigate('/settings/costs')}
-        className='!px-6px !h-26px flex items-center gap-4px text-12px text-t-secondary hover:text-t-primary rounded-6px'
+        className='sendbox-token-estimator-pill !px-12px !h-30px flex items-center gap-6px text-12px rounded-full'
       >
-        <Finance size={13} theme='outline' />
+        <Finance size={14} theme='outline' className='shrink-0' />
         <span className='tabular-nums whitespace-nowrap'>{pillLabel}</span>
       </Button>
     </Popover>

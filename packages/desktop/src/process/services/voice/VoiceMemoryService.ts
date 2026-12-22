@@ -239,6 +239,12 @@ export class VoiceMemoryService {
       if (!['auto', 'gpu', 'cpu'].includes(merged.localComputePreference)) {
         merged.localComputePreference = DEFAULT_VOICE_SETTINGS.localComputePreference;
       }
+      if (!['edge', 'kokoro'].includes(merged.ttsEngine)) {
+        merged.ttsEngine = DEFAULT_VOICE_SETTINGS.ttsEngine;
+      }
+      if (typeof merged.edgeVoice !== 'string' || !merged.edgeVoice.trim()) {
+        merged.edgeVoice = DEFAULT_VOICE_SETTINGS.edgeVoice;
+      }
       // Upgrade legacy English-only or small-base default so Hindi + English works accurately
       if (
         (merged.whisperModel === 'onnx-community/whisper-tiny.en' ||
@@ -263,6 +269,12 @@ export class VoiceMemoryService {
 
     if (!['auto', 'gpu', 'cpu'].includes(next.localComputePreference)) {
       next.localComputePreference = DEFAULT_VOICE_SETTINGS.localComputePreference;
+    }
+    if (!['edge', 'kokoro'].includes(next.ttsEngine)) {
+      next.ttsEngine = DEFAULT_VOICE_SETTINGS.ttsEngine;
+    }
+    if (typeof next.edgeVoice !== 'string' || !next.edgeVoice.trim()) {
+      next.edgeVoice = DEFAULT_VOICE_SETTINGS.edgeVoice;
     }
     const now = Date.now();
     this.db

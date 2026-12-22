@@ -1,3 +1,4 @@
+import { parseTeamAdmin } from '@/common/team/teamAdmin';
 import { ipcBridge } from '@/common';
 import type { IConversationMcpStatus } from '@/common/config/storage';
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
@@ -318,6 +319,10 @@ const AcpSendBox: React.FC<{
       // Plain user text; the backend resolves each ChatFileRef and injects the
       // [[AION_FILES]] marker at the send edge (no front-end path/marker building).
       try {
+        if (teamSendMessage && !files.length && !sessions?.length && parseTeamAdmin(input)) {
+          await teamSendMessage({ input, files });
+          return;
+        }
         if (teamPermission) await teamPermission.warmupSession();
         void checkAndUpdateTitle(conversation_id, input);
         // Work-project instructions ride on every user turn. The Guid

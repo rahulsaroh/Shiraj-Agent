@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ipcBridge } from '@/common';
 import { Message } from '@arco-design/web-react';
 import i18next from 'i18next';
-import { applyLaunchModels } from './teamConfigOptions';
+import { applyLaunchModels, hasLaunchModels } from './teamConfigOptions';
 import type {
   ITeamAgentRuntimeStatusEvent,
   ITeamSessionStatusChangedEvent,
@@ -77,6 +77,7 @@ export function useTeamWarmup(team_id: string): TeamWarmupState {
       if (event.status === 'starting') {
         setPhase('warming');
       } else if (event.status === 'ready') {
+        if (hasLaunchModels(team_id)) return;
         warmedUpTeamIds.add(team_id);
         setPhase('ready');
       } else if (event.status === 'failed') {

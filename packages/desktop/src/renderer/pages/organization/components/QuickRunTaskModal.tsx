@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { parseTeamAdmin } from '@/common/team/teamAdmin';
+import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { Modal, Input, Button, Message } from '@arco-design/web-react';
 import { Play } from '@icon-park/react';
@@ -17,6 +20,7 @@ type QuickRunTaskModalProps = {
 };
 
 export const QuickRunTaskModal: React.FC<QuickRunTaskModalProps> = ({ team, visible, onClose }) => {
+  const { t } = useTranslation();
   const [directive, setDirective] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -26,6 +30,13 @@ export const QuickRunTaskModal: React.FC<QuickRunTaskModalProps> = ({ team, visi
     if (!directive.trim()) return;
     setLoading(true);
     try {
+      const request = parseTeamAdmin(directive);
+      if (request) {
+        await showAdmin(t, [team.id], request, true);
+        setDirective('');
+        onClose();
+        return;
+      }
       await ipcBridge.team.sendMessage.invoke({
         team_id: team.id,
         input: directive.trim(),

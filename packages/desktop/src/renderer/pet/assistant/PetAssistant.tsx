@@ -117,7 +117,7 @@ function TeamChat({
   }
   const voice = useJarvisVoice({
     sessionEnabled: listening,
-    onSendPrompt: submit,
+    onSendPrompt: (prompt) => submit(prompt),
     latestAssistantMessage: last?.answer && !last.failed ? { id: last.id, content: last.answer } : null,
   });
   useEffect(() => onBusy(pending || listening), [pending, listening, onBusy]);

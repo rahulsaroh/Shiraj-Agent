@@ -8,6 +8,7 @@ import { ipcBridge } from '@/common';
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import type { IProvider } from '@/common/config/storage';
 import type { GatewayAccount } from '@/common/types/gateway/gatewayTypes';
+import { parseApiKeys } from '@/common/utils/protocolDetector';
 import { supportsOpenAiApiMode } from '@/common/utils/modelCapabilities';
 import { Button, Divider, Message, Popconfirm, Collapse, Tag, Switch, Tooltip } from '@arco-design/web-react';
 import {
@@ -74,7 +75,7 @@ const getNextProtocol = (current: string): string => {
 // Calculate API Key count
 const getApiKeyCount = (api_key: string): number => {
   if (!api_key) return 0;
-  return api_key.split(/[,\n]/).filter((k) => k.trim().length > 0).length;
+  return new Set(parseApiKeys(api_key)).size;
 };
 
 /**
