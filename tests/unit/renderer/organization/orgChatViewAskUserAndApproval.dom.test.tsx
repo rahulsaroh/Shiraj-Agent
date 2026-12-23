@@ -84,7 +84,7 @@ vi.mock('@/common', () => ({
       }),
       decideDirectivePermission: vi.fn(async () => true),
     },
-    conversation: { stop: { invoke: vi.fn(async () => undefined) } },
+    conversation: { stop: { invoke: vi.fn(async () => undefined) }, responseStream: { on: vi.fn(() => () => {}) } },
   },
 }));
 

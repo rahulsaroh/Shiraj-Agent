@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 
 export interface MobileActionSheetOption {
+  provider?: { key: string; title: string };
   key: string;
   label: ReactNode;
   description?: ReactNode;

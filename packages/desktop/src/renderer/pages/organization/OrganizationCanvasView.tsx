@@ -193,14 +193,10 @@ const CanvasInner: React.FC = () => {
       | import('@/types/organization').OrgTeamNode
       | import('@/types/organization').OrgDepartmentNode
       | RootCEO
-      | OrgProject;
+      | OrgProject
+      | null;
     context: { departmentId?: string; teamId?: string };
   } | null>(null);
-
-  const [createDeptModalVisible, setCreateDeptModalVisible] = useState(false);
-  const [newDeptName, setNewDeptName] = useState('');
-  const [newDeptFolder, setNewDeptFolder] = useState('');
-  const [newDeptFolderError, setNewDeptFolderError] = useState<string | null>(null);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -856,39 +852,6 @@ const CanvasInner: React.FC = () => {
     }
   }, [focusedNodeId, getNode, setCenter]);
 
-  const handleConfirmCreateDept = async () => {
-    if (!newDeptName.trim()) return;
-    let trimmedFolder = newDeptFolder.trim();
-    if (trimmedFolder) {
-      const check = await requestDepartmentFolder(trimmedFolder);
-      if (check.success === false) {
-        if (check.cancelled) return;
-        const err = check.error || t('team.organization.pathOutsideRoot');
-        setNewDeptFolderError(err);
-        Message.error(err);
-        return;
-      }
-      trimmedFolder = check.folder;
-    }
-    const shell = createDepartmentShell(newDeptName, hierarchy.rootCeo.ceoAgent.model);
-    const deptToCreate = trimmedFolder
-      ? {
-          ...shell,
-          workspacePath: trimmedFolder,
-          departmentCeoAgent: {
-            ...shell.departmentCeoAgent,
-            workspacePath: trimmedFolder,
-          },
-        }
-      : shell;
-    await addDepartment(deptToCreate);
-    setNewDeptName('');
-    setNewDeptFolder('');
-    setNewDeptFolderError(null);
-    setCreateDeptModalVisible(false);
-    Message.success(t('team.organization.departmentSaved', { defaultValue: 'Department saved' }));
-  };
-
   useEffect(() => {
     if (orgViewMode !== 'split' && orgViewMode !== 'canvas') return;
     if (canvasMode !== 'tree') return;
@@ -1198,7 +1161,7 @@ const CanvasInner: React.FC = () => {
           collapsedTeamMemberIds.size === 0 &&
           collapsedCardIds.size === 0
         }
-        onNewRootDepartment={() => setCreateDeptModalVisible(true)}
+        onNewRootDepartment={() => setEditEntity({ type: 'department', data: null, context: {} })}
         onNewProject={() => openProjectModal(hierarchy.departments[0]?.id)}
         onOpenSeedModal={() => setIsSeedModalOpen(true)}
       />
@@ -1240,63 +1203,6 @@ const CanvasInner: React.FC = () => {
         onSave={handleEditSave}
       />
       <OrgMasterFolderModal visible={isMasterModalOpen} onClose={() => setIsMasterModalOpen(false)} />
-
-      <Modal
-        title={t('team.organization.addDepartment', { defaultValue: 'Add Department' })}
-        visible={createDeptModalVisible}
-        onOk={() => void handleConfirmCreateDept()}
-        onCancel={() => {
-          setCreateDeptModalVisible(false);
-          setNewDeptFolder('');
-          setNewDeptFolderError(null);
-        }}
-        okText={t('team.organization.save', { defaultValue: 'Save' })}
-        okButtonProps={{ disabled: !newDeptName.trim() }}
-      >
-        <div className='flex flex-col gap-10px'>
-          <div className='flex flex-col gap-4px'>
-            <span className='text-xs text-t-secondary'>
-              {t('team.organization.departmentName', { defaultValue: 'Department name' })}
-            </span>
-            <Input
-              value={newDeptName}
-              onChange={setNewDeptName}
-              onPressEnter={() => void handleConfirmCreateDept()}
-              autoFocus
-            />
-          </div>
-          <div className='flex flex-col gap-4px'>
-            <span className='text-xs text-t-secondary'>
-              {t('team.organization.folder', { defaultValue: 'Folder / codebase path' })}
-            </span>
-            <WorkspaceFolderSelect
-              value={newDeptFolder}
-              onChange={(nextPath) => {
-                setNewDeptFolder(nextPath);
-                setNewDeptFolderError(null);
-              }}
-              onClear={() => {
-                setNewDeptFolder('');
-                setNewDeptFolderError(null);
-              }}
-              placeholder={t('team.organization.assignFolder', { defaultValue: 'Assign folder' })}
-              recentLabel={t('team.create.recentLabel', { defaultValue: 'Recent' })}
-              chooseDifferentLabel={t('team.create.chooseDifferentFolder', {
-                defaultValue: 'Choose a different folder',
-              })}
-            />
-            {newDeptFolderError ? (
-              <span className='text-xs text-danger'>{newDeptFolderError}</span>
-            ) : (
-              <span className='text-xs text-t-tertiary'>
-                {t('team.organization.folderHint', {
-                  defaultValue: 'Assign a folder so agents can work in this codebase.',
-                })}
-              </span>
-            )}
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 };

@@ -958,11 +958,18 @@ body[arco-theme='dark'] .arco-message-error {
   flex-shrink: 0 !important;
 }
 
-/* Global focus ring — 2px accent ring on every interactive element, never
-   removed; visible on both dark and light surfaces (V4 focus criterion). */
+/* Global focus ring — 2px accent ring on interactive elements. */
 :focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
+}
+
+/* Chat text areas use the shared shell's focus-within ring. Keep the system
+   outline in forced-colors mode and on every other interactive control. */
+@media (forced-colors: none) {
+  .chat-composer-shell textarea.arco-textarea:focus-visible {
+    outline: none;
+  }
 }
 
 /* Motion tokens (V6): one scale, one easing curve, nothing > 300ms.

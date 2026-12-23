@@ -163,3 +163,15 @@ When opening a PR, fill in the PR body using [.github/pull_request_template.md](
 | **bump-version** | Version bump workflow: update package.json, checks, branch, PR, tag release | Bumping version, `/bump-version`                                                                                            |
 
 > Skills are located in `.claude/skills/` and contain project conventions that apply to **all** agents and contributors.
+
+## Local Code Graph (Graphify)
+
+A local AST-only knowledge graph is built in `graphify-out/` (gitignored; zero LLM cost; refreshed automatically on git commit/checkout/merge/rewrite via `.husky/` hooks). For multi-file or architectural lookups (callers, imports, shortest paths), prefer querying it before broad repo scans; skip it for simple single-file or CSS tweaks where direct file reads or `rg` are faster:
+
+```bash
+graphify explain "<Symbol>"           # neighbors, callers, and source lines
+graphify path "<From>" "<To>"         # shortest dependency path between symbols
+graphify update .                     # incremental AST-only refresh (no LLM needed)
+```
+
+See `graphify-out/GRAPH_REPORT.md` for community clusters, or open `graphify-out/graph.html` in a browser. No always-on MCP server is configured by default.

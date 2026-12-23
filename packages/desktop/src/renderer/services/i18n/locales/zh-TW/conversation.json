@@ -925,6 +925,7 @@
     "disableFeature": "關閉跨對話訊息"
   },
   "planBar": {
+    "incompleteTurn": "本輪已結束，仍有未完成的任務",
     "title": "計劃",
     "progress": "{{completed}}/{{total}}",
     "expand": "展開計劃",

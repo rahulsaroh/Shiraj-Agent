@@ -92,6 +92,7 @@ const renderConversationShortcuts = ({
 describe('common desktop UI shortcuts', () => {
   beforeEach(() => {
     testState.pathname = '/conversation/conversation-1';
+    localStorage.clear();
     testState.desktop = true;
     testState.mac = true;
   });

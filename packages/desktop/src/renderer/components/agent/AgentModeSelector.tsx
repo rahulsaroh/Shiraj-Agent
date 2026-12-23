@@ -310,6 +310,13 @@ const AgentModeSelector: React.FC<AgentModeSelectorProps> = ({
           testId={backend ? `agent-mode-selector-${backend}` : 'agent-mode-selector'}
           className={`sendbox-model-btn agent-mode-compact-pill ${canInteract ? '' : 'agent-mode-compact-pill--readonly'}`}
           label={compactLabel}
+          narrowLabel={
+            compactLabelPrefix && compactLabel !== baseWithPending && !compactLabelOverride
+              ? baseWithPending
+              : undefined
+          }
+          title={compactLabel}
+          aria-label={compactLabel}
           leading={
             <>
               {compactLeadingIcon && <span className='shrink-0 inline-flex items-center'>{compactLeadingIcon}</span>}

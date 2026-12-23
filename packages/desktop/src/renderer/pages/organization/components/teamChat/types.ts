@@ -4,4 +4,4 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type OrgTeamChatViewMode = 'parallel' | 'single';
+export type OrgTeamChatViewMode = 'parallel' | 'single' | 'board';

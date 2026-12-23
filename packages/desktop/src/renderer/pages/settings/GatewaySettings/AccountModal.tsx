@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { ipcBridge } from '@/common';
 import { parseApiKeys } from '@/common/utils/protocolDetector';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -247,56 +248,71 @@ export const AccountModal: React.FC<AccountModalProps> = ({ visible, account, in
 
   const handleFetchModels = async () => {
     const baseUrl = form.getFieldValue('baseUrl') || '';
-    const keys = [...new Set(parseApiKeys(form.getFieldValue('apiKey') || ''))];
     if (!baseUrl) {
       Message.warning('Please enter a Base URL first');
       return;
     }
+    const rawApiKey = form.getFieldValue('apiKey') || '';
+    const platform = form.getFieldValue('platform');
+    const fetchModelsIpc = window.electronAPI?.gatewayFetchModels;
     setFetchingModels(true);
     try {
-      let cleanUrl = baseUrl.trim().replace(/\/+$/, '');
-      const platform = form.getFieldValue('platform');
-      if (platform === 'gemini' && !cleanUrl.includes('/openai')) cleanUrl = `${cleanUrl}/openai`;
-      const modelsEndpoint = cleanUrl.endsWith('/models') ? cleanUrl : `${cleanUrl}/models`;
-      let res: Response | undefined;
-      for (const apiKey of keys.length ? keys : ['']) {
-        const headers: Record<string, string> = {};
-        if (apiKey) {
-          if (platform === 'anthropic' && !oauthMetadata) {
-            headers['x-api-key'] = apiKey;
-            headers['anthropic-version'] = '2023-06-01';
-          } else {
-            headers.Authorization = `Bearer ${apiKey}`;
+      let modelIds: string[] | undefined;
+      if (fetchModelsIpc) {
+        const res = await fetchModelsIpc({
+          baseUrl,
+          apiKey: rawApiKey,
+          platform,
+          isOAuth: Boolean(oauthMetadata),
+        });
+        if (!res.success || !Array.isArray(res.models)) {
+          throw new Error(res.error || 'Check URL and token');
+        }
+        modelIds = res.models;
+      } else {
+        // Fallback via local backend (/api/providers/fetch-models) when preload hasn't
+        // reloaded yet or when running in web mode — avoids renderer CSP/CORS blocks.
+        const keys = [...new Set(parseApiKeys(rawApiKey))];
+        let lastError: unknown;
+        for (const apiKey of keys.length ? keys : ['']) {
+          try {
+            // oxlint-disable-next-line eslint/no-await-in-loop
+            const res = await ipcBridge.mode.fetchModelList.invoke({
+              platform: platform || 'custom',
+              base_url: baseUrl.trim(),
+              api_key: apiKey,
+              try_fix: true,
+            });
+            modelIds = res.models
+              .map((m) => (typeof m === 'string' ? m : m.id || m.name || ''))
+              .filter(Boolean)
+              .toSorted((a, b) => {
+                const aAg = a.startsWith('antigravity/') || a.startsWith('claude');
+                const bAg = b.startsWith('antigravity/') || b.startsWith('claude');
+                if (aAg && !bAg) return -1;
+                if (!aAg && bAg) return 1;
+                return a.localeCompare(b);
+              });
+            lastError = undefined;
+            break;
+          } catch (err) {
+            lastError = err;
           }
         }
-        res = await fetch(modelsEndpoint, { headers });
-        if (![401, 402, 429].includes(res.status)) break;
-        await res.body?.cancel();
-      }
-      if (!res) return;
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.data)) {
-          const modelIds: string[] = data.data
-            .map((m: { id?: string; name?: string }) => m.id || m.name || '')
-            .filter(Boolean);
-          modelIds.sort((a, b) => {
-            const aAg = a.startsWith('antigravity/') || a.startsWith('claude');
-            const bAg = b.startsWith('antigravity/') || b.startsWith('claude');
-            if (aAg && !bAg) return -1;
-            if (!aAg && bAg) return 1;
-            return a.localeCompare(b);
-          });
-          setFetchedModels(modelIds);
-          const current = form.getFieldValue('models');
-          if (!current || (Array.isArray(current) && current.length === 0)) {
-            form.setFieldValue('models', modelIds.slice(0, 5));
-          }
-          Message.success(`Loaded ${modelIds.length} models successfully!`);
-          return;
+        if (lastError) {
+          throw lastError;
         }
       }
-      throw new Error(`Server returned HTTP ${res.status}`);
+      if (modelIds) {
+        setFetchedModels(modelIds);
+        const current = form.getFieldValue('models');
+        if (!current || (Array.isArray(current) && current.length === 0)) {
+          form.setFieldValue('models', modelIds.slice(0, 5));
+        }
+        Message.success(`Loaded ${modelIds.length} models successfully!`);
+        return;
+      }
+      throw new Error('Check URL and token');
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : String(err);
       Message.error(`Failed to fetch models: ${errorMsg || 'Check URL and token'}`);

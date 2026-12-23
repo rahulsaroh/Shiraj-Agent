@@ -70,11 +70,13 @@ describe('ConversationPlanBar', () => {
     setup({ plan: plan('turn-id-1'), isProcessing: true, activeTurnId: 'turn-id-1' });
     expect(screen.getByText('conversation.planBar.title')).toBeTruthy();
     expect(screen.getByText('conversation.planBar.progress:1/3')).toBeTruthy();
+    expect(screen.queryByText('conversation.planBar.incompleteTurn')).toBeNull();
   });
 
   it('keeps the latest persisted plan visible after the turn ends', () => {
     setup({ plan: plan('turn-id-1'), isProcessing: false, activeTurnId: null });
     expect(screen.getByTestId('conversation-plan-bar')).toBeTruthy();
+    expect(screen.getByText('conversation.planBar.incompleteTurn')).toBeTruthy();
   });
 
   it('renders nothing for a plan belonging to a previous turn', () => {
@@ -136,5 +138,22 @@ describe('ConversationPlanBar', () => {
 
     expect(screen.queryByText('read the readme')).toBeNull();
     expect(screen.getByText('conversation.planBar.progress:1/3')).toBeTruthy();
+  });
+
+  it('stays visible across turns with a collapse/expand button when position is top', () => {
+    latestPlan.mockReturnValue(plan('turn-id-OLD'));
+    runtimeView.mockReturnValue({
+      isProcessing: true,
+      activeTurnId: 'turn-id-NEW',
+      hydrated: true,
+    });
+    render(<ConversationPlanBar conversation_id='conv-1' position='top' />);
+
+    const bar = screen.getByTestId('conversation-plan-bar');
+    expect(bar.className).toContain('border-b');
+    expect(screen.getByText('conversation.planBar.collapse')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.queryByText('read the readme')).toBeNull();
+    expect(screen.getByText('conversation.planBar.expand')).toBeTruthy();
   });
 });

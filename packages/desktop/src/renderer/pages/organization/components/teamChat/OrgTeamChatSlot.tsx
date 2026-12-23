@@ -28,12 +28,13 @@ import type {
 
 export interface OrgTeamChatSlotProps {
   member: OrgAgentMember;
-  team: OrgTeamNode;
+  team?: OrgTeamNode;
   departmentName?: string;
   workspacePath?: string | null;
   conversation?: OrgConversation;
   isLeader: boolean;
   isHr: boolean;
+  isActive?: boolean;
   isFullscreen: boolean;
   isExecuting: boolean;
   isChangingModel?: boolean;
@@ -51,10 +52,11 @@ export interface OrgTeamChatSlotProps {
 export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
   member,
   team,
-  workspacePath = team.workspacePath,
+  workspacePath = team?.workspacePath,
   conversation,
   isLeader,
   isHr,
+  isActive = true,
   isFullscreen,
   isExecuting,
   isChangingModel = false,
@@ -454,7 +456,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
           onRemove={attachments.remove}
           isPasting={attachments.isPasting}
         />
-        <div className={styles.inputRow}>
+        <div className={classNames(styles.inputRow, 'chat-composer-shell')}>
           <div className={styles.inputWell}>
             <Input.TextArea
               {...attachments.paste}
@@ -470,7 +472,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
               className={styles.composerInput}
             />
           </div>
-          <div className={styles.composerToolbar}>
+          <div className={styles.composerToolbar} data-chat-composer-layout={isFullscreen ? 'single' : 'parallel'}>
             <OrgModelSelector
               currentModel={member.model}
               onSelectModel={onSelectModel}
@@ -488,9 +490,11 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                   isChangingModel
                 }
                 onClick={() => void handleSend()}
-                className={classNames(styles.composerCta, 'chat-send-action !px-10px shrink-0')}
+                className={classNames(styles.composerCta, 'chat-send-action shrink-0')}
                 aria-label={t('team.organization.send', { defaultValue: 'Send' })}
-              />
+              >
+                {t('team.organization.send', { defaultValue: 'Send' })}
+              </Button>
               <Button
                 type='text'
                 size='mini'
@@ -501,6 +505,8 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                 className='!rounded-8px !size-28px !p-0 flex items-center justify-center shrink-0 text-t-secondary hover:text-t-primary disabled:opacity-45'
               />
               <JarvisVoiceButton
+                active={isActive}
+                conversationId={conversation?.backendConversationId ?? conversation?.id}
                 latestAssistantMessage={(() => {
                   for (let i = messages.length - 1; i >= 0; i--) {
                     if (messages[i].role === 'assistant' && messages[i].content?.trim()) {

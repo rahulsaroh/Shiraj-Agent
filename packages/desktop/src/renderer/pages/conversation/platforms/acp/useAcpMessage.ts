@@ -10,7 +10,7 @@ import type { AvailableCommand, TMessage } from '@/common/chat/chatLib';
 import { mapAcpCommandsToSlashCommands } from '@/common/chat/slash/acpMapping';
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
-import { isContextOnlyUsage, sumAcpTurnUsages } from '@/common/chat/tokenUsage';
+import { extractTokenMetrics, isContextOnlyUsage, sumAcpTurnUsages } from '@/common/chat/tokenUsage';
 import type { TChatConversation, TokenUsageBreakdown, TokenUsageData } from '@/common/config/storage';
 import type { AcpConfigOptionDto, AcpModelInfo } from '@/common/types/platform/acpTypes';
 import { useMergeLiveMessage } from '@/renderer/pages/conversation/Messages/hooks';
@@ -63,6 +63,14 @@ const BREAKDOWN_KEYS = [
   'cached_write_tokens',
   'cached_tokens',
 ] as const;
+
+function normalizeAcpTurnUsage(usage: TokenUsageData): TokenUsageData {
+  if (isContextOnlyUsage(usage) || !usage.breakdown) return usage;
+  const metrics = extractTokenMetrics(usage);
+  const breakdownTotal = metrics.input + metrics.output + metrics.cache + metrics.thought;
+  if (breakdownTotal <= 0) return usage;
+  return { ...usage, total_tokens: breakdownTotal };
+}
 
 /**
  * Convert an ACP UsageUpdate payload (live acp_context_usage frame or
@@ -449,9 +457,13 @@ export const useAcpMessage = (
               receivedLiveUsageRef.current = true;
               const next = tokenUsageFromAcpUsage(finishUsage as Parameters<typeof tokenUsageFromAcpUsage>[0]);
               setTokenUsage(next);
+              const isContextOnly = isContextOnlyUsage(next);
+              const normalizedNext = normalizeAcpTurnUsage(next);
               if (message.msg_id) {
                 setTurnsTokenUsage((prev) => {
-                  const updatedTurns = { ...prev, [message.msg_id]: next };
+                  const prior = prev[message.msg_id];
+                  const turnUsage = isContextOnly && prior && !isContextOnlyUsage(prior) ? prior : normalizedNext;
+                  const updatedTurns = { ...prev, [message.msg_id]: turnUsage };
                   const nextCumulative = sumAcpTurnUsages(updatedTurns);
                   setCumulativeTokenUsage(nextCumulative);
                   void ipcBridge.conversation.update?.invoke({
@@ -467,43 +479,47 @@ export const useAcpMessage = (
                   });
 
                   // Record run and usage ledger entry with actual model & token breakdown
-                  const traceModelId = requestTraceRef.current?.model_id;
-                  const traceBackend = requestTraceRef.current?.backend;
-                  const confirmedModel = confirmedModelRef.current;
-                  void getConversationOrNull(conversation_id).then((conv) => {
-                    const convExtra = conv?.extra as
-                      | { current_model_id?: string; currentModelId?: string; backend?: string; agentName?: string }
-                      | undefined;
-                    const resolvedModel =
-                      confirmedModel ||
-                      traceModelId ||
-                      convExtra?.current_model_id ||
-                      convExtra?.currentModelId ||
-                      'default';
-                    recordTokenUsageTurn({
-                      conversationId: conversation_id,
-                      owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
-                      turnId: message.msg_id,
-                      provider: convExtra?.backend || traceBackend || 'acp',
-                      model: resolvedModel,
-                      usage: next,
-                      agentRole: convExtra?.agentName || 'assistant',
+                  if (!isContextOnly) {
+                    const traceModelId = requestTraceRef.current?.model_id;
+                    const traceBackend = requestTraceRef.current?.backend;
+                    const confirmedModel = confirmedModelRef.current;
+                    void getConversationOrNull(conversation_id).then((conv) => {
+                      const convExtra = conv?.extra as
+                        | { current_model_id?: string; currentModelId?: string; backend?: string; agentName?: string }
+                        | undefined;
+                      const resolvedModel =
+                        confirmedModel ||
+                        traceModelId ||
+                        convExtra?.current_model_id ||
+                        convExtra?.currentModelId ||
+                        'default';
+                      recordTokenUsageTurn({
+                        conversationId: conversation_id,
+                        owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+                        turnId: message.msg_id,
+                        provider: convExtra?.backend || traceBackend || 'acp',
+                        model: resolvedModel,
+                        usage: turnUsage,
+                        agentRole: convExtra?.agentName || 'assistant',
+                      });
                     });
-                  });
+                  }
 
                   return updatedTurns;
                 });
-                mergeLiveMessage({
-                  id: message.msg_id,
-                  msg_id: message.msg_id,
-                  type: 'text',
-                  position: 'left',
-                  conversation_id,
-                  content: {
-                    content: '',
-                    token_usage: next,
-                  },
-                });
+                if (!isContextOnly) {
+                  mergeLiveMessage({
+                    id: message.msg_id,
+                    msg_id: message.msg_id,
+                    type: 'text',
+                    position: 'left',
+                    conversation_id,
+                    content: {
+                      content: '',
+                      token_usage: normalizedNext,
+                    },
+                  });
+                }
               }
             }
 
@@ -646,10 +662,12 @@ export const useAcpMessage = (
               setContextLimit(usageData.size);
             }
 
+            const isContextOnly = isContextOnlyUsage(next);
+            const normalizedNext = normalizeAcpTurnUsage(next);
             if (message.msg_id) {
               setTurnsTokenUsage((prev) => {
                 const prior = prev[message.msg_id];
-                const turnUsage = isContextOnlyUsage(next) && prior && !isContextOnlyUsage(prior) ? prior : next;
+                const turnUsage = isContextOnly && prior && !isContextOnlyUsage(prior) ? prior : normalizedNext;
                 const updatedTurns = { ...prev, [message.msg_id]: turnUsage };
                 const nextCumulative = sumAcpTurnUsages(updatedTurns);
                 setCumulativeTokenUsage(nextCumulative);
@@ -686,7 +704,7 @@ export const useAcpMessage = (
                     turnId: message.msg_id,
                     provider: convExtra?.backend || traceBackend || 'acp',
                     model: resolvedModel,
-                    usage: next,
+                    usage: turnUsage,
                     agentRole: convExtra?.agentName || 'assistant',
                   });
                 });
@@ -694,17 +712,19 @@ export const useAcpMessage = (
                 return updatedTurns;
               });
 
-              mergeLiveMessage({
-                id: message.msg_id,
-                msg_id: message.msg_id,
-                type: 'text',
-                position: 'left',
-                conversation_id,
-                content: {
-                  content: '',
-                  token_usage: next,
-                },
-              });
+              if (!isContextOnly) {
+                mergeLiveMessage({
+                  id: message.msg_id,
+                  msg_id: message.msg_id,
+                  type: 'text',
+                  position: 'left',
+                  conversation_id,
+                  content: {
+                    content: '',
+                    token_usage: normalizedNext,
+                  },
+                });
+              }
             }
           }
           break;

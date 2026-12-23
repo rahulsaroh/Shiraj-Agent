@@ -36,6 +36,49 @@ describe('selectLatestPlan', () => {
     expect(selectLatestPlan([text(1), text(2)])).toBeUndefined();
   });
 
+  it('retains the last assistant checklist after a final text that contains no progress update', () => {
+    const checklist = {
+      ...text(2),
+      backend_turn_id: 'turn-id-1',
+      content: { content: 'Starting work.\n- [/] Correct usage\n- [ ] Adjust composer\n- [x] Read source' },
+    } as TMessage;
+    expect(selectLatestPlan([checklist, text(3)])?.content).toMatchObject({
+      turn_id: 'turn-id-1',
+      entries: [
+        { content: 'Correct usage', status: 'in_progress' },
+        { content: 'Adjust composer', status: 'pending' },
+        { content: 'Read source', status: 'completed' },
+      ],
+    });
+  });
+
+  it('ignores user checklists and fenced examples', () => {
+    expect(
+      selectLatestPlan([
+        { ...text(1), position: 'right', content: { content: '- [ ] User request' } } as TMessage,
+        { ...text(2), content: { content: '\n```md\n- [ ] Example\n```' } } as TMessage,
+      ])
+    ).toBeUndefined();
+  });
+
+  it('prefers the structured plan for the same turn and uses checklist updates for newer turns', () => {
+    const native = plan('native', 1, 'turn-a');
+    const checklist = { ...text(2), backend_turn_id: 'turn-a', content: { content: '- [/] Fix' } } as TMessage;
+    expect(selectLatestPlan([native, checklist])).toBe(native);
+    expect(selectLatestPlan([native, { ...checklist, backend_turn_id: 'turn-b' }])?.content.turn_id).toBe('turn-b');
+  });
+
+  it('scopes a live assistant checklist using its stream turn identity', () => {
+    const live = transformMessage({
+      type: 'text',
+      conversation_id: 'conv-1',
+      msg_id: 'msg-a',
+      turn_id: 'turn-a',
+      data: { content: '- [/] Inspect' },
+    } as never);
+    expect(live && selectLatestPlan([live])?.content.turn_id).toBe('turn-a');
+  });
+
   it('picks the newest plan by created_at, not by list order', () => {
     const list = [plan('turn-c', 300), text(400), plan('turn-a', 100)];
     expect(selectLatestPlan(list)?.msg_id).toBe('turn-c');

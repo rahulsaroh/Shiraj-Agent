@@ -1,3 +1,4 @@
+import { AppChatTitle, HeaderRow } from '@renderer/pages/team/components/UnifiedTeamHeader';
 import { AgentLogoIcon } from '@/renderer/components/agent/AgentBadge';
 import type { PresetAssistantInfo } from '@/renderer/hooks/agent/usePresetAssistantInfo';
 import FlexFullContainer from '@/renderer/components/layout/FlexFullContainer';
@@ -23,6 +24,8 @@ import {
 import { Layout as ArcoLayout } from '@arco-design/web-react';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import useSWR from 'swr';
+import { ipcBridge } from '@/common';
 import './chat-layout.css';
 
 // headerExtra allows injecting custom actions (e.g., model picker) into the header's right area
@@ -30,6 +33,7 @@ const ChatLayout: React.FC<{
   children: React.ReactNode;
   title?: React.ReactNode;
   titleExtra?: React.ReactNode;
+  projectId?: string;
   sider: React.ReactNode;
   siderTitle?: React.ReactNode;
   backend?: string;
@@ -70,6 +74,11 @@ const ChatLayout: React.FC<{
   const layout = useLayoutContext();
   const isDesktop = !layout?.isMobile;
   const isMobile = Boolean(layout?.isMobile);
+  const { data: project } = useSWR(
+    props.projectId && !props.tabsSlot && !isMobile ? `explorer-project/${props.projectId}` : null,
+    (key: string) => ipcBridge.project.get.invoke({ project_id: key.slice('explorer-project/'.length) })
+  );
+  const projectName = project?.project_id === props.projectId ? project?.name : undefined;
 
   // Preview panel state
   const { isOpen: isPreviewOpenRaw, isMaximized } = usePreviewContext();
@@ -197,38 +206,48 @@ const ChatLayout: React.FC<{
     return () => observer.disconnect();
   }, [layout?.isMobile]);
 
-  const desktopHeader = (
+  const titleContent = (
+    <>
+      <ChatTitleEditor
+        editingTitle={editingTitle}
+        titleDraft={titleDraft}
+        setTitleDraft={setTitleDraft}
+        setEditingTitle={setEditingTitle}
+        renameLoading={renameLoading}
+        canRenameTitle={canRenameTitle}
+        submitTitleRename={submitTitleRename}
+        titleAreaMaxWidth={titleAreaMaxWidth}
+        title={props.title}
+        conversation_id={conversation_id}
+        leading={
+          props.headerLeading ??
+          ((backend || presetAssistant) && (
+            <AgentLogoIcon
+              backend={backend}
+              agent_name={display_name}
+              agentLogo={presetAssistant?.logo}
+              agentLogoIsEmoji={presetAssistant?.isEmoji}
+              agentLogoIsFallback={presetAssistant?.isFallback}
+            />
+          ))
+        }
+      />
+      {props.titleExtra}
+    </>
+  );
+  const desktopHeader = props.tabsSlot ? (
+    <HeaderRow title={titleContent} moveTitleToAppBar>
+      {props.headerExtra}
+    </HeaderRow>
+  ) : (
     <ArcoLayout.Header
+      data-header-row
       className={classNames(
         'h-40px flex items-center justify-between px-16px gap-16px !bg-1 chat-layout-header chat-layout-header--glass overflow-hidden'
       )}
     >
       <FlexFullContainer className='h-full min-w-0 overflow-hidden' containerClassName='flex items-center gap-12px'>
-        <ChatTitleEditor
-          editingTitle={editingTitle}
-          titleDraft={titleDraft}
-          setTitleDraft={setTitleDraft}
-          setEditingTitle={setEditingTitle}
-          renameLoading={renameLoading}
-          canRenameTitle={canRenameTitle}
-          submitTitleRename={submitTitleRename}
-          titleAreaMaxWidth={titleAreaMaxWidth}
-          title={props.title}
-          conversation_id={conversation_id}
-          leading={
-            props.headerLeading ??
-            ((backend || presetAssistant) && (
-              <AgentLogoIcon
-                backend={backend}
-                agent_name={display_name}
-                agentLogo={presetAssistant?.logo}
-                agentLogoIsEmoji={presetAssistant?.isEmoji}
-                agentLogoIsFallback={presetAssistant?.isFallback}
-              />
-            ))
-          }
-        />
-        {props.titleExtra}
+        {titleContent}
       </FlexFullContainer>
       <div className='relative z-10 flex items-center gap-12px shrink-0'>{props.headerExtra}</div>
     </ArcoLayout.Header>
@@ -239,6 +258,13 @@ const ChatLayout: React.FC<{
       {layout?.isMobile
         ? mobileActionsSlot && props.headerExtra && createPortal(props.headerExtra, mobileActionsSlot)
         : desktopHeader}
+      {projectName && (
+        <AppChatTitle>
+          <span className='truncate text-sm font-semibold' title={projectName}>
+            {projectName}
+          </span>
+        </AppChatTitle>
+      )}
       {props.tabsSlot}
     </>
   );

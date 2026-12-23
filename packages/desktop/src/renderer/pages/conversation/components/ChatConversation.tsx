@@ -26,6 +26,7 @@ import { emitter } from '../../../utils/emitter';
 import AcpChat from '../platforms/acp/AcpChat';
 import ChatLayout from './ChatLayout';
 import ChatSlider from './ChatSlider.tsx';
+import { HeaderRow, HeaderTools } from '@renderer/pages/team/components/UnifiedTeamHeader';
 import { ChatHeaderActions } from './ChatHeaderActions';
 import AcpRuntimeRestartButton from '@/renderer/components/agent/AcpRuntimeRestartButton';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
@@ -141,7 +142,7 @@ type AionrsConversation = Extract<TChatConversation, { type: 'aionrs' }>;
 const AionrsConversationPanel: React.FC<{
   conversation: AionrsConversation;
   sliderTitle: React.ReactNode;
-  /** Body-only mode for side-by-side panes: skips `ChatLayout` + browser panel. */
+  /** Side-by-side chats share the pane title bar instead of mounting ChatLayout. */
   embedded?: boolean;
 }> = ({ conversation, sliderTitle, embedded }) => {
   const runtimeView = useConversationRuntimeView(conversation.id);
@@ -184,17 +185,18 @@ const AionrsConversationPanel: React.FC<{
 
   const chatLayoutProps = {
     title: conversation.name,
+    projectId: conversation.project_id,
     siderTitle: sliderTitle,
     sider: <ChatSlider conversation={conversation} />,
     headerExtra: (
-      <div className='flex items-center gap-8px'>
+      <HeaderTools expandAt={720}>
         <CronJobManager conversation_id={conversation.id} cron_job_id={cronJobId} />
         <ChatHeaderActions
           conversation={conversation}
           isBrowserOpen={isBrowserOpen}
           onToggleBrowser={() => setIsBrowserOpen((prev) => !prev)}
         />
-      </div>
+      </HeaderTools>
     ),
     workspaceEnabled,
     // For project conversations the preview panel is hoisted to the Layout-level
@@ -241,7 +243,7 @@ const AionrsConversationPanel: React.FC<{
           forkCapability={conversation.fork_capability}
         />
       </div>
-      {!embedded && (
+      {(!embedded || isBrowserOpen) && (
         <div
           className='relative flex flex-col h-full bg-[var(--color-bg-2)] border-l border-[var(--color-border-2)]'
           style={{
@@ -267,7 +269,13 @@ const AionrsConversationPanel: React.FC<{
     </div>
   );
 
-  if (embedded) return aionrsChatNode;
+  if (embedded)
+    return (
+      <>
+        <HeaderRow title={conversation.name}>{chatLayoutProps.headerExtra}</HeaderRow>
+        {aionrsChatNode}
+      </>
+    );
 
   return (
     <ChatLayout {...chatLayoutProps} conversation_id={conversation.id}>
@@ -412,12 +420,23 @@ const ChatConversation: React.FC<{
         };
 
   const headerExtraNode = (
-    <div className='flex items-center gap-8px'>
-      {conversation && (
-        <div className='shrink-0'>
-          <SessionCostBadge conversationId={conversation.id} onClick={() => void navigate('/settings/costs')} />
-        </div>
-      )}
+    <HeaderTools
+      expandAt={720}
+      primary={
+        <>
+          {conversation && (
+            <div className='shrink-0'>
+              <SessionCostBadge
+                compact
+                conversationId={conversation.id}
+                onClick={() => void navigate('/settings/costs')}
+              />
+            </div>
+          )}
+        </>
+      }
+    >
+      {' '}
       {conversation && (
         <div className='shrink-0'>
           <CronJobManager conversation_id={conversation.id} cron_job_id={cronJobId} />
@@ -436,16 +455,46 @@ const ChatConversation: React.FC<{
         isBrowserOpen={isBrowserOpen}
         onToggleBrowser={() => setIsBrowserOpen((prev) => !prev)}
       />
-    </div>
+    </HeaderTools>
   );
 
-  if (embedded) {
-    return <div className='flex h-full min-h-0 flex-1 flex-col'>{conversationNode}</div>;
-  }
-
+  const body = (
+    <div className='relative flex flex-row flex-1 h-full w-full overflow-hidden'>
+      <div className='relative flex flex-col flex-1 h-full min-w-0 overflow-hidden'>{conversationNode}</div>
+      <div
+        className='relative flex flex-col h-full bg-[var(--color-bg-2)] border-l border-[var(--color-border-2)]'
+        style={{
+          display: isBrowserOpen ? 'flex' : 'none',
+          width: `${browserWidthPx}px`,
+          minWidth: '320px',
+          maxWidth: '85%',
+        }}
+      >
+        {createBrowserDragHandle({
+          className: 'absolute top-0 bottom-0 z-30 cursor-col-resize',
+          style: { width: '8px', left: '-4px' },
+          linePlacement: 'start',
+          reverse: true,
+        })}
+        <BrowserPanel
+          initialUrl='https://www.google.com'
+          visible={isBrowserOpen}
+          onClose={() => setIsBrowserOpen(false)}
+        />
+      </div>
+    </div>
+  );
+  if (embedded)
+    return (
+      <>
+        <HeaderRow title={conversation?.name}>{headerExtraNode}</HeaderRow>
+        {body}
+      </>
+    );
   return (
     <ChatLayout
       title={conversation?.name}
+      projectId={conversation?.project_id}
       {...chatLayoutProps}
       headerExtra={headerExtraNode}
       siderTitle={sliderTitle}
@@ -459,30 +508,7 @@ const ChatConversation: React.FC<{
       }
       conversation_id={conversation?.id}
     >
-      <div className='relative flex flex-row flex-1 h-full w-full overflow-hidden'>
-        <div className='relative flex flex-col flex-1 h-full min-w-0 overflow-hidden'>{conversationNode}</div>
-        <div
-          className='relative flex flex-col h-full bg-[var(--color-bg-2)] border-l border-[var(--color-border-2)]'
-          style={{
-            display: isBrowserOpen ? 'flex' : 'none',
-            width: `${browserWidthPx}px`,
-            minWidth: '320px',
-            maxWidth: '85%',
-          }}
-        >
-          {createBrowserDragHandle({
-            className: 'absolute top-0 bottom-0 z-30 cursor-col-resize',
-            style: { width: '8px', left: '-4px' },
-            linePlacement: 'start',
-            reverse: true,
-          })}
-          <BrowserPanel
-            initialUrl='https://www.google.com'
-            visible={isBrowserOpen}
-            onClose={() => setIsBrowserOpen(false)}
-          />
-        </div>
-      </div>
+      {body}{' '}
     </ChatLayout>
   );
 };

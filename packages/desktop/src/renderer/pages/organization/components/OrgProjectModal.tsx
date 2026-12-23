@@ -1,3 +1,4 @@
+import { ProviderModelSelect } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderModelSelect';
 /**
  * @license
  * Copyright 2025 AionUi (aionui.com)
@@ -37,6 +38,11 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [leadAssistantId, setLeadAssistantId] = useState('');
   const [modelId, setModelId] = useState('');
+  const [modelProviderId, setModelProviderId] = useState<string>();
+  const selectModel = (id: string, providerId?: string) => {
+    setModelId(id ?? '');
+    setModelProviderId(providerId);
+  };
   const [folderPaths, setFolderPaths] = useState<string[]>([]);
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<NonNullable<OrgProject['status']>>('active');
@@ -72,7 +78,7 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
             ).map((member) => member.id)
       );
       setLeadAssistantId(project.leadAssistantId ?? '');
-      setModelId(project.model?.modelId ?? '');
+      selectModel(project.model?.modelId ?? '', project.model?.providerId);
       setFolderPaths(
         project.workspacePaths?.length
           ? project.workspacePaths
@@ -89,7 +95,7 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
     setDepartmentId(fallbackDept);
     setMemberIds([]);
     setLeadAssistantId('');
-    setModelId('');
+    selectModel('');
     setFolderPaths(['']);
     setDescription('');
     setStatus('active');
@@ -112,7 +118,7 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
       list.unshift({
         label: `${t('common.customModel', { defaultValue: 'Custom Model' })}: ${modelId}`,
         value: modelId,
-        group: 'Custom',
+        group: t('common.customModel'),
       });
     }
     return list;
@@ -141,7 +147,9 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
     const backendTeamId = project?.backendTeamId;
 
     try {
-      const matchedOpt = modelOptions.find((o) => o.value === modelId.trim());
+      const matchedOpt = modelOptions.find(
+        (o) => o.value === modelId.trim() && (!modelProviderId || o.providerId === modelProviderId)
+      );
       const selectedModelConfig: OrgAgentModelConfig | undefined = modelId.trim()
         ? {
             modelId: modelId.trim(),
@@ -307,20 +315,15 @@ export const OrgProjectModal: React.FC<OrgProjectModalProps> = ({ visible, proje
         </div>
         <div className='flex flex-col gap-4px'>
           <span className='text-xs text-t-secondary'>{t('common.model', { defaultValue: 'Model' })}</span>
-          <Select
+          <ProviderModelSelect
             value={modelId}
-            onChange={setModelId}
+            onChange={selectModel}
             allowCreate
-            showSearch
             allowClear
             placeholder={t('conversation.selectModel', { defaultValue: 'Select or enter custom model...' })}
-          >
-            {modelOptions.map((opt) => (
-              <Select.Option key={`${opt.providerId ?? 'model'}-${opt.value}`} value={opt.value}>
-                {opt.label}
-              </Select.Option>
-            ))}
-          </Select>
+            models={modelOptions}
+            providerId={modelProviderId}
+          />
         </div>
         <div className='flex flex-col gap-4px'>
           <div className='flex items-center justify-between'>

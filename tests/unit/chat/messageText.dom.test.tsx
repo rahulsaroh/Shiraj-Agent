@@ -858,7 +858,7 @@ describe('MessageText token usage', () => {
 
     const tokenUsageEl = screen.getByTestId('message-token-usage');
     expect(tokenUsageEl).toBeInTheDocument();
-    expect(tokenUsageEl.textContent).toContain('Total: 14.1K');
+    expect(tokenUsageEl.textContent).toContain('Total: 14,118');
   });
 
   it('renders MessageTokenUsage using turnsTokenUsage from ConversationContext', () => {
@@ -893,7 +893,7 @@ describe('MessageText token usage', () => {
 
     const tokenUsageEl = screen.getByTestId('message-token-usage');
     expect(tokenUsageEl).toBeInTheDocument();
-    expect(tokenUsageEl.textContent).toContain('Total: 8.5K');
+    expect(tokenUsageEl.textContent).toContain('Total: 8,500');
   });
 
   it('does not render MessageTokenUsage on user messages', () => {
@@ -919,5 +919,110 @@ describe('MessageText token usage', () => {
     );
 
     expect(screen.queryByTestId('message-token-usage')).toBeNull();
+  });
+
+  it('does not render MessageTokenUsage when provider usage is missing', () => {
+    const message: IMessageText = {
+      id: 'msg-ast-missing',
+      msg_id: 'msg-ast-missing',
+      conversation_id: 'conv-1',
+      type: 'text',
+      position: 'left',
+      createdAt: Date.now(),
+      content: {
+        content: 'Assistant reply without reported usage',
+      },
+    };
+
+    render(
+      <ConversationProvider value={{ conversation_id: 'conv-1', type: 'acp' }}>
+        <MessageText message={message} showCopyRow={true} />
+      </ConversationProvider>
+    );
+
+    expect(screen.queryByTestId('message-token-usage')).toBeNull();
+  });
+
+  it('does not render estimated or context-only token usage on assistant messages', () => {
+    const estimatedMessage: IMessageText = {
+      id: 'msg-ast-est',
+      msg_id: 'msg-ast-est',
+      conversation_id: 'conv-1',
+      type: 'text',
+      position: 'left',
+      createdAt: Date.now(),
+      content: {
+        content: 'Legacy estimated reply',
+        token_usage: {
+          total_tokens: 450,
+          estimated: true,
+          breakdown: { input_tokens: 420, output_tokens: 30 },
+        },
+      },
+    };
+    const contextOnlyMessage: IMessageText = {
+      id: 'msg-ast-ctx',
+      msg_id: 'msg-ast-ctx',
+      conversation_id: 'conv-1',
+      type: 'text',
+      position: 'left',
+      createdAt: Date.now(),
+      content: {
+        content: 'Context-only snapshot reply',
+        token_usage: {
+          total_tokens: 32_000,
+          context_tokens: 32_000,
+        },
+      },
+    };
+
+    render(
+      <ConversationProvider value={{ conversation_id: 'conv-1', type: 'acp' }}>
+        <MessageText message={estimatedMessage} showCopyRow={true} />
+        <MessageText message={contextOnlyMessage} showCopyRow={true} />
+      </ConversationProvider>
+    );
+
+    expect(screen.queryByTestId('message-token-usage')).toBeNull();
+  });
+
+  it('prefers exact turnsTokenUsage over persisted estimated or context-only message token_usage', () => {
+    const message: IMessageText = {
+      id: 'msg-ast-unmasked',
+      msg_id: 'msg-ast-unmasked',
+      conversation_id: 'conv-1',
+      type: 'text',
+      position: 'left',
+      createdAt: Date.now(),
+      content: {
+        content: 'Assistant reply upgraded to exact usage',
+        token_usage: {
+          total_tokens: 450,
+          estimated: true,
+          breakdown: { input_tokens: 420, output_tokens: 30 },
+        },
+      },
+    };
+
+    render(
+      <ConversationProvider
+        value={{
+          conversation_id: 'conv-1',
+          type: 'acp',
+          turnsTokenUsage: {
+            'msg-ast-unmasked': {
+              total_tokens: 2_300,
+              breakdown: { input_tokens: 2_000, output_tokens: 300 },
+            },
+          },
+        }}
+      >
+        <MessageText message={message} showCopyRow={true} />
+      </ConversationProvider>
+    );
+
+    const tokenUsageEl = screen.getByTestId('message-token-usage');
+    expect(tokenUsageEl).toBeInTheDocument();
+    expect(tokenUsageEl.textContent).toContain('Total: 2,300');
   });
 });

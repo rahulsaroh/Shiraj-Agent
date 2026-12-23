@@ -21,6 +21,8 @@ import { createAsyncEventQueue } from '@/common/utils';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
 import { org } from '@/common/adapter/ipcBridge';
 import {
+  DuplicateResultDetector,
+  fingerprintArgs,
   getTokenOptimizationSettings,
   microcompactHistoryToolSummaries,
   recordOptimizationEvent,
@@ -351,6 +353,59 @@ export function buildHistoryFallback(
         optimizedChars: compactedTools.optimizedChars,
         estimatedTokensSaved: compactedTools.estimatedTokensSaved,
         detail: `Cleared ${compactedTools.clearedCount} outdated tool result(s)`,
+      });
+    }
+  }
+
+  if (optSettings.enabled && optSettings.duplicateDetectionEnabled) {
+    const detector = new DuplicateResultDetector();
+    const sessionKey = conversationId || `org-history:${agentName}`;
+    const dedupMap = new Map<string, string>(toolSummaryMap ?? []);
+    let dedupCount = 0;
+    let dedupOriginalChars = 0;
+    let dedupOptimizedChars = 0;
+    let dedupTokensSaved = 0;
+
+    for (const msg of filtered) {
+      const normalized = normalizeToolMessages(msg.toolMessages ?? []);
+      if (normalized.length === 0) continue;
+      const lines: string[] = [];
+      let msgChanged = false;
+      for (const tm of normalized) {
+        const rawOutput = tm.output ?? '';
+        if (!rawOutput.trim()) continue;
+        const checked = detector.checkAndRecord({
+          sessionKey,
+          toolName: tm.name || 'tool',
+          argsFingerprint: fingerprintArgs(tm.input ?? tm.name ?? ''),
+          output: rawOutput,
+          isError: tm.status === 'error',
+          protectErrors: optSettings.protectRecentErrors,
+        });
+        if (checked.deduplicated && checked.estimatedTokensSaved > 0) {
+          msgChanged = true;
+          dedupCount += 1;
+          dedupOriginalChars += checked.originalChars;
+          dedupOptimizedChars += checked.optimizedChars;
+          dedupTokensSaved += checked.estimatedTokensSaved;
+        }
+        lines.push(`[Tool ${tm.name || 'tool'}]: ${checked.output}`);
+      }
+      if (msgChanged) {
+        dedupMap.set(msg.id, lines.join('\n'));
+      }
+    }
+
+    if (dedupCount > 0 && dedupTokensSaved > 0) {
+      toolSummaryMap = dedupMap;
+      recordOptimizationEvent({
+        scope: 'organization',
+        strategy: 'duplicate_result',
+        conversationId,
+        originalChars: dedupOriginalChars,
+        optimizedChars: dedupOptimizedChars,
+        estimatedTokensSaved: dedupTokensSaved,
+        detail: `Deduplicated ${dedupCount} repeated tool result(s)`,
       });
     }
   }

@@ -78,7 +78,7 @@ vi.mock('@/common', () => ({
       }),
       decideDirectivePermission: decideDirectivePermissionMock,
     },
-    conversation: { stop: { invoke: vi.fn() } },
+    conversation: { stop: { invoke: vi.fn() }, responseStream: { on: vi.fn(() => () => {}) } },
     systemSettings: { languageChanged: { on: vi.fn(() => () => {}) } },
   },
 }));

@@ -29,11 +29,12 @@ import BrowserPanel from '@/renderer/pages/conversation/components/BrowserPanel'
 import { ResizableChatPane, useResizableSplit } from '@/renderer/hooks/ui/useResizableSplit';
 import { Browser } from '@icon-park/react';
 import { useTeamPendingPermissions } from './hooks/useTeamPendingPermissions';
-import AcpModelSelector, { type AcpWarmupStatus } from '@/renderer/components/agent/AcpModelSelector';
+import { type AcpWarmupStatus } from '@/renderer/components/agent/AcpModelSelector';
 import AcpRuntimeRestartButton, { useAcpRuntimeRestart } from '@/renderer/components/agent/AcpRuntimeRestartButton';
 import { CronJobManager } from '@/renderer/pages/cron';
 import { resolveCronJobId } from '@/renderer/pages/cron/cronUtils';
 import { OrgEmptyState } from '@/renderer/components/org-states';
+import { HeaderTools } from './components/UnifiedTeamHeader';
 import TeamTabs, { TeamActiveMembers } from './components/TeamTabs';
 import orgChatStyles from '@/renderer/pages/organization/components/teamChat/TeamChat.module.css';
 import TeamChatView from './components/TeamChatView';
@@ -63,6 +64,7 @@ import { getSnapshotConversationProjectId } from '@/renderer/pages/conversation/
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import {
   getOrganizationBackendTeamIds,
+  getOrgStoreSnapshot,
   moveOrganizationTeamToWorkplace,
   useOrgStore,
 } from '@/renderer/pages/organization/store/useOrgStore';
@@ -70,8 +72,12 @@ import { getDescendantTeamIds } from './utils/teamStorage';
 import { TeamPageConfigModal } from '@/renderer/components/TeamConfigModal';
 import { TeamLeaderControl } from './components/TeamLeaderControl';
 import {
+  clearTeamCliSwitch,
   cloneTeamWithNewLeader,
+  failTeamCliSwitch,
+  getTeamCliSwitchState,
   isQuotaExhaustedError,
+  startTeamCliSwitch,
   useTeamBackupLeader,
   type TeamLeaderProfile,
 } from './hooks/useTeamBackupLeader';
@@ -355,9 +361,6 @@ const TeamAgentControls: React.FC<{
 }) => {
   const { t } = useTranslation();
 
-  const isMobile = useLayoutContext()?.isMobile;
-  const permission = useTeamPermission();
-  const memberStatus = warmupStatus ?? (!warmupDisabled && fallbackAvailability === 'ready' ? 'ready' : 'dormant');
   const { data: fetchedConversation, mutate: mutateConversation } = useSWR(
     !propConversation && assistant.conversation_id ? ['team-conversation', assistant.conversation_id] : null,
     () => getConversationOrNull(assistant.conversation_id)
@@ -404,23 +407,6 @@ const TeamAgentControls: React.FC<{
             disabledReason={
               restartDisabled ? t(contextResetAvailabilityMessageKey(runtimeActionAvailability)) : undefined
             }
-          />
-        </div>
-      )}
-      {!isMobile && assistant.conversation_id && !isAionrs && isAcpLike && !isLeader && (
-        <div className='min-w-0 max-w-160px truncate'>
-          <AcpModelSelector
-            conversation_id={assistant.conversation_id}
-            backend={assistant.assistant_backend}
-            initialModelId={assistant.model === 'default' ? undefined : assistant.model}
-            configOptionsPort={permission?.configOptionsPort}
-            prepareSetRuntime={permission?.warmupSession}
-            warmup={{
-              status: memberStatus,
-              trigger: warmupDisabled
-                ? undefined
-                : () => ipcBridge.team.attachAgent.invoke({ team_id, slot_id: assistant.slot_id }),
-            }}
           />
         </div>
       )}
@@ -473,6 +459,7 @@ const AssistantChatSlot: React.FC<{
   warmupDisabled?: boolean;
   /** 是否展示独立列头（单聊视图与单成员时隐藏，由顶部 Row 2 统一呈现） */
   showHeader?: boolean;
+  leaderControl?: React.ReactNode;
   onPromptSent?: (payload: { input: string; files?: ChatFileRef[]; slot_id?: string }) => void;
 }> = React.memo(
   ({
@@ -490,6 +477,7 @@ const AssistantChatSlot: React.FC<{
     fallbackAvailability,
     warmupDisabled,
     showHeader = true,
+    leaderControl,
     onPromptSent,
   }) => {
     const { data: conversation, mutate: mutateConversation } = useSWR(
@@ -545,7 +533,21 @@ const AssistantChatSlot: React.FC<{
             <TeamChatView
               conversation={conversation as TChatConversation}
               organizationTeam={organizationTeam}
-              assignedModel={organizationTeam ? assistant.model : undefined}
+              assignedModel={assistant.model}
+              modelWarmup={
+                !isLeader
+                  ? {
+                      status:
+                        warmupStatus ?? (!warmupDisabled && fallbackAvailability === 'ready' ? 'ready' : 'dormant'),
+                      trigger: warmupDisabled
+                        ? undefined
+                        : async () => {
+                            await ipcBridge.team.attachAgent.invoke({ team_id, slot_id: assistant.slot_id });
+                          },
+                    }
+                  : undefined
+              }
+              leaderControl={leaderControl}
               team_id={team_id}
               slot_id={assistant.slot_id}
               assistant_name={assistant.assistant_name}
@@ -581,7 +583,9 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   onRetryWarmup,
 }) => {
   const { t } = useTranslation();
-  const organizationPreviewHosted = useLayoutContext()?.organizationPreviewHosted;
+  const layoutContext = useLayoutContext();
+  const organizationPreviewHosted = layoutContext?.organizationPreviewHosted;
+  const isMobile = layoutContext?.isMobile ?? false;
   const navigate = useNavigate();
   const { mutate: globalMutate } = useSWRConfig();
   const { teams: allTeams, mutate: mutateTeams } = useTeamList();
@@ -590,7 +594,6 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     hierarchy: orgHierarchy,
     projects: orgStoreProjects,
     selectedProjectId,
-    conversations: orgStoreConversations,
     addOrgConversation,
     setSelectedConversationId: setOrgSelectedConversationId,
   } = useOrgStore();
@@ -639,36 +642,58 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   const [showRightArrow, setShowRightArrow] = useState(false);
   const { backupLeader, setBackupLeader } = useTeamBackupLeader(team.id);
   const failoverInProgressRef = useRef(false);
+  const activeTeamIdRef = useRef(team.id);
+  useEffect(() => {
+    activeTeamIdRef.current = team.id;
+  }, [team.id]);
 
   const handleSwitchLeader = useCallback(
     async (nextLeader: TeamLeaderProfile, options?: { failoverFromError?: string }) => {
+      const sourceTeamId = team.id;
+      if (getTeamCliSwitchState(sourceTeamId)?.status === 'switching') return;
       const nextBackup = options?.failoverFromError ? null : backupLeader;
-      const newTeamId = await cloneTeamWithNewLeader(team, nextLeader, nextBackup);
-      const sourceOrgChat = orgStoreConversations.find((chat) => chat.backendTeamId === team.id);
-      if (sourceOrgChat) {
-        const nextChatId = `project-team-chat-${newTeamId}`;
-        addOrgConversation({
-          ...sourceOrgChat,
-          id: nextChatId,
-          title: sourceOrgChat.title || team.name,
-          backendTeamId: newTeamId,
-          timestamp: Date.now(),
-          messages: [],
-        });
-        setOrgSelectedConversationId(nextChatId);
-      } else {
-        void navigate(`/team/${encodeURIComponent(newTeamId)}`);
-      }
-      if (options?.failoverFromError) {
-        await ipcBridge.team.sendMessage
-          .invoke({
-            team_id: newTeamId,
-            input: `[Leader Failover] The previous team leader hit a quota/rate limit (${options.failoverFromError}). You are now the active team leader (${nextLeader.label}). Review the current team state and continue the work without losing context.`,
-          })
-          .catch(() => {});
+      startTeamCliSwitch({
+        teamId: sourceTeamId,
+        target: 'leader',
+        targetLabel: nextLeader.label,
+      });
+      try {
+        const newTeamId = await cloneTeamWithNewLeader(team, nextLeader, nextBackup);
+        clearTeamCliSwitch(sourceTeamId);
+        const orgState = getOrgStoreSnapshot();
+        const sourceOrgChat = orgState.conversations.find((chat) => chat.backendTeamId === sourceTeamId);
+        if (sourceOrgChat) {
+          const nextChatId = `project-team-chat-${newTeamId}`;
+          addOrgConversation({
+            ...sourceOrgChat,
+            id: nextChatId,
+            title: sourceOrgChat.title || team.name,
+            backendTeamId: newTeamId,
+            timestamp: Date.now(),
+            messages: [],
+          });
+          if (orgState.selectedConversationId === sourceOrgChat.id && activeTeamIdRef.current === sourceTeamId) {
+            setOrgSelectedConversationId(nextChatId);
+          }
+        } else if (activeTeamIdRef.current === sourceTeamId) {
+          void navigate(`/team/${encodeURIComponent(newTeamId)}`);
+        }
+        Message.success(`Switched team leader for ${team.name} to ${nextLeader.label}.`);
+        if (options?.failoverFromError) {
+          await ipcBridge.team.sendMessage
+            .invoke({
+              team_id: newTeamId,
+              input: `[Leader Failover] The previous team leader hit a quota/rate limit (${options.failoverFromError}). You are now the active team leader (${nextLeader.label}). Review the current team state and continue the work without losing context.`,
+            })
+            .catch(() => {});
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        failTeamCliSwitch({ teamId: sourceTeamId, error: message });
+        Message.error(`Failed to switch team leader: ${message}`);
       }
     },
-    [addOrgConversation, backupLeader, navigate, orgStoreConversations, setOrgSelectedConversationId, team]
+    [addOrgConversation, backupLeader, navigate, setOrgSelectedConversationId, team]
   );
 
   // 视图模式（并行/单聊），按团队记忆。单聊 = 全屏当前选中成员。
@@ -999,6 +1024,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     () => (
       <TeamTabs
         onTabClick={handleTabClick}
+        slotWorkBySlot={teamRun.state.slotWorkBySlot}
         pendingCounts={slotPendingCounts}
         warmingUp={isWarmingUp}
         organizationTeam={!isWorkplaceTeam}
@@ -1006,21 +1032,15 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
         rightSlot={rightControls}
       />
     ),
-    [handleTabClick, slotPendingCounts, isWarmingUp, isWorkplaceTeam, warmupFailedSlotIds, rightControls]
-  );
-
-  const activeMembersSlot = useMemo(
-    () => (
-      <TeamActiveMembers
-        assistants={assistants}
-        statusMap={statusMap}
-        activeSlotId={activeSlotId}
-        colorOf={colorOf}
-        onSelectMember={handleTabClick}
-        slotWorkBySlot={teamRun.state.slotWorkBySlot}
-      />
-    ),
-    [assistants, statusMap, activeSlotId, colorOf, handleTabClick, teamRun.state.slotWorkBySlot]
+    [
+      teamRun.state.slotWorkBySlot,
+      handleTabClick,
+      slotPendingCounts,
+      isWarmingUp,
+      isWorkplaceTeam,
+      warmupFailedSlotIds,
+      rightControls,
+    ]
   );
 
   return (
@@ -1035,7 +1055,6 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
         {messageContext}
         <ChatLayout
           title={team.name}
-          titleExtra={activeMembersSlot}
           siderTitle={siderTitle}
           sider={sider}
           workspaceEnabled={workspaceEnabled}
@@ -1048,135 +1067,142 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
           workspacePreferenceKey={team.id}
           onRenameTitle={onRenameTeam}
           headerExtra={
-            <div className='flex items-center gap-10px'>
-              {/* Team Session Spend Badge — sums all team members in the current chat/task */}
-              {!isWorkplaceTeam && (
-                <SessionCostBadge conversationIds={allConversationIds} onClick={() => navigate('/settings/costs')} />
+            <>
+              {!isMobile && (
+                <div className='flex items-center min-w-0 flex-1 overflow-hidden'>
+                  <TeamActiveMembers
+                    team_id={team.id}
+                    assistants={assistants}
+                    statusMap={statusMap}
+                    activeSlotId={activeSlotId}
+                    colorOf={colorOf}
+                    onSelectMember={handleTabClick}
+                    slotWorkBySlot={teamRun.state.slotWorkBySlot}
+                    className='py-0 px-0'
+                  />
+                </div>
               )}
-
-              {/* Raise budget and resume button when watchdog hard-paused */}
-              {!isWorkplaceTeam && watchdog.budgetState.isBudgetPaused && (
-                <Button
-                  size='small'
-                  type='primary'
-                  status='warning'
-                  onClick={() => void watchdog.raiseBudgetAndResumeRun()}
-                  data-testid='raise-budget-resume-btn'
-                >
-                  {t('team.budget.raiseAndResume', { defaultValue: 'Raise budget and resume' })}
-                </Button>
-              )}
-
-              {assistants.length > 1 ? <TeamViewToggle value={viewMode} onChange={setViewMode} /> : undefined}
-              {!isWorkplaceTeam && (
-                <TeamWatchdogToggle
-                  intervalMs={watchdog.intervalMs}
-                  onChangeInterval={watchdog.setIntervalMs}
-                  onCheckAndRetryNow={watchdog.checkAndRetryNow}
-                  isMonitoring={watchdog.isMonitoring}
-                  isRecovering={watchdog.isRecovering}
-                />
-              )}
-              {assistants.length > 0 && (
-                <Tooltip
-                  content={t('team.configModal.openButtonTooltip', {
-                    defaultValue: 'Configure models & permissions for all teammates',
-                  })}
-                  position='bottom'
-                >
+              <HeaderTools
+                primary={
+                  <>
+                    {' '}
+                    {/* Team Session Spend Badge — sums all team members in the current chat/task */}
+                    {!isWorkplaceTeam && (
+                      <SessionCostBadge
+                        compact
+                        conversationIds={allConversationIds}
+                        onClick={() => navigate('/settings/costs')}
+                      />
+                    )}
+                    {assistants.length > 1 ? <TeamViewToggle value={viewMode} onChange={setViewMode} /> : undefined}
+                  </>
+                }
+              >
+                {/* Raise budget and resume button when watchdog hard-paused */}
+                {!isWorkplaceTeam && watchdog.budgetState.isBudgetPaused && (
                   <Button
                     size='small'
-                    type='secondary'
-                    icon={<SettingConfig theme='outline' size='14' />}
-                    aria-label={t('team.configModal.openButtonTooltip', {
+                    type='primary'
+                    status='warning'
+                    onClick={() => void watchdog.raiseBudgetAndResumeRun()}
+                    data-testid='raise-budget-resume-btn'
+                  >
+                    {t('team.budget.raiseAndResume', { defaultValue: 'Raise budget and resume' })}
+                  </Button>
+                )}
+
+                {!isWorkplaceTeam && (
+                  <TeamWatchdogToggle
+                    intervalMs={watchdog.intervalMs}
+                    onChangeInterval={watchdog.setIntervalMs}
+                    onCheckAndRetryNow={watchdog.checkAndRetryNow}
+                    isMonitoring={watchdog.isMonitoring}
+                    isRecovering={watchdog.isRecovering}
+                  />
+                )}
+                {assistants.length > 0 && (
+                  <Tooltip
+                    content={t('team.configModal.openButtonTooltip', {
                       defaultValue: 'Configure models & permissions for all teammates',
                     })}
-                    onClick={() => setIsTeamConfigVisible(true)}
-                    data-testid='team-header-config-modal-btn'
-                  />
-                </Tooltip>
-              )}
-              <TeamLeaderControl
-                team={team}
-                backupLeader={backupLeader}
-                onSetBackupLeader={setBackupLeader}
-                onSwitchLeader={(nextLeader) => handleSwitchLeader(nextLeader)}
-              />
-              {headerExtra}
-              <Tooltip content={t('conversation.browser.title', 'Browser')} position='bottom'>
-                <Button
-                  size='small'
-                  type={isBrowserOpen ? 'primary' : 'secondary'}
-                  icon={<Browser theme='outline' size='14' />}
-                  onClick={() => setIsBrowserOpen((prev) => !prev)}
-                />
-              </Tooltip>
-              {isWorkplaceTeam && (
-                <Tooltip
-                  content={t('team.sider.moveToOrg', { defaultValue: 'Move to Organization' })}
-                  position='bottom'
-                >
-                  <Button
-                    size='small'
-                    type='secondary'
-                    icon={<NetworkTree theme='outline' size='14' />}
-                    aria-label={t('team.sider.moveToOrg', { defaultValue: 'Move to Organization' })}
-                    onClick={() => setIsMoveToOrgVisible(true)}
-                    data-testid='team-header-move-to-org-btn'
-                  />
-                </Tooltip>
-              )}
-              {!isWorkplaceTeam && (
-                <Tooltip content={t('team.moveToWorkplace')} position='bottom'>
-                  <Button
-                    size='small'
-                    type='secondary'
-                    icon={<Workbench theme='outline' size='14' />}
-                    aria-label={t('team.moveToWorkplace')}
-                    onClick={() =>
-                      Modal.confirm({
-                        title: t('team.moveToWorkplace'),
-                        content: t('team.moveToWorkplacePrompt'),
-                        onOk: async () => {
-                          try {
-                            await moveOrganizationTeamToWorkplace(team.id, selectedProjectId ?? undefined);
-                            await Promise.all([mutateTeams(), globalMutate('team/' + team.id)]);
-                            navigate('/team/' + team.id);
-                          } catch (error) {
-                            console.error('[TeamPage] Workplace transfer failed:', error);
-                            Message.error(t('team.moveToWorkplaceFailed'));
-                            throw error;
-                          }
-                        },
-                      })
-                    }
-                  />
-                </Tooltip>
-              )}
-              {onNewChat ? (
-                <Button type='text' size='small' icon={<Plus />} onClick={onNewChat}>
-                  {t('team.organization.newChat')}
-                </Button>
-              ) : isWorkplaceTeam ? (
-                <TeamNewTaskButton
+                    position='bottom'
+                  >
+                    <Button
+                      size='small'
+                      type='secondary'
+                      icon={<SettingConfig theme='outline' size='14' />}
+                      aria-label={t('team.configModal.openButtonTooltip', {
+                        defaultValue: 'Configure models & permissions for all teammates',
+                      })}
+                      onClick={() => setIsTeamConfigVisible(true)}
+                      data-testid='team-header-config-modal-btn'
+                    />
+                  </Tooltip>
+                )}
+                <TeamLeaderControl
                   team={team}
-                  isWorkplaceTeam={isWorkplaceTeam}
-                  teamRunView={teamRun.state}
-                  onTaskReset={(result) => {
-                    if (result?.recreatedTeam) {
-                      void globalMutate(`team/${result.recreatedTeam.id}`, result.recreatedTeam, {
-                        revalidate: false,
-                      });
-                      void mutateTeams();
-                      navigate(`/team/${result.recreatedTeam.id}`, { replace: true });
-                      return;
-                    }
-                    setTaskEpoch((prev) => prev + 1);
-                    void mutateDispatchConversation();
-                  }}
+                  backupLeader={backupLeader}
+                  onSetBackupLeader={setBackupLeader}
+                  onSwitchLeader={(nextLeader) => handleSwitchLeader(nextLeader)}
                 />
-              ) : null}
-            </div>
+                {headerExtra}
+                <Tooltip content={t('conversation.browser.title', 'Browser')} position='bottom'>
+                  <Button
+                    size='small'
+                    type={isBrowserOpen ? 'primary' : 'secondary'}
+                    icon={<Browser theme='outline' size='14' />}
+                    onClick={() => setIsBrowserOpen((prev) => !prev)}
+                  />
+                </Tooltip>
+                {isWorkplaceTeam && (
+                  <Tooltip
+                    content={t('team.sider.moveToOrg', { defaultValue: 'Move to Organization' })}
+                    position='bottom'
+                  >
+                    <Button
+                      size='small'
+                      type='secondary'
+                      icon={<NetworkTree theme='outline' size='14' />}
+                      aria-label={t('team.sider.moveToOrg', { defaultValue: 'Move to Organization' })}
+                      onClick={() => setIsMoveToOrgVisible(true)}
+                      data-testid='team-header-move-to-org-btn'
+                    />
+                  </Tooltip>
+                )}
+                {!isWorkplaceTeam && (
+                  <Tooltip content={t('team.moveToWorkplace')} position='bottom'>
+                    <Button
+                      size='small'
+                      type='secondary'
+                      icon={<Workbench theme='outline' size='14' />}
+                      aria-label={t('team.moveToWorkplace')}
+                      onClick={() =>
+                        Modal.confirm({
+                          title: t('team.moveToWorkplace'),
+                          content: t('team.moveToWorkplacePrompt'),
+                          onOk: async () => {
+                            try {
+                              await moveOrganizationTeamToWorkplace(team.id, selectedProjectId ?? undefined);
+                              await Promise.all([mutateTeams(), globalMutate('team/' + team.id)]);
+                              navigate('/team/' + team.id);
+                            } catch (error) {
+                              console.error('[TeamPage] Workplace transfer failed:', error);
+                              Message.error(t('team.moveToWorkplaceFailed'));
+                              throw error;
+                            }
+                          },
+                        })
+                      }
+                    />
+                  </Tooltip>
+                )}
+                {onNewChat ? (
+                  <Button type='text' size='small' icon={<Plus />} onClick={onNewChat}>
+                    {t('team.organization.newChat')}
+                  </Button>
+                ) : null}
+              </HeaderTools>
+            </>
           }
           headerLeading={
             <div className='flex items-center gap-6px'>
@@ -1238,6 +1264,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                   <div
                     ref={scrollContainerRef}
                     data-testid='team-columns-scroll'
+                    data-chat-composer-layout={isSingle ? 'single' : 'parallel'}
                     className={classNames(
                       'flex h-full w-full overflow-y-hidden',
                       isSingleView ? 'overflow-x-hidden' : 'overflow-x-auto [scrollbar-width:none]'
@@ -1295,6 +1322,22 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                             team_id={team.id}
                             organizationTeam={!isWorkplaceTeam}
                             isLeader={isLeaderSlot}
+                            leaderControl={
+                              isLeaderSlot ? (
+                                <TeamLeaderControl
+                                  composer
+                                  team={team}
+                                  backupLeader={backupLeader}
+                                  onSetBackupLeader={setBackupLeader}
+                                  onSwitchLeader={handleSwitchLeader}
+                                  disabled={
+                                    isWarmingUp ||
+                                    Boolean(teamRun.state.activeRun) ||
+                                    statusMap.get(assistant.slot_id)?.status === 'active'
+                                  }
+                                />
+                              ) : undefined
+                            }
                             color={colorOf(assistant.slot_id)}
                             onToggleFullscreen={() => {
                               switchTab(assistant.slot_id);

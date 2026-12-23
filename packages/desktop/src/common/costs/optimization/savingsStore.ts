@@ -199,8 +199,12 @@ export function getTokenSavingsSummary(): TokenSavingsSummary {
     if (bucket) {
       bucket.events += 1;
       bucket.estimatedTokensSaved += evt.estimatedTokensSaved;
-      bucket.originalChars += evt.originalChars;
-      bucket.optimizedChars += evt.optimizedChars;
+      // Legacy auto_compact events stored context_tokens in originalChars (tokens, not chars).
+      // Ignore char counters for auto_compact so the dashboard renders "—" instead of bogus totals.
+      if (evt.strategy !== 'auto_compact') {
+        bucket.originalChars += evt.originalChars;
+        bucket.optimizedChars += evt.optimizedChars;
+      }
     }
   }
 

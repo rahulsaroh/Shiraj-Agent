@@ -8,7 +8,9 @@ import { resampleLinear } from '@/renderer/services/speech/pcmRecorder';
 
 export type WebAudioVadOptions = {
   onSpeechStart: () => void;
-  onSpeechEnd: (audio16k: Float32Array) => void;
+  /** Optional callback receiving resampled 16kHz mono PCM chunks while speech is active. */
+  onAudioChunk?: (chunk16k: Float32Array) => void;
+  onSpeechEnd: (audio16k: Float32Array, meta?: { reason: 'silence' | 'max-duration' }) => void;
   onVADMisfire?: () => void;
   shouldIgnoreAudio?: () => boolean;
   /** Minimum microphone RMS for interrupting the current playback, if allowed. */
@@ -20,6 +22,8 @@ export type WebAudioVadOptions = {
   silenceTimeoutMs?: number | (() => number);
   /** Minimum utterance duration in ms to avoid noise blips (default 350). */
   minSpeechMs?: number;
+  /** Maximum utterance duration in ms before forcing finalize under constant noise (default 15000). */
+  maxSpeechMs?: number;
 };
 
 const TARGET_SAMPLE_RATE = 16000;
@@ -109,6 +113,7 @@ export class WebAudioVad {
   constructor(options: WebAudioVadOptions) {
     this.options = {
       onSpeechStart: options.onSpeechStart,
+      onAudioChunk: options.onAudioChunk ?? (() => {}),
       onSpeechEnd: options.onSpeechEnd,
       onVADMisfire: options.onVADMisfire ?? (() => {}),
       shouldIgnoreAudio: options.shouldIgnoreAudio ?? (() => false),
@@ -117,6 +122,7 @@ export class WebAudioVad {
       speechThreshold: options.speechThreshold ?? 0.012,
       silenceTimeoutMs: options.silenceTimeoutMs ?? 1100,
       minSpeechMs: options.minSpeechMs ?? 350,
+      maxSpeechMs: options.maxSpeechMs ?? 15_000,
     };
   }
 
@@ -184,7 +190,7 @@ export class WebAudioVad {
       const onset = this.interruptionFrames;
       this.interruptionFrames = [];
       if (rms >= this.options.speechThreshold) {
-        this.beginSpeech([...onset, frame], now);
+        this.beginSpeech([...onset, frame], now, sampleRate);
         return;
       }
     }
@@ -199,7 +205,7 @@ export class WebAudioVad {
       if (rms >= this.options.speechThreshold) {
         this.speechFrames += 1;
         if (this.speechFrames >= 2) {
-          this.beginSpeech(this.preRoll, now);
+          this.beginSpeech(this.preRoll, now, sampleRate);
           this.preRoll = [];
         }
       } else {
@@ -209,16 +215,20 @@ export class WebAudioVad {
     }
 
     this.speechChunks.push(frame);
+    this.options.onAudioChunk(downsampleTo16k(frame, sampleRate));
+    const utteranceDurationMs = now - this.speechStartedAt;
     if (rms >= this.options.speechThreshold) {
       this.lastSpeechAt = now;
       this.lastVoicedChunkCount = this.speechChunks.length;
-      return;
+      if (utteranceDurationMs < this.options.maxSpeechMs) {
+        return;
+      }
     }
 
     const { silenceTimeoutMs } = this.options;
     const endOfTurnPause = typeof silenceTimeoutMs === 'function' ? silenceTimeoutMs() : silenceTimeoutMs;
-    if (now - this.lastSpeechAt >= endOfTurnPause) {
-      const durationMs = now - this.speechStartedAt;
+    if (now - this.lastSpeechAt >= endOfTurnPause || utteranceDurationMs >= this.options.maxSpeechMs) {
+      const durationMs = utteranceDurationMs;
       const chunks = this.speechChunks.slice(0, this.lastVoicedChunkCount + 1);
       this.isSpeaking = false;
       this.speechFrames = 0;
@@ -231,7 +241,9 @@ export class WebAudioVad {
 
       const raw = concatFloat32(chunks);
       const resampled = downsampleTo16k(raw, sampleRate);
-      this.options.onSpeechEnd(resampled);
+      const reachedMaxDuration =
+        utteranceDurationMs >= this.options.maxSpeechMs && now - this.lastSpeechAt < endOfTurnPause;
+      this.options.onSpeechEnd(resampled, { reason: reachedMaxDuration ? 'max-duration' : 'silence' });
     }
   }
 
@@ -261,13 +273,16 @@ export class WebAudioVad {
     }
   }
 
-  private beginSpeech(chunks: Float32Array[], now: number): void {
+  private beginSpeech(chunks: Float32Array[], now: number, sampleRate: number): void {
     this.isSpeaking = true;
     this.speechStartedAt = now;
     this.lastSpeechAt = now;
     this.speechChunks = chunks;
     this.lastVoicedChunkCount = chunks.length;
     this.options.onSpeechStart();
+    for (const chunk of chunks) {
+      this.options.onAudioChunk(downsampleTo16k(chunk, sampleRate));
+    }
   }
 
   private stopStream(): void {

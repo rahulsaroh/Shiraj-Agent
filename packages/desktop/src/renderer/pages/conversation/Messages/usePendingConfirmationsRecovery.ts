@@ -7,7 +7,7 @@
 import { ipcBridge } from '@/common';
 import type { IConfirmation, IMessageAsk, IMessagePermission, TMessage } from '@/common/chat/chatLib';
 import { useEffect } from 'react';
-import { useUpdateMessageList } from './hooks';
+import { getPermissionCallId, useUpdateMessageList } from './hooks';
 
 export const pendingConfirmationMsgId = (confirmationId: string) => `confirmation:${confirmationId}`;
 
@@ -49,8 +49,7 @@ export function buildPendingConfirmationMessage(
 export function hasPermissionMessageForCallId(list: TMessage[], callId: string): boolean {
   return list.some(
     (message) =>
-      (message.type === 'permission' && message.content?.call_id === callId) ||
-      (message.type === 'ask' && message.content?.request_id === callId)
+      getPermissionCallId(message) === callId || (message.type === 'ask' && message.content?.request_id === callId)
   );
 }
 
@@ -62,9 +61,11 @@ export function removePermissionMessage(list: TMessage[], target: { id?: string;
       if (target.call_id && message.content.request_id === target.call_id) return false;
       return true;
     }
-    if (message.type !== 'permission') return true;
-    if (target.id && message.content.id === target.id) return false;
-    if (target.call_id && message.content.call_id === target.call_id) return false;
+    const requestId = getPermissionCallId(message);
+    if (!requestId) return true;
+    if (target.id && (requestId === target.id || (message.type === 'permission' && message.content.id === target.id)))
+      return false;
+    if (target.call_id && requestId === target.call_id) return false;
     return true;
   });
 }
@@ -79,6 +80,7 @@ export function usePendingConfirmationsRecovery(conversation_id: string) {
   useEffect(() => {
     if (!conversation_id) return;
     let cancelled = false;
+    const resolvedDuringRecovery = new Set<string>();
 
     void ipcBridge.conversation.confirmation.list
       .invoke({ conversation_id })
@@ -87,7 +89,12 @@ export function usePendingConfirmationsRecovery(conversation_id: string) {
         updateMessageList((list) => {
           let next = list;
           for (const confirmation of confirmations ?? []) {
-            if (hasPermissionMessageForCallId(next, confirmation.call_id)) continue;
+            if (
+              resolvedDuringRecovery.has(confirmation.id) ||
+              resolvedDuringRecovery.has(confirmation.call_id) ||
+              hasPermissionMessageForCallId(next, confirmation.call_id)
+            )
+              continue;
             next = next.concat(buildPendingConfirmationMessage(conversation_id, confirmation));
           }
           return next;
@@ -102,6 +109,7 @@ export function usePendingConfirmationsRecovery(conversation_id: string) {
 
     const off = ipcBridge.conversation.confirmation.remove.on((event) => {
       if (event.conversation_id !== conversation_id) return;
+      resolvedDuringRecovery.add(event.id);
       updateMessageList((list) => removePermissionMessage(list, { id: event.id, call_id: event.id }));
     });
 

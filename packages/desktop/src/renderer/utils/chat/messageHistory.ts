@@ -1,4 +1,13 @@
 import type { TMessage } from '@/common/chat/chatLib';
+import { stripTaskBreakdownPrompt } from '@/common/chat/slash/antigravityCommands';
+
+const ORG_TEAM_KNOWLEDGE_SUFFIX_RE =
+  /\n{2,}---\n# Organization (?:team assignment|attached repository context)\b[\s\S]*$/;
+
+function cleanHistoryContent(rawContent: string): string {
+  const withoutTaskBreakdown = stripTaskBreakdownPrompt(rawContent);
+  return withoutTaskBreakdown.replace(ORG_TEAM_KNOWLEDGE_SUFFIX_RE, '').trimEnd();
+}
 
 export function getConversationInputHistory(messages: TMessage[], conversation_id?: string): string[] {
   if (!conversation_id) {
@@ -19,8 +28,8 @@ export function getConversationInputHistory(messages: TMessage[], conversation_i
       continue;
     }
 
-    const content = message.content.content;
-    if (seen.has(content)) {
+    const content = cleanHistoryContent(message.content.content);
+    if (!content.trim() || seen.has(content)) {
       continue;
     }
 

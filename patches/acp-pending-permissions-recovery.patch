@@ -1,0 +1,523 @@
+diff --git a/crates/aionui-ai-agent/src/agent_task.rs b/crates/aionui-ai-agent/src/agent_task.rs
+index 193ab4c9..7ac99cc2 100644
+--- a/crates/aionui-ai-agent/src/agent_task.rs
++++ b/crates/aionui-ai-agent/src/agent_task.rs
+@@ -349,7 +349,7 @@ impl AgentInstance {
+     }
+ 
+     /// Submit a confirmation response for a pending tool call.
+-    pub fn confirm(
++    pub async fn confirm(
+         &self,
+         msg_id: &str,
+         call_id: &str,
+@@ -359,7 +359,7 @@ impl AgentInstance {
+         match self {
+             Self::Acp(m) => m.confirm(msg_id, call_id, data, always_allow),
+             Self::Aionrs(m) => m.confirm(msg_id, call_id, data, always_allow),
+-            Self::Session(m) => m.confirm(msg_id, call_id, data, always_allow),
++            Self::Session(m) => m.confirm(msg_id, call_id, data, always_allow).await,
+             #[cfg(any(test, feature = "test-support"))]
+             Self::Mock(m) => m.confirm(msg_id, call_id, data, always_allow),
+         }
+diff --git a/crates/aionui-ai-agent/src/session_agent.rs b/crates/aionui-ai-agent/src/session_agent.rs
+index 892c8d65..28b9ae14 100644
+--- a/crates/aionui-ai-agent/src/session_agent.rs
++++ b/crates/aionui-ai-agent/src/session_agent.rs
+@@ -742,20 +742,31 @@ impl SessionAgentTask {
+                     call_id: p.request_id,
+                     title: (!p.tool_name.is_empty()).then(|| p.tool_name.clone()),
+                     action: None,
+-                    description: String::new(),
++                    description: p.description.unwrap_or_default(),
+                     command_type: None,
+                     // The full question payload rides along so the frontend
+                     // recovery rebuilds the REAL question card; the flattened
+                     // options above stay as the fallback for older frontends.
+                     questions: if is_ask { p.questions.clone() } else { None },
+-                    options: options
+-                        .into_iter()
+-                        .map(|o| aionui_common::ConfirmationOption {
+-                            label: o.name,
+-                            value: serde_json::Value::String(o.option_id),
+-                            params: None,
+-                        })
+-                        .collect(),
++                    options: if let Some(offered) = p.options {
++                        offered
++                            .into_iter()
++                            .map(|(id, label)| aionui_common::ConfirmationOption {
++                                label,
++                                value: serde_json::Value::String(id),
++                                params: None,
++                            })
++                            .collect()
++                    } else {
++                        options
++                            .into_iter()
++                            .map(|o| aionui_common::ConfirmationOption {
++                                label: o.name,
++                                value: serde_json::Value::String(o.option_id),
++                                params: None,
++                            })
++                            .collect()
++                    },
+                 }
+             })
+             .collect()
+@@ -820,7 +831,7 @@ impl SessionAgentTask {
+     }
+ 
+     /// `always_allow` (legacy flag) forces AllowAlways regardless.
+-    pub fn confirm(
++    pub async fn confirm(
+         &self,
+         _msg_id: &str,
+         call_id: &str,
+@@ -841,38 +852,16 @@ impl SessionAgentTask {
+                 Some(label) => (PermissionDecision::Approved, Some(label.to_owned())),
+             }
+         };
+-        let backend = self.backend.clone();
+-        let request_id = call_id.to_string();
+-        let conv_id = self.conversation_id.clone();
+-        // dispatch is async; confirm() is sync in IAgentTask's sibling API, so
+-        // fire-and-forget on the runtime (the answer rides the stdin FIFO). The
+-        // REST confirm has already returned success by the time this runs, so a
+-        // dispatch failure here is INVISIBLE to the caller — it MUST be surfaced
+-        // in the log or a wedged permission (claude blocked forever on
+-        // can_use_tool) is undiagnosable in production.
+-        tokio::spawn(async move {
+-            match backend
+-                .dispatch(Command::AnswerPermission {
+-                    request_id: request_id.clone(),
+-                    decision,
+-                    selected,
+-                    answers: Vec::new(),
+-                })
+-                .await
+-            {
+-                Ok(_) => tracing::info!(
+-                    conv_id = %conv_id,
+-                    request_id = %request_id,
+-                    "permission answer delivered to backend"
+-                ),
+-                Err(e) => tracing::error!(
+-                    conv_id = %conv_id,
+-                    request_id = %request_id,
+-                    error = %e,
+-                    "permission answer FAILED after REST confirm already returned success — claude stays blocked on can_use_tool"
+-                ),
+-            }
+-        });
++        self.backend
++            .dispatch(Command::AnswerPermission {
++                request_id: call_id.to_owned(),
++                decision,
++                selected,
++                answers: Vec::new(),
++            })
++            .await
++            .map_err(|error| AgentError::bad_gateway(error.to_string()))?;
++        tracing::info!(conv_id = %self.conversation_id, request_id = %call_id, "permission answer delivered to backend");
+         Ok(())
+     }
+ 
+@@ -9419,6 +9408,8 @@ mod pump_tests {
+                 "question": "Which?",
+                 "options": [{"label": "A"}, {"label": "B"}]
+             }])),
++            description: None,
++            options: None,
+         }));
+         let task = SessionAgentTask::new(
+             AgentType::Acp,
+@@ -9449,6 +9440,8 @@ mod pump_tests {
+             request_id: "req-tool".into(),
+             tool_name: "Bash".into(),
+             questions: None,
++            description: None,
++            options: None,
+         }));
+         let task = SessionAgentTask::new(
+             AgentType::Acp,
+diff --git a/crates/aionui-conversation/src/service.rs b/crates/aionui-conversation/src/service.rs
+index 49e87fe8..118a1055 100644
+--- a/crates/aionui-conversation/src/service.rs
++++ b/crates/aionui-conversation/src/service.rs
+@@ -3467,7 +3467,7 @@ impl ConversationService {
+             .find(|c| c.call_id == call_id)
+             .map(|c| c.id.clone());
+ 
+-        agent.confirm(&req.msg_id, call_id, req.data, req.always_allow)?;
++        agent.confirm(&req.msg_id, call_id, req.data, req.always_allow).await?;
+ 
+         if let Some(conf_id) = conf_id {
+             let payload = serde_json::json!({
+diff --git a/crates/aionui-session/src/backend/acp_conn.rs b/crates/aionui-session/src/backend/acp_conn.rs
+index 98e8eb73..8b0506cf 100644
+--- a/crates/aionui-session/src/backend/acp_conn.rs
++++ b/crates/aionui-session/src/backend/acp_conn.rs
+@@ -30,8 +30,8 @@
+ //!    never hangs (matches the SDK's own auto-reject of unhandled reverse RPC).
+ 
+ use std::collections::HashMap;
+-use std::sync::Arc;
+ use std::sync::atomic::{AtomicU64, Ordering};
++use std::sync::{Arc, Mutex as StdMutex};
+ 
+ use aionui_process::Spawner;
+ use futures_util::stream::{BoxStream, StreamExt};
+@@ -40,8 +40,8 @@ use tokio::sync::{Mutex, broadcast};
+ 
+ use super::suspend::{ProcHandle, SuspendController, spawn_idle_timer};
+ use super::types::{
+-    Admission, BackendError, CancelTarget, Command, CommandReceipt, ContentBlock, PermissionDecision, SessionEnvelope,
+-    SessionSpec,
++    Admission, BackendError, CancelTarget, Command, CommandReceipt, ContentBlock, PendingPermissionView,
++    PermissionDecision, SessionEnvelope, SessionSpec,
+ };
+ use super::{BackendConnection, SessionBackend, SessionConfig};
+ use crate::adapter::AgentIo;
+@@ -443,7 +443,12 @@ pub struct AcpSessionBackend {
+ 
+ /// Per-request_id offered permission options: `(optionId, kind)` pairs the agent
+ /// sent on `session/request_permission`, so the answer echoes a REAL optionId by kind.
+-type PendingPermOptions = Arc<Mutex<HashMap<String, Vec<(String, String)>>>>;
++type PendingPermOptions = Arc<StdMutex<HashMap<String, PendingAcpPermission>>>;
++
++struct PendingAcpPermission {
++    offered: Vec<(String, String)>,
++    view: PendingPermissionView,
++}
+ 
+ /// What a pending `session/prompt` carries so the reader can synthesize the
+ /// terminal when its response lands.
+@@ -683,7 +688,7 @@ impl AcpSessionBackend {
+         let pending_init = Arc::new(Mutex::new(None));
+         let pending_prompts = Arc::new(Mutex::new(HashMap::new()));
+         let pending_set = Arc::new(Mutex::new(HashMap::new()));
+-        let pending_perm_options = Arc::new(Mutex::new(HashMap::new()));
++        let pending_perm_options = Arc::new(StdMutex::new(HashMap::new()));
+         let initial_full_auto = wake
+             .dialect
+             .host_full_auto_mode
+@@ -1433,6 +1438,7 @@ async fn reader_task(ctx: ReaderCtx) {
+                             } else {
+                                 None
+                             };
++                            pending_perm_options.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                             let ev = synth_turn_result(&frame, pending.turn_gen, stderr_tail.as_deref());
+                             emit(&event_tx, &session_id, pending.turn_gen, ev);
+                         }
+@@ -1448,6 +1454,8 @@ async fn reader_task(ctx: ReaderCtx) {
+     // is terminal. Clear the turn-active flag so the idle timer is unblocked.
+     turn_in_flight.store(false, Ordering::SeqCst);
+ 
++    pending_perm_options.lock().unwrap_or_else(|e| e.into_inner()).clear();
++
+     // Backend session gone (process exited / stdout EOF): signal the live binding
+     // is dead (the threadId/sid stays the resume anchor; conversation persisted it).
+     let was_bound = acp_session_id.lock().await.is_some();
+@@ -1793,31 +1801,44 @@ async fn handle_reverse_rpc(
+             // (Approved→allow_once, AllowAlways→allow_always, Denied→reject_once) — the
+             // agent rejects a fabricated id. Stored before the emit so the answer (which
+             // may race back fast) always finds it.
+-            if let Some(opts) = frame
++            let opts = frame
+                 .get("params")
+                 .and_then(|p| p.get("options"))
+-                .and_then(Value::as_array)
+-            {
+-                let parsed: Vec<(String, String)> = opts
+-                    .iter()
+-                    .filter_map(|o| {
+-                        let oid = o.get("optionId").and_then(Value::as_str)?.to_string();
+-                        let kind = o.get("kind").and_then(Value::as_str).unwrap_or("").to_string();
+-                        Some((oid, kind))
+-                    })
+-                    .collect();
+-                if !parsed.is_empty() {
+-                    pending_perm_options.lock().await.insert(id.to_string(), parsed);
+-                }
+-            }
+-            // Carry the raised toolCall's `title` and `rawInput` so the permission
+-            // card can show the approver WHAT they are approving (AionUi issue
+-            // #3779 — a title-less card read as a bare "Permission request" and the
+-            // user approved blind). Same wire fields `parse_permission_metadata`
+-            // already reads (`toolCall.title` / `toolCall.rawInput`, ACP
+-            // session/request_permission params). Display-to-the-approver, not
+-            // logging — TIO-13 still applies to log output.
++                .and_then(Value::as_array);
++            let offered: Vec<(String, String)> = opts
++                .into_iter()
++                .flatten()
++                .filter_map(|o| {
++                    let oid = o.get("optionId").and_then(Value::as_str)?.to_string();
++                    let kind = o.get("kind").and_then(Value::as_str).unwrap_or("").to_string();
++                    Some((oid, kind))
++                })
++                .collect();
++            let labels = opts
++                .into_iter()
++                .flatten()
++                .filter_map(|o| {
++                    let oid = o.get("optionId").and_then(Value::as_str)?.to_string();
++                    let label = o.get("name").and_then(Value::as_str).unwrap_or(&oid).to_string();
++                    Some((oid, label))
++                })
++                .collect();
+             let perm_tool_call = frame.get("params").and_then(|p| p.get("toolCall"));
++            let title = perm_tool_call.and_then(|tc| tc.get("title")).and_then(Value::as_str);
++            let input = perm_tool_call.and_then(|tc| tc.get("rawInput"));
++            let view = PendingPermissionView {
++                request_id: id.to_string(),
++                tool_name: title.unwrap_or_default().to_string(),
++                questions: None,
++                description: input
++                    .filter(|v| !v.is_null())
++                    .and_then(|v| serde_json::to_string_pretty(v).ok()),
++                options: Some(labels),
++            };
++            pending_perm_options
++                .lock()
++                .unwrap_or_else(|e| e.into_inner())
++                .insert(id.to_string(), PendingAcpPermission { offered, view });
+             emit(
+                 event_tx,
+                 session_id,
+@@ -2505,6 +2528,13 @@ fn parse_acp_tool_content(update: &Value) -> Vec<crate::event::ToolResultContent
+ 
+ #[async_trait::async_trait]
+ impl SessionBackend for AcpSessionBackend {
++    fn pending_permission_requests(&self) -> Vec<PendingPermissionView> {
++        let pending = self.pending_perm_options.lock().unwrap_or_else(|e| e.into_inner());
++        let mut views: Vec<_> = pending.values().map(|p| p.view.clone()).collect();
++        views.sort_by(|a, b| a.request_id.cmp(&b.request_id));
++        views
++    }
++
+     async fn dispatch(&self, command: Command) -> Result<CommandReceipt, BackendError> {
+         match command {
+             Command::Send { content, metadata } => {
+@@ -2665,7 +2695,17 @@ impl SessionBackend for AcpSessionBackend {
+                 // denied the tool; "cancelled" routed a DENY to the abort path, not a
+                 // clean reject). The offered options were stashed at request time.
+                 let id: Value = serde_json::from_str(&request_id).unwrap_or(Value::String(request_id.clone()));
+-                let offered = self.pending_perm_options.lock().await.remove(&request_id);
++                let pending = self
++                    .pending_perm_options
++                    .lock()
++                    .unwrap_or_else(|e| e.into_inner())
++                    .remove(&request_id);
++                let Some(pending) = pending else {
++                    return Err(BackendError::Transport(
++                        "permission request is no longer pending".into(),
++                    ));
++                };
++                let offered = pending.offered.as_slice();
+                 // Want-kind by decision: AllowAlways→allow_always (fallback allow_once),
+                 // Approved→allow_once, Denied→reject_once (fallback reject_always).
+                 let pick_by_kind = |offered: &[(String, String)], wants: &[&str]| -> Option<String> {
+@@ -2677,7 +2717,7 @@ impl SessionBackend for AcpSessionBackend {
+                     // An explicit user pick (pick-one card) — the conversation already
+                     // resolved it to a real offered optionId.
+                     json!({ "outcome": "selected", "optionId": sel })
+-                } else if let Some(offered) = offered.as_deref() {
++                } else {
+                     let chosen = match decision {
+                         PermissionDecision::AllowAlways => pick_by_kind(offered, &["allow_always", "allow_once"]),
+                         PermissionDecision::Approved => pick_by_kind(offered, &["allow_once", "allow_always"]),
+@@ -2688,16 +2728,19 @@ impl SessionBackend for AcpSessionBackend {
+                         // No matching option offered → cancelled is the only honest fallback.
+                         None => json!({ "outcome": "cancelled" }),
+                     }
+-                } else {
+-                    // No options were captured (defensive — shouldn't happen for a real
+-                    // request_permission). Approve→cancelled would be wrong; only deny/
+-                    // unknown falls back to cancelled.
+-                    json!({ "outcome": "cancelled" })
+                 };
+-                self.write_frame(json!({
+-                    "jsonrpc": "2.0", "id": id, "result": { "outcome": outcome }
+-                }))
+-                .await?;
++                if let Err(error) = self
++                    .write_frame(json!({
++                        "jsonrpc": "2.0", "id": id, "result": { "outcome": outcome }
++                    }))
++                    .await
++                {
++                    self.pending_perm_options
++                        .lock()
++                        .unwrap_or_else(|e| e.into_inner())
++                        .insert(request_id.clone(), pending);
++                    return Err(error);
++                }
+                 // 009 RA -1 (codex·ACP symmetry): the reducer leaves requires-action
+                 // ONLY on PermissionResolved. ACP previously wrote the wire response
+                 // but never broadcast PermissionResolved, so `waiting_on_approval`
+@@ -3842,6 +3885,70 @@ mod tests {
+         );
+     }
+ 
++    #[tokio::test]
++    async fn acp_pending_permissions_recover_individually() {
++        let mut frames = String::new();
++        for (id, title) in [(201, "Read roster"), (202, "Start sidecar"), (203, "Read mailbox")] {
++            frames.push_str(
++                &json!({
++                    "jsonrpc": "2.0", "id": id, "method": "session/request_permission",
++                    "params": {"sessionId":"s","options":[
++                        {"optionId":"ok","kind":"allow_once","name":"Allow once"},
++                        {"optionId":"no","kind":"reject_once","name":"Reject"}
++                    ],"toolCall":{"title":title, "rawInput":{"command":title}}}
++                })
++                .to_string(),
++            );
++            frames.push('\n');
++        }
++        let fake = FakeAgentIo::never_exits(Vec::new()).with_gated_segments(vec![frames.into_bytes(), Vec::new()]);
++        let release = fake.segment_releaser();
++        let backend = AcpSessionBackend::build_with_io("s", Box::new(fake)).await;
++        let mut events = backend.events();
++        release();
++        tokio::time::timeout(std::time::Duration::from_secs(5), async {
++            let mut count = 0;
++            while let Some(event) = events.next().await {
++                if matches!(event.event, SessionEvent::Permission { .. }) {
++                    count += 1;
++                    if count == 3 {
++                        break;
++                    }
++                }
++            }
++        })
++        .await
++        .unwrap();
++        let pending = backend.pending_permission_requests();
++        assert_eq!(
++            pending.iter().map(|p| p.request_id.as_str()).collect::<Vec<_>>(),
++            ["201", "202", "203"]
++        );
++        assert_eq!(pending[1].tool_name, "Start sidecar");
++        assert!(pending[1].description.as_ref().unwrap().contains("Start sidecar"));
++        assert_eq!(
++            pending[1].options.as_ref().unwrap()[0],
++            ("ok".into(), "Allow once".into())
++        );
++        backend
++            .dispatch(Command::AnswerPermission {
++                request_id: "202".into(),
++                decision: PermissionDecision::Approved,
++                selected: None,
++                answers: Vec::new(),
++            })
++            .await
++            .unwrap();
++        assert_eq!(
++            backend
++                .pending_permission_requests()
++                .iter()
++                .map(|p| p.request_id.as_str())
++                .collect::<Vec<_>>(),
++            ["201", "203"]
++        );
++    }
++
+     /// Protocol-audit fix (MED): AnswerPermission must echo a REAL offered optionId
+     /// chosen by KIND, not a hardcoded value. AllowAlways → the agent's allow_always
+     /// optionId (was "allow_once" → bridge rejected → tool silently DENIED); Denied →
+@@ -3862,9 +3969,9 @@ mod tests {
+         )
+         .as_bytes()
+         .to_vec();
+-        let fake = FakeAgentIo::never_exits(Vec::new()).with_gated_tail(req);
++        let fake = FakeAgentIo::never_exits(Vec::new()).with_gated_segments(vec![req, Vec::new()]);
+         let captured = fake.captured_stdin();
+-        let release = fake.stdout_releaser();
++        let release = fake.segment_releaser();
+         let backend = AcpSessionBackend::build_with_io("s", Box::new(fake)).await;
+         let mut events = backend.events();
+         release();
+diff --git a/crates/aionui-session/src/backend/antigravity/conn.rs b/crates/aionui-session/src/backend/antigravity/conn.rs
+index fe6fd6ac..b2de13a1 100644
+--- a/crates/aionui-session/src/backend/antigravity/conn.rs
++++ b/crates/aionui-session/src/backend/antigravity/conn.rs
+@@ -1044,6 +1044,8 @@ impl SessionBackend for AntigravitySessionBackend {
+                 // agy has no AskUserQuestion equivalent: every hook request is a
+                 // plain allow/deny on a tool.
+                 questions: None,
++                description: None,
++                options: None,
+             })
+             .collect()
+     }
+diff --git a/crates/aionui-session/src/backend/claude_conn.rs b/crates/aionui-session/src/backend/claude_conn.rs
+index 40cf7691..42df8931 100644
+--- a/crates/aionui-session/src/backend/claude_conn.rs
++++ b/crates/aionui-session/src/backend/claude_conn.rs
+@@ -3548,6 +3548,8 @@ impl SessionBackend for ClaudeSessionBackend {
+                     request_id: request_id.clone(),
+                     tool_name: perm.tool_name.clone(),
+                     questions,
++                    description: None,
++                    options: None,
+                 }
+             })
+             .collect()
+diff --git a/crates/aionui-session/src/backend/codex_conn.rs b/crates/aionui-session/src/backend/codex_conn.rs
+index aac22b9c..4593ed40 100644
+--- a/crates/aionui-session/src/backend/codex_conn.rs
++++ b/crates/aionui-session/src/backend/codex_conn.rs
+@@ -4602,6 +4602,8 @@ impl SessionBackend for CodexSessionBackend {
+                 request_id: request_id.clone(),
+                 tool_name: title.clone(),
+                 questions: None,
++                description: None,
++                options: None,
+             })
+             .collect()
+     }
+diff --git a/crates/aionui-session/src/backend/mod.rs b/crates/aionui-session/src/backend/mod.rs
+index ea3a3a2e..10065fb5 100644
+--- a/crates/aionui-session/src/backend/mod.rs
++++ b/crates/aionui-session/src/backend/mod.rs
+@@ -110,11 +110,7 @@ pub trait SessionBackend: Send + Sync {
+     /// test double need no change. claude and codex both override it (claude from its
+     /// `can_use_tool` pending map; codex from its `*/requestApproval` + elicitation
+     /// registry). NOTE: the ACP `SessionBackend` (`acp_conn`) DOES keep such a
+-    /// registry (`pending_perm_options`, populated on `session/request_permission`)
+-    /// but does not yet override this — a latent recovery gap for the day the ACP
+-    /// SessionBackend is routed into `AgentInstance::Session` (today only claude/codex
+-    /// are; opencode/gemini/hermes still use the legacy `AgentInstance::Acp` path,
+-    /// which recovers via its own `permission_router`).
++    /// registry and exposes it for recovery in the same way.
+     fn pending_permission_requests(&self) -> Vec<PendingPermissionView> {
+         Vec::new()
+     }
+diff --git a/crates/aionui-session/src/backend/types.rs b/crates/aionui-session/src/backend/types.rs
+index 3c33b5c0..922fb256 100644
+--- a/crates/aionui-session/src/backend/types.rs
++++ b/crates/aionui-session/src/backend/types.rs
+@@ -174,8 +174,7 @@ pub struct QuestionAnswer {
+ /// Read-only snapshot of ONE currently-open (unanswered) permission request, for
+ /// REST recovery (`GET /confirmations`) of a reloaded `waiting_confirmation`
+ /// conversation. Transient adapter-side state — NOT reducer/FSM/persisted. Carries
+-/// only the safe correlation + title surface (`request_id`/`tool_name`); the raw
+-/// tool `input` (command body / args) is deliberately NOT exposed (TIO-13).
++/// only the safe correlation + title surface (`request_id`/`tool_name`); request details are only exposed to the approver, never to logs (TIO-13).
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub struct PendingPermissionView {
+     /// The control correlation key (claude `request_id`); the recovery card's
+@@ -193,6 +192,10 @@ pub struct PendingPermissionView {
+     /// AskUserQuestion carries `input` from the adapter, so this is `None` for every
+     /// ordinary tool.
+     pub questions: Option<serde_json::Value>,
++    /// Request details and offered option labels for the approver's recovery card.
++    /// This information is only returned to the conversation owner, never logged.
++    pub description: Option<String>,
++    pub options: Option<Vec<(String, String)>>,
+ }
+ 
+ /// Per-command metadata (§C1). `client_msg_id` is the pending-queue correlation

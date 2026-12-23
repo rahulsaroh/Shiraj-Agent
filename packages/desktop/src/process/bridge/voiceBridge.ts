@@ -9,10 +9,21 @@ import type {
   VoiceLearnRequest,
   VoiceMemoryCategory,
   VoiceSettings,
+  VoiceStreamChunkRequest,
+  VoiceStreamControlRequest,
+  VoiceStreamEvent,
+  VoiceStreamStartRequest,
   VoiceSynthesizeRequest,
   VoiceTranscribeRequest,
 } from '@/common/voice/types';
-import { getEdgeTtsService, getLocalWhisperService, getVoiceMemoryService } from '../services/voice';
+import {
+  getEdgeTtsService,
+  getHandyBridgeService,
+  getLocalWhisperService,
+  getVoiceMemoryService,
+  getVoiceStreamSessionManager,
+} from '../services/voice';
+import { normalizeAudioSamples } from '../services/voice/LocalWhisperService';
 
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -20,8 +31,10 @@ function toErrorMessage(error: unknown): string {
 
 export function registerVoiceBridge(): void {
   const edgeTts = getEdgeTtsService();
+  const handy = getHandyBridgeService();
   const whisper = getLocalWhisperService();
   const memory = getVoiceMemoryService();
+  const streamManager = getVoiceStreamSessionManager();
 
   // Ensure Electron renderer is allowed to access the microphone for local VAD
   try {
@@ -39,6 +52,12 @@ export function registerVoiceBridge(): void {
   // Sync initial whisper model from persisted settings
   const initialSettings = memory.getSettings();
   whisper.setModel(initialSettings.whisperModel);
+  if (initialSettings.sttEngine === 'handy' || initialSettings.sttEngine === 'sidecar') {
+    streamManager.probeSidecarWsInBackground();
+  }
+  if (initialSettings.sttEngine === 'handy') {
+    whisper.probeSidecarInBackground(initialSettings.sidecarEndpoint);
+  }
 
   const channels = [
     'voice:getStatus',
@@ -46,12 +65,21 @@ export function registerVoiceBridge(): void {
     'voice:updateSettings',
     'voice:warmup',
     'voice:transcribe',
+    'voice:streamStart',
+    'voice:streamChunk',
+    'voice:streamStop',
+    'voice:streamAbort',
     'voice:synthesizeEdge',
     'voice:listMemories',
     'voice:addMemory',
     'voice:deleteMemory',
     'voice:learnFromCorrection',
     'voice:buildPromptContext',
+    'voice:getHandyStatus',
+    'voice:getSuggestedModels',
+    'voice:handyToggleTranscription',
+    'voice:handyCancelTranscription',
+    'voice:handyReadTranscripts',
   ];
   for (const channel of channels) {
     ipcMain.removeHandler?.(channel);
@@ -85,6 +113,17 @@ export function registerVoiceBridge(): void {
       if (patch?.whisperModel) {
         whisper.setModel(updated.whisperModel);
       }
+      if (
+        (updated.sttEngine === 'handy' || updated.sttEngine === 'sidecar') &&
+        (patch?.sttEngine !== undefined ||
+          patch?.sidecarEndpoint !== undefined ||
+          patch?.sidecarWsEndpoint !== undefined)
+      ) {
+        streamManager.probeSidecarWsInBackground();
+      }
+      if (updated.sttEngine === 'handy' && (patch?.sttEngine === 'handy' || patch?.sidecarEndpoint !== undefined)) {
+        whisper.probeSidecarInBackground(updated.sidecarEndpoint);
+      }
       return { success: true, data: updated };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
@@ -93,7 +132,14 @@ export function registerVoiceBridge(): void {
 
   ipcMain.handle('voice:warmup', async (_event, model?: string) => {
     try {
-      const status = await whisper.warmup(model);
+      const currentSettings = memory.getSettings();
+      if (currentSettings.ttsEngine === 'edge') {
+        edgeTts.warmup();
+      }
+      if (currentSettings.sttEngine === 'handy' || currentSettings.sttEngine === 'sidecar') {
+        streamManager.probeSidecarWsInBackground();
+      }
+      const status = await whisper.warmup(model, currentSettings);
       return { success: true, data: status };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
@@ -102,8 +148,60 @@ export function registerVoiceBridge(): void {
 
   ipcMain.handle('voice:transcribe', async (_event, request: VoiceTranscribeRequest) => {
     try {
-      const result = await whisper.transcribe(request, memory.getSettings());
+      const normalizedRequest: VoiceTranscribeRequest = {
+        ...request,
+        audio: request?.audio ? normalizeAudioSamples(request.audio) : new Float32Array(0),
+      };
+      const result = await whisper.transcribe(normalizedRequest, memory.getSettings());
       return { success: true, data: result };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:streamStart', async (event, request?: VoiceStreamStartRequest) => {
+    try {
+      const sender = event.sender;
+      const emit = (payload: VoiceStreamEvent) => {
+        if (!sender.isDestroyed?.()) {
+          sender.send('voice:streamEvent', payload);
+        }
+      };
+      const result = streamManager.startSession(request, emit);
+      return { success: true, data: result };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:streamChunk', async (_event, request: VoiceStreamChunkRequest) => {
+    try {
+      const accepted = streamManager.pushChunk(request);
+      return { success: true, data: accepted };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:streamStop', async (_event, request: VoiceStreamControlRequest) => {
+    try {
+      if (!request?.sessionId) {
+        return { success: false, error: 'Missing sessionId' };
+      }
+      void streamManager.stopSession(request.sessionId);
+      return { success: true, data: true };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:streamAbort', async (_event, request: VoiceStreamControlRequest) => {
+    try {
+      if (!request?.sessionId) {
+        return { success: false, error: 'Missing sessionId' };
+      }
+      const aborted = streamManager.abortSession(request.sessionId);
+      return { success: true, data: aborted };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
     }
@@ -167,6 +265,48 @@ export function registerVoiceBridge(): void {
     try {
       const context = memory.buildPromptContext(query || '');
       return { success: true, data: context };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:getHandyStatus', async () => {
+    try {
+      return { success: true, data: handy.getStatus() };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:getSuggestedModels', async () => {
+    try {
+      return { success: true, data: handy.getSuggestedModels() };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:handyToggleTranscription', async () => {
+    try {
+      const res = handy.toggleTranscription();
+      return res.launched ? { success: true, data: res } : { success: false, error: res.error };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:handyCancelTranscription', async () => {
+    try {
+      const res = handy.cancelTranscription();
+      return res.launched ? { success: true, data: res } : { success: false, error: res.error };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:handyReadTranscripts', async (_event, sinceId?: number) => {
+    try {
+      return { success: true, data: handy.readTranscriptsSince(typeof sinceId === 'number' ? sinceId : 0) };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
     }

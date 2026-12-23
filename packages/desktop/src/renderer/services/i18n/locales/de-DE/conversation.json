@@ -926,6 +926,7 @@
     "disableFeature": "Nachrichten zwischen Unterhaltungen ausschalten"
   },
   "planBar": {
+    "incompleteTurn": "Durchlauf mit offenen Aufgaben beendet",
     "title": "Plan",
     "progress": "{{completed}}/{{total}}",
     "expand": "Plan ausklappen",

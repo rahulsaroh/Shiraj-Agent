@@ -1,28 +1,9 @@
 /* Sendbox component styles */
 
-/* 3D Outer Shell & Glowing Recessed Input Well */
-.sendbox-panel:not(.sendbox-panel--dragging) {
-  background: var(--chatbox-3d-shell-bg) !important;
-  border-color: var(--chatbox-3d-shell-border);
-  box-shadow: var(--chatbox-3d-shell-shadow) !important;
-  border-radius: 18px;
-}
-
+/* The text area is open inside the shared composer shell. */
 .sendbox-input-well {
-  border: 1.5px solid var(--chatbox-3d-well-border);
-  border-radius: 12px;
-  background: var(--chatbox-3d-well-bg);
-  box-shadow: var(--chatbox-3d-well-shadow);
   padding: 10px 14px;
   box-sizing: border-box;
-  transition:
-    border-color var(--motion-base) var(--motion-ease),
-    box-shadow var(--motion-base) var(--motion-ease);
-}
-
-.sendbox-input-well:focus-within {
-  border-color: var(--chatbox-3d-well-border-focus);
-  box-shadow: var(--chatbox-3d-well-shadow-focus);
 }
 
 .sendbox-input-well .sendbox-highlight-layer {
@@ -51,92 +32,6 @@
   background: var(--chatbox-3d-cta-bg-hover) !important;
   border-color: var(--chatbox-3d-well-border-focus) !important;
   color: var(--text-white) !important;
-}
-
-/* Send button layout - keep Arco primary states from drawing a square block */
-.send-button-custom,
-.send-button-custom.arco-btn,
-.send-button-custom.arco-btn-primary {
-  width: 32px !important;
-  min-width: 32px !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  padding: 0 !important;
-  border-radius: 50% !important;
-  box-shadow: none !important;
-  outline: none !important;
-  flex: 0 0 32px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  overflow: hidden !important;
-  clip-path: circle(50% at 50% 50%) !important;
-}
-
-.send-button-custom::before,
-.send-button-custom::after,
-.send-button-custom.arco-btn::before,
-.send-button-custom.arco-btn::after {
-  background: transparent !important;
-  border-radius: 50% !important;
-  box-shadow: none !important;
-  content: none !important;
-}
-
-.send-button-custom--enabled,
-.send-button-custom--enabled.arco-btn {
-  background: var(--chatbox-3d-cta-bg) !important;
-  background-color: rgb(var(--primary-6)) !important;
-  border-color: var(--chatbox-3d-cta-border) !important;
-  box-shadow: var(--chatbox-3d-cta-shadow) !important;
-  color: var(--text-white) !important;
-}
-
-.send-button-custom--enabled:not(:disabled):hover,
-.send-button-custom--enabled.arco-btn:not(:disabled):hover,
-.send-button-custom--enabled:not(:disabled):active,
-.send-button-custom--enabled.arco-btn:not(:disabled):active,
-.send-button-custom--enabled:not(:disabled):focus,
-.send-button-custom--enabled.arco-btn:not(:disabled):focus,
-.send-button-custom--enabled:not(:disabled):focus-visible,
-.send-button-custom--enabled.arco-btn:not(:disabled):focus-visible {
-  background: var(--chatbox-3d-cta-bg-hover) !important;
-  background-color: rgb(var(--primary-7)) !important;
-  border-color: var(--chatbox-3d-well-border-focus) !important;
-  color: var(--text-white) !important;
-}
-
-/* Send button disabled state - keep it synchronized with the draft action. */
-.send-button-custom--disabled,
-.send-button-custom--disabled:disabled,
-.send-button-custom--disabled.arco-btn:disabled,
-.send-button-custom--disabled.arco-btn-disabled {
-  background-color: var(--color-fill-3) !important;
-  border-color: var(--color-fill-3) !important;
-  border-radius: 50% !important;
-  box-shadow: none !important;
-  color: var(--text-white) !important;
-  opacity: 1 !important;
-}
-
-/* Make arrow icon thicker */
-.send-button-custom .arco-icon > svg {
-  stroke-width: 5 !important;
-  filter: drop-shadow(0 0 0.5px currentColor);
-}
-
-.sendbox-send-tooltip-anchor {
-  display: inline-flex;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: transparent !important;
-  box-shadow: none !important;
-  overflow: hidden !important;
-  clip-path: circle(50% at 50% 50%) !important;
 }
 
 .sendbox-draft-tooltip-anchor {
@@ -230,29 +125,6 @@ body[arco-theme='dark'] .sendbox-panel .sendbox-draft-tool-action--disabled.arco
   background-color: var(--bg-4) !important;
   border-color: var(--bg-4) !important;
   color: var(--text-disabled) !important;
-}
-
-html[data-theme='dark'] body .sendbox-panel .send-button-custom--disabled,
-html[data-theme='dark'] body .sendbox-panel .send-button-custom--disabled:disabled,
-html[data-theme='dark'] body .sendbox-panel .send-button-custom--disabled.arco-btn:disabled,
-html[data-theme='dark'] body .sendbox-panel .send-button-custom--disabled.arco-btn-disabled,
-body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled,
-body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled:disabled,
-body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled.arco-btn:disabled,
-body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled.arco-btn-disabled {
-  background-color: var(--bg-4) !important;
-  border-color: var(--bg-4) !important;
-  border-radius: 50% !important;
-  box-shadow: none !important;
-  color: var(--text-disabled) !important;
-}
-
-html[data-theme='dark'] body .sendbox-panel .send-button-custom--disabled svg,
-html[data-theme='dark'] body .sendbox-panel .send-button-custom--disabled svg *,
-body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg,
-body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
-  fill: currentColor !important;
-  stroke: currentColor !important;
 }
 
 .sendbox-stop-button,
@@ -593,12 +465,11 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   container-type: inline-size;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid var(--chatbox-3d-divider);
 }
 
 .sendbox-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 10px;
@@ -614,12 +485,26 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
 
 .sendbox-right-tools {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px 8px;
   margin-inline-end: auto;
   min-width: 0;
   max-width: 100%;
+  flex: 1 1 auto;
+}
+
+.sendbox-right-tools .sendbox-selector-group {
+  flex-wrap: nowrap;
+  flex: 1 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sendbox-selector-group > .sendbox-model-control,
+.sendbox-selector-group > .sendbox-permission-control {
+  flex: 0 1 auto;
+  min-width: 52px;
 }
 
 .sendbox-actions {
@@ -627,18 +512,81 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   max-width: 100%;
 }
 
-/* In narrow chatboxes, move model/permission selectors onto their own full-width row
-   above the primary action buttons so every option stays readable and clickable. */
-@container (max-width: 520px) {
+/* Parallel teammate panes always reserve a separate row for selectors. */
+[data-chat-composer-layout='parallel'] {
+  .sendbox-toolbar:has(.sendbox-right-tools) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
   .sendbox-right-tools {
     order: -1;
-    flex: 1 0 100%;
+    grid-column: 1 / -1;
     width: 100%;
-    margin-inline-start: 0;
+    flex-wrap: nowrap;
+    margin-inline: 0;
+  }
+
+  .sendbox-right-tools .sendbox-selector-group {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .sendbox-selector-group > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sendbox-selector-group > .sendbox-token-estimator-pill {
+    flex: 0 1 auto;
+    max-width: 40%;
+    padding-inline: 6px !important;
+  }
+
+  .sendbox-token-estimator-pill .tabular-nums {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sendbox-selector-group > .sendbox-model-control {
+    flex: 1 1 0;
+    min-width: 52px;
+  }
+
+  .sendbox-selector-group > .sendbox-permission-control {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 29%;
   }
 
   .sendbox-right-tools .sendbox-model-btn {
+    min-width: 0;
+    max-width: 100% !important;
     padding-inline: 6px !important;
+  }
+
+  .sendbox-selector-group:has(> .sendbox-model-btn) > .sendbox-token-estimator-pill {
+    max-width: 30%;
+  }
+
+  .sendbox-selector-group > .sendbox-model-btn {
+    flex: 0 1 auto;
+    max-width: 22% !important;
+  }
+
+  .sendbox-model-control .sendbox-model-btn {
+    width: 100%;
+  }
+
+  .sendbox-right-tools .sendbox-full-label {
+    display: none !important;
+  }
+
+  .sendbox-right-tools .sendbox-narrow-label {
+    display: inline-flex !important;
   }
 }
 
@@ -851,16 +799,6 @@ body[arco-theme='dark'] .sendbox-panel .send-button-custom--disabled svg * {
   .speech-input-feedback__label {
     min-width: 28px;
   }
-}
-
-.sendbox-actions .arco-trigger:has(.send-button-custom),
-.sendbox-tools .arco-trigger:has(.send-button-custom),
-.arco-trigger:has(.send-button-custom),
-span:has(> .send-button-custom),
-span:has(.send-button-custom) {
-  background: transparent !important;
-  border-radius: 50% !important;
-  box-shadow: none !important;
 }
 
 .sendbox-input--desktop.arco-textarea {

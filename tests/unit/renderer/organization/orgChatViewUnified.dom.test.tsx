@@ -45,6 +45,16 @@ vi.mock('@/renderer/pages/conversation/hooks/useConversationAssistants', () => (
   useConversationAssistants: () => ({ presetAssistants: projectAssistants() }),
 }));
 
+vi.mock('@/renderer/pages/organization/store/useOrgTasksStore', () => ({
+  refreshAllOrgTasks: vi.fn(),
+  useOrgTasksStore: () => ({
+    allTasks: [
+      { id: 'linked', title: 'Review timeline', conversationId: 'conv-proj-1', status: 'planned' },
+      { id: 'other', title: 'Unrelated task', conversationId: 'other-thread', status: 'planned' },
+    ],
+  }),
+}));
+
 vi.mock('@/renderer/pages/organization/store/useOrgStore', () => ({
   useOrgStore: () => storeState,
   getOrgStoreSnapshot: () => storeState,
@@ -143,6 +153,7 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }));
 
 import { OrgParallelTeamModal } from '@/renderer/pages/organization/components/teamChat/OrgParallelTeamModal';
+import { PaneActions, PaneHeaderProvider, PaneTitle } from '@renderer/pages/team/components/UnifiedTeamHeader';
 import { OrgChatView } from '@/renderer/pages/organization/components/OrgChatView';
 import { OrgMessageContent } from '@/renderer/pages/organization/components/teamChat/OrgMessageContent';
 import { PasteService } from '@/renderer/services/PasteService';
@@ -589,7 +600,11 @@ describe('OrgChatView unified agent turn', () => {
             byMemberName: expect.objectContaining({
               architect: expect.objectContaining(cliDefaults.byMemberName.architect),
             }),
-          })
+          }),
+          expect.arrayContaining([
+            expect.objectContaining({ id: 'new-leader-slot', isLeader: true, assistantId: 'antigravity' }),
+            expect.objectContaining({ id: 'new-slot', isLeader: false, assistantId: 'codex' }),
+          ])
         );
         return;
       }
@@ -673,8 +688,24 @@ describe('OrgChatView unified agent turn', () => {
     expect(screen.getByText('Lead')).toBeInTheDocument();
     expect(screen.getByText('Team Lead')).toBeInTheDocument();
     expect(screen.getByTestId('org-model-selector')).toHaveTextContent('Lead Model');
-    expect(screen.getByText('/proj-one')).toBeInTheDocument();
+    const header = within(screen.getByTestId('unified-team-header'));
+    expect(header.queryByText('/proj-one')).toBeNull();
+    expect(header.getByLabelText('Open working folder')).toHaveAttribute('title', 'Open working folder');
     expect(screen.getByLabelText('Status: Idle')).toBeInTheDocument();
+  });
+
+  it('refreshes organization data and expands the current chat without toggling the canvas', () => {
+    const refreshOrganizationData = vi.fn();
+    const setOrgViewMode = vi.fn();
+    storeState = { ...storeState, refreshOrganizationData, setOrgViewMode };
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(refreshOrganizationData).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-pressed', 'false');
+    expect(setOrgViewMode).not.toHaveBeenCalled();
   });
 
   it('opens the working folder in the OS file manager through the folder-open IPC', async () => {
@@ -859,6 +890,24 @@ describe('OrgChatView unified agent turn', () => {
     }
   });
 
+  it('toggles the workspace only in the pane whose toolbar was clicked', () => {
+    const first = makeConversation();
+    const second = { ...first, id: 'other-workspace-thread' };
+    storeState.conversations = [first, second];
+    const view = render(
+      <MemoryRouter>
+        <OrgChatView conversationId={first.id} isSideBySidePane />
+        <OrgChatView conversationId={second.id} isSideBySidePane />
+      </MemoryRouter>
+    );
+    const [left, right] = view.getAllByRole('button', { name: 'Toggle workspace' });
+    const before = right.getAttribute('aria-pressed');
+    fireEvent.click(left);
+    expect(left.getAttribute('aria-pressed')).not.toBe(before);
+    expect(right.getAttribute('aria-pressed')).toBe(before);
+    fireEvent.click(left);
+  });
+
   it('keeps a pasted image and its outgoing file reference in the receiving project pane', async () => {
     const first = makeConversation();
     const second = { ...first, id: 'other-project-thread' };
@@ -884,6 +933,7 @@ describe('OrgChatView unified agent turn', () => {
       await left.findByText('only-left.png');
       expect(right.queryByText('only-left.png')).toBeNull();
       expect(right.getByRole('button', { name: 'Send' })).toBeDisabled();
+      await waitFor(() => expect(left.getByRole('button', { name: 'Send' })).toBeEnabled());
       fireEvent.click(left.getByRole('button', { name: 'Send' }));
       await waitFor(() =>
         expect(runAgentTurnMock).toHaveBeenCalledWith(
@@ -1278,6 +1328,150 @@ describe('OrgChatView unified agent turn', () => {
         })
       );
     });
+  });
+
+  it.each([false, true])('shows the member instead of a URL in direct chat (split=%s)', (split) => {
+    const title = 'https://www.youtube.com/shorts/example';
+    const chat: OrgConversation = {
+      ...makeConversation(),
+      type: 'agent_direct',
+      title,
+      projectId: undefined,
+      teamId: undefined,
+      targetAgentId: 'agent-dept-head',
+      targetAgentName: 'Dept Head',
+      targetRole: 'department_head',
+      targetNodeId: 'dept-1',
+      sourceNodeId: 'dept-1',
+    };
+    storeState = { ...storeState, projects: [], conversations: [chat], selectedConversationId: chat.id };
+    const content = <OrgChatView conversationId={chat.id} isSideBySidePane={split} />;
+    render(
+      <MemoryRouter>
+        {split ? (
+          <PaneHeaderProvider>
+            <header data-header-row data-testid='pane-title'>
+              <PaneTitle fallback={title} className='truncate' />
+              <PaneActions />
+            </header>
+            {content}
+          </PaneHeaderProvider>
+        ) : (
+          content
+        )}
+      </MemoryRouter>
+    );
+    const row = within(screen.getByTestId(split ? 'pane-title' : 'unified-team-header-top'));
+    expect(row.getByText('Dept Head')).toBeInTheDocument();
+    if (split) {
+      expect(row.getByTestId('team-view-toggle')).toBeInTheDocument();
+      expect(row.queryByTestId('unified-team-header-tabs')).toBeNull();
+      const members = within(screen.getByTestId('unified-team-header-tabs'));
+      expect(members.getByTestId('unified-leader-tab')).toHaveAttribute('aria-pressed', 'true');
+      expect(members.getByRole('button', { name: /Add member|team.addMember.title/i })).toBeInTheDocument();
+    }
+    expect(row.queryByText(title)).toBeNull();
+    expect(chat.title).toBe(title);
+  });
+
+  it('switches the department between real columns, single chat and its activity board', async () => {
+    const chat: OrgConversation = {
+      ...makeConversation(),
+      type: 'agent_direct',
+      projectId: undefined,
+      teamId: undefined,
+      targetAgentId: 'agent-dept-head',
+      targetAgentName: 'Dept Head',
+      targetRole: 'department_head',
+      targetNodeId: 'dept-1',
+      sourceNodeId: 'dept-1',
+      messages: [{ id: 'first', role: 'assistant', sender: 'Dept Head', timestamp: 1, content: 'Recent work' }],
+    };
+    const setOrgViewMode = vi.fn();
+    storeState = {
+      ...storeState,
+      projects: [],
+      conversations: [chat],
+      selectedConversationId: chat.id,
+      setOrgViewMode,
+    };
+    renderView();
+    const toggle = (mode: string) => screen.getByTestId('team-view-toggle-' + mode);
+    const columns = screen.getByTestId('org-direct-columns');
+    expect(toggle('single')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle('parallel'));
+    expect(toggle('parallel')).toHaveAttribute('aria-pressed', 'true');
+    expect(columns.querySelectorAll('[data-slot-id]')).toHaveLength(2);
+    const lead = within(columns.querySelector<HTMLElement>('[data-slot-id="agent-lead"]')!);
+    fireEvent.change(lead.getByRole('textbox'), { target: { value: 'Review this' } });
+    fireEvent.click(toggle('single'));
+    expect(columns.querySelector('[data-slot-id="agent-lead"]')).toHaveAttribute('hidden');
+    fireEvent.click(within(screen.getByTestId('unified-team-header-tabs')).getByText('Lead'));
+    expect(columns.querySelector('[data-slot-id="agent-dept-head"]')).toHaveAttribute('hidden');
+    expect(lead.getByRole('textbox')).toHaveValue('Review this');
+    expect(
+      within(screen.getByTestId('unified-team-header-top')).getByRole('heading', { name: 'Lead' })
+    ).toBeInTheDocument();
+    fireEvent.click(toggle('board'));
+    expect(within(screen.getByTestId('org-member-board')).getByText('Recent work')).toBeInTheDocument();
+    expect(within(screen.getByTestId('org-member-board')).getByText(/Review timeline/)).toBeInTheDocument();
+    expect(within(screen.getByTestId('org-member-board')).queryByText(/Unrelated task/)).toBeNull();
+    expect(toggle('board')).toHaveAttribute('aria-pressed', 'true');
+    expect(setOrgViewMode).not.toHaveBeenCalled();
+    expect(runAgentTurnMock).not.toHaveBeenCalled();
+    fireEvent.click(toggle('parallel'));
+    expect(lead.getByRole('textbox')).toHaveValue('Review this');
+    fireEvent.click(lead.getByRole('button', { name: 'Send' }));
+    await waitFor(() =>
+      expect(runAgentTurnMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          target: { type: 'member', id: 'agent-lead' },
+          userText: 'Review this',
+          workspacePath: '/dept-eng',
+        })
+      )
+    );
+    fireEvent.click(toggle('single'));
+    expect(columns).toHaveAttribute('data-view', 'single');
+    expect(toggle('single')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('org-member-board')).toBeNull();
+  });
+
+  it('switches only the selected split pane and uses assigned project members', () => {
+    const first = makeConversation();
+    const second = { ...first, id: 'other-project' };
+    storeState = {
+      ...storeState,
+      projects: [{ ...makeProject(), memberIds: ['agent-lead', 'architect'] }],
+      members: [makeAgent('architect', 'Architect', 'specialist')],
+      conversations: [first, second],
+    };
+    render(
+      <MemoryRouter>
+        <div data-testid='left'>
+          <OrgChatView isSideBySidePane conversationId={first.id} />
+        </div>
+        <div data-testid='right'>
+          <OrgChatView isSideBySidePane conversationId={second.id} />
+        </div>
+      </MemoryRouter>
+    );
+    const left = within(screen.getByTestId('left'));
+    const right = within(screen.getByTestId('right'));
+    fireEvent.click(left.getByTestId('team-view-toggle-parallel'));
+    expect(left.getByTestId('org-direct-columns').querySelector('[data-slot-id="architect"]')).toBeInTheDocument();
+    expect(right.getByTestId('org-direct-columns')).toHaveAttribute('data-view', 'single');
+    expect(right.getByTestId('org-direct-columns')).toHaveAttribute('data-chat-composer-layout', 'single');
+    fireEvent.click(right.getByTestId('team-view-toggle-board'));
+    expect(right.getByTestId('org-member-board')).toBeInTheDocument();
+    expect(left.getByTestId('org-direct-columns')).toHaveAttribute('data-view', 'parallel');
+    expect(left.getByTestId('org-direct-columns')).toHaveAttribute('data-chat-composer-layout', 'parallel');
+    expect(runAgentTurnMock).not.toHaveBeenCalled();
+  });
+
+  it('does not offer an empty parallel layout for a project without teammates', () => {
+    renderView();
+    expect(screen.getByTestId('team-view-toggle-parallel')).toBeDisabled();
   });
 
   it('routes department_head chat with department workspace, discovery suggestion, and preserves departmentId on New Message', async () => {

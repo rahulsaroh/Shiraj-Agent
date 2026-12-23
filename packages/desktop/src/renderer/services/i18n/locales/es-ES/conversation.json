@@ -926,6 +926,7 @@
     "disableFeature": "Desactivar los mensajes entre conversaciones"
   },
   "planBar": {
+    "incompleteTurn": "Turno finalizado con tareas pendientes",
     "title": "Plan",
     "progress": "{{completed}}/{{total}}",
     "expand": "Expandir plan",

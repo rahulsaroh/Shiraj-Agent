@@ -40,6 +40,69 @@ describe('Organization Backend Teams Integration (Real AionCore Team Engine)', (
     expect(reset).not.toHaveBeenCalled();
   });
 
+  it('resolves a backend-compatible default model instead of carrying over the old leader model when switching leader CLI', async () => {
+    const source = {
+      id: 'original',
+      name: 'Gym Mentor',
+      user_id: 'user',
+      workspace: '/workspace',
+      workspace_mode: 'shared',
+      assistants: [
+        {
+          slot_id: 'slot-lead',
+          role: 'leader',
+          assistant_id: 'bare:claude',
+          assistant_backend: 'claude',
+          assistant_name: 'Gym Mentor',
+          model: 'Haiku',
+        },
+      ],
+    } as TTeam;
+    vi.spyOn(ipcBridge.team.get, 'invoke').mockResolvedValueOnce(source);
+    vi.spyOn(ipcBridge.assistants.list, 'invoke').mockResolvedValueOnce([
+      {
+        id: 'bare:aion',
+        name: 'Aion CLI',
+        enabled: true,
+        team_selectable: true,
+        agent: { type: 'aionrs', source: 'internal' },
+      } as never,
+    ]);
+    vi.spyOn(ipcBridge.assistants.get, 'invoke').mockResolvedValueOnce({
+      defaults: { model: { mode: 'fixed', value: 'Haiku' } },
+      preferences: {},
+      engine: { agent_id: 'aion', agent: { id: 'aion', type: 'aionrs', source: 'internal' } },
+    } as never);
+    vi.spyOn(ipcBridge.mode.listProviders, 'invoke').mockResolvedValueOnce([
+      { id: 'p1', name: 'Gateway', enabled: true, models: ['kilo-auto/free'] } as never,
+    ]);
+    const create = vi.spyOn(ipcBridge.team.create, 'invoke').mockResolvedValueOnce({
+      ...source,
+      id: 'switched-team',
+      assistants: [],
+    });
+
+    expect(
+      await createTeamChatBackend('original', undefined, {
+        leaderAssistantId: 'bare:aion',
+        leaderBackend: 'aionrs',
+      })
+    ).toBe('switched-team');
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agents: [
+          expect.objectContaining({
+            role: 'leader',
+            assistant_id: 'bare:aion',
+            assistant_name: 'Gym Mentor',
+            model: 'kilo-auto/free',
+          }),
+        ],
+      })
+    );
+  });
+
   it('matches an imported employee to their assignment slot without using a shared profile as identity', () => {
     const employee = {
       id: 'audio',

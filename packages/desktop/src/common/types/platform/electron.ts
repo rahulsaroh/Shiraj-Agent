@@ -356,6 +356,12 @@ export interface ElectronBridgeAPI {
   gatewayClearLogs?: () => Promise<{ success: boolean; error?: string }>;
   gatewayResetCooldown?: (accountId: string) => Promise<{ success: boolean; error?: string }>;
   gatewaySyncBackend?: () => Promise<{ success: boolean; error?: string }>;
+  gatewayFetchModels?: (params: {
+    baseUrl: string;
+    apiKey?: string;
+    platform?: string;
+    isOAuth?: boolean;
+  }) => Promise<{ success: boolean; models?: string[]; error?: string }>;
   gatewayGoogleOAuthLogin?: () => Promise<{
     success: boolean;
     email?: string;
@@ -904,6 +910,18 @@ export interface ElectronBridgeAPI {
   voiceTranscribe?: (
     request: import('../../voice/types').VoiceTranscribeRequest
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceTranscribeResult>>;
+  voiceStreamStart?: (
+    request?: import('../../voice/types').VoiceStreamStartRequest
+  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceStreamStartResult>>;
+  voiceStreamChunk?: (
+    request: import('../../voice/types').VoiceStreamChunkRequest
+  ) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
+  voiceStreamStop?: (
+    request: import('../../voice/types').VoiceStreamControlRequest
+  ) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
+  voiceStreamAbort?: (
+    request: import('../../voice/types').VoiceStreamControlRequest
+  ) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
   voiceSynthesizeEdge?: (
     request: import('../../voice/types').VoiceSynthesizeRequest
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceSynthesizeResult>>;
@@ -922,7 +940,23 @@ export interface ElectronBridgeAPI {
     request: import('../../voice/types').VoiceLearnRequest
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceMemoryEntry[]>>;
   voiceBuildPromptContext?: (query: string) => Promise<import('../../voice/types').VoiceIpcResult<string>>;
+  voiceGetHandyStatus?: () => Promise<
+    import('../../voice/types').VoiceIpcResult<import('../../voice/types').HandyStatus>
+  >;
+  voiceGetSuggestedModels?: () => Promise<
+    import('../../voice/types').VoiceIpcResult<import('../../voice/types').HandyModelCatalogEntry[]>
+  >;
+  voiceHandyToggleTranscription?: () => Promise<
+    import('../../voice/types').VoiceIpcResult<{ launched: boolean; error?: string }>
+  >;
+  voiceHandyCancelTranscription?: () => Promise<
+    import('../../voice/types').VoiceIpcResult<{ launched: boolean; error?: string }>
+  >;
+  voiceHandyReadTranscripts?: (
+    sinceId?: number
+  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').HandyTranscriptEntry[]>>;
   onVoiceDictateTrigger?: (callback: () => void) => () => void;
+  onVoiceStreamEvent?: (callback: (event: import('../../voice/types').VoiceStreamEvent) => void) => () => void;
   // 2027 LifeOS Sync, Routines, App Registry & Mentor APIs
   lifeOsGetState?: () => Promise<
     import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsStoreData>

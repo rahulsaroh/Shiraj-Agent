@@ -137,6 +137,7 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
 
   const currentCompositeId = useMemo(() => {
     if (!currentModel?.modelId) return '';
+    if (runtimeModels) return currentModel.modelId;
     if (currentModel.providerId) {
       return `${currentModel.providerId}::${currentModel.modelId}`;
     }
@@ -144,7 +145,7 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
       if (entry.modelId === currentModel.modelId) return key;
     }
     return currentModel.modelId;
-  }, [currentModel, modelLookup]);
+  }, [currentModel, modelLookup, runtimeModels]);
 
   const activeDisplayLabel = useMemo(() => {
     if (runtimeModels) {
@@ -285,8 +286,17 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
         }}
         renderModelRow={
           showThoughtLevels
-            ? (model, selected) =>
-                renderThinkingMenu({ modelId: model.id, modelName: model.label || model.id }, selected)
+            ? (model, selected) => {
+                const entry = modelLookup.get(model.id);
+                return renderThinkingMenu(
+                  {
+                    modelId: entry?.modelId ?? model.id,
+                    providerId: entry?.providerId,
+                    modelName: model.label || model.id,
+                  },
+                  selected
+                );
+              }
             : undefined
         }
       />
@@ -301,7 +311,8 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
         <div
           className={classNames(
             styles.modelPickerCard,
-            'w-286px max-w-[calc(100vw-24px)] overflow-hidden rounded-14px border border-[var(--color-border-2)] bg-popup p-5px shadow-xl'
+            runtimeModels && !runtimeModels.some((model) => model.id.includes('/')) ? 'w-286px' : 'w-480px',
+            'max-w-[calc(100vw-24px)] overflow-hidden rounded-14px border border-[var(--color-border-2)] bg-popup p-5px shadow-xl'
           )}
         >
           <div className='mx-3px mb-4px flex items-center gap-8px border-b border-[var(--color-border-2)] px-7px pb-8px pt-6px'>

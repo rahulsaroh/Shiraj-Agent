@@ -94,6 +94,13 @@ export type TokenSavingsSummary = {
   recentEvents: TokenOptimizationEvent[];
 };
 
+export type RtkGainSnapshot = {
+  totalCommands: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalSavedTokens: number;
+};
+
 export type RtkStatus = {
   available: boolean;
   version: string | null;

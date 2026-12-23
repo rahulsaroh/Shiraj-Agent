@@ -1,3 +1,7 @@
+import {
+  ProviderColumns,
+  useProviderColumns,
+} from '@/renderer/components/agent/runtimeSelectorOptions/ProviderColumns';
 /**
  * @license
  * Copyright 2025 AionUi (aionui.com)
@@ -95,6 +99,18 @@ const MobileActionSheet: React.FC<MobileActionSheetProps> = ({ open, onClose, ti
   const renderedSubEntry = renderedSubKey ? entries.find((e) => e.key === renderedSubKey) : null;
   const renderedSub: MobileActionSheetSubMenu | undefined = renderedSubEntry?.submenu;
 
+  const options = renderedSub?.options ?? [];
+  const grouped = options.some((option) => option.provider);
+  const providers = new Map(
+    options.map((option) => [option.provider?.key ?? '', option.provider ?? { key: '', title: t('common.model') }])
+  );
+  const columns = useProviderColumns(
+    Array.from(providers.values()),
+    options.find((option) => option.active)?.provider?.key
+  );
+  useEffect(() => {
+    columns.setPreview(undefined);
+  }, [activeSubKey, columns.setPreview]);
   if (!mounted) {
     return null;
   }
@@ -190,7 +206,29 @@ const MobileActionSheet: React.FC<MobileActionSheetProps> = ({ open, onClose, ti
                 <div className={styles.subtitle}>{renderedSub.title}</div>
               </div>
               <div className={styles.list}>
-                {renderedSub.options.length === 0 ? (
+                {grouped ? (
+                  <ProviderColumns {...columns}>
+                    <div key={columns.active?.key} className='overflow-y-auto max-h-280px'>
+                      {options
+                        .filter((option) => (option.provider?.key ?? '') === columns.active?.key)
+                        .map((option) => (
+                          <Button
+                            key={option.key}
+                            type='text'
+                            className='w-full !justify-start'
+                            aria-pressed={option.active}
+                            onClick={() => handleSubSelect(option.key)}
+                            data-testid={`mobile-action-sheet-option-${option.key}`}
+                          >
+                            <span className='truncate'>
+                              {option.active ? '✓ ' : ''}
+                              {option.label}
+                            </span>
+                          </Button>
+                        ))}
+                    </div>
+                  </ProviderColumns>
+                ) : renderedSub.options.length === 0 ? (
                   <div className={styles.empty}>{renderedSub.emptyText}</div>
                 ) : (
                   renderedSub.options.map((option) => {

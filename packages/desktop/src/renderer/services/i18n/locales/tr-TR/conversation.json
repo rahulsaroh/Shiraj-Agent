@@ -927,6 +927,7 @@
     "disableFeature": "Sohbetler arası mesajları kapat"
   },
   "planBar": {
+    "incompleteTurn": "Tur tamamlanmamış görevlerle sona erdi",
     "title": "Plan",
     "progress": "{{completed}}/{{total}}",
     "expand": "Planı genişlet",

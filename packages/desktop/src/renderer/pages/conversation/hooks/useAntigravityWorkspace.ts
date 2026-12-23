@@ -109,11 +109,17 @@ const extractTasksFromMessages = (messages: TMessage[], isProcessing: boolean): 
   // 1. Explicit IMessagePlan snapshot
   const plan: IMessagePlan | undefined = selectLatestPlan(messages);
   if (plan?.content?.entries?.length) {
-    return plan.content.entries.map((entry, index) => ({
+    const tasks = plan.content.entries.map((entry, index) => ({
       id: `plan-task-${index}`,
       title: entry.content,
       status: entry.status,
     }));
+    const isChecklist = messages.some((message) => message.id === plan.id && message.type === 'text');
+    if (isChecklist && isProcessing && !tasks.some((task) => task.status === 'in_progress')) {
+      const pending = tasks.find((task) => task.status === 'pending');
+      if (pending) pending.status = 'in_progress';
+    }
+    return tasks;
   }
 
   // 2. Scan assistant messages (from latest backwards) for markdown checkboxes

@@ -925,6 +925,7 @@
     "disableFeature": "خاموش کردن پیام‌های بین گفتگوها"
   },
   "planBar": {
+    "incompleteTurn": "نوبت با کارهای ناتمام پایان یافت",
     "title": "برنامه",
     "progress": "{{completed}}/{{total}}",
     "expand": "گسترش برنامه",

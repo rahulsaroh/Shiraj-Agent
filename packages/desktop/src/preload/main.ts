@@ -271,6 +271,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gatewayClearLogs: () => ipcRenderer.invoke('gateway:clearLogs'),
   gatewayResetCooldown: (accountId: string) => ipcRenderer.invoke('gateway:resetCooldown', accountId),
   gatewaySyncBackend: () => ipcRenderer.invoke('gateway:syncBackend'),
+  gatewayFetchModels: (params: unknown) => ipcRenderer.invoke('gateway:fetchModels', params),
   gatewayGoogleOAuthLogin: () => ipcRenderer.invoke('gateway:googleOAuthLogin'),
   gatewayOpenAIOAuthLogin: () => ipcRenderer.invoke('gateway:openaiOAuthLogin'),
   gatewayClaudeOAuthLogin: () => ipcRenderer.invoke('gateway:claudeOAuthLogin'),
@@ -759,6 +760,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   voiceUpdateSettings: (patch: unknown) => ipcRenderer.invoke('voice:updateSettings', patch),
   voiceWarmup: (model?: string) => ipcRenderer.invoke('voice:warmup', model),
   voiceTranscribe: (request: unknown) => ipcRenderer.invoke('voice:transcribe', request),
+  voiceStreamStart: (request?: unknown) => ipcRenderer.invoke('voice:streamStart', request),
+  voiceStreamChunk: (request: unknown) => ipcRenderer.invoke('voice:streamChunk', request),
+  voiceStreamStop: (request: unknown) => ipcRenderer.invoke('voice:streamStop', request),
+  voiceStreamAbort: (request: unknown) => ipcRenderer.invoke('voice:streamAbort', request),
   voiceSynthesizeEdge: (request: unknown) => ipcRenderer.invoke('voice:synthesizeEdge', request),
   voiceListMemories: (limit?: number) => ipcRenderer.invoke('voice:listMemories', limit),
   voiceAddMemory: (input: unknown) => ipcRenderer.invoke('voice:addMemory', input),
@@ -766,6 +771,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   voiceClearMemories: () => ipcRenderer.invoke('voice:clearMemories'),
   voiceLearnFromTurn: (request: unknown) => ipcRenderer.invoke('voice:learnFromTurn', request),
   voiceBuildPromptContext: (query: string) => ipcRenderer.invoke('voice:buildPromptContext', query),
+  voiceGetHandyStatus: () => ipcRenderer.invoke('voice:getHandyStatus'),
+  voiceGetSuggestedModels: () => ipcRenderer.invoke('voice:getSuggestedModels'),
+  voiceHandyToggleTranscription: () => ipcRenderer.invoke('voice:handyToggleTranscription'),
+  voiceHandyCancelTranscription: () => ipcRenderer.invoke('voice:handyCancelTranscription'),
+  voiceHandyReadTranscripts: (sinceId?: number) => ipcRenderer.invoke('voice:handyReadTranscripts', sinceId),
   // 2027 LifeOS Sync, Routines, App Registry & Mentor APIs
   lifeOsGetState: () => ipcRenderer.invoke('lifeos:getState'),
   lifeOsGetSyncState: () => ipcRenderer.invoke('lifeos:getSyncState'),
@@ -793,6 +803,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('voice:dictateTrigger', handler);
     return () => {
       ipcRenderer.off('voice:dictateTrigger', handler);
+    };
+  },
+  onVoiceStreamEvent: (callback: (event: unknown) => void) => {
+    const handler = (_ipcEvent: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on('voice:streamEvent', handler);
+    return () => {
+      ipcRenderer.off('voice:streamEvent', handler);
     };
   },
 });

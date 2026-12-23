@@ -4,6 +4,21 @@ import { describe, expect, it } from 'vitest';
 
 const arcoOverridePath = path.resolve(process.cwd(), 'packages/desktop/src/renderer/styles/arco-override.css');
 
+const glassSkyPath = path.resolve(process.cwd(), 'packages/desktop/src/renderer/styles/themes/shiraj-glass-sky.css');
+
+describe('Glass Sky popup readability', () => {
+  it('uses an opaque popup surface for shared overlays and other Arco popups', () => {
+    const css = fs.readFileSync(glassSkyPath, 'utf8');
+
+    expect(css).toContain('--color-bg-popup: #f8faff;');
+    expect(css).toContain('--aion-overlay-bg: var(--color-bg-popup);');
+    expect(css).toMatch(
+      /\.arco-modal-content,\s*\.arco-dropdown-menu,\s*\.arco-select-popup\s*\{\s*background: var\(--aion-overlay-bg\);/
+    );
+    expect(css).toContain('--bg-base: rgba(255, 255, 255, 0.42);');
+  });
+});
+
 describe('arco tooltip and popover overlay styles', () => {
   it('defines shared light and dark overlay tokens for tooltip-like surfaces', () => {
     const css = fs.readFileSync(arcoOverridePath, 'utf8');

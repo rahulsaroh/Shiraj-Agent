@@ -8,8 +8,8 @@ import React, { useMemo } from 'react';
 import { Popover } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
 import type { TokenUsageData } from '@/common/config/storage';
-import { extractTokenMetrics } from '@/common/chat/tokenUsage';
-import { formatCostAmount, formatTokenCount } from '@/renderer/components/agent/ContextUsageIndicator';
+import { extractTokenMetrics, isContextOnlyUsage, sumAcpTurnUsages } from '@/common/chat/tokenUsage';
+import { formatCostAmount } from '@/renderer/components/agent/ContextUsageIndicator';
 import { formatNumber } from '@/renderer/services/i18n/format';
 
 export interface MessageTokenUsageProps {
@@ -21,25 +21,29 @@ const MessageTokenUsage: React.FC<MessageTokenUsageProps> = ({ tokenUsage, class
   const { t, i18n } = useTranslation();
   const locale = i18n?.language ?? 'en-US';
 
-  const metrics = useMemo(() => extractTokenMetrics(tokenUsage), [tokenUsage]);
+  const metrics = useMemo(() => {
+    const normalizedUsage =
+      tokenUsage?.context_tokens === tokenUsage?.total_tokens && tokenUsage?.context_tokens !== undefined
+        ? sumAcpTurnUsages({ turn: tokenUsage })
+        : tokenUsage;
+    return extractTokenMetrics(normalizedUsage);
+  }, [tokenUsage]);
 
-  if (!tokenUsage || metrics.total <= 0) {
+  if (!tokenUsage || tokenUsage.estimated || isContextOnlyUsage(tokenUsage) || metrics.total <= 0) {
     return null;
   }
 
   const { total, input, output, cache, cacheRead, cacheWrite, thought, cost } = metrics;
 
-  const inlineSummary = useMemo(() => {
-    const parts = [
-      `${t('conversation.contextUsage.total', 'Total')}: ${formatTokenCount(total, locale)}`,
-      `${t('conversation.contextUsage.input', 'In')}: ${formatTokenCount(input, locale)}`,
-      `${t('conversation.contextUsage.output', 'Out')}: ${formatTokenCount(output, locale)}`,
-    ];
-    if (cache > 0) {
-      parts.push(`${t('conversation.contextUsage.cache', 'Cache')}: ${formatTokenCount(cache, locale)}`);
-    }
-    return parts.join(' · ');
-  }, [total, input, output, cache, locale, t]);
+  const parts = [
+    `${t('conversation.contextUsage.total', 'Total')}: ${formatNumber(total, locale)}`,
+    `${t('conversation.contextUsage.input', 'In')}: ${formatNumber(input, locale)}`,
+    `${t('conversation.contextUsage.output', 'Out')}: ${formatNumber(output, locale)}`,
+  ];
+  if (cache > 0) {
+    parts.push(`${t('conversation.contextUsage.cache', 'Cache')}: ${formatNumber(cache, locale)}`);
+  }
+  const inlineSummary = parts.join(' · ');
 
   const popoverContent = (
     <div className='p-8px min-w-180px text-xs'>
@@ -47,9 +51,6 @@ const MessageTokenUsage: React.FC<MessageTokenUsageProps> = ({ tokenUsage, class
         {t('conversation.contextUsage.replyTokens', 'Reply tokens')}
       </div>
       <div className='flex flex-col gap-4px'>
-        {tokenUsage.estimated && (
-          <div className='text-t-secondary'>{t('conversation.contextUsage.estimatedNotice')}</div>
-        )}
         <div className='flex justify-between items-center text-t-primary font-medium'>
           <span>{t('conversation.contextUsage.total', 'Total')}</span>
           <span data-testid='message-token-usage-popover-total'>{formatNumber(total, locale)}</span>
@@ -102,10 +103,7 @@ const MessageTokenUsage: React.FC<MessageTokenUsageProps> = ({ tokenUsage, class
         data-testid='message-token-usage'
         className={`inline-flex items-center text-xs text-t-secondary select-none px-6px py-2px rounded-4px bg-fill-1 hover:bg-fill-2 transition-colors cursor-pointer ${className}`}
       >
-        <span>
-          {tokenUsage.estimated ? '≈ ' : ''}
-          {inlineSummary}
-        </span>
+        <span>{inlineSummary}</span>
       </div>
     </Popover>
   );

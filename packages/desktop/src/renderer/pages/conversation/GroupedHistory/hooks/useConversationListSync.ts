@@ -347,16 +347,26 @@ export const getSnapshotConversation = (conversation_id: string): TChatConversat
 
 let refreshRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
+// A new team member may stream hundreds of frames before the first list arrives.
+// Keep one request in flight and one trailing refresh for changes during that read.
+let refreshing = false;
+let refreshQueued = false;
+
 const refreshConversations = () => {
+  if (refreshing) {
+    refreshQueued = true;
+    return;
+  }
+  refreshing = true;
+  if (refreshRetryTimer) {
+    clearTimeout(refreshRetryTimer);
+    refreshRetryTimer = null;
+  }
   void ipcBridge.database.getUserConversations
     .invoke({ limit: 10000 })
     .then((result) => {
       const items = result?.items;
       if (items && Array.isArray(items)) {
-        if (refreshRetryTimer) {
-          clearTimeout(refreshRetryTimer);
-          refreshRetryTimer = null;
-        }
         const filteredData = items.filter((conv) => {
           // Legacy rows from the pre-provider-probe health check flow are hidden
           // from normal history. New health checks must not create conversations.
@@ -394,6 +404,12 @@ const refreshConversations = () => {
       if (!refreshRetryTimer) {
         refreshRetryTimer = setTimeout(refreshConversations, 2000);
       }
+    })
+    .finally(() => {
+      refreshing = false;
+      const shouldRefresh = refreshQueued && !refreshRetryTimer;
+      refreshQueued = false;
+      if (shouldRefresh) refreshConversations();
     });
 };
 

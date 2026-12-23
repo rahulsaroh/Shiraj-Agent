@@ -60,6 +60,33 @@ describe('resolveKnowledgeInstructions', () => {
     );
   });
 
+  it('merges teammate attachments across multiple identity keys (id, canonicalAgentId, linkedAssistantId)', async () => {
+    mockGetAssignment.mockImplementation(async (key: string) => {
+      if (key === 'org:m-dept-b') return { repoIds: ['repo-local'] };
+      if (key === 'org:canon-alice')
+        return { repoIds: ['repo-canonical', 'repo-local'], whenToUseHint: 'canonical hint' };
+      if (key === 'org:asst-alice') return { repoIds: ['repo-assistant'] };
+      if (key === 'project:p2') return { repoIds: ['repo-proj'] };
+      return undefined;
+    });
+    mockBuildInstructions.mockResolvedValue({ instructions: 'MERGED_GLOBAL' });
+
+    const res = await resolveEntityKnowledgeInstructions({
+      memberKey: 'org:m-dept-b',
+      memberKeys: ['org:m-dept-b', 'org:canon-alice', 'org:asst-alice'],
+      memberName: 'Alice',
+      projectId: 'p2',
+    });
+
+    expect(res.repoIds).toEqual(['repo-local', 'repo-canonical', 'repo-assistant', 'repo-proj']);
+    expect(mockBuildInstructions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repoIds: ['repo-local', 'repo-canonical', 'repo-assistant', 'repo-proj'],
+        whenToUseHint: 'canonical hint',
+      })
+    );
+  });
+
   it('returns empty instructions without calling buildInstructions when no repos are assigned', async () => {
     mockGetAssignment.mockResolvedValue(undefined);
 

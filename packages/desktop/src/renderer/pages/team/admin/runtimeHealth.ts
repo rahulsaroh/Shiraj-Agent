@@ -66,8 +66,31 @@ export function withHealth(entry: CatalogEntry, cli: string, quota?: number): Ca
   };
 }
 
-const promotions = new Map<string, { base: string; model: string }>();
 const pending = new Set<string>();
+const inflightReconcile = new Map<string, Promise<boolean>>();
+
+const TRANSIENT_RECONCILE_CODES = new Set([
+  'TEAM_MEMBER_RUNTIME_STARTING',
+  'config_update_in_progress',
+  'runtime_restarting',
+]);
+
+function getErrorCode(error: unknown): string | undefined {
+  if (error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string') {
+    return (error as { code: string }).code;
+  }
+  return undefined;
+}
+
+function isTransientReconcileError(error: unknown, allowAttachRetry: boolean): boolean {
+  const code = getErrorCode(error);
+  if (!code) return false;
+  if (TRANSIENT_RECONCILE_CODES.has(code)) return true;
+  return allowAttachRetry && code === 'TEAM_RUNTIME_NOT_READY';
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** Raise one idle runtime for its next turn without replaying work or rewriting the team assignment. */
 export async function raiseForValidation(bridge: Bridge, teamId: string, member: TeamAssistant) {
   const params = { team_id: teamId, conversation_id: member.conversation_id };
@@ -135,7 +158,6 @@ export async function raiseForValidation(bridge: Bridge, teamId: string, member:
     });
     const after = response.config_options ?? (await bridge.team.getConfigOptions.invoke(params)).config_options;
     if (after.find((o) => o.id === option.id)?.current_value === best.suggestion) {
-      promotions.set(member.conversation_id, { base: current, model: best.suggestion });
       return best.suggestion;
     }
   } finally {
@@ -143,20 +165,16 @@ export async function raiseForValidation(bridge: Bridge, teamId: string, member:
   }
 }
 
-/** Listen only to structured backend outcomes, never free-form assistant messages. */
-export function listenForQuality(bridge: Bridge, team: TTeam, onChange: () => void) {
-  const promote = (member: TeamAssistant) => {
-    void raiseForValidation(bridge, team.id, member)
-      .then((model) => {
-        if (model) onChange();
-      })
-      .catch((error) => console.warn('Team model escalation unavailable', error));
-  };
+/**
+ * Keep every teammate runtime aligned with the user's assigned model and record structured outcomes.
+ * Never silently escalates or overrides the user-assigned model.
+ */
+export function listenForQuality(bridge: Bridge, team: TTeam, onChange: (conversationId?: string) => void) {
   const ready = bridge.team.agentRuntimeStatusChanged?.on?.((event) => {
     if (event.team_id !== team.id || event.status !== 'ready') return;
     void reconcileRuntime(bridge, team.id, event.slot_id, event.conversation_id)
       .then((changed) => {
-        if (changed) onChange();
+        if (changed) onChange(event.conversation_id);
       })
       .catch((error) => console.warn('Could not verify assigned runtime', error));
   });
@@ -165,31 +183,45 @@ export function listenForQuality(bridge: Bridge, team: TTeam, onChange: () => vo
     if (!m || !e.turn_id || e.status !== 'finished' || !['ai_waiting_input', 'error'].includes(e.state)) return;
     const model = e.model?.use_model || m.model;
     if (!model) return;
-    const invalid =
-      e.state === 'error' &&
-      /^(validation_failed|quality_gate_failed|failed_validation|tests_failed)\b/i.test(e.detail);
+    observeOutcome(m.assistant_backend, model, e.session_id + ':' + e.turn_id, e.state !== 'error');
+    // If a turn ever ran on a drifted model (e.g. vendor default), snap the live runtime back to the user's model.
     if (
-      observeOutcome(m.assistant_backend, model, e.session_id + ':' + e.turn_id, e.state !== 'error') &&
-      invalid &&
-      model === m.model
-    )
-      promote(m);
+      m.model &&
+      m.model !== 'default' &&
+      m.assistant_backend !== 'aionrs' &&
+      e.model?.use_model &&
+      e.model.use_model !== m.model
+    ) {
+      void reconcileRuntime(bridge, team.id, m.slot_id, m.conversation_id)
+        .then((changed) => {
+          if (changed) onChange(m.conversation_id);
+        })
+        .catch((error) => console.warn('Could not restore assigned runtime model after turn', error));
+    }
   });
   const tasks = bridge.team.taskChanged?.on?.((e) => {
-    if (
-      e.team_id !== team.id ||
-      !e.task?.owner ||
-      !['validation_failed', 'failed_validation', 'failed', 'rejected', 'quality_gate_failed'].includes(e.task.status)
-    )
-      return;
+    if (e.team_id !== team.id || !e.task?.owner) return;
     const matches = team.assistants.filter((a) => a.slot_id === e.task?.owner || a.assistant_name === e.task?.owner);
     const m = matches[0];
     if (matches.length !== 1 || !m?.model) return;
     if (
-      observeOutcome(m.assistant_backend, m.model, 'task:' + team.id + ':' + e.task.id, false) &&
-      e.task.status !== 'failed'
-    )
-      promote(m);
+      ['validation_failed', 'failed_validation', 'failed', 'rejected', 'quality_gate_failed'].includes(e.task.status)
+    ) {
+      observeOutcome(m.assistant_backend, m.model, 'task:' + team.id + ':' + e.task.id, false);
+      return;
+    }
+    if (
+      ['pending', 'in_progress'].includes(e.task.status) &&
+      m.model !== 'default' &&
+      m.assistant_backend !== 'aionrs' &&
+      m.conversation_id
+    ) {
+      void reconcileRuntime(bridge, team.id, m.slot_id, m.conversation_id, true)
+        .then((changed) => {
+          if (changed) onChange(m.conversation_id);
+        })
+        .catch((error) => console.warn('Could not enforce assigned model on task delegation', error));
+    }
   });
   return () => {
     ready?.();
@@ -205,27 +237,110 @@ export async function reconcileRuntime(
   slot_id: string,
   conversation_id: string,
   beforeSend = false
-) {
+): Promise<boolean> {
+  const inflightKey = `${team_id}:${conversation_id}`;
+  const existing = inflightReconcile.get(inflightKey);
+  if (existing && !beforeSend) return existing;
+
+  const run = (async (): Promise<boolean> => {
+    if (existing) await existing.catch(() => {});
+    const team = await bridge.team.get.invoke({ id: team_id });
+    const slot = team.assistants.find((s) => s.slot_id === slot_id && s.conversation_id === conversation_id);
+    if (!slot) throw new Error('Missing runtime assignment');
+    if (!slot.model || slot.model === 'default' || slot.assistant_backend === 'aionrs') return false;
+    const params = { team_id, conversation_id };
+    const maxAttempts = 3;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const snapshot = await bridge.team.getConfigOptions.invoke(params).catch(async (error: unknown) => {
+          if (!beforeSend || getErrorCode(error) !== 'TEAM_RUNTIME_NOT_READY') throw error;
+          await bridge.team.attachAgent.invoke({ team_id, slot_id });
+          return bridge.team.getConfigOptions.invoke(params);
+        });
+        const option = snapshot.config_options.find((o) => o.category === 'model' || o.id === 'model');
+        if (option?.current_value === slot.model) return false;
+        if (!option || !option.options.some((o) => o.value === slot.model))
+          throw new Error('Assigned model unavailable');
+        const response = await bridge.team.setConfigOption.invoke({
+          ...params,
+          option_id: option.id,
+          value: slot.model,
+        });
+        const live = response.config_options ?? (await bridge.team.getConfigOptions.invoke(params)).config_options;
+        if (live.find((o) => o.id === option.id)?.current_value !== slot.model)
+          throw new Error('Assigned runtime model did not match');
+        return true;
+      } catch (error) {
+        if (attempt < maxAttempts && isTransientReconcileError(error, beforeSend)) {
+          await wait(attempt * 200);
+          continue;
+        }
+        throw error;
+      }
+    }
+    return false;
+  })();
+
+  inflightReconcile.set(inflightKey, run);
+  try {
+    return await run;
+  } finally {
+    if (inflightReconcile.get(inflightKey) === run) {
+      inflightReconcile.delete(inflightKey);
+    }
+  }
+}
+
+/**
+ * Reconcile every non-aionrs teammate with an explicit user-assigned model in the team.
+ * Attaching dormant slots up-front prevents a delegated task from waking a CLI on its vendor default.
+ */
+export async function reconcileTeamRuntimes(
+  bridge: Bridge,
+  team_id: string,
+  options: {
+    attachDormant?: boolean;
+    excludeSlotId?: string;
+    onReconciled?: (conversationId: string) => void;
+  } = {}
+): Promise<string[]> {
+  if (!bridge.team?.get?.invoke) return [];
   const team = await bridge.team.get.invoke({ id: team_id });
-  const slot = team.assistants.find((s) => s.slot_id === slot_id && s.conversation_id === conversation_id);
-  if (!slot) throw new Error('Missing runtime assignment');
-  if (!slot.model || slot.model === 'default' || slot.assistant_backend === 'aionrs') return false;
-  const params = { team_id, conversation_id };
-  const snapshot = await bridge.team.getConfigOptions.invoke(params).catch(async (error: unknown) => {
-    if (!beforeSend || !(error instanceof Error && 'code' in error && error.code === 'TEAM_RUNTIME_NOT_READY'))
-      throw error;
-    await bridge.team.attachAgent.invoke({ team_id, slot_id });
-    return bridge.team.getConfigOptions.invoke(params);
-  });
-  const option = snapshot.config_options.find((o) => o.category === 'model' || o.id === 'model');
-  const raised = promotions.get(conversation_id);
-  if (raised && raised.base === slot.model && raised.model === option?.current_value) return false;
-  promotions.delete(conversation_id);
-  if (option?.current_value === slot.model) return false;
-  if (!option || !option.options.some((o) => o.value === slot.model)) throw new Error('Assigned model unavailable');
-  const response = await bridge.team.setConfigOption.invoke({ ...params, option_id: option.id, value: slot.model });
-  const live = response.config_options ?? (await bridge.team.getConfigOptions.invoke(params)).config_options;
-  if (live.find((o) => o.id === option.id)?.current_value !== slot.model)
-    throw new Error('Assigned runtime model did not match');
-  return true;
+  const targets = team.assistants.filter(
+    (slot) =>
+      slot.slot_id !== options.excludeSlotId &&
+      Boolean(slot.conversation_id) &&
+      Boolean(slot.model) &&
+      slot.model !== 'default' &&
+      slot.assistant_backend !== 'aionrs'
+  );
+  if (!targets.length) return [];
+
+  const reconciled: string[] = [];
+  await Promise.allSettled(
+    targets.map(async (slot) => {
+      try {
+        const changed = await reconcileRuntime(
+          bridge,
+          team_id,
+          slot.slot_id,
+          slot.conversation_id,
+          Boolean(options.attachDormant)
+        );
+        if (changed) {
+          reconciled.push(slot.conversation_id);
+          options.onReconciled?.(slot.conversation_id);
+        }
+      } catch (error) {
+        console.warn('Could not reconcile teammate runtime model', {
+          team_id,
+          slot_id: slot.slot_id,
+          model: slot.model,
+          error,
+        });
+      }
+    })
+  );
+  return reconciled;
 }

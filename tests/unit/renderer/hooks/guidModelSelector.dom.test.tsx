@@ -43,6 +43,7 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('@icon-park/react', () => ({
   Brain: () => <span aria-hidden='true'>brain</span>,
+  Right: () => <span aria-hidden='true'>›</span>,
   Down: () => <span aria-hidden='true'>v</span>,
   Plus: () => <span aria-hidden='true'>+</span>,
   Search: () => <span aria-hidden='true'>search</span>,

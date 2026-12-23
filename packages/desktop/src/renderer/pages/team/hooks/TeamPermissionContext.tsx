@@ -80,9 +80,12 @@ export const TeamPermissionProvider: React.FC<{
           ) {
             const team = await ipcBridge.team.get.invoke({ id: team_id });
             const member = team.assistants.find((m) => m.conversation_id === conversation_id);
-            if (team.mode === 'organization' && member && member.model === value) {
+            if (member && member.model !== value) {
+              await ipcBridge.team.updateAgentModel.invoke({ team_id, slot_id: member.slot_id, model_id: value });
+            }
+            if (team.mode === 'organization' && member) {
               const { syncTeamDefaults } = await import('@renderer/pages/organization/store/useOrgStore');
-              await syncTeamDefaults(team_id, [member]);
+              await syncTeamDefaults(team_id, [{ ...member, model: value }]);
             }
           }
           return result;

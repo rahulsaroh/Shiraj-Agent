@@ -5,11 +5,13 @@
  */
 
 import React, { useRef, useEffect, useState } from 'react';
-import { Button, Tag, Tooltip, Popover } from '@arco-design/web-react';
+import { Button, Tooltip, Popover } from '@arco-design/web-react';
 import {
   Workbench,
   FolderClose,
+  Browser,
   AllApplication,
+  ViewGridList,
   Square,
   Plus,
   Robot,
@@ -26,6 +28,7 @@ import { useTranslation } from 'react-i18next';
 import { dispatchWorkspaceToggleEvent } from '@/renderer/utils/workspace/workspaceEvents';
 import type { OrgTeamNode, OrgAgentMember } from '@/types/organization';
 import type { OrgTeamChatViewMode } from './types';
+import { HeaderTools, UnifiedTeamHeader } from '@/renderer/pages/team/components/UnifiedTeamHeader';
 import styles from './TeamChat.module.css';
 
 export function isRoleDuplicate(displayName: string, roleLabel: string): boolean {
@@ -52,6 +55,8 @@ export interface OrgTeamChatHeaderProps {
   viewMode: OrgTeamChatViewMode;
   onChangeViewMode: (mode: OrgTeamChatViewMode) => void;
   onSelectMember: (memberId: string) => void;
+  onToggleWorkspace?: () => void;
+  workspaceOpen?: boolean;
   onOpenFolder?: () => void;
   workspacePath?: string;
   onNewConversation?: () => void;
@@ -69,8 +74,9 @@ export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
   viewMode,
   onChangeViewMode,
   onSelectMember,
+  onToggleWorkspace,
+  workspaceOpen,
   onOpenFolder,
-  workspacePath,
   onNewConversation,
   onOpenCanvas,
   isCanvasOpen,
@@ -152,73 +158,75 @@ export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
   };
 
   return (
-    <header className={styles.header}>
-      <div className={styles.toolbar}>
-        <div className={styles.teamInfo}>
-          <span className={styles.teamIcon}>
-            <Workbench size={20} />
-          </span>
-          <div className={styles.teamText}>
-            <div className={styles.teamTitle}>
-              <span title={team.name}>{team.name}</span>
-              {departmentName && <Tag size='small'>{departmentName}</Tag>}
+    <UnifiedTeamHeader
+      paneTitle={team.name}
+      moveTitleToAppBar
+      title={
+        <span className='truncate' title={[departmentName, team.name].filter(Boolean).join(' / ')}>
+          {team.name}
+        </span>
+      }
+      controlsSlot={
+        <HeaderTools
+          primary={
+            <div className={styles.actions}>
+              {onOpenConfigModal && (
+                <Tooltip
+                  content={t('team.configModal.openButtonTooltip', {
+                    defaultValue: 'Configure models & permissions for all teammates',
+                  })}
+                >
+                  <Button
+                    size='small'
+                    icon={<SettingConfig size={14} />}
+                    onClick={onOpenConfigModal}
+                    aria-label={t('team.configModal.openButtonTooltip', {
+                      defaultValue: 'Configure models & permissions for all teammates',
+                    })}
+                    data-testid='org-team-header-config-modal-btn'
+                  />
+                </Tooltip>
+              )}
+              {onOpenCanvas && (
+                <Tooltip content={t('team.organization.canvas', { defaultValue: 'View on Canvas' })}>
+                  <Button
+                    size='small'
+                    type={isCanvasOpen ? 'primary' : 'default'}
+                    aria-pressed={Boolean(isCanvasOpen)}
+                    icon={<NetworkTree size={14} />}
+                    onClick={onOpenCanvas}
+                    aria-label={t('team.organization.canvas', { defaultValue: 'View on Canvas' })}
+                  />
+                </Tooltip>
+              )}
+              {onNewConversation && (
+                <Button
+                  size='small'
+                  icon={<Plus size={14} />}
+                  onClick={onNewConversation}
+                  aria-label={t('team.organization.newChat', { defaultValue: 'New Chat' })}
+                />
+              )}
+              <Button
+                size='small'
+                icon={<Browser size={14} />}
+                onClick={onToggleWorkspace ?? (() => dispatchWorkspaceToggleEvent())}
+                aria-pressed={workspaceOpen}
+                aria-label={t('common.toggleWorkspace', { defaultValue: 'Toggle workspace' })}
+              />
             </div>
-            {workspacePath ? (
-              <Button type='text' size='mini' className={styles.workspace} onClick={onOpenFolder} title={workspacePath}>
-                <FolderClose size={12} />
-                <span>{workspacePath}</span>
-              </Button>
-            ) : (
-              <span className={styles.memberRole}>
-                {t('team.organization.teamMembers', { defaultValue: '{{count}} members', count: members.length })}
-              </span>
-            )}
-          </div>
-        </div>
-        <div className={styles.actions}>
-          {onOpenConfigModal && (
-            <Tooltip
-              content={t('team.configModal.openButtonTooltip', {
-                defaultValue: 'Configure models & permissions for all teammates',
-              })}
-            >
-              <Button
-                size='small'
-                icon={<SettingConfig size={14} />}
-                onClick={onOpenConfigModal}
-                aria-label={t('team.configModal.openButtonTooltip', {
-                  defaultValue: 'Configure models & permissions for all teammates',
-                })}
-                data-testid='org-team-header-config-modal-btn'
-              />
-            </Tooltip>
-          )}
-          {onOpenCanvas && (
-            <Tooltip content={t('team.organization.canvas', { defaultValue: 'View on Canvas' })}>
-              <Button
-                size='small'
-                type={isCanvasOpen ? 'primary' : 'default'}
-                aria-pressed={Boolean(isCanvasOpen)}
-                icon={<NetworkTree size={14} />}
-                onClick={onOpenCanvas}
-                aria-label={t('team.organization.canvas', { defaultValue: 'View on Canvas' })}
-              />
-            </Tooltip>
-          )}
-          {onNewConversation && (
+          }
+        >
+          {onOpenFolder && (
             <Button
+              type='text'
               size='small'
-              icon={<Plus size={14} />}
-              onClick={onNewConversation}
-              aria-label={t('team.organization.newChat', { defaultValue: 'New Chat' })}
+              onClick={onOpenFolder}
+              title={t('team.organization.openFolder')}
+              aria-label={t('team.organization.openFolder')}
+              icon={<FolderClose size={14} />}
             />
           )}
-          <Button
-            size='small'
-            icon={<FolderClose size={14} />}
-            onClick={() => dispatchWorkspaceToggleEvent()}
-            aria-label={t('conversation.antigravityWorkspace.toggleCard', { defaultValue: 'Toggle Files Sidebar' })}
-          />
           {members.length > 1 && (
             <div className={styles.viewToggle}>
               <Button
@@ -239,56 +247,67 @@ export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
                 <Square size={14} />
                 {t('team.view.single', { defaultValue: 'Single' })}
               </Button>
+              <Button
+                type='text'
+                size='small'
+                aria-pressed={viewMode === 'board'}
+                onClick={() => onChangeViewMode('board')}
+              >
+                <ViewGridList size={14} />
+                {t('team.view.board', { defaultValue: 'Board' })}
+              </Button>
             </div>
           )}
-        </div>
-      </div>
-      <nav
-        className={styles.navigation}
-        aria-label={t('team.organization.teamRoster', { defaultValue: 'Team Roster' })}
-      >
-        <Popover
-          className={styles.rosterPopup}
-          trigger='click'
-          position='bottom'
-          popupVisible={rosterOpen}
-          onVisibleChange={setRosterOpen}
-          content={
-            <div className={styles.roster}>
-              <div className={styles.rosterTitle}>
-                {t('team.organization.teamRoster', { defaultValue: 'Team Roster' })}
-                <span>{members.length}</span>
-              </div>
-              <div className={styles.rosterList}>{members.map((member) => renderMember(member, true))}</div>
-            </div>
-          }
+        </HeaderTools>
+      }
+      tabsSlot={
+        <nav
+          className={styles.navigation}
+          aria-label={t('team.organization.teamRoster', { defaultValue: 'Team Roster' })}
         >
-          <Button size='small' className={styles.rosterTrigger} aria-expanded={rosterOpen}>
-            <Peoples size={15} />
-            {t('team.organization.allTeammates', { defaultValue: 'All Teammates' })}
-            <span>{members.length}</span>
-            <Down size={12} />
-          </Button>
-        </Popover>
-        <Button
-          type='text'
-          size='mini'
-          icon={<Left size={14} />}
-          onClick={() => handleScroll('left')}
-          aria-label={t('team.scrollTabs.left', { defaultValue: 'Scroll left' })}
-        />
-        <div ref={tabsContainerRef} className={styles.tabs}>
-          {members.map((member) => renderMember(member))}
-        </div>
-        <Button
-          type='text'
-          size='mini'
-          icon={<Right size={14} />}
-          onClick={() => handleScroll('right')}
-          aria-label={t('team.scrollTabs.right', { defaultValue: 'Scroll right' })}
-        />
-      </nav>
-    </header>
+          <Popover
+            className={styles.rosterPopup}
+            trigger='click'
+            position='bottom'
+            popupVisible={rosterOpen}
+            onVisibleChange={setRosterOpen}
+            content={
+              <div className={styles.roster}>
+                <div className={styles.rosterTitle}>
+                  {t('team.organization.teamRoster', { defaultValue: 'Team Roster' })}
+                  <span>{members.length}</span>
+                </div>
+                <div className={styles.rosterList}>{members.map((member) => renderMember(member, true))}</div>
+              </div>
+            }
+          >
+            <Button size='small' className={styles.rosterTrigger} aria-expanded={rosterOpen}>
+              <Peoples size={15} />
+              {t('team.organization.allTeammates', { defaultValue: 'All Teammates' })}
+              <span>{members.length}</span>
+              <Down size={12} />
+            </Button>
+          </Popover>
+          <Button
+            type='text'
+            size='mini'
+            icon={<Left size={14} />}
+            onClick={() => handleScroll('left')}
+            aria-label={t('team.scrollTabs.left', { defaultValue: 'Scroll left' })}
+          />
+          <div ref={tabsContainerRef} className={styles.tabs}>
+            {members.map((member) => renderMember(member))}
+          </div>
+          <Button
+            type='text'
+            size='mini'
+            icon={<Right size={14} />}
+            onClick={() => handleScroll('right')}
+            aria-label={t('team.scrollTabs.right', { defaultValue: 'Scroll right' })}
+          />
+        </nav>
+      }
+    />
   );
 };
 

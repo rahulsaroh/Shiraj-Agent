@@ -428,6 +428,7 @@
   "pleaseSelectProvider": "Please select a model provider",
   "multiApiKeyTip": "For automatic fallback across multiple API keys in chats, add your keys in Model Provider Hub.",
   "multiApiKeyEditTip": "For automatic fallback across multiple API keys in chats, add your keys in Model Provider Hub.",
+  "singleApiKeyOnlyError": "Direct providers accept only one API key with no spaces, commas, or line breaks. Use Model Provider Hub / \"Add multiple API keys\" for multiple keys.",
   "apiKeyPlaceholder": "Enter API keys separated by commas, spaces, or new lines",
   "editApiKey": "Edit API Keys",
   "testKey": "Test Key",

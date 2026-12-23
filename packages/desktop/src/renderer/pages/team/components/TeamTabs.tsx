@@ -19,6 +19,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
+import { HeaderTools } from './UnifiedTeamHeader';
 import type { ITeamSlotWork, TeamAssistant, TeammateStatus } from '@/common/types/team/teamTypes';
 import { restrictToHorizontalAxis } from '@/renderer/utils/ui/dndModifiers';
 import { resolveAssistantAvatar } from '@/renderer/utils/model/assistantAvatar';
@@ -143,10 +144,10 @@ const TeamTabView: React.FC<TeamTabViewProps> = React.memo(
         data-testid={`team-tab-${slot_id}`}
         data-team-tab-role={isLeader ? 'leader' : 'teammate'}
         data-active={isActive ? 'true' : 'false'}
-        className='relative flex items-center gap-6px ps-6px pe-10px h-34px max-w-220px cursor-pointer rounded-999px border border-solid transition-colors duration-150 shrink-0 bg-[color:var(--bg-2)]'
+        className='relative flex items-center gap-6px ps-6px pe-10px h-34px max-w-220px cursor-pointer transition-colors duration-150 shrink-0 hover:bg-fill-2'
         style={{
           ['--mc' as string]: color,
-          borderColor: isActive ? color : 'transparent',
+          boxShadow: isActive ? 'inset 0 -2px var(--brand)' : undefined,
           transform: CSS.Transform.toString(transform),
           transition,
           opacity: isDragging ? 0.72 : undefined,
@@ -223,6 +224,7 @@ const TeamTabView: React.FC<TeamTabViewProps> = React.memo(
               <KnowledgeChip
                 memberKey={`team:${team_id}:${slot_id}`}
                 memberName={assistant_name}
+                compact
                 onClick={() => onAssignRepos(slot_id)}
               />
             )}
@@ -501,6 +503,7 @@ const TeamMembersDropdown: React.FC<TeamMembersDropdownProps> = ({
 };
 
 type TeamTabsProps = {
+  slotWorkBySlot?: Record<string, Pick<ITeamSlotWork, 'state'> | undefined>;
   organizationTeam?: boolean;
   onTabClick?: (slot_id: string) => void;
   /** Pending permission confirmation counts per assistant slot ID */
@@ -523,6 +526,7 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
   warmingUp = false,
   failedSlotIds,
   rightSlot,
+  slotWorkBySlot,
   organizationTeam = true,
 }) => {
   const { t } = useTranslation();
@@ -530,7 +534,7 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
     team_id,
     assistants,
     activeSlotId,
-    statusMap,
+    statusMap: reportedStatus,
     switchTab,
     renameAssistant,
     removeAssistant,
@@ -538,6 +542,15 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
     addAssistant,
     colorOf,
   } = useTeamTabs();
+  const statusMap = useMemo(() => {
+    if (!slotWorkBySlot) return reportedStatus;
+    const merged = new Map(reportedStatus);
+    for (const [id, work] of Object.entries(slotWorkBySlot)) {
+      if (work?.state === 'starting' || work?.state === 'running')
+        merged.set(id, { ...reportedStatus.get(id), slot_id: id, status: 'active' });
+    }
+    return merged;
+  }, [reportedStatus, slotWorkBySlot]);
   const memberOpsDisabled = warmingUp;
   const tabsContainerRef = useRef<HTMLDivElement>(null);
   const [showLeftFade, setShowLeftFade] = useState(false);
@@ -719,7 +732,7 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
       data-testid='team-tab-bar'
       className='relative shrink-0 bg-1 border-b border-solid border-[color:var(--border-base)]'
     >
-      <div className='relative flex items-center justify-between min-h-40px h-40px px-12px gap-12px'>
+      <div data-header-row className='relative flex items-center justify-between h-34px px-8px gap-4px min-w-0'>
         {/* 可横向滚动的成员胶囊列表 + 滚动箭头 + 下拉查看其余成员 + 添加成员 */}
         <div className='relative flex items-center flex-1 min-w-0 h-full overflow-hidden'>
           {/* Left scroll arrow */}
@@ -901,27 +914,25 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
               </TeamAddMemberPopover>
             </div>
           ) : null}
-
-          {organizationTeam && (
-            <div className='flex items-center shrink-0 border-s border-solid border-[color:var(--border-base)] ms-6px ps-6px'>
-              <Button
-                type='text'
-                size='small'
-                icon={<Github theme='outline' size='14' />}
-                onClick={() => setIsKnowledgeModalOpen(true)}
-                className='h-28px px-8px text-12px font-medium rounded-6px text-[color:var(--text-secondary)] hover:text-[color:var(--brand)] hover:bg-[color:var(--bg-2)]'
-              >
-                {t('team.knowledgeRepos.tabLabel')}
-              </Button>
-            </div>
-          )}
         </div>
-
-        {/* 右侧插槽：单聊 / 单成员时的模型选择、运行重启及全屏切换 */}
-        {rightSlot && (
-          <div className='flex items-center gap-8px shrink-0 ps-10px border-s border-solid border-[color:var(--border-base)]'>
+        {(organizationTeam || rightSlot) && (
+          <HeaderTools expandAt={760}>
+            {' '}
+            {organizationTeam && (
+              <div className='flex items-center shrink-0 border-s border-solid border-[color:var(--border-base)] ms-6px ps-6px'>
+                <Button
+                  type='text'
+                  size='small'
+                  icon={<Github theme='outline' size='14' />}
+                  onClick={() => setIsKnowledgeModalOpen(true)}
+                  className='h-28px px-8px text-12px font-medium rounded-6px text-[color:var(--text-secondary)] hover:text-[color:var(--brand)] hover:bg-[color:var(--bg-2)]'
+                >
+                  {t('team.knowledgeRepos.tabLabel')}
+                </Button>
+              </div>
+            )}
             {rightSlot}
-          </div>
+          </HeaderTools>
         )}
       </div>
 
@@ -963,10 +974,11 @@ export type TeamActiveMembersProps = {
   colorOf: (slot_id: string | undefined) => string;
   onSelectMember: (slot_id: string) => void;
   slotWorkBySlot?: Record<string, ITeamSlotWork | undefined>;
+  className?: string;
 };
 
 export const TeamActiveMembers: React.FC<TeamActiveMembersProps> = React.memo(
-  ({ team_id, assistants, statusMap, activeSlotId, colorOf, onSelectMember, slotWorkBySlot }) => {
+  ({ team_id, assistants, statusMap, activeSlotId, colorOf, onSelectMember, slotWorkBySlot, className }) => {
     const { t } = useTranslation();
 
     const activeAssistants = useMemo(() => {
@@ -982,10 +994,12 @@ export const TeamActiveMembers: React.FC<TeamActiveMembersProps> = React.memo(
 
     return (
       <div
-        className='flex items-center gap-8px min-w-0 max-w-full overflow-x-auto no-scrollbar py-2px'
+        className={classNames(
+          'flex items-center gap-6px min-w-0 max-w-full overflow-x-auto no-scrollbar py-2px px-8px',
+          className
+        )}
         data-testid='team-active-members'
       >
-        <span className='h-16px w-1px shrink-0 rounded-full bg-[color:color-mix(in_srgb,var(--color-text-4)_40%,transparent)]' />
         {activeAssistants.map((assistant) => {
           const isCurrent = assistant.slot_id === activeSlotId;
           const color = colorOf(assistant.slot_id);
@@ -1036,6 +1050,7 @@ export const TeamActiveMembers: React.FC<TeamActiveMembersProps> = React.memo(
                   <KnowledgeChip
                     memberKey={`team:${team_id}:${assistant.slot_id}`}
                     memberName={assistant.assistant_name}
+                    compact
                   />
                 )}
               </div>

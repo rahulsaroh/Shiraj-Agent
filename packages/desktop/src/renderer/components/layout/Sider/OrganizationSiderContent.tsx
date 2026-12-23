@@ -59,10 +59,23 @@ import SiderEmptyState from './SiderEmptyState';
 import OrgCronJobManager from '@/renderer/pages/organization/components/OrgCronJobManager';
 import type { DepartmentRowAction } from './SiderDepartmentHeader';
 
-import { NetworkTree, SunOne, Wallet, Checklist, Plus, Lightning, FoldUpOne, Voice, Home } from '@icon-park/react';
+import {
+  NetworkTree,
+  SunOne,
+  Wallet,
+  Checklist,
+  Plus,
+  Lightning,
+  FoldUpOne,
+  Voice,
+  Home,
+  Up,
+  Down,
+} from '@icon-park/react';
 import { navigateOrgHome } from '@/renderer/pages/organization/home/useOrgHomeStore';
 
 const RECENT_CEO_CHAT_COUNT = 2;
+const UI_STORAGE_KEY = 'aionui:org-ui';
 
 type OrganizationSiderContentProps = {
   collapsed: boolean;
@@ -145,8 +158,6 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const [repoUrlInput, setRepoUrlInput] = useState('');
   const [repoTeamNameInput, setRepoTeamNameInput] = useState('');
   const [addingRepoTeam, setAddingRepoTeam] = useState(false);
-  const [createDeptModalVisible, setCreateDeptModalVisible] = useState(false);
-  const [newDeptName, setNewDeptName] = useState('');
   const [allMembersVisible, setAllMembersVisible] = useState(false);
   const [showOrgCronJobManager, setShowOrgCronJobManager] = useState(false);
   const [projectModal, setProjectModal] = useState<{
@@ -175,6 +186,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const isTodayActive = location.pathname === '/today';
   const isCostsActive = location.pathname === '/costs';
   const isTasksActive = location.pathname === '/tasks';
+  const isJarvisActive = location.pathname === '/jarvis';
   const organizationMembers = useMemo(() => {
     const fromTeams = hierarchy.departments.flatMap((department) =>
       flattenTeams(department.teams).flatMap((team) => {
@@ -253,8 +265,19 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     });
   };
 
-  // Persist per-department sub-tab preference to localStorage
-  const UI_STORAGE_KEY = 'aionui:org-ui';
+  // Persist per-department sub-tab and quick-links visibility preferences to localStorage
+  const [showQuickLinks, setShowQuickLinks] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(UI_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.showQuickLinks === 'boolean') {
+          return parsed.showQuickLinks;
+        }
+      }
+    } catch {}
+    return true;
+  });
 
   useEffect(() => {
     try {
@@ -272,9 +295,9 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     try {
       const raw = localStorage.getItem(UI_STORAGE_KEY);
       const existing = raw ? JSON.parse(raw) : {};
-      localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ ...existing, deptSubTabs }));
+      localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ ...existing, deptSubTabs, showQuickLinks }));
     } catch {}
-  }, [deptSubTabs]);
+  }, [deptSubTabs, showQuickLinks]);
 
   const setDeptSubTab = (deptId: string, tab: 'chats' | 'teams' | 'projects') => {
     setDeptSubTabs((prev) => ({ ...prev, [deptId]: tab }));
@@ -367,14 +390,6 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     setTargetDeptIdForTeam(null);
     setTargetParentTeamIdForTeam(null);
     Message.success(t('team.organization.teamSaved', { defaultValue: 'Sub-team saved' }));
-  };
-
-  const handleConfirmAddDepartment = () => {
-    if (!newDeptName.trim()) return;
-    addDepartment(createDepartmentShell(newDeptName));
-    setNewDeptName('');
-    setCreateDeptModalVisible(false);
-    Message.success(t('team.organization.departmentSaved', { defaultValue: 'Department saved' }));
   };
 
   const openProjectModal = (departmentId?: string, teamId?: string, project: OrgProject | null = null) => {
@@ -1118,15 +1133,6 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       <div className='flex-1 overflow-y-auto custom-scrollbar'>
         {/* Primary Actions */}
         <div className='px-12px pt-12px mb-12px flex flex-col gap-10px'>
-          <SiderNavRow
-            icon={<Voice size={16} theme='outline' fill='currentColor' />}
-            label={t('conversation.chat.jarvis.mode')}
-            selected={location.pathname === '/jarvis'}
-            onClick={() => {
-              onSessionClick?.();
-              void navigate('/jarvis');
-            }}
-          />
           <div className='flex items-center gap-8px'>
             <div className='flex-1 min-w-0'>
               <SiderCommandCard
@@ -1204,138 +1210,195 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
               )}
             </div>
           )}
-          <div className='grid grid-cols-4 gap-4px'>
-            <Tooltip
-              {...siderTooltipProps}
-              content={t('team.organization.automation', { defaultValue: 'Automation' })}
-              position='top'
-            >
+          <div className='flex flex-col gap-4px'>
+            <div className='flex items-center justify-end'>
               <Button
                 type='text'
                 size='mini'
-                onClick={() => {
-                  onSessionClick?.();
-                  void navigate('/automation');
-                }}
+                data-testid='sider-org-quick-links-toggle'
+                aria-expanded={showQuickLinks}
+                aria-controls='org-sider-quick-links-grid'
+                onClick={() => setShowQuickLinks((visible) => !visible)}
                 className={classNames(
-                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px relative min-w-0',
-                  styles.quickLinkPill,
-                  isAutomationsActive && styles.quickLinkPillActive
+                  styles.quickLinksToggle,
+                  '!h-20px !px-6px !py-0 inline-flex items-center gap-4px text-xs text-t-tertiary hover:text-t-primary'
                 )}
               >
-                <Lightning size={14} theme='outline' fill='currentColor' />
-                <span className='text-xs leading-none truncate w-full text-center'>
-                  {t('team.organization.automationShort', { defaultValue: 'Automation' })}
+                <span>
+                  {showQuickLinks
+                    ? t('team.organization.hideQuickLinks', { defaultValue: 'Hide cards' })
+                    : t('team.organization.showQuickLinks', { defaultValue: 'Show cards' })}
                 </span>
-              </Button>
-            </Tooltip>
-            <Tooltip
-              {...siderTooltipProps}
-              content={t('team.organization.home.title', { defaultValue: 'Home' })}
-              position='top'
-            >
-              <Button
-                type='text'
-                size='mini'
-                data-testid='sider-org-home-btn'
-                onClick={() => {
-                  navigateOrgHome({ level: 'home', tab: 'departments' });
-                  setOrgViewMode('home');
-                  onSessionClick?.();
-                  void navigate('/organization');
-                }}
-                className={classNames(
-                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px relative min-w-0',
-                  styles.quickLinkPill,
-                  isHomeActive && styles.quickLinkPillActive
+                {showQuickLinks ? (
+                  <Up size={12} theme='outline' fill='currentColor' />
+                ) : (
+                  <Down size={12} theme='outline' fill='currentColor' />
                 )}
-              >
-                <Home size={14} theme='outline' fill='currentColor' />
-                <span className='text-xs leading-none truncate w-full text-center'>
-                  {t('team.organization.home.title', { defaultValue: 'Home' })}
-                </span>
               </Button>
-            </Tooltip>
-            <Tooltip
-              {...siderTooltipProps}
-              content={t('today.navTitle', { defaultValue: 'Today — Morning Digest' })}
-              position='top'
-            >
-              <Button
-                type='text'
-                size='mini'
-                onClick={() => {
-                  onSessionClick?.();
-                  void navigate('/today');
-                }}
-                className={classNames(
-                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
-                  styles.quickLinkPill,
-                  styles.digestAccent,
-                  isTodayActive && styles.quickLinkPillActive
-                )}
-              >
-                <SunOne size={14} theme='outline' fill='currentColor' />
-                <span className='text-xs leading-none truncate w-full text-center'>
-                  {t('today.shortTitle', { defaultValue: 'Digest' })}
-                </span>
-              </Button>
-            </Tooltip>
-            <Tooltip
-              {...siderTooltipProps}
-              content={t('costs.navTitle', { defaultValue: 'Costs & Budgets' })}
-              position='top'
-            >
-              <Button
-                type='text'
-                size='mini'
-                onClick={() => {
-                  onSessionClick?.();
-                  void navigate('/costs');
-                }}
-                className={classNames(
-                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
-                  styles.quickLinkPill,
-                  styles.costsAccent,
-                  isCostsActive && styles.quickLinkPillActive
-                )}
-              >
-                <Wallet size={14} theme='outline' fill='currentColor' />
-                <span className='text-xs leading-none truncate w-full text-center'>
-                  {t('costs.shortTitle', { defaultValue: 'Costs' })}
-                </span>
-              </Button>
-            </Tooltip>
-            <Tooltip
-              {...siderTooltipProps}
-              content={t('team.organization.canvas', { defaultValue: 'Organization Canvas' })}
-              position='top'
-            >
-              <Button
-                type='text'
-                size='mini'
-                aria-label={t('team.organization.canvas', { defaultValue: 'Organization Canvas' })}
-                aria-pressed={isCanvasActive}
-                onClick={() => {
-                  setOrgViewMode('canvas');
-                  setSelectedConversationId(null);
-                  clearOrgSelection();
-                  onSessionClick?.();
-                  void navigate('/organization');
-                }}
-                className={classNames(
-                  '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
-                  styles.quickLinkPill,
-                  styles.canvasAccent,
-                  isCanvasActive && styles.quickLinkPillActive
-                )}
-              >
-                <NetworkTree size={14} theme='outline' fill='currentColor' />
-                <span className='text-xs leading-none truncate w-full text-center'>
-                  {t('team.organization.commandCenter.nav.canvas', { defaultValue: 'Canvas' })}
-                </span>
-              </Button>
-            </Tooltip>
+            </div>
+            {showQuickLinks && (
+              <div id='org-sider-quick-links-grid' className='grid grid-cols-4 gap-4px'>
+                <Tooltip
+                  {...siderTooltipProps}
+                  content={t('team.organization.automation', { defaultValue: 'Automation' })}
+                  position='top'
+                >
+                  <Button
+                    type='text'
+                    size='mini'
+                    onClick={() => {
+                      onSessionClick?.();
+                      void navigate('/automation');
+                    }}
+                    className={classNames(
+                      '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px relative min-w-0',
+                      styles.quickLinkPill,
+                      isAutomationsActive && styles.quickLinkPillActive
+                    )}
+                  >
+                    <Lightning size={14} theme='outline' fill='currentColor' />
+                    <span className='text-xs leading-none truncate w-full text-center'>
+                      {t('team.organization.automationShort', { defaultValue: 'Automation' })}
+                    </span>
+                  </Button>
+                </Tooltip>
+                <Tooltip
+                  {...siderTooltipProps}
+                  content={t('team.organization.home.title', { defaultValue: 'Home' })}
+                  position='top'
+                >
+                  <Button
+                    type='text'
+                    size='mini'
+                    data-testid='sider-org-home-btn'
+                    onClick={() => {
+                      navigateOrgHome({ level: 'home', tab: 'departments' });
+                      setOrgViewMode('home');
+                      onSessionClick?.();
+                      void navigate('/organization');
+                    }}
+                    className={classNames(
+                      '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px relative min-w-0',
+                      styles.quickLinkPill,
+                      isHomeActive && styles.quickLinkPillActive
+                    )}
+                  >
+                    <Home size={14} theme='outline' fill='currentColor' />
+                    <span className='text-xs leading-none truncate w-full text-center'>
+                      {t('team.organization.home.title', { defaultValue: 'Home' })}
+                    </span>
+                  </Button>
+                </Tooltip>
+                <Tooltip
+                  {...siderTooltipProps}
+                  content={t('today.navTitle', { defaultValue: 'Today — Morning Digest' })}
+                  position='top'
+                >
+                  <Button
+                    type='text'
+                    size='mini'
+                    onClick={() => {
+                      onSessionClick?.();
+                      void navigate('/today');
+                    }}
+                    className={classNames(
+                      '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
+                      styles.quickLinkPill,
+                      styles.digestAccent,
+                      isTodayActive && styles.quickLinkPillActive
+                    )}
+                  >
+                    <SunOne size={14} theme='outline' fill='currentColor' />
+                    <span className='text-xs leading-none truncate w-full text-center'>
+                      {t('today.shortTitle', { defaultValue: 'Digest' })}
+                    </span>
+                  </Button>
+                </Tooltip>
+                <Tooltip
+                  {...siderTooltipProps}
+                  content={t('costs.navTitle', { defaultValue: 'Costs & Budgets' })}
+                  position='top'
+                >
+                  <Button
+                    type='text'
+                    size='mini'
+                    onClick={() => {
+                      onSessionClick?.();
+                      void navigate('/costs');
+                    }}
+                    className={classNames(
+                      '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
+                      styles.quickLinkPill,
+                      styles.costsAccent,
+                      isCostsActive && styles.quickLinkPillActive
+                    )}
+                  >
+                    <Wallet size={14} theme='outline' fill='currentColor' />
+                    <span className='text-xs leading-none truncate w-full text-center'>
+                      {t('costs.shortTitle', { defaultValue: 'Costs' })}
+                    </span>
+                  </Button>
+                </Tooltip>
+                <Tooltip
+                  {...siderTooltipProps}
+                  content={t('team.organization.canvas', { defaultValue: 'Organization Canvas' })}
+                  position='top'
+                >
+                  <Button
+                    type='text'
+                    size='mini'
+                    aria-label={t('team.organization.canvas', { defaultValue: 'Organization Canvas' })}
+                    aria-pressed={isCanvasActive}
+                    onClick={() => {
+                      setOrgViewMode('canvas');
+                      setSelectedConversationId(null);
+                      clearOrgSelection();
+                      onSessionClick?.();
+                      void navigate('/organization');
+                    }}
+                    className={classNames(
+                      '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
+                      styles.quickLinkPill,
+                      styles.canvasAccent,
+                      isCanvasActive && styles.quickLinkPillActive
+                    )}
+                  >
+                    <NetworkTree size={14} theme='outline' fill='currentColor' />
+                    <span className='text-xs leading-none truncate w-full text-center'>
+                      {t('team.organization.commandCenter.nav.canvas', { defaultValue: 'Canvas' })}
+                    </span>
+                  </Button>
+                </Tooltip>
+                <Tooltip
+                  {...siderTooltipProps}
+                  content={t('conversation.chat.jarvis.mode', { defaultValue: 'Jarvis' })}
+                  position='top'
+                >
+                  <Button
+                    type='text'
+                    size='mini'
+                    data-testid='sider-org-jarvis-btn'
+                    aria-label={t('conversation.chat.jarvis.mode', { defaultValue: 'Jarvis' })}
+                    aria-pressed={isJarvisActive}
+                    onClick={() => {
+                      onSessionClick?.();
+                      void navigate('/jarvis');
+                    }}
+                    className={classNames(
+                      '!w-full !h-auto !min-h-46px !px-4px !py-8px flex flex-col items-center justify-center gap-5px min-w-0',
+                      styles.quickLinkPill,
+                      styles.jarvisAccent,
+                      isJarvisActive && styles.quickLinkPillActive
+                    )}
+                  >
+                    <Voice size={14} theme='outline' fill='currentColor' />
+                    <span className='text-xs leading-none truncate w-full text-center'>
+                      {t('conversation.chat.jarvis.mode', { defaultValue: 'Jarvis' })}
+                    </span>
+                  </Button>
+                </Tooltip>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1393,7 +1456,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                   aria-label={t('team.organization.addDepartment')}
                   icon={<Plus size={14} theme='outline' />}
                   className='!size-24px !p-0 text-t-secondary hover:text-primary'
-                  onClick={() => setCreateDeptModalVisible(true)}
+                  onClick={() => setEditEntity({ type: 'department', data: null, context: {} })}
                 />
               </Tooltip>
             </div>
@@ -1951,22 +2014,6 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
 
       {/* Modals */}
 
-      <Modal
-        title={t('team.organization.addDepartment', { defaultValue: 'Add Department' })}
-        visible={createDeptModalVisible}
-        onOk={handleConfirmAddDepartment}
-        onCancel={() => setCreateDeptModalVisible(false)}
-        okText={t('team.organization.save', { defaultValue: 'Save' })}
-        okButtonProps={{ disabled: !newDeptName.trim() }}
-      >
-        <Input
-          value={newDeptName}
-          onChange={setNewDeptName}
-          placeholder={t('team.organization.departmentName', { defaultValue: 'Department name' })}
-          onPressEnter={handleConfirmAddDepartment}
-          autoFocus
-        />
-      </Modal>
       <Modal
         title={t('team.organization.addTeam', { defaultValue: 'Add Sub-Team' })}
         visible={Boolean(targetDeptIdForTeam)}

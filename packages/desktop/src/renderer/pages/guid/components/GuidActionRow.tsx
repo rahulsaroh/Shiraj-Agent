@@ -1,3 +1,4 @@
+import { runtimeProvider } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderColumns';
 /**
  * @license
  * Copyright 2025 AionUi (aionui.com)
@@ -23,17 +24,7 @@ import { isElectronDesktop } from '@/renderer/utils/platform';
 import type { AcpModelInfo } from '../types';
 import { getAvailableModels } from '../utils/modelUtils';
 import { Button, Checkbox, Dropdown, Menu, Message, Tooltip } from '@arco-design/web-react';
-import {
-  ArrowUp,
-  Brain,
-  FolderOpen,
-  FolderUpload,
-  Lightning,
-  Paperclip,
-  Plus,
-  Shield,
-  UploadOne,
-} from '@icon-park/react';
+import { Send, Brain, FolderOpen, FolderUpload, Lightning, Paperclip, Plus, Shield, UploadOne } from '@icon-park/react';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../index.module.css';
@@ -238,7 +229,7 @@ const GuidActionRow: React.FC<GuidActionRowProps> = ({
         getAvailableModels(provider).map((modelName) => ({
           key: `${provider.id}::${modelName}`,
           label: modelName,
-          description: provider.name,
+          provider: { key: provider.id, title: provider.name || provider.id },
           active: current_model?.id === provider.id && current_model?.use_model === modelName,
         }))
       );
@@ -252,6 +243,7 @@ const GuidActionRow: React.FC<GuidActionRowProps> = ({
       const available = currentAcpCachedModelInfo?.available_models ?? [];
       modelOptions = available.map((model) => ({
         key: model.id,
+        provider: runtimeProvider(model.id),
         label: model.label || model.id,
         description: model.description,
         active: model.id === selectedAcpModel,
@@ -653,20 +645,17 @@ const GuidActionRow: React.FC<GuidActionRowProps> = ({
 
         {speechInputNode}
         <Button
-          shape='circle'
           type='primary'
           loading={loading}
           disabled={isButtonDisabled}
-          className='send-button-custom'
-          style={{
-            backgroundColor: isButtonDisabled ? undefined : 'var(--primary)',
-            borderColor: isButtonDisabled ? undefined : 'var(--primary)',
-          }}
-          icon={<ArrowUp theme='filled' size='14' fill='var(--text-white)' strokeWidth={5} />}
+          className='chat-send-action'
+          icon={<Send theme='outline' size={14} />}
           onClick={onSend}
           aria-label={t('common.send', { defaultValue: 'Send' })}
           data-testid='guid-send-btn'
-        />
+        >
+          {t('common.send', { defaultValue: 'Send' })}
+        </Button>
       </div>
     </div>
   );

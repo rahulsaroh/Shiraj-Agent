@@ -65,13 +65,13 @@ describe('ContextUsageIndicator', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('also identifies estimates on the per-message usage badge', () => {
+  it('omits estimated per-message usage while retaining context estimates', () => {
     render(
       <MessageTokenUsage
         tokenUsage={{ total_tokens: 1111, estimated: true, breakdown: { input_tokens: 420, output_tokens: 691 } }}
       />
     );
-    expect(screen.getByTestId('message-token-usage')).toHaveTextContent('≈ Total: 1.1K');
+    expect(screen.queryByTestId('message-token-usage')).not.toBeInTheDocument();
   });
 
   it('discloses estimates before opening details and does not present an estimated cache zero as reported', async () => {

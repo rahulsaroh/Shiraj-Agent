@@ -20,20 +20,26 @@ import { useLatestPlan } from './useLatestPlan';
  * current state under later messages. During a running turn, only that turn's
  * plan is shown; after it ends, the latest persisted snapshot remains visible.
  */
-const ConversationPlanBar: React.FC<{ conversation_id: string }> = ({ conversation_id }) => {
+const ConversationPlanBar: React.FC<{ conversation_id: string; position?: 'top' | 'bottom' }> = ({
+  conversation_id,
+  position = 'bottom',
+}) => {
   const { t } = useTranslation();
+  const isTop = position === 'top';
   const [expanded, setExpanded] = useState(true);
   const plan = useLatestPlan();
-  const { isProcessing, activeTurnId } = useConversationRuntimeView(conversation_id);
+  const { isProcessing, activeTurnId, hydrated } = useConversationRuntimeView(conversation_id);
 
   const entries = useMemo(() => plan?.content.entries ?? [], [plan]);
   const completed = useMemo(() => entries.filter((entry) => entry.status === 'completed').length, [entries]);
 
   if (!plan || !entries.length) return null;
-  // A previous turn's plan is hidden as soon as a new turn starts. Legacy rows
-  // without turn_id cannot be associated reliably, so hide them during a turn.
-  if (isProcessing && plan.content.turn_id !== activeTurnId) return null;
+  // In the default bottom slot, a previous turn's plan is hidden as soon as a
+  // new turn starts. In the sticky top teammate slot, keep the latest task list
+  // permanently visible in collapsible format.
+  if (!isTop && isProcessing && plan.content.turn_id !== activeTurnId) return null;
 
+  const incomplete = hydrated && !isProcessing && completed < entries.length;
   const toggle = () => setExpanded((value) => !value);
 
   return (
@@ -47,10 +53,12 @@ const ConversationPlanBar: React.FC<{ conversation_id: string }> = ({ conversati
       // 663px against the send box group's 647px, i.e. the bar overhung it by
       // exactly 2x8px. The inset lives on the children instead, which is also
       // how CommandQueuePanel and ThoughtDisplay do it in this same stack.
-      className={`${getChatSurfaceWidthClass()} shrink-0 border-t border-solid border-3 border-s-0 border-e-0 border-b-0 py-6px`}
+      className={`${getChatSurfaceWidthClass()} shrink-0 border-solid border-3 border-s-0 border-e-0 py-6px ${
+        isTop ? 'border-t-0 border-b' : 'border-t border-b-0'
+      }`}
     >
       <div
-        className='flex items-center gap-8px px-8px cursor-pointer text-t-secondary select-none'
+        className='flex items-center justify-between gap-8px px-8px cursor-pointer text-t-secondary select-none'
         role='button'
         tabIndex={0}
         aria-expanded={expanded}
@@ -63,9 +71,22 @@ const ConversationPlanBar: React.FC<{ conversation_id: string }> = ({ conversati
           }
         }}
       >
-        {expanded ? <Down size={14} /> : <Right size={14} />}
-        <Badge status='default' text={t('conversation.planBar.title')} />
-        <span className='text-xs'>{t('conversation.planBar.progress', { completed, total: entries.length })}</span>
+        <div className='flex items-center gap-8px min-w-0'>
+          {expanded ? <Down size={14} /> : <Right size={14} />}
+          <Badge
+            status={isProcessing ? 'processing' : incomplete ? 'warning' : 'default'}
+            text={t('conversation.planBar.title')}
+          />
+          <span className='text-xs'>{t('conversation.planBar.progress', { completed, total: entries.length })}</span>
+          {incomplete && (
+            <span role='status' className='text-xs text-warning'>
+              {t('conversation.planBar.incompleteTurn')}
+            </span>
+          )}
+        </div>
+        <span className='text-xs text-t-tertiary shrink-0'>
+          {expanded ? t('conversation.planBar.collapse') : t('conversation.planBar.expand')}
+        </span>
       </div>
       {expanded && (
         <div
@@ -83,7 +104,9 @@ const ConversationPlanBar: React.FC<{ conversation_id: string }> = ({ conversati
               ) : (
                 <div className='size-14px rd-full b-2px b-solid border-3 shrink-0' />
               )}
-              <span className={entry.status === 'in_progress' ? 'text-t-primary' : undefined}>{entry.content}</span>
+              <span className={isProcessing && entry.status === 'in_progress' ? 'text-t-primary' : undefined}>
+                {entry.content}
+              </span>
             </div>
           ))}
         </div>

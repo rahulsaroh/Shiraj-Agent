@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 export type SessionCostBadgeProps = {
   /** Active conversation / session ID (standalone chat). */
+  compact?: boolean;
   conversationId?: string | null;
   /** Multiple conversation IDs to sum (e.g. all team members in the current team chat/task). */
   conversationIds?: string[];
@@ -25,7 +26,12 @@ export type SessionCostBadgeProps = {
  * Always starts at $0.00 on a new chat and automatically fills as turns are recorded
  * for the active conversation session (or across all team members in a team chat).
  */
-export const SessionCostBadge: React.FC<SessionCostBadgeProps> = ({ conversationId, conversationIds, onClick }) => {
+export const SessionCostBadge: React.FC<SessionCostBadgeProps> = ({
+  compact,
+  conversationId,
+  conversationIds,
+  onClick,
+}) => {
   const { t, i18n } = useTranslation();
   const locale = i18n?.language ?? 'en-US';
   const { getSpendForRun, getSpendForRuns } = useCostLedger();
@@ -73,10 +79,11 @@ export const SessionCostBadge: React.FC<SessionCostBadgeProps> = ({ conversation
         size='small'
         icon={<Finance size={12} theme='outline' />}
         className='cursor-pointer font-medium tabular-nums'
+        aria-label={label}
         data-testid='session-cost-badge'
         onClick={onClick}
       >
-        {label}
+        {compact ? (spend.entryCount > 0 ? '~' : '') + formattedAmount : label}
       </Tag>
     </Tooltip>
   );

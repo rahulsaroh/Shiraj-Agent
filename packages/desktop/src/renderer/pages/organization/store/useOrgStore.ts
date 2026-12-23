@@ -4088,6 +4088,7 @@ export function useOrgStore() {
     openDepartmentTeamChat,
     consultRepoTeamInProject,
     refreshFromDurableStore: syncFromPersistentStore,
+    refreshOrganizationData: refreshFromPersistentStore,
     recordTeamChatPrompt,
     addOrgProject,
     upsertOrgProject,

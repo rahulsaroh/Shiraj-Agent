@@ -174,6 +174,8 @@ const AionrsModelSelector: React.FC<{
     >
       <Button
         data-testid='aionrs-model-selector'
+        title={combinedLabel}
+        aria-label={combinedLabel}
         className={classNames(
           'sendbox-model-btn header-model-btn',
           compact && '!max-w-[120px]',

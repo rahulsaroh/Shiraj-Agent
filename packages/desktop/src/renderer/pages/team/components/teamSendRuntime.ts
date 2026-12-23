@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import type { AcpWarmupStatus } from '@/renderer/components/agent/AcpModelSelector';
 import { ipcBridge } from '@/common';
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import type { ConversationCommandQueueRuntimeGate } from '@/renderer/pages/conversation/platforms/useConversationCommandQueue';
@@ -7,6 +9,8 @@ import type { TeamRunReconcileResult, TeamRunViewState } from '../hooks/useTeamR
 
 export type TeamSendBoxRuntime = {
   assignedModel?: string;
+  modelWarmup?: { status: AcpWarmupStatus; trigger?: () => Promise<void> };
+  leaderControl?: ReactNode;
   runtimeGate: ConversationCommandQueueRuntimeGate;
   loading: boolean;
   queuedCount: number;

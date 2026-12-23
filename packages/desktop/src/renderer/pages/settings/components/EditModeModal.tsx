@@ -7,6 +7,7 @@ import AionModal from '@/renderer/components/base/AionModal';
 import { ipcBridge } from '@/common';
 import useModeModeList from '@renderer/hooks/agent/useModeModeList';
 import { getProviderLogo } from '@/renderer/utils/model/modelPlatforms';
+import { isSingleDirectApiKey, sanitizeApiKeyInput } from '@/common/utils/protocolDetector';
 import { ProviderLogo } from '@/renderer/components/agent/ThemedLogo';
 
 const EditModeModal = ModalHOC<{ data?: IProvider; onChange(data: IProvider): void }>(
@@ -143,6 +144,7 @@ const EditModeModal = ModalHOC<{ data?: IProvider; onChange(data: IProvider): vo
             const updatedProvider: IProvider = {
               ...data,
               ...values,
+              api_key: isBedrock || isGoogleLogin ? (values.api_key ?? '') : sanitizeApiKeyInput(values.api_key ?? ''),
               // Ensure models is always an array
               models: Array.isArray(values.model) ? values.model : [values.model],
             };
@@ -227,11 +229,31 @@ const EditModeModal = ModalHOC<{ data?: IProvider; onChange(data: IProvider): vo
               hidden={isBedrock || isGoogleLogin}
               label={t('settings.apiKey')}
               required={!isBedrock && !isGoogleLogin}
-              rules={[{ required: !isBedrock && !isGoogleLogin }]}
+              rules={[
+                { required: !isBedrock && !isGoogleLogin },
+                {
+                  validator: (value: string | undefined, callback: (error?: string) => void) => {
+                    if (isBedrock || isGoogleLogin || !value) {
+                      callback();
+                      return;
+                    }
+                    if (!isSingleDirectApiKey(value)) {
+                      callback(
+                        t('settings.singleApiKeyOnlyError', {
+                          defaultValue:
+                            'Direct providers accept only one API key with no spaces, commas, or line breaks. Use Model Provider Hub / "Add multiple API keys" for multiple keys.',
+                        })
+                      );
+                      return;
+                    }
+                    callback();
+                  },
+                },
+              ]}
               field={'api_key'}
               extra={<div className='text-11px text-t-secondary mt-2'>💡 {t('settings.multiApiKeyEditTip')}</div>}
             >
-              <Input.TextArea rows={4} placeholder={t('settings.apiKeyPlaceholder')} />
+              <Input placeholder={t('settings.apiKeyPlaceholder')} />
             </Form.Item>
 
             {/* AWS Bedrock Authentication Method */}

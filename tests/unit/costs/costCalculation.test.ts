@@ -195,10 +195,49 @@ describe('Model-Aware Estimation & Turn Deduplication', () => {
     expect(est).toEqual({ amount: 0, currency: 'USD', estimated: false });
   });
 
+  it.each(['gpt-6.3-astra', 'GPT-6.3 Astra', 'Astra 6.3', 'openai/gpt-6.3-astra', 'codex::gpt-6.3-astra'])(
+    'prices %s at 8 USD/M input and 40 USD/M output',
+    (model) => {
+      const entry = resolvePriceEntry(model);
+      expect(entry.inputPricePerM).toBe(8.0);
+      expect(entry.outputPricePerM).toBe(40.0);
+      expect(entry.cacheReadPricePerM).toBe(0.4);
+      expect(calculateCost(model, 1_000_000, 1_000_000)).toBe(48.0);
+    }
+  );
+
+  it.each([
+    ['gpt-6.2-sol', 2.0, 10.0],
+    ['gpt-6.1-terra', 1.0, 5.0],
+    ['gpt-6-luna', 0.1, 0.5],
+    ['claude-fable-5-2', 8.0, 40.0],
+    ['claude-opus-5-6', 4.0, 20.0],
+    ['claude-sonnet-5-6', 2.0, 10.0],
+    ['claude-haiku-5-5', 0.1, 0.5],
+    ['minimax/minimax-m3.1-flash', 0.15, 0.6],
+    ['deepseek/deepseek-v4.1-flash-1214', 0.15, 0.6],
+    ['qwen/qwen4-35b-a3b', 0.06, 0.36],
+    ['gemini-nano-banana-3', 0.5, 30.0],
+    ['z-ai/glm-5.3', 1.4, 4.4],
+    ['glm-5.3-flashx', 0.37, 1.25],
+    ['glm-5.3-flash', 0.15, 0.5],
+    ['kimi-k3.1-pro', 2.0, 10.0],
+    ['grok-4.7', 2.0, 6.0],
+    ['mistral-large-4', 1.5, 4.5],
+  ] as const)('resolves December 2026 pricing for %s', (model, expectedIn, expectedOut) => {
+    const entry = resolvePriceEntry(model);
+    expect(entry.inputPricePerM).toBe(expectedIn);
+    expect(entry.outputPricePerM).toBe(expectedOut);
+  });
+
   it.each([
     'kilo-auto/free',
     'kilo/auto-free',
     'Kilo Code Account (user@example.com):kilo-auto/free',
+    'upstage/solar-mini-4-5-free',
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'openrouter/free',
+    'z-ai/glm-5.3:free',
     'deepseek/deepseek-r1:free',
     'meta-llama/llama-3.3-70b-instruct:free',
   ])('prices free-tier model %s at $0.00', (model) => {

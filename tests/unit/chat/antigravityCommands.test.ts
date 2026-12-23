@@ -174,6 +174,8 @@ describe('antigravityCommands', () => {
       expect(result).toContain('Instructions:');
       expect(result).toContain('- [ ] task description');
       expect(result).toContain('one by one');
+      expect(result).toContain('continue using tools until every requested task is actually completed and verified');
+      expect(result).toContain('Do not end a turn saying you are still working');
     });
 
     it('does not duplicate instructions if Antigravity mode format already present', () => {

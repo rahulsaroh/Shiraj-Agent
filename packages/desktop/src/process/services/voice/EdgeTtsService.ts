@@ -29,20 +29,40 @@ const WORKER_SCRIPT = [
   '            out = {"id": req_id, "audioBase64": ""}',
   '        else:',
   '            buf = bytearray()',
-  '            async for chunk in edge_tts.Communicate(text, voice, rate=rate).stream():',
-  '                if chunk.get("type") == "audio" and chunk.get("data"):',
-  '                    buf.extend(chunk["data"])',
+  '            for attempt in range(2):',
+  '                buf.clear()',
+  '                try:',
+  '                    async for chunk in edge_tts.Communicate(text, voice, rate=rate).stream():',
+  '                        if chunk.get("type") == "audio" and chunk.get("data"):',
+  '                            buf.extend(chunk["data"])',
+  '                    if buf:',
+  '                        break',
+  '                except Exception:',
+  '                    if attempt == 1:',
+  '                        raise',
+  '                await asyncio.sleep(0.25)',
+  '            if not buf:',
+  '                raise RuntimeError("Edge TTS returned empty audio.")',
   '            out = {"id": req_id, "audioBase64": base64.b64encode(bytes(buf)).decode("ascii")}',
   '    except Exception as exc:',
   '        out = {"id": req_id, "error": str(exc)}',
   '    sys.stdout.write(json.dumps(out) + "\\n")',
   '    sys.stdout.flush()',
   'async def main():',
-  '    for line in sys.stdin:',
+  '    loop = asyncio.get_running_loop()',
+  '    tasks = set()',
+  '    while True:',
+  '        line = await loop.run_in_executor(None, sys.stdin.readline)',
+  '        if not line:',
+  '            break',
   '        line = line.strip()',
   '        if not line:',
   '            continue',
-  '        await handle_line(line)',
+  '        task = asyncio.create_task(handle_line(line))',
+  '        tasks.add(task)',
+  '        task.add_done_callback(tasks.discard)',
+  '    if tasks:',
+  '        await asyncio.gather(*tasks, return_exceptions=True)',
   'asyncio.run(main())',
 ].join('\n');
 
@@ -132,6 +152,14 @@ export class EdgeTtsService {
     });
 
     return child;
+  }
+
+  warmup(): void {
+    try {
+      this.ensureWorker();
+    } catch {
+      // Best-effort prewarm; actual synthesize calls will report errors if unavailable.
+    }
   }
 
   async synthesize(request: VoiceSynthesizeRequest): Promise<VoiceSynthesizeResult> {

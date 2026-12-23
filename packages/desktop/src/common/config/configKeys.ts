@@ -1,11 +1,12 @@
 import type { Theme } from '@/common/theme/types';
-import type { TokenOptimizationSettings } from '@/common/costs/optimization';
+import type { RtkGainSnapshot, TokenOptimizationSettings } from '@/common/costs/optimization';
 
 export type ConfigKeyMap = {
   language: string;
   'ui.zoomFactor': number | undefined;
   'ui.showChatTokenUsage': boolean | undefined;
   'tokenOptimization.settings': TokenOptimizationSettings | undefined;
+  'tokenOptimization.rtkWatermark': RtkGainSnapshot | undefined;
   'ui.fontSize.app': number | undefined;
   'ui.fontSize.chat': number | undefined;
   'ui.fontSize.markdown': number | undefined;

@@ -60,10 +60,33 @@ describe('MessageTokenUsage', () => {
     );
 
     const el = getByTestId('message-token-usage');
-    expect(el.textContent).toContain('Total: 14.1K');
-    expect(el.textContent).toContain('In: 14.1K');
+    expect(el.textContent).toContain('Total: 14,118');
+    expect(el.textContent).toContain('In: 14,088');
     expect(el.textContent).toContain('Out: 30');
-    expect(el.textContent).toContain('Cache: 14.0K');
+    expect(el.textContent).toContain('Cache: 14,000');
+  });
+
+  it('shows exact counts when actual usage replaces an estimate', () => {
+    const usage = { total_tokens: 120, breakdown: { input_tokens: 100, output_tokens: 20 } };
+    const { container, rerender, getByTestId } = render(
+      <MessageTokenUsage tokenUsage={{ ...usage, estimated: true }} />
+    );
+    expect(container.firstChild).toBeNull();
+    rerender(<MessageTokenUsage tokenUsage={usage} />);
+    expect(getByTestId('message-token-usage')).toHaveTextContent('Total: 120');
+  });
+
+  it('uses turn counters instead of stored context occupancy in legacy ACP messages', () => {
+    const { getByTestId } = render(
+      <MessageTokenUsage
+        tokenUsage={{
+          total_tokens: 50_000,
+          context_tokens: 50_000,
+          breakdown: { input_tokens: 100, output_tokens: 20 },
+        }}
+      />
+    );
+    expect(getByTestId('message-token-usage')).toHaveTextContent('Total: 120');
   });
 
   it('renders popover with exact numbers and cost', () => {

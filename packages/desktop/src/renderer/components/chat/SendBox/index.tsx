@@ -9,7 +9,6 @@ import { ipcBridge } from '@/common';
 import AtFileMenu from '@/renderer/components/chat/AtFileMenu';
 import AtSessionMenu from '@/renderer/components/chat/AtSessionMenu';
 import BtwOverlay from '@/renderer/components/chat/BtwOverlay';
-import { useInputFocusRing } from '@/renderer/hooks/chat/useInputFocusRing';
 import SlashCommandMenu, { type SlashCommandMenuItem } from '@/renderer/components/chat/SlashCommandMenu';
 import { useBtwCommand } from '@/renderer/components/chat/BtwOverlay/useBtwCommand';
 import { getFuzzyMatchIndices, useSlashCommandController } from '@/renderer/hooks/chat/useSlashCommandController';
@@ -48,7 +47,7 @@ import { blurActiveElement, shouldBlockMobileInputFocus } from '@/renderer/utils
 import { isPlatformPrimaryModifier } from '@/renderer/utils/ui/keyboardShortcuts';
 import { isMacOS } from '@/renderer/utils/platform';
 import { Button, Input, Message, Tag, Tooltip } from '@arco-design/web-react';
-import { CloseSmall, Plus, Quote } from '@icon-park/react';
+import { CloseSmall, Plus, Quote, Send } from '@icon-park/react';
 import { chatFileRefKey } from '@/common/types/chatFile';
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import { buildSkillSlashCommands, mergeSlashCommands } from '@/common/chat/slash/mergeSlashCommands';
@@ -56,7 +55,6 @@ import { expandAntigravitySlashCommand, getAntigravitySlashCommands } from '@/co
 import {
   clearMemberRectifications,
   extractRectifications,
-  formatMemberRectificationBlock,
   removeMemberRectification,
   saveMemberRectifications,
 } from '@/renderer/utils/memberRectificationMemory';
@@ -93,13 +91,6 @@ const MENTION_HIGHLIGHT_COLOR = 'var(--primary)';
 // Max items shown in the `@` dropdown (both data sources); the result panel skin
 // is unbounded (streaming append) — this caps only the inline mention menu.
 const AT_FILE_MENTION_LIMIT = 8;
-
-const SendArrowIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
-  <svg width={size} height={size} viewBox='0 0 24 24' fill='none' stroke='currentColor' aria-hidden='true'>
-    <path d='M12 19V5' strokeWidth='2.7' strokeLinecap='round' />
-    <path d='M6.5 10.5 12 5l5.5 5.5' strokeWidth='2.7' strokeLinecap='round' strokeLinejoin='round' />
-  </svg>
-);
 
 const DraftBoxActionIcon: React.FC<{ size?: number; color?: string; strokeWidth?: number }> = ({
   size = 16,
@@ -362,8 +353,6 @@ const SendBox: React.FC<{
   const [isLoading, setIsLoading] = useState(false);
   const [isSingleLine, setIsSingleLine] = useState(!effectiveDefaultMultiLine);
   const [isInputFocused, setIsInputFocused] = useState(false);
-  const isInputActive = isInputFocused;
-  const { activeBorderColor, inactiveBorderColor, activeShadow } = useInputFocusRing();
   const containerRef = useRef<HTMLDivElement>(null);
   const singleLineWidthRef = useRef<number>(0);
   const measurementCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -880,6 +869,7 @@ const SendBox: React.FC<{
   }, [input, isInputFocused, isMobile, isSingleLine, syncHighlightTextMetrics]);
 
   const handleTextAreaChange = (value: string) => {
+    setJarvisCancelSignal((prev) => prev + 1);
     if (historyNavigationIndex !== null) {
       historyDraftRef.current = null;
       setHistoryNavigationIndex(null);
@@ -1585,6 +1575,7 @@ const SendBox: React.FC<{
   );
 
   const sendMessageHandler = () => {
+    setJarvisCancelSignal((prev) => prev + 1);
     if (isUploading) return;
     if (enableBtw && btwQuestion !== null) {
       const normalizedQuestion = btwQuestion.trim();
@@ -1736,10 +1727,6 @@ const SendBox: React.FC<{
       return;
     }
 
-    const memoryMemberKey =
-      memberKey || (conversationContext?.assistantId ? `assistant:${conversationContext.assistantId}` : undefined);
-    const memoryMemberName = memberName;
-
     // Fallback expansion for /clear and /compact when the active CLI doesn't natively handle them
     const hasNativeClear = (slash_commands ?? []).some((cmd) => cmd.name.toLowerCase() === 'clear');
     const hasNativeCompact = (slash_commands ?? []).some((cmd) => cmd.name.toLowerCase() === 'compact');
@@ -1752,21 +1739,6 @@ const SendBox: React.FC<{
       expandedMessage = extra
         ? `Summarize our conversation so far concisely (decisions, current state, pending work) with focus on: ${extra}`
         : 'Summarize our conversation so far concisely (key decisions, files touched, current state, and next steps) so we can continue cleanly with compact context.';
-    }
-
-    // Prepend explicitly saved rules on the first message of a session only
-    if (
-      (memoryMemberName || memoryMemberKey) &&
-      messageList.length === 0 &&
-      !(isTeamConversation && parseTeamAdmin(finalMessage))
-    ) {
-      const memoryBlock = formatMemberRectificationBlock({
-        memberKey: memoryMemberKey,
-        memberName: memoryMemberName,
-      });
-      if (memoryBlock) {
-        expandedMessage = `${memoryBlock}\n\n${expandedMessage}`;
-      }
     }
 
     onSend(expandedMessage)
@@ -1812,6 +1784,7 @@ const SendBox: React.FC<{
     },
     [speechDispatch]
   );
+  const [jarvisCancelSignal, setJarvisCancelSignal] = useState(0);
   const { handleLiveTranscript } = useLiveTranscriptInsertion(speechDispatch.dispatch);
 
   const hasDraftToSend = input.trim().length > 0 || domSnippets.length > 0;
@@ -1854,34 +1827,21 @@ const SendBox: React.FC<{
   const isSendActionDisabled = disabled || sendDisabled || isUploading || !hasDraftToSend;
   const isDraftActionDisabled = disabled || addToDraftDisabled || isUploading || !hasDraftToSend || !onAddToDraft;
   const hasDraftAction = Boolean(onAddToDraft);
-  const sendButtonShapeStyle: React.CSSProperties = {
-    width: 32,
-    minWidth: 32,
-    height: 32,
-    minHeight: 32,
-    padding: 0,
-    borderRadius: '50%',
-    overflow: 'hidden',
-    clipPath: 'circle(50% at 50% 50%)',
-    boxShadow: 'none',
-  };
 
   const primaryActionButton = (
     <Tooltip content={sendActionTooltip} position='top'>
-      <span className='sendbox-send-tooltip-anchor' style={sendButtonShapeStyle}>
+      <span className='inline-flex shrink-0'>
         <Button
-          shape='circle'
-          type='text'
+          type='primary'
           disabled={isSendActionDisabled}
-          className={`send-button-custom ${
-            isSendActionDisabled ? 'send-button-custom--disabled' : 'send-button-custom--enabled'
-          }`}
-          style={sendButtonShapeStyle}
-          icon={<SendArrowIcon size={16} />}
+          className='chat-send-action'
+          icon={<Send size={14} theme='outline' />}
           onClick={handlePrimaryAction}
           data-testid='sendbox-send-btn'
           aria-label={typeof sendActionTooltip === 'string' ? sendActionTooltip : sendNowLabel}
-        />
+        >
+          {t('common.send', { defaultValue: 'Send' })}
+        </Button>
       </span>
     </Tooltip>
   );
@@ -2033,7 +1993,13 @@ const SendBox: React.FC<{
   const renderedRightTools = isMobileCompact ? null : rightTools;
   const renderedSpeechButton = (
     <div className='flex items-center gap-1'>
-      <JarvisVoiceButton conversationId={conversationContext?.conversation_id} onSendPrompt={onSend} />
+      <JarvisVoiceButton
+        conversationId={conversationContext?.conversation_id}
+        onSendPrompt={onSend}
+        onLiveTranscript={handleLiveTranscript}
+        onCommitTranscript={handleSpeechTranscript}
+        cancelAutoSendSignal={jarvisCancelSignal}
+      />
       <SpeechInputButton onLiveTranscript={handleLiveTranscript} onTranscript={handleSpeechTranscript} />
     </div>
   );
@@ -2095,7 +2061,7 @@ const SendBox: React.FC<{
       )}
       <div
         ref={containerRef}
-        className={`sendbox-panel relative p-12px pb-10px border-3 b bg-dialog-fill-0 b-solid rd-18px flex flex-col ${isOverlayOpen ? 'overflow-visible' : 'overflow-hidden'} ${isFileDragging ? 'b-dashed sendbox-panel--dragging' : ''}`}
+        className={`sendbox-panel relative p-12px pb-10px border-3 b bg-dialog-fill-0 b-solid rd-18px flex flex-col ${isOverlayOpen ? 'overflow-visible' : 'overflow-hidden'} ${isFileDragging ? 'b-dashed sendbox-panel--dragging' : 'chat-composer-shell'}`}
         style={{
           transition: 'box-shadow 0.25s ease, border-color 0.25s ease',
           ...(isFileDragging
@@ -2104,11 +2070,7 @@ const SendBox: React.FC<{
                 borderColor: 'rgb(var(--primary-3))',
                 borderWidth: '1px',
               }
-            : {
-                borderWidth: '1px',
-                borderColor: isInputActive ? activeBorderColor : inactiveBorderColor,
-                boxShadow: 'var(--chatbox-3d-shell-shadow)',
-              }),
+            : {}),
         }}
         {...dragHandlers}
       >

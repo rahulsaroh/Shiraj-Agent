@@ -925,6 +925,7 @@
     "disableFeature": "대화 간 메시지 끄기"
   },
   "planBar": {
+    "incompleteTurn": "응답이 종료되었지만 미완료 작업이 있습니다",
     "title": "계획",
     "progress": "{{completed}}/{{total}}",
     "expand": "계획 펼치기",

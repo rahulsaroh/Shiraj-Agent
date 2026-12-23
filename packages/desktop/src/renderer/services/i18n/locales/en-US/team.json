@@ -131,6 +131,8 @@
     "capImage": "Image",
     "showAll": "Show all ({{count}})",
     "showLess": "Show less",
+    "hideQuickLinks": "Hide cards",
+    "showQuickLinks": "Show cards",
     "departmentFolderMoveTitle": "How do you want to move this department? Moving files can use a new or existing folder. Existing files will never be overwritten. Changing the assignment requires an existing folder.",
     "departmentFolderAssignTitle": "Allow this department to use the selected folder?",
     "departmentFolderAssign": "Change assigned folder only",

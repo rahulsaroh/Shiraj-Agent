@@ -65,6 +65,7 @@ vi.mock('@/common', () => ({
     },
     team: { get: { invoke: vi.fn(async () => null) } },
     conversation: {
+      responseStream: { on: vi.fn(() => () => {}) },
       stop: { invoke: vi.fn(async () => undefined) },
       update: { invoke: vi.fn(async () => true) },
     },

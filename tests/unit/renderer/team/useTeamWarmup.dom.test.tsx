@@ -148,6 +148,15 @@ describe('useTeamWarmup', () => {
     expect(result.current.phase).toBe('ready');
   });
 
+  it('keeps a published ready session usable after a late ensure rejection', async () => {
+    ensureSessionMock.mockRejectedValueOnce(new Error('removed member'));
+    const { result } = renderHook(() => useTeamWarmup('team-1'));
+    await act(async () => {
+      sessionStatusListener?.({ team_id: 'team-1', status: 'ready', server_count: 3 });
+    });
+    expect(result.current.phase).toBe('ready');
+  });
+
   it('goes to error from the team session failed event', () => {
     ensureSessionMock.mockReturnValue(new Promise(() => {}));
     const { result } = renderHook(() => useTeamWarmup('team-1'));

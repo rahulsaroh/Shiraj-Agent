@@ -26,11 +26,7 @@ type GuidInputCardProps = {
   placeholder: string;
 
   // Styling
-  isInputActive: boolean;
   isFileDragging: boolean;
-  activeBorderColor: string;
-  inactiveBorderColor: string;
-  activeShadow: string;
   dragHandlers: React.HTMLAttributes<HTMLDivElement>;
 
   // Files
@@ -56,11 +52,7 @@ const GuidInputCard: React.FC<GuidInputCardProps> = ({
   onFocus,
   onBlur,
   placeholder,
-  isInputActive,
   isFileDragging,
-  activeBorderColor,
-  inactiveBorderColor,
-  activeShadow,
   dragHandlers,
   files,
   onRemoveFile,
@@ -74,7 +66,7 @@ const GuidInputCard: React.FC<GuidInputCardProps> = ({
   const isMobile = layout?.isMobile ?? false;
   const { compositionHandlers, isComposing } = useCompositionInput();
   const inputRef = useRef<RefTextAreaType | null>(null);
-  const textareaAutoSize = isMobile ? { minRows: 2, maxRows: 8 } : { minRows: 2, maxRows: 20 };
+  const textareaAutoSize = isMobile ? { minRows: 2, maxRows: 8 } : { minRows: 4, maxRows: 20 };
 
   useEffect(() => {
     if (!focusRequestKey || isMobile) return;
@@ -87,15 +79,9 @@ const GuidInputCard: React.FC<GuidInputCardProps> = ({
     onKeyDown(e);
   };
 
-  const borderColor = isFileDragging
-    ? 'rgb(var(--primary-3))'
-    : isInputActive
-      ? activeBorderColor
-      : inactiveBorderColor;
-
   return (
     <div
-      className={`${styles.guidInputCardWrap} guid-input-card-shell relative rd-24px flex flex-col ${slashCommandMenu ? 'overflow-visible' : 'overflow-hidden'} transition-all duration-200 ${isFileDragging ? 'b b-solid border-dashed guid-input-card-shell--dragging' : ''}`}
+      className={`${styles.guidInputCardWrap} guid-input-card-shell relative rd-24px flex flex-col overflow-visible transition-all duration-200 ${isFileDragging ? 'b b-solid border-dashed guid-input-card-shell--dragging' : ''}`}
       style={{
         zIndex: 1,
         transition: 'box-shadow 0.25s ease',
@@ -108,20 +94,12 @@ const GuidInputCard: React.FC<GuidInputCardProps> = ({
               borderColor: 'rgb(var(--primary-3))',
               borderWidth: '1px',
             }
-          : {
-              boxShadow: isInputActive ? activeShadow : 'none',
-            }),
+          : {}),
       }}
       {...dragHandlers}
     >
-      {/* 3D outer shell with glowing inner input well */}
       <div
-        className={`${styles.guidInputInner} relative p-12px pb-10px flex flex-col`}
-        style={{
-          transition: 'box-shadow 0.25s ease, border-color 0.25s ease',
-          borderColor: isFileDragging ? 'rgb(var(--primary-3))' : borderColor,
-          boxShadow: 'var(--chatbox-3d-shell-shadow)',
-        }}
+        className={`${styles.guidInputInner} relative p-12px pb-10px flex flex-col ${isFileDragging ? '' : 'chat-composer-shell'}`}
       >
         <div className={styles.guidInputWell}>
           <Input.TextArea

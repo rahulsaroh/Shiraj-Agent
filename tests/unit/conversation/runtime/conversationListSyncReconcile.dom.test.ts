@@ -15,14 +15,24 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+const events = vi.hoisted(() => ({
+  stream: (_frame: { conversation_id: string; type: string }) => {},
+  list: vi.fn(() => new Promise<unknown>(() => {})),
+}));
+
 vi.mock('@/common', () => ({
   ipcBridge: {
     database: {
-      getUserConversations: { invoke: vi.fn(() => new Promise(() => {})) },
+      getUserConversations: { invoke: events.list },
     },
     conversation: {
       listChanged: { on: () => () => {} },
-      responseStream: { on: () => () => {} },
+      responseStream: {
+        on: (handler: typeof events.stream) => {
+          events.stream = handler;
+          return () => {};
+        },
+      },
       turnCompleted: { on: () => () => {} },
       confirmation: { remove: { on: () => () => {} } },
     },
@@ -42,6 +52,25 @@ import {
 describe('reconcileGeneratingFromRuntime', () => {
   // Each test uses a distinct conversation id (conv-a/b/c/d) since the store
   // backing this hook is module-level and persists across tests in this file.
+
+  it('coalesces unknown member frames and refreshes once after the pending snapshot', async () => {
+    let finish!: (value: unknown) => void;
+    events.list.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    renderHook(() => useConversationListSync());
+    act(() => {
+      for (let i = 0; i < 100; i++) events.stream({ conversation_id: 'new-member', type: 'thinking' });
+    });
+    expect(events.list).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish({ items: [] });
+    });
+    expect(events.list).toHaveBeenCalledTimes(2);
+  });
 
   it('marks a conversation generating when isProcessing is true', () => {
     const { result } = renderHook(() => useConversationListSync());

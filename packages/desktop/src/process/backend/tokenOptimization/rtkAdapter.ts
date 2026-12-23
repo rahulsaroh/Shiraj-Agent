@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { RtkStatus } from '@/common/costs/optimization';
+import type { RtkGainSnapshot, RtkStatus } from '@/common/costs/optimization';
 
 const execFileAsync = promisify(execFile);
 
@@ -170,4 +170,101 @@ export function rewriteCommandForRtk(
     rewritten: true,
     originalCommand: command,
   };
+}
+
+function parseScaledNumber(numStr: string, suffix?: string): number {
+  const value = Number.parseFloat(numStr.replace(/,/g, ''));
+  if (!Number.isFinite(value) || value < 0) return 0;
+  switch (suffix?.toUpperCase()) {
+    case 'K':
+      return Math.round(value * 1_000);
+    case 'M':
+      return Math.round(value * 1_000_000);
+    case 'B':
+      return Math.round(value * 1_000_000_000);
+    default:
+      return Math.round(value);
+  }
+}
+
+/**
+ * Parse `rtk gain --format json` output (with safe plain-text fallback for older RTK releases).
+ * Returns null if the output does not look like valid RTK gain telemetry.
+ */
+export function parseRtkGainOutput(raw: string): RtkGainSnapshot | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = JSON.parse(trimmed) as { summary?: Record<string, unknown> };
+    const summary = parsed?.summary;
+    if (summary && typeof summary === 'object') {
+      const totalCommands = Number(summary.total_commands ?? 0);
+      const totalInputTokens = Number(summary.total_input ?? 0);
+      const totalOutputTokens = Number(summary.total_output ?? 0);
+      const totalSavedTokens = Number(summary.total_saved ?? 0);
+      if (
+        Number.isFinite(totalCommands) &&
+        Number.isFinite(totalInputTokens) &&
+        Number.isFinite(totalOutputTokens) &&
+        Number.isFinite(totalSavedTokens)
+      ) {
+        return {
+          totalCommands: Math.max(0, Math.floor(totalCommands)),
+          totalInputTokens: Math.max(0, Math.floor(totalInputTokens)),
+          totalOutputTokens: Math.max(0, Math.floor(totalOutputTokens)),
+          totalSavedTokens: Math.max(0, Math.floor(totalSavedTokens)),
+        };
+      }
+    }
+  } catch {
+    // Fall through to plain-text parsing
+  }
+
+  const commandsMatch = trimmed.match(/Total commands:\s*([\d,]+)/i);
+  const savedMatch = trimmed.match(/Tokens saved:\s*([\d.,]+)\s*([KMB])?/i);
+  if (!commandsMatch || !savedMatch) return null;
+
+  const inputMatch = trimmed.match(/Input tokens:\s*([\d.,]+)\s*([KMB])?/i);
+  const outputMatch = trimmed.match(/Output tokens:\s*([\d.,]+)\s*([KMB])?/i);
+  return {
+    totalCommands: parseScaledNumber(commandsMatch[1]),
+    totalInputTokens: inputMatch ? parseScaledNumber(inputMatch[1], inputMatch[2]) : 0,
+    totalOutputTokens: outputMatch ? parseScaledNumber(outputMatch[1], outputMatch[2]) : 0,
+    totalSavedTokens: parseScaledNumber(savedMatch[1], savedMatch[2]),
+  };
+}
+
+/**
+ * Fetch the current cumulative RTK gain snapshot without ever throwing or blocking
+ * if `rtk` is missing, busy, or returns unsupported flags.
+ */
+export async function fetchRtkGainSnapshot(binaryPath?: string): Promise<RtkGainSnapshot | null> {
+  const bin = binaryPath || cachedStatus?.binaryPath;
+  if (!bin) {
+    const status = await detectRtkStatus().catch((): null => null);
+    if (!status?.available || !status.binaryPath) return null;
+    return fetchRtkGainSnapshot(status.binaryPath);
+  }
+
+  try {
+    const { stdout } = await execFileAsync(bin, ['gain', '--format', 'json'], {
+      timeout: 3_000,
+      windowsHide: true,
+    });
+    const parsed = parseRtkGainOutput(stdout);
+    if (parsed) return parsed;
+  } catch {
+    // Older RTK versions may not support --format json; fall back to plain `rtk gain`
+  }
+
+  try {
+    const { stdout } = await execFileAsync(bin, ['gain'], {
+      timeout: 3_000,
+      windowsHide: true,
+    });
+    return parseRtkGainOutput(stdout);
+  } catch {
+    return null;
+  }
 }

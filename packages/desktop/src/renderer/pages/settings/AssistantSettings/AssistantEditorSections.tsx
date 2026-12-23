@@ -145,6 +145,8 @@ const AssistantEditorSections: React.FC<AssistantEditorSectionsProps> = ({ edito
       key: `${provider.id}-${modelName}`,
       value: modelName,
       label: `${provider.name || provider.id} · ${modelName}`,
+      providerId: provider.id,
+      group: provider.name || provider.id,
     }))
   );
   const currentAgentRuntimeCatalog = useMemo(

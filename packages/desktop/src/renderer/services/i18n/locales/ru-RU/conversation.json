@@ -941,6 +941,7 @@
     "disableFeature": "Отключить сообщения между беседами"
   },
   "planBar": {
+    "incompleteTurn": "Ответ завершён, остались незавершённые задачи",
     "title": "План",
     "progress": "{{completed}}/{{total}}",
     "expand": "Развернуть план",

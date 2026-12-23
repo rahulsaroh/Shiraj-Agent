@@ -11,7 +11,15 @@ import type { PriceEntry, PriceTable } from './types';
 export const PRICE_TABLE_STORAGE_KEY = 'aionui:price-table';
 
 export const DEFAULT_PRICE_TABLE: PriceTable = {
-  // OpenAI
+  // OpenAI (GPT-6 family, December 2026)
+  'gpt-6.3-astra': { inputPricePerM: 8.0, outputPricePerM: 40.0, cacheReadPricePerM: 0.4, cacheWritePricePerM: 10.0 },
+  'gpt-6.2-astra': { inputPricePerM: 8.0, outputPricePerM: 40.0, cacheReadPricePerM: 0.4, cacheWritePricePerM: 10.0 },
+  'gpt-6.2-sol': { inputPricePerM: 2.0, outputPricePerM: 10.0, cacheReadPricePerM: 0.1 },
+  'gpt-6.1-sol': { inputPricePerM: 2.0, outputPricePerM: 10.0, cacheReadPricePerM: 0.1 },
+  'gpt-6-sol': { inputPricePerM: 2.0, outputPricePerM: 10.0, cacheReadPricePerM: 0.1 },
+  'gpt-6.1-terra': { inputPricePerM: 1.0, outputPricePerM: 5.0, cacheReadPricePerM: 0.05 },
+  'gpt-6-luna': { inputPricePerM: 0.1, outputPricePerM: 0.5, cacheReadPricePerM: 0.01 },
+  // OpenAI (legacy GPT-5 / GPT-4 / o-series)
   'gpt-5.4': { inputPricePerM: 2.5, outputPricePerM: 15.0, cacheReadPricePerM: 0.25 },
   'gpt-5.3': { inputPricePerM: 1.75, outputPricePerM: 14.0, cacheReadPricePerM: 0.175 },
   'gpt-5.2': { inputPricePerM: 1.75, outputPricePerM: 14.0, cacheReadPricePerM: 0.175 },
@@ -29,7 +37,50 @@ export const DEFAULT_PRICE_TABLE: PriceTable = {
   'o3-mini': { inputPricePerM: 1.1, outputPricePerM: 4.4, cacheReadPricePerM: 0.55 },
   'o4-mini': { inputPricePerM: 1.1, outputPricePerM: 4.4, cacheReadPricePerM: 0.275 },
   o1: { inputPricePerM: 15.0, outputPricePerM: 60.0, cacheReadPricePerM: 7.5 },
-  // Anthropic Claude
+  // Anthropic Claude (Claude 5 family, December 2026)
+  'claude-fable-5-2': {
+    inputPricePerM: 8.0,
+    outputPricePerM: 40.0,
+    cacheReadPricePerM: 0.2,
+    cacheWritePricePerM: 10.0,
+  },
+  'claude-mythos-5-2': {
+    inputPricePerM: 8.0,
+    outputPricePerM: 40.0,
+    cacheReadPricePerM: 0.2,
+    cacheWritePricePerM: 10.0,
+  },
+  'claude-opus-5-6': {
+    inputPricePerM: 4.0,
+    outputPricePerM: 20.0,
+    cacheReadPricePerM: 0.2,
+    cacheWritePricePerM: 5.0,
+  },
+  'claude-opus-5-5': {
+    inputPricePerM: 4.0,
+    outputPricePerM: 20.0,
+    cacheReadPricePerM: 0.2,
+    cacheWritePricePerM: 5.0,
+  },
+  'claude-sonnet-5-6': {
+    inputPricePerM: 2.0,
+    outputPricePerM: 10.0,
+    cacheReadPricePerM: 0.1,
+    cacheWritePricePerM: 2.5,
+  },
+  'claude-sonnet-5-5': {
+    inputPricePerM: 2.0,
+    outputPricePerM: 10.0,
+    cacheReadPricePerM: 0.1,
+    cacheWritePricePerM: 2.5,
+  },
+  'claude-haiku-5-5': {
+    inputPricePerM: 0.1,
+    outputPricePerM: 0.5,
+    cacheReadPricePerM: 0.01,
+    cacheWritePricePerM: 0.125,
+  },
+  // Anthropic Claude (Claude 4 / 3.x)
   'claude-opus-4-6': {
     inputPricePerM: 5.0,
     outputPricePerM: 25.0,
@@ -98,6 +149,8 @@ export const DEFAULT_PRICE_TABLE: PriceTable = {
   },
   'claude-3-opus': { inputPricePerM: 15.0, outputPricePerM: 75.0, cacheReadPricePerM: 1.5, cacheWritePricePerM: 18.75 },
   // Google Gemini
+  'gemini-3.8-flash': { inputPricePerM: 1.5, outputPricePerM: 7.5, cacheReadPricePerM: 0.075, thoughtPricePerM: 7.5 },
+  'gemini-nano-banana-3': { inputPricePerM: 0.5, outputPricePerM: 30.0 },
   'gemini-3-pro': { inputPricePerM: 2.0, outputPricePerM: 12.0, cacheReadPricePerM: 0.2, thoughtPricePerM: 12.0 },
   'gemini-3-flash': { inputPricePerM: 0.5, outputPricePerM: 3.0, cacheReadPricePerM: 0.05, thoughtPricePerM: 3.0 },
   // Standard paid Gemini API / global Google Cloud rates (December 2026).
@@ -116,11 +169,16 @@ export const DEFAULT_PRICE_TABLE: PriceTable = {
   'gemini-1.5-pro': { inputPricePerM: 1.25, outputPricePerM: 5.0, cacheReadPricePerM: 0.3125 },
   'gemini-1.5-flash': { inputPricePerM: 0.075, outputPricePerM: 0.3, cacheReadPricePerM: 0.01875 },
   // DeepSeek
+  'deepseek-v4.1-flash': { inputPricePerM: 0.15, outputPricePerM: 0.6, cacheReadPricePerM: 0.002 },
+  'deepseek-v4-pro': { inputPricePerM: 1.32, outputPricePerM: 3.96 },
   'deepseek-chat': { inputPricePerM: 0.27, outputPricePerM: 1.1, cacheReadPricePerM: 0.07 },
   'deepseek-v3': { inputPricePerM: 0.27, outputPricePerM: 1.1, cacheReadPricePerM: 0.07 },
   'deepseek-reasoner': { inputPricePerM: 0.55, outputPricePerM: 2.19, cacheReadPricePerM: 0.14 },
   'deepseek-r1': { inputPricePerM: 0.55, outputPricePerM: 2.19, cacheReadPricePerM: 0.14 },
   // Qwen
+  'qwen4-max': { inputPricePerM: 1.5, outputPricePerM: 4.5, cacheReadPricePerM: 0.075 },
+  'qwen4-35b-a3b': { inputPricePerM: 0.06, outputPricePerM: 0.36 },
+  'qwen3.8-flash': { inputPricePerM: 0.16, outputPricePerM: 0.47 },
   'qwen3-coder': { inputPricePerM: 0.3, outputPricePerM: 1.2, cacheReadPricePerM: 0.03 },
   'qwen3-max': { inputPricePerM: 1.2, outputPricePerM: 6.0, cacheReadPricePerM: 0.12 },
   'qwen-plus': { inputPricePerM: 0.4, outputPricePerM: 1.2, cacheReadPricePerM: 0.04 },
@@ -128,18 +186,29 @@ export const DEFAULT_PRICE_TABLE: PriceTable = {
   'qwen-max': { inputPricePerM: 1.6, outputPricePerM: 6.4, cacheReadPricePerM: 0.16 },
   'qwen-2.5': { inputPricePerM: 0.3, outputPricePerM: 0.9, cacheReadPricePerM: 0.03 },
   // Moonshot / Kimi
+  'kimi-k3.1-pro': { inputPricePerM: 2.0, outputPricePerM: 10.0, cacheReadPricePerM: 0.2 },
   'kimi-k2': { inputPricePerM: 0.6, outputPricePerM: 2.5, cacheReadPricePerM: 0.15 },
   'moonshot-v1': { inputPricePerM: 0.5, outputPricePerM: 2.0, cacheReadPricePerM: 0.1 },
   // Zhipu / GLM
+  'glm-5.3': { inputPricePerM: 1.4, outputPricePerM: 4.4, cacheReadPricePerM: 0.26 },
+  'glm-5.3-flashx': { inputPricePerM: 0.37, outputPricePerM: 1.25, cacheReadPricePerM: 0.075 },
+  'glm-5.3-flash': { inputPricePerM: 0.15, outputPricePerM: 0.5 },
+  'glm-5.2': { inputPricePerM: 1.4, outputPricePerM: 4.4, cacheReadPricePerM: 0.26 },
   'glm-4.7': { inputPricePerM: 0.6, outputPricePerM: 2.2, cacheReadPricePerM: 0.11 },
   'glm-4.6': { inputPricePerM: 0.6, outputPricePerM: 2.2, cacheReadPricePerM: 0.11 },
   'glm-4.5': { inputPricePerM: 0.6, outputPricePerM: 2.2, cacheReadPricePerM: 0.11 },
   'glm-4': { inputPricePerM: 0.5, outputPricePerM: 2.0, cacheReadPricePerM: 0.1 },
   // xAI Grok
+  'grok-4.7': { inputPricePerM: 2.0, outputPricePerM: 6.0 },
+  'grok-4.6': { inputPricePerM: 2.0, outputPricePerM: 6.0 },
+  'grok-4.3': { inputPricePerM: 1.25, outputPricePerM: 2.5 },
+  'grok-4.1-fast': { inputPricePerM: 0.2, outputPricePerM: 0.5 },
   'grok-4': { inputPricePerM: 3.0, outputPricePerM: 15.0, cacheReadPricePerM: 0.75 },
   'grok-3': { inputPricePerM: 3.0, outputPricePerM: 15.0, cacheReadPricePerM: 0.75 },
   'grok-3-mini': { inputPricePerM: 0.3, outputPricePerM: 0.5, cacheReadPricePerM: 0.075 },
   // MiniMax
+  'minimax-m3.1-flash': { inputPricePerM: 0.15, outputPricePerM: 0.6, cacheReadPricePerM: 0.015 },
+  'minimax-m3': { inputPricePerM: 0.3, outputPricePerM: 1.2 },
   'minimax-m2': { inputPricePerM: 0.3, outputPricePerM: 1.2, cacheReadPricePerM: 0.03 },
   'minimax-m1': { inputPricePerM: 0.4, outputPricePerM: 2.2, cacheReadPricePerM: 0.04 },
   // Meta Llama
@@ -147,6 +216,10 @@ export const DEFAULT_PRICE_TABLE: PriceTable = {
   'llama-3.3': { inputPricePerM: 0.12, outputPricePerM: 0.3 },
   'llama-3.1': { inputPricePerM: 0.1, outputPricePerM: 0.25 },
   // Mistral
+  'mistral-large-4': { inputPricePerM: 1.5, outputPricePerM: 4.5 },
+  'mistral-large-3': { inputPricePerM: 0.5, outputPricePerM: 1.5 },
+  'mistral-small-4': { inputPricePerM: 0.15, outputPricePerM: 0.6 },
+  'mistral-5-flash': { inputPricePerM: 0.15, outputPricePerM: 0.6 },
   'mistral-large': { inputPricePerM: 2.0, outputPricePerM: 6.0 },
   'mistral-small': { inputPricePerM: 0.1, outputPricePerM: 0.3 },
   codestral: { inputPricePerM: 0.3, outputPricePerM: 0.9 },
@@ -367,6 +440,16 @@ function matchPriceEntry(model: string, priceTable: PriceTable): PriceEntry | nu
   );
   if (geminiFamily) {
     const entry = findDirectPriceEntry(priceTable, `gemini-${geminiFamily[1]}`);
+    if (entry) return entry;
+  }
+
+  // Handle reversed OpenAI GPT-6 display labels like "Astra 6.3" / "astra-6.3".
+  const reversedGpt6 = dotNormalized.match(/(?:^|\/|-)(astra|sol|terra|luna)-(\d+(?:-\d+)?)(?:-|$)/);
+  if (reversedGpt6) {
+    const version = reversedGpt6[2].replace(/-/g, '.');
+    const entry =
+      findDirectPriceEntry(priceTable, `gpt-${version}-${reversedGpt6[1]}`) ??
+      findDirectPriceEntry(priceTable, `gpt-${reversedGpt6[2]}-${reversedGpt6[1]}`);
     if (entry) return entry;
   }
 

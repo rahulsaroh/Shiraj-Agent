@@ -925,6 +925,7 @@
     "disableFeature": "会話間メッセージをオフにする"
   },
   "planBar": {
+    "incompleteTurn": "ターンが終了しましたが、未完了のタスクがあります",
     "title": "プラン",
     "progress": "{{completed}}/{{total}}",
     "expand": "プランを展開",

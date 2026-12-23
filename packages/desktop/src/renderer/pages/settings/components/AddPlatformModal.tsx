@@ -5,7 +5,12 @@ import {
   supportsOpenAiApiMode,
   updateModelSettings,
 } from '@/common/utils/modelCapabilities';
-import type { ProtocolDetectionResponse, ProtocolType } from '@/common/utils/protocolDetector';
+import {
+  isSingleDirectApiKey,
+  sanitizeApiKeyInput,
+  type ProtocolDetectionResponse,
+  type ProtocolType,
+} from '@/common/utils/protocolDetector';
 import { ipcBridge } from '@/common';
 import { uuid } from '@/common/utils';
 import { isGoogleApisHost } from '@/common/utils/urlValidation';
@@ -558,7 +563,7 @@ const AddPlatformModal = ModalHOC<{
           // 优先使用用户输入的 base_url，否则使用平台预设值
           // Prefer user input base_url, fallback to platform preset
           base_url: isBedrock ? '' : values.base_url || selectedPlatform?.base_url || '',
-          api_key: isBedrock ? '' : values.api_key,
+          api_key: isBedrock ? '' : sanitizeApiKeyInput(values.api_key ?? ''),
           // Flatten any comma-separated values (e.g. user pasted '3.7L, 3.7M, 3.7H')
           models: (Array.isArray(values.model) ? values.model : [values.model])
             .flatMap((m: string) => (typeof m === 'string' ? m.split(',') : [m]))
@@ -747,7 +752,27 @@ const AddPlatformModal = ModalHOC<{
             hidden={isBedrock || isGoogleLogin}
             label={t('settings.apiKey')}
             required={!isBedrock && !isGoogleLogin}
-            rules={[{ required: !isBedrock && !isGoogleLogin }]}
+            rules={[
+              { required: !isBedrock && !isGoogleLogin },
+              {
+                validator: (value: string | undefined, callback: (error?: string) => void) => {
+                  if (isBedrock || isGoogleLogin || !value) {
+                    callback();
+                    return;
+                  }
+                  if (!isSingleDirectApiKey(value)) {
+                    callback(
+                      t('settings.singleApiKeyOnlyError', {
+                        defaultValue:
+                          'Direct providers accept only one API key with no spaces, commas, or line breaks. Use Model Provider Hub / "Add multiple API keys" for multiple keys.',
+                      })
+                    );
+                    return;
+                  }
+                  callback();
+                },
+              },
+            ]}
             field={'api_key'}
             extra={
               <div className='space-y-2px'>

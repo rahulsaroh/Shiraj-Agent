@@ -5,15 +5,16 @@
  */
 
 import type { Theme } from '@/common/theme/types';
-import { LIGHT_THEME_ID, DARK_THEME_ID, NOTEBOOK_THEME_ID } from '@/common/theme/constants';
-import { defaultThemeCover } from '@renderer/pages/settings/AppearanceSettings/themeCovers';
+import { LIGHT_THEME_ID, DARK_THEME_ID, NOTEBOOK_THEME_ID, SHIRAJ_GLASS_SKY_THEME_ID } from '@/common/theme/constants';
+import { defaultThemeCover, shirajGlassSkyCover } from '@renderer/pages/settings/AppearanceSettings/themeCovers';
+import shirajGlassSkyCss from '@renderer/styles/themes/shiraj-glass-sky.css?raw';
 
 const T0 = 0;
 
-// Only the official themes ship built in: Light, Dark, Warm Notebook, and "follow system"
-// (the System sentinel is resolved to Light/Dark in resolveActiveTheme, not listed here).
-// The former decorative community skins were deprecated and removed; a persisted
-// activeId that still points at one resolves to Light via resolveActiveTheme.
+// Official themes shipped built in: Light, Dark, Warm Notebook, Shiraj Agent: Glass Sky,
+// and "follow system" (the System sentinel is resolved to Light/Dark in resolveActiveTheme,
+// not listed here). The former decorative community skins were deprecated and removed; a
+// persisted activeId that still points at one resolves to Dark via resolveActiveTheme.
 export const BUILTIN_THEMES: Theme[] = [
   {
     id: LIGHT_THEME_ID,
@@ -75,6 +76,16 @@ export const BUILTIN_THEMES: Theme[] = [
         '--dialog-fill-0': '#fcf8f0',
       },
     },
+  },
+  {
+    id: SHIRAJ_GLASS_SKY_THEME_ID,
+    name: 'Shiraj Agent: Glass Sky',
+    appearance: 'light',
+    cover: shirajGlassSkyCover,
+    css: shirajGlassSkyCss,
+    builtin: true,
+    created_at: T0,
+    updated_at: T0,
   },
 ];
 

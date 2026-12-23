@@ -8,7 +8,7 @@ import Database from 'better-sqlite3';
 import { randomUUID } from 'crypto';
 import path from 'path';
 import type { VoiceMemoryCategory, VoiceMemoryEntry, VoiceSettings } from '@/common/voice/types';
-import { DEFAULT_VOICE_SETTINGS, VOICE_TURN_PAUSES_MS } from '@/common/voice/types';
+import { DEFAULT_VOICE_SETTINGS, DICTATE_SEND_MODES, VOICE_TURN_PAUSES_MS } from '@/common/voice/types';
 import { ensureDirectory, getDataPath } from '@process/utils';
 
 type MemoryRow = {
@@ -232,6 +232,15 @@ export class VoiceMemoryService {
       const parsed = JSON.parse(row.payload) as Partial<VoiceSettings>;
       const merged = { ...DEFAULT_VOICE_SETTINGS, ...parsed };
       merged.waitForOver = merged.waitForOver === true;
+      if (!DICTATE_SEND_MODES.includes(parsed.dictateSendMode as VoiceSettings['dictateSendMode'])) {
+        if (merged.waitForOver) {
+          merged.dictateSendMode = 'over_cue';
+        } else if (merged.dictateAutoSend === true) {
+          merged.dictateSendMode = 'auto_pause';
+        } else {
+          merged.dictateSendMode = DEFAULT_VOICE_SETTINGS.dictateSendMode;
+        }
+      }
       if (!VOICE_TURN_PAUSES_MS.includes(merged.turnPauseMs)) {
         merged.turnPauseMs = DEFAULT_VOICE_SETTINGS.turnPauseMs;
       }
@@ -263,6 +272,9 @@ export class VoiceMemoryService {
   updateSettings(patch: Partial<VoiceSettings>): VoiceSettings {
     const next: VoiceSettings = { ...this.getSettings(), ...patch };
     next.waitForOver = next.waitForOver === true;
+    if (!DICTATE_SEND_MODES.includes(next.dictateSendMode)) {
+      next.dictateSendMode = DEFAULT_VOICE_SETTINGS.dictateSendMode;
+    }
     if (!VOICE_TURN_PAUSES_MS.includes(next.turnPauseMs)) {
       next.turnPauseMs = DEFAULT_VOICE_SETTINGS.turnPauseMs;
     }

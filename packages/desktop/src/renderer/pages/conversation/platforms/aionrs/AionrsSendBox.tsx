@@ -640,7 +640,7 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
       modelSelection.getAvailableModels(provider).map((modelName) => ({
         key: `${provider.id}::${modelName}`,
         label: modelName,
-        description: provider.name,
+        provider: { key: provider.id, title: provider.name || provider.id },
         active:
           modelSelection.current_model?.id === provider.id && modelSelection.current_model?.use_model === modelName,
       }))
@@ -876,10 +876,10 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
       />
       <ThoughtDisplay
         thought={thought}
-        running={teamRuntime?.loading ?? running}
+        running={teamRuntime ? teamRuntime.loading || runtimeView.isProcessing : running}
         statusText={teamRuntime?.statusText}
         externalElapsedSource={Boolean(teamRuntime) || turnStartedAtMs != null}
-        startedAtMs={teamRuntime ? (teamRuntime.startedAtMs ?? null) : turnStartedAtMs}
+        startedAtMs={teamRuntime?.startedAtMs ?? turnStartedAtMs}
         onStop={effectiveHandleStop}
         onRetryStart={teamRuntime?.onRetryStart ? () => void teamRuntime.onRetryStart?.() : undefined}
       />
@@ -898,7 +898,7 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
         onSelectedSessionsChange={setSelectedSessions}
         crossSessionEnabled={crossSessionEnabled}
         isTeamConversation={Boolean(teamRuntime)}
-        loading={teamRuntime?.loading ?? isBusy}
+        loading={teamRuntime ? teamRuntime.loading || runtimeView.isProcessing : isBusy}
         active={teamRuntime?.isActive}
         onFocused={teamRuntime?.onFocus}
         disabled={!current_model?.use_model}
@@ -937,7 +937,7 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
           />
         }
         rightTools={
-          <div className='flex flex-wrap items-center gap-x-6px gap-y-4px min-w-0 max-w-full'>
+          <div className='sendbox-selector-group flex flex-wrap items-center gap-x-6px gap-y-4px min-w-0 max-w-full'>
             <SendBoxTokenEstimator
               conversationId={conversation_id}
               modelKey={current_model ? `${current_model.id}::${current_model.use_model}` : undefined}
@@ -949,8 +949,9 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
               turnsUsage={messageState.turnsTokenUsage}
               contextLimit={current_model?.context_limit ?? 0}
             />
+            {teamRuntime?.leaderControl}
             {!isMobile && (
-              <div className='min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
+              <div className='sendbox-model-control min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
                 <AionrsModelSelector
                   selection={modelSelection}
                   disabled={runtimeConfig.isConfigOptionBlocked?.('model') ?? false}
@@ -960,7 +961,7 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
                 />
               </div>
             )}
-            <div className='min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
+            <div className='sendbox-permission-control min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
               <AgentModeSelector
                 backend='aionrs'
                 conversation_id={conversation_id}

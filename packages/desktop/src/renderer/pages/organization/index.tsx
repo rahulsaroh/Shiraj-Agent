@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { PaneActions, PaneHeaderProvider, PaneTitle } from '@renderer/pages/team/components/UnifiedTeamHeader';
 import React, { useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { Button, Message, Tooltip } from '@arco-design/web-react';
@@ -28,6 +29,11 @@ import { OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states
 import { useOrgStore } from './store/useOrgStore';
 import { initTelemetryBridge } from './store/useOrgTelemetryStore';
 import { applyOrgTeamModels, deduplicateTeamAgents } from './store/orgBackendTeam';
+import {
+  clearTeamCliSwitch,
+  failTeamCliSwitch,
+  startTeamCliSwitch,
+} from '@/renderer/pages/team/hooks/useTeamBackupLeader';
 import { ORG_THEME_PALETTE } from './utils/orgTheme';
 import { flattenTeams } from './utils/orgCoherence';
 
@@ -281,6 +287,7 @@ export const OrganizationPage: React.FC = () => {
                   const isPaneWorking = workingConversationIds.includes(convId);
                   return (
                     <ResizableChatPane
+                      data-chat-pane='true'
                       key={convId}
                       initialWidth={360}
                       minWidth={320}
@@ -293,36 +300,43 @@ export const OrganizationPage: React.FC = () => {
                         isFocused && 'ring-1 ring-inset ring-[rgba(var(--primary-6),0.35)]'
                       )}
                     >
-                      <div className='flex items-center justify-between gap-8px px-12px h-32px shrink-0 border-b border-[var(--color-border-2)] bg-fill-1 select-none'>
-                        <div className='flex items-center gap-6px min-w-0'>
-                          {isPaneWorking && (
-                            <span
-                              className='size-6px rounded-full shrink-0 animate-pulse'
-                              style={{
-                                backgroundColor: ORG_THEME_PALETTE.working.borderColor,
-                                boxShadow: `0 0 6px ${ORG_THEME_PALETTE.working.borderColor}`,
-                              }}
-                            />
-                          )}
-                          <span className='text-xs font-medium truncate text-t-primary' title={paneChat?.title}>
-                            {paneChat?.title || convId}
-                          </span>
-                        </div>
-                        <Button
-                          type='text'
-                          size='mini'
-                          aria-label={t('common.close', { defaultValue: 'Close' })}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            closeOpenConversation(convId);
-                          }}
+                      <PaneHeaderProvider>
+                        <div
+                          data-header-row
+                          className='flex items-center justify-between gap-8px px-12px h-40px shrink-0 border-b border-[var(--color-border-2)] bg-fill-1 select-none'
                         >
-                          <CloseSmall size={14} theme='outline' />
-                        </Button>
-                      </div>
-                      <div className='flex-1 min-h-0 overflow-hidden'>
-                        <OrgSideBySideChatPane conversationId={convId} />
-                      </div>
+                          <div className='flex items-center gap-6px min-w-0 empty:hidden'>
+                            {isPaneWorking && (
+                              <span
+                                className='size-6px rounded-full shrink-0 animate-pulse'
+                                style={{
+                                  backgroundColor: ORG_THEME_PALETTE.working.borderColor,
+                                  boxShadow: `0 0 6px ${ORG_THEME_PALETTE.working.borderColor}`,
+                                }}
+                              />
+                            )}
+                            <PaneTitle
+                              className='text-xs font-medium truncate text-t-primary'
+                              fallback={paneChat?.targetAgentName || paneChat?.title || convId}
+                            />
+                          </div>
+                          <PaneActions />
+                          <Button
+                            type='text'
+                            size='mini'
+                            aria-label={t('common.close', { defaultValue: 'Close' })}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              closeOpenConversation(convId);
+                            }}
+                          >
+                            <CloseSmall size={14} theme='outline' />
+                          </Button>
+                        </div>
+                        <div className='flex-1 min-h-0 overflow-hidden'>
+                          <OrgSideBySideChatPane conversationId={convId} />
+                        </div>
+                      </PaneHeaderProvider>
                     </ResizableChatPane>
                   );
                 })}
@@ -490,12 +504,98 @@ export const OrganizationPage: React.FC = () => {
                     })()}
                     hasExistingBackendTeam
                     onCancel={() => setAssignClisVisible(false)}
-                    onSave={async (settings) => {
+                    onSave={async (settings, assignments) => {
                       const project = activeProject;
                       const department = orgDepartment;
+                      const dept = project
+                        ? hierarchy.departments.find((d) => d.id === project.departmentId)
+                        : department;
                       if (project) await saveTeamCliDefaults('project', project.id, settings);
                       else if (department) await saveTeamCliDefaults('department', department.id, settings);
                       else throw new Error(t('common.saveFailed'));
+                      for (const item of assignments ?? []) {
+                        const nextModel = item.model ? { modelId: item.model } : undefined;
+                        if (item.teamId) {
+                          updateTeamMember(item.teamId, item.id, {
+                            linkedAssistantId: item.assistantId,
+                            assistant_backend: item.backend,
+                            ...(nextModel ? { model: nextModel } : {}),
+                          });
+                        }
+                        updateMember(item.id, {
+                          linkedAssistantId: item.assistantId,
+                          assistant_backend: item.backend,
+                          ...(nextModel ? { model: nextModel } : {}),
+                        });
+                        if (item.isLeader && dept && dept.departmentCeoAgent.id === item.id) {
+                          await updateDepartment(dept.id, {
+                            departmentCeoAgent: {
+                              ...dept.departmentCeoAgent,
+                              linkedAssistantId: item.assistantId,
+                              assistant_backend: item.backend,
+                              ...(nextModel ? { model: nextModel } : {}),
+                            },
+                          });
+                        }
+                      }
+                      const changedCliSlots = backendTeam.assistants.filter((slot) => {
+                        const choice =
+                          slot.role === 'leader'
+                            ? { assistantId: settings.leaderAssistantId, backend: settings.leaderBackend }
+                            : (settings.byMemberId?.[slot.slot_id] ??
+                              settings.byMemberName?.[slot.assistant_name.trim().toLowerCase()]);
+                        if (!choice?.assistantId && !choice?.backend) return false;
+                        const assistantChanged = Boolean(
+                          choice.assistantId && choice.assistantId !== slot.assistant_id
+                        );
+                        const backendChanged = Boolean(choice.backend && choice.backend !== slot.assistant_backend);
+                        return assistantChanged || backendChanged;
+                      });
+                      if (changedCliSlots.length > 0) {
+                        const sourceTeamId = backendTeam.id;
+                        for (const slot of changedCliSlots) {
+                          const choice =
+                            slot.role === 'leader'
+                              ? { assistantId: settings.leaderAssistantId, backend: settings.leaderBackend }
+                              : (settings.byMemberId?.[slot.slot_id] ??
+                                settings.byMemberName?.[slot.assistant_name.trim().toLowerCase()]);
+                          startTeamCliSwitch({
+                            teamId: sourceTeamId,
+                            slotId: slot.role === 'leader' ? undefined : slot.slot_id,
+                            target: slot.role === 'leader' ? 'leader' : 'teammate',
+                            targetLabel: choice?.backend || choice?.assistantId || 'CLI',
+                          });
+                        }
+                        void (async () => {
+                          try {
+                            if (project) {
+                              await openProjectTeamChat(project.id, true, settings);
+                            } else if (department) {
+                              await openDepartmentTeamChat(department.id, true, settings);
+                            }
+                            for (const slot of changedCliSlots) {
+                              clearTeamCliSwitch(sourceTeamId, slot.role === 'leader' ? undefined : slot.slot_id);
+                            }
+                            await retryTeam();
+                          } catch (err: unknown) {
+                            const message = err instanceof Error ? err.message : String(err);
+                            for (const slot of changedCliSlots) {
+                              failTeamCliSwitch({
+                                teamId: sourceTeamId,
+                                slotId: slot.role === 'leader' ? undefined : slot.slot_id,
+                                error: message,
+                              });
+                            }
+                            Message.error(
+                              t('team.organization.openChatFailed', {
+                                defaultValue: 'Failed to apply CLI changes: {{error}}',
+                                error: message,
+                              })
+                            );
+                          }
+                        })();
+                        return;
+                      }
                       try {
                         await applyOrgTeamModels(backendTeam, settings);
                       } finally {

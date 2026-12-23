@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const usePresetAssistantInfoMock = vi.fn();
@@ -9,6 +9,7 @@ const aionrsChatMock = vi.fn(() => <div data-testid='mock-aionrs-chat' />);
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (_key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? _key,
+    i18n: { language: 'en-US' },
   }),
 }));
 
@@ -37,8 +38,41 @@ vi.mock('@/renderer/pages/team/hooks/TeamTabsContext', () => ({
   useTeamTabs: () => teamTabsState,
 }));
 
-import { Modal } from '@arco-design/web-react';
+import { Message, Modal } from '@arco-design/web-react';
+vi.mock('@/renderer/pages/conversation/hooks/useConversationAssistants', () => ({
+  useConversationAssistants: () => ({
+    presetAssistants: [
+      {
+        id: 'bare:aion',
+        name: 'Aion CLI',
+        source: 'generated',
+        enabled: true,
+        agent: { type: 'aionrs', source: 'internal' },
+        models: [],
+      },
+      {
+        id: 'bare:codex',
+        name: 'Codex CLI',
+        source: 'generated',
+        enabled: true,
+        agent: { type: 'acp', source: 'builtin', acp_backend: 'codex' },
+        models: [],
+      },
+      {
+        id: 'bare:antigravity',
+        name: 'Antigravity',
+        source: 'generated',
+        enabled: true,
+        agent: { type: 'acp', source: 'builtin', acp_backend: 'antigravity' },
+        models: [],
+      },
+    ],
+  }),
+}));
+import { TeamLeaderControl } from '@/renderer/pages/team/components/TeamLeaderControl';
 import TeamChatView from '@/renderer/pages/team/components/TeamChatView';
+import { TEAM_LEADER_DELEGATION_RULE } from '@/renderer/pages/organization/store/orgTeamKnowledge';
+import * as orgTeamKnowledgeModule from '@/renderer/pages/organization/store/orgTeamKnowledge';
 import { ipcBridge } from '@/common';
 
 describe('TeamChatView', () => {
@@ -48,6 +82,42 @@ describe('TeamChatView', () => {
     aionrsChatMock.mockClear();
     switchTabMock.mockClear();
     teamTabsState.activeSlotId = 'slot-a';
+  });
+
+  it('makes connected CLI choices available in the leader composer and confirms the selected runtime', async () => {
+    const onSwitchLeader = vi.fn().mockResolvedValue(undefined);
+    const notification = vi.spyOn(Message, 'success').mockImplementation(() => undefined as never);
+    render(
+      <TeamLeaderControl
+        composer
+        team={{
+          id: 'team-1',
+          user_id: 'u1',
+          name: 'Techie Guy',
+          workspace: '/tmp',
+          workspace_mode: 'shared',
+          leader_assistant_id: 'bare:aion',
+          assistants: [],
+          created_at: 1,
+          updated_at: 1,
+          mode: 'organization',
+        }}
+        backupLeader={null}
+        onSetBackupLeader={vi.fn()}
+        onSwitchLeader={onSwitchLeader}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.switchCli' }));
+    expect(await screen.findByText('Antigravity')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Codex CLI'));
+    expect(onSwitchLeader).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Switch Leader' }));
+    await waitFor(() =>
+      expect(onSwitchLeader).toHaveBeenCalledWith(
+        expect.objectContaining({ assistantId: 'bare:codex', backend: 'codex' })
+      )
+    );
+    notification.mockRestore();
   });
 
   it('prefers preset assistant backend over legacy conversation extra backend', async () => {
@@ -578,6 +648,156 @@ describe('TeamChatView', () => {
       expect(leader.mock.calls.length + specialist.mock.calls.length).toBe(0);
     } finally {
       for (const spy of [get, options, leader, specialist, modal]) spy.mockRestore();
+    }
+  });
+
+  it('appends the leader delegation rule for standalone native team leaders', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'Lead', backend: 'antigravity' } });
+    const sendSpy = vi.spyOn(ipcBridge.team.sendMessage, 'invoke').mockResolvedValue({
+      message_id: 'm-1',
+    } as Awaited<ReturnType<typeof ipcBridge.team.sendMessage.invoke>>);
+    const getSpy = vi.spyOn(ipcBridge.team.get, 'invoke').mockResolvedValue({ assistants: [] } as never);
+    try {
+      render(
+        <TeamChatView
+          team_id='team-native'
+          slot_id='slot-lead'
+          isLeader
+          conversation={{
+            id: 'conv-lead',
+            type: 'acp',
+            name: 'Lead',
+            created_at: 1,
+            updated_at: 1,
+            extra: { backend: 'antigravity', workspace: '/tmp' },
+          }}
+        />
+      );
+      await screen.findByTestId('mock-acp-chat');
+      const props = acpChatMock.mock.calls.at(-1) as unknown as [
+        { teamSendMessage: (p: { input: string; files: never[] }) => Promise<void> },
+      ];
+      await props[0].teamSendMessage({ input: 'Find the camera posture feature', files: [] });
+      expect(sendSpy).toHaveBeenCalledOnce();
+      const sentInput = sendSpy.mock.calls[0]?.[0]?.input ?? '';
+      expect(sentInput).toContain('Find the camera posture feature');
+      expect(sentInput).toContain(TEAM_LEADER_DELEGATION_RULE);
+      expect(sentInput).toContain('team_task_create');
+    } finally {
+      sendSpy.mockRestore();
+      getSpy.mockRestore();
+    }
+  });
+
+  it('injects the leader delegation rule once when organization knowledge already includes it', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'Lead', backend: 'antigravity' } });
+    const knowledgeSpy = vi
+      .spyOn(orgTeamKnowledgeModule, 'buildOrgTeamKnowledge')
+      .mockResolvedValue(`# Organization team assignment\n\n${TEAM_LEADER_DELEGATION_RULE}`);
+    const sendSpy = vi.spyOn(ipcBridge.team.sendMessage, 'invoke').mockResolvedValue({
+      message_id: 'm-2',
+    } as Awaited<ReturnType<typeof ipcBridge.team.sendMessage.invoke>>);
+    const getSpy = vi.spyOn(ipcBridge.team.get, 'invoke').mockResolvedValue({ assistants: [] } as never);
+    try {
+      render(
+        <TeamChatView
+          team_id='team-org'
+          slot_id='slot-lead'
+          isLeader
+          organizationTeam
+          conversation={{
+            id: 'conv-lead-org',
+            type: 'acp',
+            name: 'Lead',
+            created_at: 1,
+            updated_at: 1,
+            extra: { backend: 'antigravity', workspace: '/tmp' },
+          }}
+        />
+      );
+      await screen.findByTestId('mock-acp-chat');
+      const props = acpChatMock.mock.calls.at(-1) as unknown as [
+        { teamSendMessage: (p: { input: string; files: never[] }) => Promise<void> },
+      ];
+      await props[0].teamSendMessage({ input: 'Fix the posture guide', files: [] });
+      expect(sendSpy).toHaveBeenCalledOnce();
+      const sentInput = sendSpy.mock.calls[0]?.[0]?.input ?? '';
+      expect(sentInput.split(TEAM_LEADER_DELEGATION_RULE)).toHaveLength(2);
+    } finally {
+      knowledgeSpy.mockRestore();
+      sendSpy.mockRestore();
+      getSpy.mockRestore();
+    }
+  });
+
+  it('still injects the leader delegation rule when organization knowledge returns empty', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'Lead', backend: 'antigravity' } });
+    const knowledgeSpy = vi.spyOn(orgTeamKnowledgeModule, 'buildOrgTeamKnowledge').mockResolvedValue('');
+    const sendSpy = vi.spyOn(ipcBridge.team.sendMessage, 'invoke').mockResolvedValue({
+      message_id: 'm-3',
+    } as Awaited<ReturnType<typeof ipcBridge.team.sendMessage.invoke>>);
+    const getSpy = vi.spyOn(ipcBridge.team.get, 'invoke').mockResolvedValue({ assistants: [] } as never);
+    try {
+      render(
+        <TeamChatView
+          team_id='team-org-missing'
+          slot_id='slot-lead'
+          isLeader
+          organizationTeam
+          conversation={{
+            id: 'conv-lead-org-empty',
+            type: 'acp',
+            name: 'Lead',
+            created_at: 1,
+            updated_at: 1,
+            extra: { backend: 'antigravity', workspace: '/tmp' },
+          }}
+        />
+      );
+      await screen.findByTestId('mock-acp-chat');
+      const props = acpChatMock.mock.calls.at(-1) as unknown as [
+        { teamSendMessage: (p: { input: string; files: never[] }) => Promise<void> },
+      ];
+      await props[0].teamSendMessage({ input: 'Explore repo', files: [] });
+      expect(sendSpy).toHaveBeenCalledOnce();
+      expect(sendSpy.mock.calls[0]?.[0]?.input).toContain(TEAM_LEADER_DELEGATION_RULE);
+    } finally {
+      knowledgeSpy.mockRestore();
+      sendSpy.mockRestore();
+      getSpy.mockRestore();
+    }
+  });
+
+  it('does not append the leader delegation rule for teammate sends', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'Worker', backend: 'antigravity' } });
+    const sendAgentSpy = vi.spyOn(ipcBridge.team.sendMessageToAgent, 'invoke').mockResolvedValue({
+      message_id: 'm-4',
+    } as Awaited<ReturnType<typeof ipcBridge.team.sendMessageToAgent.invoke>>);
+    try {
+      render(
+        <TeamChatView
+          team_id='team-native'
+          slot_id='slot-worker'
+          isLeader={false}
+          conversation={{
+            id: 'conv-worker',
+            type: 'acp',
+            name: 'Worker',
+            created_at: 1,
+            updated_at: 1,
+            extra: { backend: 'antigravity', workspace: '/tmp' },
+          }}
+        />
+      );
+      await screen.findByTestId('mock-acp-chat');
+      const props = acpChatMock.mock.calls.at(-1) as unknown as [
+        { teamSendMessage: (p: { input: string; files: never[] }) => Promise<void> },
+      ];
+      await props[0].teamSendMessage({ input: 'Implement camera posture check', files: [] });
+      expect(sendAgentSpy).toHaveBeenCalledOnce();
+      expect(sendAgentSpy.mock.calls[0]?.[0]?.input).toBe('Implement camera posture check');
+    } finally {
+      sendAgentSpy.mockRestore();
     }
   });
 });

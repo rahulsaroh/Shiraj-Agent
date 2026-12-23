@@ -31,12 +31,18 @@ export async function resolveDefaultTeamAgentModel(params: {
 
   const assistantDetail = await resolveAssistantDetail(assistant_id);
   if (assistantDetail) {
+    const detailBackend =
+      (assistantDetail.engine?.agent ? assistantRuntimeKey({ agent: assistantDetail.engine.agent }) : undefined) ||
+      assistant_backend;
     const assistantModel = resolveAssistantModel(assistantDetail);
+    if (detailBackend === 'aionrs') {
+      return resolveAionrsDefaultModel(assistantModel);
+    }
     if (assistantModel) {
       return assistantModel;
     }
 
-    return resolveBackendDefaultModel(assistantRuntimeKey({ agent: assistantDetail.engine.agent }));
+    return resolveBackendDefaultModel(detailBackend);
   }
 
   return resolveBackendDefaultModel(assistant_backend);
@@ -119,12 +125,27 @@ async function resolveGeminiDefaultModel(): Promise<string> {
   return 'auto';
 }
 
-async function resolveAionrsDefaultModel(): Promise<string> {
+async function resolveAionrsDefaultModel(preferredModel?: string): Promise<string> {
   try {
     const providers = (await ipcBridge.mode.listProviders.invoke()) ?? [];
-    const activeProvider = providers.find((p) => p.enabled !== false && Array.isArray(p.models) && p.models.length > 0);
-    if (activeProvider?.models?.[0]) {
-      return activeProvider.models[0];
+    const enabledProviders = providers.filter(
+      (p) => p.enabled !== false && Array.isArray(p.models) && p.models.length > 0
+    );
+    const getEnabledModels = (provider: (typeof enabledProviders)[number]) =>
+      provider.models.filter((m) => provider.model_enabled?.[m] !== false);
+
+    if (preferredModel) {
+      const matched = enabledProviders.find((p) => getEnabledModels(p).includes(preferredModel));
+      if (matched) {
+        return preferredModel;
+      }
+    }
+
+    for (const provider of enabledProviders) {
+      const firstModel = getEnabledModels(provider)[0];
+      if (firstModel) {
+        return firstModel;
+      }
     }
   } catch (err) {
     console.warn('[teamCreateModelResolver] Failed to resolve aionrs default provider:', err);

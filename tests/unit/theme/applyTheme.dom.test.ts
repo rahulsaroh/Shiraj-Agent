@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { applyTheme } from '@/renderer/utils/theme/applyTheme';
 import { BUILTIN_THEMES } from '@/renderer/theme/builtinThemes';
-import { NOTEBOOK_THEME_ID } from '@/common/theme/constants';
+import { NOTEBOOK_THEME_ID, SHIRAJ_GLASS_SKY_THEME_ID } from '@/common/theme/constants';
 import { isThemeTokenKey } from '@/common/theme/tokenContract';
 import type { Theme } from '@/common/theme/types';
 
@@ -103,6 +103,32 @@ describe('applyTheme', () => {
       expect(document.documentElement.getAttribute('data-theme-id')).toBe(NOTEBOOK_THEME_ID);
       expect(document.body.getAttribute('arco-theme')).toBe('light');
       expect(document.getElementById('theme-tokens')?.textContent).toContain('--bg-base: #faf5eb');
+    }
+  });
+
+  it('ships Shiraj Agent: Glass Sky builtin theme with light appearance, preview cover, and decoration css', () => {
+    const glassSky = BUILTIN_THEMES.find((t) => t.id === SHIRAJ_GLASS_SKY_THEME_ID);
+    expect(glassSky).toBeDefined();
+    expect(glassSky?.name).toBe('Shiraj Agent: Glass Sky');
+    expect(glassSky?.appearance).toBe('light');
+    expect(glassSky?.builtin).toBe(true);
+    expect(glassSky?.cover).toBeTruthy();
+    expect(glassSky?.css).toContain('Shiraj Agent: Glass Sky');
+
+    if (glassSky) {
+      applyTheme(glassSky);
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+      expect(document.documentElement.getAttribute('data-theme-id')).toBe(SHIRAJ_GLASS_SKY_THEME_ID);
+      expect(document.body.getAttribute('arco-theme')).toBe('light');
+      const decorationCss = document.getElementById('theme-decoration')?.textContent ?? '';
+      expect(decorationCss).toContain('--primary: #2450c8 !important');
+      expect(decorationCss).toContain('--color-bg-popup: #f8faff !important');
+      expect(decorationCss).toContain('--aion-overlay-bg: var(--color-bg-popup) !important');
+      expect(decorationCss).toContain('backdrop-filter: blur(22px) saturate(140%) !important');
+      expect(decorationCss).toContain('[data-project-panel-host]');
+      expect(decorationCss).toContain('#main-content > .bg-1');
+      expect(decorationCss).toContain('.chat-composer-shell');
+      expect(decorationCss).toContain('data:image/jpeg;base64,');
     }
   });
 });

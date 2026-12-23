@@ -925,6 +925,7 @@
     "disableFeature": "关闭跨会话消息"
   },
   "planBar": {
+    "incompleteTurn": "本轮已结束，仍有未完成的任务",
     "title": "计划",
     "progress": "{{completed}}/{{total}}",
     "expand": "展开计划",

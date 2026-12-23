@@ -1,3 +1,4 @@
+import { ProviderModelSelect } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderModelSelect';
 /**
  * @license
  * Copyright 2026 AionUi (aionui.com)
@@ -334,9 +335,8 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
                 {scopeModelOptions.length > 0 && (
                   <div className='flex items-center gap-6px flex-1 min-w-[240px]'>
                     <Brain size='14' theme='outline' className='text-t-secondary shrink-0' />
-                    <Select
+                    <ProviderModelSelect
                       size='small'
-                      showSearch
                       allowClear
                       className='flex-1'
                       value={bulkModelValue}
@@ -344,23 +344,15 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
                       placeholder={t('team.configModal.bulkModelPlaceholder', {
                         defaultValue: 'Assign model to matching teammates...',
                       })}
-                      filterOption={(inputValue, option) => {
-                        const props = option.props as { children?: unknown; value?: unknown };
-                        const label = String(props.children ?? '').toLowerCase();
-                        const val = String(props.value ?? '').toLowerCase();
-                        const q = inputValue.trim().toLowerCase();
-                        return label.includes(q) || val.includes(q);
-                      }}
                       data-testid='team-config-bulk-model-select'
-                    >
-                      {scopeModelOptions.map((opt) => (
-                        <Select.Option key={opt.value} value={opt.value}>
-                          {bulkScope === ALL_CLIS_SCOPE && cliGroups.length > 1
+                      models={scopeModelOptions.map((opt) => ({
+                        ...opt,
+                        label:
+                          bulkScope === ALL_CLIS_SCOPE && cliGroups.length > 1
                             ? `${opt.label} (${opt.matchingCount}/${opt.totalInScope})`
-                            : opt.label}
-                        </Select.Option>
-                      ))}
-                    </Select>
+                            : opt.label,
+                      }))}
+                    />
                   </div>
                 )}
                 {scopeModeOptions.length > 0 && (
@@ -481,28 +473,15 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
                       >
                         <div className='flex items-center gap-4px'>
                           <Brain size='13' theme='outline' className='text-t-secondary shrink-0' />
-                          <Select
+                          <ProviderModelSelect
                             size='small'
-                            showSearch
                             className='w-[210px]'
                             disabled={member.disabled || member.models.length === 0}
                             value={draft.model || undefined}
                             onChange={(val) => handleMemberModelChange(member.id, val as string | undefined)}
                             placeholder={t('common.defaultModel', { defaultValue: 'Default Model' })}
-                            filterOption={(inputValue, option) => {
-                              const props = option.props as { children?: unknown; value?: unknown };
-                              const label = String(props.children ?? '').toLowerCase();
-                              const val = String(props.value ?? '').toLowerCase();
-                              const q = inputValue.trim().toLowerCase();
-                              return label.includes(q) || val.includes(q);
-                            }}
-                          >
-                            {member.models.map((m) => (
-                              <Select.Option key={m.value} value={m.value}>
-                                {m.label}
-                              </Select.Option>
-                            ))}
-                          </Select>
+                            models={member.models}
+                          />
                         </div>
                       </Tooltip>
 

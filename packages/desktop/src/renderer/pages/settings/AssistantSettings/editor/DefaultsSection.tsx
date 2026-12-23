@@ -1,3 +1,4 @@
+import { ProviderModelSelect } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderModelSelect';
 import type { BuiltinAutoSkill, SkillInfo } from '../types';
 import type { IMcpServer } from '@/common/config/storage';
 import { DROPDOWN_SEARCH_THRESHOLD } from '@/renderer/components/agent/runtimeSelectorOptions';
@@ -151,7 +152,7 @@ const DefaultsSection: React.FC<DefaultsSectionProps> = ({
                 {t('settings.assistantPinModel', { defaultValue: 'Pin a specific model for this assistant' })}
               </span>
             </div>
-            <Select
+            <ProviderModelSelect
               key={`assistant-default-model-${localeKey}`}
               getPopupContainer={getEditorSelectPopupContainer}
               value={defaultModelMode === 'fixed' && defaultModelValue ? defaultModelValue : AUTO_SELECT_VALUE}
@@ -167,27 +168,10 @@ const DefaultsSection: React.FC<DefaultsSectionProps> = ({
               }}
               disabled={!canEditDefaultModelAndPermission || defaultModelMode !== 'fixed'}
               allowClear={false}
-              showSearch={modelOptions.length > DROPDOWN_SEARCH_THRESHOLD}
-              filterOption={filterSelectOption}
-              placeholder={t('settings.assistantSelectDefaultModel', { defaultValue: 'Select a model' })}
-              notFoundContent={t('settings.assistantNoAvailableModels', {
-                defaultValue: 'No available models configured',
-              })}
+              models={[{ value: AUTO_SELECT_VALUE, label: autoDefaultOptionLabel }, ...modelOptions]}
+              placeholder={t('settings.assistantSelectDefaultModel')}
               data-testid='select-assistant-default-model'
-            >
-              <Select.Option value={AUTO_SELECT_VALUE}>{autoDefaultOptionLabel}</Select.Option>
-              {modelOptions.map((option) => (
-                <Select.Option key={`${localeKey}-${option.key}`} value={option.value} data-label={option.label}>
-                  {option.description ? (
-                    <Tooltip content={option.description} position='right'>
-                      <span className='block min-w-0 truncate'>{option.label}</span>
-                    </Tooltip>
-                  ) : (
-                    <span className='block min-w-0 truncate'>{option.label}</span>
-                  )}
-                </Select.Option>
-              ))}
-            </Select>
+            />
           </div>
         </ConfigRow>
 

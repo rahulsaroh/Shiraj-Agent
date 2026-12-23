@@ -193,3 +193,46 @@ body,
 [data-theme='dark'] *:hover::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.1);
 }
+
+/* Shared chat composer across conversation, home, and organization views. */
+.chat-composer-shell {
+  background: var(--chatbox-3d-shell-bg) !important;
+  border: 2px solid var(--chatbox-3d-well-border) !important;
+  border-radius: 18px;
+  box-shadow: var(--chatbox-3d-well-shadow) !important;
+  transition:
+    border-color var(--motion-base) var(--motion-ease),
+    box-shadow var(--motion-base) var(--motion-ease);
+}
+
+.chat-composer-shell:focus-within {
+  border-color: var(--chatbox-3d-well-border-focus) !important;
+  box-shadow: var(--chatbox-3d-well-shadow-focus) !important;
+}
+
+.chat-send-action.arco-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px !important;
+  padding-inline: 14px !important;
+  border: 1px solid var(--chatbox-3d-cta-border) !important;
+  border-radius: 10px !important;
+  background: var(--chatbox-3d-cta-bg) !important;
+  box-shadow: var(--chatbox-3d-cta-shadow) !important;
+  color: var(--text-white) !important;
+  font-weight: 600;
+}
+
+.chat-send-action.arco-btn:hover:not(:disabled) {
+  background: var(--chatbox-3d-cta-bg-hover) !important;
+  border-color: var(--chatbox-3d-well-border-focus) !important;
+}
+
+.chat-send-action.arco-btn:disabled {
+  background: transparent !important;
+  border-color: var(--chatbox-3d-pill-border) !important;
+  box-shadow: none !important;
+  color: var(--text-disabled) !important;
+}

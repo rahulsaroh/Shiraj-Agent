@@ -188,7 +188,20 @@ vi.mock('@/renderer/pages/conversation/platforms/aionrs/AionrsModelSelector', ()
 
 vi.mock('@/renderer/pages/team/components/TeamChatView', () => ({
   __esModule: true,
-  default: ({ conversation: c }: { conversation: TChatConversation }) => <div data-testid={`team-chat-view-${c.id}`} />,
+  default: ({
+    conversation: c,
+    modelWarmup,
+  }: {
+    conversation: TChatConversation;
+    modelWarmup?: { status: string; trigger?: () => Promise<void> };
+  }) => {
+    if (modelWarmup) acpSelectorPropsBySlot.set(c.id, modelWarmup);
+    return (
+      <div data-testid={`team-chat-view-${c.id}`}>
+        {!layoutState.isMobile && <div data-testid={`acp-model-selector-${c.id}`} />}
+      </div>
+    );
+  },
 }));
 
 // Isolate TeamPage from the workspace sider: the real ChatSlider subtree pulls

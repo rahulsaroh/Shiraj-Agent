@@ -24,6 +24,8 @@ export type KnowledgeRepoMaps = {
  */
 export async function resolveEntityKnowledgeInstructions(params: {
   memberKey?: string;
+  /** Additional identity keys (e.g. canonicalAgentId / linkedAssistantId) so teammate attachments stick globally. */
+  memberKeys?: string[];
   memberName: string;
   projectId?: string;
   projectRepoIds?: string[];
@@ -32,22 +34,27 @@ export async function resolveEntityKnowledgeInstructions(params: {
   strict?: boolean;
 }): Promise<ResolvedKnowledgeResult> {
   try {
-    const [memberAssign, projectAssign] = await Promise.all([
-      params.memberKey ? knowledgeRepo.getAssignment(params.memberKey) : undefined,
+    const uniqueMemberKeys = Array.from(
+      new Set([...(params.memberKey ? [params.memberKey] : []), ...(params.memberKeys || [])].filter(Boolean))
+    );
+    const [memberAssigns, projectAssign] = await Promise.all([
+      Promise.all(uniqueMemberKeys.map((key) => knowledgeRepo.getAssignment(key))),
       params.projectId ? knowledgeRepo.getAssignment(`project:${params.projectId}`) : undefined,
     ]);
 
+    const memberRepoIds = memberAssigns.flatMap((assign) => assign?.repoIds || []);
+    const memberHint = memberAssigns.find((assign) => assign?.whenToUseHint)?.whenToUseHint;
     const mergedRepoIds = Array.from(
-      new Set([...(memberAssign?.repoIds || []), ...(projectAssign?.repoIds || []), ...(params.projectRepoIds || [])])
+      new Set([...memberRepoIds, ...(projectAssign?.repoIds || []), ...(params.projectRepoIds || [])])
     ).filter(Boolean);
 
     if (mergedRepoIds.length === 0) {
       return { instructions: '', repoIds: [] };
     }
 
-    const whenToUseHint = memberAssign?.whenToUseHint || projectAssign?.whenToUseHint;
+    const whenToUseHint = memberHint || projectAssign?.whenToUseHint;
     const inst = await knowledgeRepo.buildInstructions({
-      memberKey: params.memberKey || (params.projectId ? `project:${params.projectId}` : undefined),
+      memberKey: uniqueMemberKeys[0] || (params.projectId ? `project:${params.projectId}` : undefined),
       conversationId: params.conversationId,
       memberName: params.memberName,
       repoIds: mergedRepoIds,

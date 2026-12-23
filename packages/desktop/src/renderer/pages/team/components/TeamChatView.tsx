@@ -1,14 +1,19 @@
-import { reconcileRuntime } from '../admin/runtimeHealth';
+import { reconcileRuntime, reconcileTeamRuntimes } from '../admin/runtimeHealth';
+import { revalidateAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import { parseTeamAdmin } from '@/common/team/teamAdmin';
 import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
 import { ipcBridge } from '@/common';
 import { CostOwnerContext } from '@/renderer/components/costs/CostOwnerContext';
 import { getOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
 import { KnowledgeChip } from '@/renderer/components/knowledge';
-import { buildOrgTeamKnowledge } from '@renderer/pages/organization/store/orgTeamKnowledge';
+import {
+  buildOrgTeamKnowledge,
+  TEAM_LEADER_DELEGATION_RULE,
+} from '@renderer/pages/organization/store/orgTeamKnowledge';
 import type { ChatFileRef } from '@/common/types/chatFile';
 import type { IConversationMcpStatus, IProvider, TChatConversation, TProviderWithModel } from '@/common/config/storage';
-import { Message, Spin } from '@arco-design/web-react';
+import { Button, Message, Spin } from '@arco-design/web-react';
+import { clearTeamCliSwitch, useTeamCliSwitchState } from '../hooks/useTeamBackupLeader';
 import React, { Suspense, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAionrsModelSelection } from '@/renderer/pages/conversation/platforms/aionrs/useAionrsModelSelection';
@@ -118,6 +123,8 @@ type TeamChatViewProps = {
   isLeader?: boolean;
   organizationTeam?: boolean;
   assignedModel?: string;
+  modelWarmup?: TeamSendBoxRuntime['modelWarmup'];
+  leaderControl?: React.ReactNode;
   teamRunView?: TeamRunViewState;
   onTeamRunAck?: (ack: ITeamRunAck) => void;
   onRunStateStale?: () => Promise<TeamRunReconcileResult>;
@@ -140,6 +147,8 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
   isLeader,
   organizationTeam = false,
   assignedModel,
+  modelWarmup,
+  leaderControl,
   teamRunView = EMPTY_TEAM_RUN_VIEW,
   onTeamRunAck,
   onRunStateStale,
@@ -181,21 +190,27 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
         );
         return;
       }
-      if (
-        organizationTeam &&
-        assignedModel &&
-        assignedModel !== 'default' &&
-        slot_id &&
-        assistant_backend !== 'aionrs'
-      ) {
+      if (assignedModel && assignedModel !== 'default' && slot_id && assistant_backend !== 'aionrs') {
         try {
           await reconcileRuntime(ipcBridge, team_id, slot_id, conversation.id, true);
         } catch {
           throw new Error(t('agent.model.switchFailed'));
         }
       }
+      if (isLeader) {
+        await reconcileTeamRuntimes(ipcBridge, team_id, {
+          attachDormant: true,
+          excludeSlotId: slot_id,
+          onReconciled: (conversationId) => {
+            void Promise.resolve(revalidateAcpConfigOptions(conversationId)).catch(() => {});
+          },
+        }).catch(() => {});
+      }
       const knowledge = organizationTeam ? await buildOrgTeamKnowledge(team_id, isLeader ? undefined : slot_id) : '';
-      const nativeInput = knowledge ? `${input}\n\n---\n${knowledge}` : input;
+      const leaderRule =
+        isLeader && !knowledge.includes(TEAM_LEADER_DELEGATION_RULE) ? TEAM_LEADER_DELEGATION_RULE : '';
+      const context = [knowledge, leaderRule].filter(Boolean).join('\n\n');
+      const nativeInput = context ? `${input}\n\n---\n${context}` : input;
       if (isLeader) {
         const ack = await ipcBridge.team.sendMessage.invoke({ team_id, input: nativeInput, files });
         onTeamRunAck?.(ack);
@@ -292,6 +307,8 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
           onRetryStart: isRuntimeFailed ? buildTeamRetryStartHandler({ team_id, slot_id }) : undefined,
           onInterruptSend: interruptAndSend,
           assignedModel: assignedModel && assignedModel !== 'default' ? assignedModel : undefined,
+          modelWarmup,
+          leaderControl: isLeader ? leaderControl : undefined,
           // Focus coordination: the active tab owns its column's sendbox focus,
           // and focusing that sendbox syncs the active tab back.
           isActive: slot_id === activeSlotId,
@@ -358,11 +375,52 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
     }
   })();
 
+  const leaderCliSwitch = useTeamCliSwitchState(team_id);
+  const slotCliSwitch = useTeamCliSwitchState(team_id, slot_id);
+  const activeCliSwitch = isLeader ? leaderCliSwitch : slotCliSwitch;
+
   return (
     <div className='relative flex flex-col flex-1 h-full min-h-0 w-full min-w-0'>
+      {/* Inline CLI switch status scoped strictly to this chatbox */}
+      {activeCliSwitch && (
+        <div
+          role='status'
+          aria-live='polite'
+          className={`mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg border border-solid px-3 py-2 text-12px ${
+            activeCliSwitch.status === 'failed'
+              ? 'border-[color:var(--danger-6)] bg-[color:var(--danger-1)] text-[color:var(--danger-6)]'
+              : 'border-[color:var(--primary-3)] bg-[color:var(--color-fill-2)] text-t-primary'
+          }`}
+        >
+          <span className='flex min-w-0 items-center gap-2'>
+            {activeCliSwitch.status === 'switching' && <Spin size={14} />}
+            <span className='truncate'>
+              {activeCliSwitch.status === 'switching'
+                ? t('team.organization.switchingCliInline', {
+                    role:
+                      activeCliSwitch.target === 'leader'
+                        ? t('team.organization.leaderRole', { defaultValue: 'team leader' })
+                        : t('team.organization.teammateRole', { defaultValue: 'teammate' }),
+                    target: activeCliSwitch.targetLabel,
+                    defaultValue: 'Switching {{role}} CLI to {{target}}… You can switch to other chats or projects.',
+                  })
+                : t('team.organization.switchCliInlineFailed', {
+                    target: activeCliSwitch.targetLabel,
+                    error: activeCliSwitch.error || 'Unknown error',
+                    defaultValue: 'Failed to switch CLI to {{target}}: {{error}}',
+                  })}
+            </span>
+          </span>
+          {activeCliSwitch.status === 'failed' && team_id && (
+            <Button size='mini' type='text' onClick={() => clearTeamCliSwitch(team_id, isLeader ? undefined : slot_id)}>
+              {t('common.dismiss', { defaultValue: 'Dismiss' })}
+            </Button>
+          )}
+        </div>
+      )}
       {/* Active Knowledge Repo chip if member has assigned repos */}
       {organizationTeam && team_id && slot_id && (
-        <div className='px-3 empty:hidden'>
+        <div className='px-10 pt-1 flex items-center gap-2 empty:hidden'>
           <KnowledgeChip
             memberKey={`team:${team_id}:${slot_id}`}
             memberName={resolvedAssistantName}

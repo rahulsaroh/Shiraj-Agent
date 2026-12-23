@@ -30,16 +30,22 @@ import { useEffect, useRef, useState } from 'react';
 import { WORKSPACE_TOGGLE_EVENT, dispatchWorkspaceStateEvent } from '@/renderer/utils/workspace/workspaceEvents';
 
 const COLLAPSE_KEY_PREFIX = 'project-panel-collapse:';
+const LAST_COLLAPSE_KEY = `${COLLAPSE_KEY_PREFIX}last`;
 
 const collapseKey = (projectId: string): string => `${COLLAPSE_KEY_PREFIX}${projectId}`;
 
-/** Read the persisted desktop preference for a project (default: expanded). */
+/** Read the persisted desktop preference for a project, falling back to last state (default: collapsed). */
 const readStoredCollapsed = (projectId: string | null): boolean => {
-  if (!projectId || typeof window === 'undefined') return false;
+  if (typeof window === 'undefined') return true;
   try {
-    return localStorage.getItem(collapseKey(projectId)) === 'collapsed';
+    if (projectId) {
+      const stored = localStorage.getItem(collapseKey(projectId));
+      if (stored === 'expanded') return false;
+      if (stored === 'collapsed') return true;
+    }
+    return localStorage.getItem(LAST_COLLAPSE_KEY) !== 'expanded';
   } catch {
-    return false;
+    return true;
   }
 };
 
@@ -88,7 +94,9 @@ export function useProjectPanelCollapse({
       setCollapsed(next);
       if (!isMobile) {
         try {
-          localStorage.setItem(collapseKey(projectId), next ? 'collapsed' : 'expanded');
+          const nextPreference = next ? 'collapsed' : 'expanded';
+          localStorage.setItem(collapseKey(projectId), nextPreference);
+          localStorage.setItem(LAST_COLLAPSE_KEY, nextPreference);
         } catch {
           // ignore persistence errors
         }

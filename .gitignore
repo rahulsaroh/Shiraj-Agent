@@ -268,3 +268,7 @@ tsc_output.txt
 run.bat
 
 electron.vite.config.*.mjs
+
+# Python bytecode
+__pycache__/
+*.pyc

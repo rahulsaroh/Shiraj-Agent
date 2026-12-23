@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { PaneActions, PaneHeaderProvider, PaneTitle } from '@renderer/pages/team/components/UnifiedTeamHeader';
 import React, { Suspense } from 'react';
 import useSWR from 'swr';
 import { Button, Tooltip } from '@arco-design/web-react';
@@ -62,7 +63,7 @@ const BlankSplitPaneView: React.FC<{ pane: SplitPane }> = ({ pane }) => {
       className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-1'
       data-testid='split-blank-canvas'
     >
-      <header className='flex h-10 shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] bg-fill-1 px-3'>
+      <header className='flex h-40px shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] bg-fill-1 px-3'>
         <span className='min-w-0 flex-1 truncate text-13px font-medium text-t-secondary'>
           {t('conversation.splitView.blankCanvasHeader', { defaultValue: 'Side-by-side chat' })}
         </span>
@@ -105,8 +106,9 @@ const SplitPaneView: React.FC<{ pane: SplitPane; showAddPane: boolean }> = ({ pa
   }
 
   const isOrg = pane.scope === 'organization';
+  const orgChat = isOrg ? orgConversations.find((item) => item.id === pane.conversationId) : undefined;
   const resolvedName = isOrg
-    ? (pane.name ?? orgConversations.find((item) => item.id === pane.conversationId)?.title ?? pane.conversationId)
+    ? orgChat?.targetAgentName || pane.name || orgChat?.title || pane.conversationId
     : (pane.name ??
       workplaceConversations.find((item) => item.id === pane.conversationId)?.name ??
       pane.conversationId);
@@ -116,48 +118,53 @@ const SplitPaneView: React.FC<{ pane: SplitPane; showAddPane: boolean }> = ({ pa
       aria-label={resolvedName}
       className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-1'
       data-testid={`split-pane-${pane.scope ?? 'workplace'}`}
+      data-chat-pane='true'
     >
-      <header className='flex h-10 shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] bg-fill-1 px-3'>
-        <span className='flex shrink-0 items-center text-t-secondary'>
-          {isOrg ? <NetworkTree theme='outline' size={14} /> : <Briefcase theme='outline' size={14} />}
-        </span>
-        <span className='min-w-0 flex-1 truncate text-13px font-medium text-t-primary' title={resolvedName}>
-          {resolvedName}
-        </span>
-        {showAddPane && (
-          <Tooltip content={t('conversation.splitView.addBlankPane', { defaultValue: 'Add side-by-side pane' })}>
-            <Button
-              type='text'
-              size='mini'
-              aria-label={t('conversation.splitView.addBlankPane', { defaultValue: 'Add side-by-side pane' })}
-              icon={<Plus size={14} />}
-              onClick={() => openBlankSplitPane()}
-            />
-          </Tooltip>
-        )}
-        <Button
-          type='text'
-          size='mini'
-          aria-label={t('conversation.splitView.closePane', { defaultValue: 'Close pane' })}
-          icon={<Close size={14} />}
-          onClick={() => closeSplitPane(pane.id ?? pane.conversationId)}
-        />
-      </header>
-      <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
-        {isOrg ? (
-          <Suspense
-            fallback={
-              <div className='flex flex-1 items-center justify-center text-13px text-t-secondary'>
-                {t('common.loading', { defaultValue: 'Loading…' })}
-              </div>
-            }
-          >
-            <LazyOrgSideBySideChatPane key={pane.conversationId} conversationId={pane.conversationId} />
-          </Suspense>
-        ) : (
-          <WorkplaceSplitPaneBody conversationId={pane.conversationId} />
-        )}
-      </div>
+      <PaneHeaderProvider>
+        <header
+          data-header-row
+          className='flex h-40px shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] bg-fill-1 px-3'
+        >
+          <span className='flex shrink-0 items-center text-t-secondary'>
+            {isOrg ? <NetworkTree theme='outline' size={14} /> : <Briefcase theme='outline' size={14} />}
+          </span>
+          <PaneTitle className='min-w-0 flex-1 truncate text-13px font-medium text-t-primary' fallback={resolvedName} />
+          <PaneActions />
+          {showAddPane && (
+            <Tooltip content={t('conversation.splitView.addBlankPane', { defaultValue: 'Add side-by-side pane' })}>
+              <Button
+                type='text'
+                size='mini'
+                aria-label={t('conversation.splitView.addBlankPane', { defaultValue: 'Add side-by-side pane' })}
+                icon={<Plus size={14} />}
+                onClick={() => openBlankSplitPane()}
+              />
+            </Tooltip>
+          )}
+          <Button
+            type='text'
+            size='mini'
+            aria-label={t('conversation.splitView.closePane', { defaultValue: 'Close pane' })}
+            icon={<Close size={14} />}
+            onClick={() => closeSplitPane(pane.id ?? pane.conversationId)}
+          />
+        </header>
+        <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+          {isOrg ? (
+            <Suspense
+              fallback={
+                <div className='flex flex-1 items-center justify-center text-13px text-t-secondary'>
+                  {t('common.loading', { defaultValue: 'Loading…' })}
+                </div>
+              }
+            >
+              <LazyOrgSideBySideChatPane key={pane.conversationId} conversationId={pane.conversationId} />
+            </Suspense>
+          ) : (
+            <WorkplaceSplitPaneBody conversationId={pane.conversationId} />
+          )}
+        </div>
+      </PaneHeaderProvider>
     </section>
   );
 };
@@ -176,24 +183,30 @@ const PinnedPrimaryPaneView: React.FC<{ primary: PinnedPrimaryPane }> = ({ prima
       className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-1'
       data-testid='split-pinned-primary'
     >
-      <header className='flex h-10 shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] bg-fill-1 px-3'>
-        <span className='flex shrink-0 items-center text-t-secondary'>
-          <Briefcase theme='outline' size={14} />
-        </span>
-        <span className='min-w-0 flex-1 truncate text-13px font-medium text-t-primary' title={resolvedName}>
-          {resolvedName}
-        </span>
-        <Button
-          type='text'
-          size='mini'
-          aria-label={t('conversation.splitView.closePane', { defaultValue: 'Close pane' })}
-          icon={<Close size={14} />}
-          onClick={() => setPinnedPrimaryPane(null)}
-        />
-      </header>
-      <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
-        <WorkplaceSplitPaneBody conversationId={primary.conversationId} />
-      </div>
+      <PaneHeaderProvider>
+        <header
+          data-header-row
+          className='flex h-40px shrink-0 items-center gap-2 border-b border-[var(--color-border-2)] bg-fill-1 px-3'
+        >
+          <span className='flex shrink-0 items-center text-t-secondary'>
+            <Briefcase theme='outline' size={14} />
+          </span>
+          <span className='min-w-0 flex-1 truncate text-13px font-medium text-t-primary' title={resolvedName}>
+            {resolvedName}
+          </span>
+          <PaneActions />
+          <Button
+            type='text'
+            size='mini'
+            aria-label={t('conversation.splitView.closePane', { defaultValue: 'Close pane' })}
+            icon={<Close size={14} />}
+            onClick={() => setPinnedPrimaryPane(null)}
+          />
+        </header>
+        <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+          <WorkplaceSplitPaneBody conversationId={primary.conversationId} />
+        </div>
+      </PaneHeaderProvider>
     </section>
   );
 };

@@ -281,7 +281,9 @@ export const enforceTaskBreakdownPrompt = (input: string): string => {
     'When handling a multi-step or actionable request:',
     '1. First break the prompt into discrete mini tasks using markdown checkboxes (`- [ ] task description`) or your plan/todo tool.',
     '2. Work through each mini task one by one in order, updating progress as you complete each one (`- [/]` for in-progress, `- [x]` for completed).',
-    '3. Keep each step focused and clearly summarize the files created, edited, or modified.',
+    '3. Prefer the native plan or todo tool when available. Otherwise publish the complete updated checklist as ordinary text each time task status changes.',
+    '4. For an implementation request, continue using tools until every requested task is actually completed and verified or a concrete blocker prevents further progress. Planning, reading files, and stating intentions do not complete implementation tasks.',
+    '5. Before ending the turn, update the checklist with the verified status and clearly summarize the files changed and checks run. If blocked, explain exactly what remains and why. Do not end a turn saying you are still working unless a real background job was started and can be tracked.',
     '(For simple greetings or single-fact questions, reply directly without unnecessary task lists.)',
   ].join('\n');
 };

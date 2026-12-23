@@ -1,3 +1,4 @@
+import { ProviderModelSelect } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderModelSelect';
 /**
  * @license
  * Copyright 2026 AionUi (aionui.com)
@@ -35,10 +36,20 @@ type CliOptionItem = {
   assistantId: string;
   backend: string;
   label: string;
-  models: Array<{ id: string; label: string }>;
+  models: Array<{ id: string; label: string; providerId?: string; group?: string }>;
   defaultModel?: string;
   modes: AgentModeOption[];
   defaultMode?: string;
+};
+
+export type OrgParallelTeamAssignment = {
+  id: string;
+  isLeader: boolean;
+  teamId?: string;
+  assistantId: string;
+  backend: string;
+  model?: string;
+  sessionMode?: string;
 };
 
 type OrgParallelTeamModalProps = {
@@ -50,19 +61,11 @@ type OrgParallelTeamModalProps = {
   cliDefaults?: OrgTeamCliOverrides;
   hasExistingBackendTeam: boolean;
   onCancel: () => void;
-  onSave: (settings: OrgTeamCliOverrides) => Promise<void>;
+  onSave: (settings: OrgTeamCliOverrides, assignments?: OrgParallelTeamAssignment[]) => Promise<void>;
   onConfirm: (params: {
     cliOverrides: OrgTeamCliOverrides;
     startFresh: boolean;
-    assignments: Array<{
-      id: string;
-      isLeader: boolean;
-      teamId?: string;
-      assistantId: string;
-      backend: string;
-      model?: string;
-      sessionMode?: string;
-    }>;
+    assignments: OrgParallelTeamAssignment[];
   }) => Promise<void>;
 };
 
@@ -83,14 +86,14 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
   const { providers, getAvailableModels, formatModelLabel } = useModelProviderList();
 
   const aionrsModels = useMemo(() => {
-    const items: Array<{ id: string; label: string }> = [];
-    const seen = new Set<string>();
+    const items: Array<{ id: string; label: string; providerId?: string; group?: string }> = [];
+
     for (const provider of providers ?? []) {
       for (const modelName of getAvailableModels(provider)) {
-        if (seen.has(modelName)) continue;
-        seen.add(modelName);
         items.push({
           id: modelName,
+          providerId: provider.id,
+          group: provider.name,
           label: formatModelLabel ? formatModelLabel(provider, modelName) : modelName,
         });
       }
@@ -101,6 +104,7 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
   const cliOptions = useMemo<CliOptionItem[]>(() => {
     const cliOnly = presetAssistants.filter((a) => a.source === 'generated');
     const source = cliOnly.length > 0 ? cliOnly : presetAssistants;
+
     const seen = new Set<string>();
     const options: CliOptionItem[] = [];
     for (const assistant of source) {
@@ -375,7 +379,7 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
       };
       if (action === 'save') {
         try {
-          await onSave(cliOverrides);
+          await onSave(cliOverrides, assignments);
           Message.success(t('common.saveSuccess'));
           onCancel();
         } catch (error) {
@@ -470,21 +474,15 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
               {applyAllOption.models.length > 0 && (
                 <div className='flex items-center gap-6px'>
                   <Brain size='13' theme='outline' className='text-t-secondary shrink-0' />
-                  <Select
+                  <ProviderModelSelect
                     size='small'
                     allowClear
-                    showSearch
                     className='w-[220px]'
                     value={applyAllModel || undefined}
                     onChange={(val) => handleApplyAllModel(val as string | undefined)}
                     placeholder={t('common.defaultModel', { defaultValue: 'Default Model' })}
-                  >
-                    {applyAllOption.models.map((m) => (
-                      <Select.Option key={m.id} value={m.id}>
-                        {m.label}
-                      </Select.Option>
-                    ))}
-                  </Select>
+                    models={applyAllOption.models.map((m) => ({ ...m, value: m.id }))}
+                  />
                 </div>
               )}
               {applyAllOption.modes.length > 0 && (
@@ -546,21 +544,15 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
                     {hasModels && (
                       <div className='flex items-center gap-6px'>
                         <Brain size='13' theme='outline' className='text-t-secondary shrink-0' />
-                        <Select
+                        <ProviderModelSelect
                           size='small'
                           allowClear
-                          showSearch
                           className='w-[220px]'
                           value={selectedModelByMemberId[entry.id] || undefined}
                           onChange={(val) => handleMemberModelChange(entry.id, val as string | undefined)}
                           placeholder={t('common.defaultModel', { defaultValue: 'Default Model' })}
-                        >
-                          {selectedOpt!.models.map((m) => (
-                            <Select.Option key={m.id} value={m.id}>
-                              {m.label}
-                            </Select.Option>
-                          ))}
-                        </Select>
+                          models={selectedOpt!.models.map((m) => ({ ...m, value: m.id }))}
+                        />
                       </div>
                     )}
                     {hasModes && (

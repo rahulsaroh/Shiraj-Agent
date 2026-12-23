@@ -1,5 +1,5 @@
 import { parseAgyUsage, familyQuota } from '@/common/team/teamAdmin';
-import { reconcileRuntime } from '@renderer/pages/team/admin/runtimeHealth';
+import { reconcileRuntime, reconcileTeamRuntimes } from '@renderer/pages/team/admin/runtimeHealth';
 import {
   quotaFor,
   observeOutcome,
@@ -251,24 +251,59 @@ describe('team model health', () => {
     expect(set).not.toHaveBeenCalled();
     expect(await quotaFor({} as typeof bridge, 'c')).toBeUndefined();
   });
-  it('raises an idle runtime once for a validation event and ignores replay and user text', async () => {
+  it('never silently overrides the user-assigned model on validation errors, and restores drifted models on delegation/ready', async () => {
     const { bridge, set, on } = fixture();
+    const taskHandlers: Array<(e: unknown) => void> = [];
+    const teamSet = vi.fn(async () => ({
+      config_options: [{ id: 'model', current_value: 'helium-medium', options: [{ value: 'helium-medium' }] }],
+    }));
+    const attach = vi.fn(async () => {});
+    const fullBridge = {
+      ...bridge,
+      team: {
+        ...bridge.team,
+        getConfigOptions: {
+          invoke: vi
+            .fn()
+            .mockRejectedValueOnce(Object.assign(new Error('not ready'), { code: 'TEAM_RUNTIME_NOT_READY' }))
+            .mockResolvedValue({
+              config_options: [
+                {
+                  id: 'model',
+                  current_value: 'gemini-4-neon-high',
+                  options: [{ value: 'helium-medium' }, { value: 'gemini-4-neon-high' }],
+                },
+              ],
+            }),
+        },
+        attachAgent: { invoke: attach },
+        setConfigOption: { invoke: teamSet },
+        taskChanged: { on: vi.fn((cb: (e: unknown) => void) => (taskHandlers.push(cb), () => {})) },
+      },
+    } as unknown as Parameters<typeof listenForQuality>[0];
     const changed = vi.fn();
-    listenForQuality(bridge, { id: 't', assistants: [m] } as Parameters<typeof listenForQuality>[1], changed);
+    listenForQuality(fullBridge, { id: 't', assistants: [m] } as Parameters<typeof listenForQuality>[1], changed);
     const event = {
       session_id: 'c',
       turn_id: 'v1',
-      state: 'ai_waiting_input',
+      state: 'error',
       status: 'finished',
       detail: 'validation_failed',
     };
     const handler = on.mock.calls[0][0];
-    handler({ ...event, turn_id: 'v0' });
+    handler(event);
     expect(set).not.toHaveBeenCalled();
-    handler({ ...event, state: 'error' });
-    handler({ ...event, state: 'error' });
-    await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
-    expect(set).toHaveBeenCalledExactlyOnceWith({ conversation_id: 'c', option_id: 'model', value: 'helium-high' });
+
+    // Delegating a task to a dormant teammate must attach & restore the user's assigned model.
+    taskHandlers[0]({ team_id: 't', task: { id: 'task-1', owner: 'a', status: 'pending' } });
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledWith('c'));
+    expect(attach).toHaveBeenCalledWith({ team_id: 't', slot_id: 'a' });
+    expect(teamSet).toHaveBeenCalledWith({
+      team_id: 't',
+      conversation_id: 'c',
+      option_id: 'model',
+      value: 'helium-medium',
+    });
   });
   it('ranks observed reliability and quota before price within the requested capability tier', () => {
     const options = ['alpha-high', 'beta-high'].map((value, i) => {
@@ -310,6 +345,57 @@ it('corrects a vendor default when a dormant slot attaches', async () => {
   vi.spyOn(api.team.getConfigOptions, 'invoke').mockResolvedValueOnce({ config_options: [] });
   await expect(reconcileRuntime(api, 't', 's', 'c', true)).rejects.toThrow('Assigned model unavailable');
   expect(set).toHaveBeenCalledExactlyOnceWith({ team_id: 't', conversation_id: 'c', option_id: 'model', value: model });
+});
+
+it('retries transient startup errors and reconciles all teammates with explicit models', async () => {
+  const model = 'gemini-helium-medium';
+  const set = vi
+    .fn()
+    .mockRejectedValueOnce(Object.assign(new Error('starting'), { code: 'TEAM_MEMBER_RUNTIME_STARTING' }))
+    .mockResolvedValue({ config_options: [{ id: 'model', current_value: model }] });
+  const attach = vi.fn(async () => {});
+  const getConfigOptions = vi.fn(async ({ conversation_id }: { conversation_id: string }) => {
+    if (conversation_id === 'c2' && attach.mock.calls.length === 0) {
+      throw Object.assign(new Error('not ready'), { code: 'TEAM_RUNTIME_NOT_READY' });
+    }
+    return {
+      config_options: [
+        {
+          id: 'model',
+          current_value: 'gemini-4-neon-high',
+          options: [{ value: model }, { value: 'gemini-4-neon-high' }],
+        },
+      ],
+    };
+  });
+  const api = {
+    team: {
+      get: {
+        invoke: async () => ({
+          assistants: [
+            { slot_id: 'lead', conversation_id: 'c0', model: 'gemini-4-neon-medium', assistant_backend: 'antigravity' },
+            { slot_id: 's1', conversation_id: 'c1', model, assistant_backend: 'antigravity' },
+            { slot_id: 's2', conversation_id: 'c2', model, assistant_backend: 'antigravity' },
+            { slot_id: 's3', conversation_id: 'c3', model: 'default', assistant_backend: 'antigravity' },
+            { slot_id: 's4', conversation_id: 'c4', model: 'gpt-4o', assistant_backend: 'aionrs' },
+          ],
+        }),
+      },
+      getConfigOptions: { invoke: getConfigOptions },
+      attachAgent: { invoke: attach },
+      setConfigOption: { invoke: set },
+    },
+  } as unknown as Parameters<typeof reconcileTeamRuntimes>[0];
+
+  const onReconciled = vi.fn();
+  const reconciled = await reconcileTeamRuntimes(api, 't', {
+    attachDormant: true,
+    excludeSlotId: 'lead',
+    onReconciled,
+  });
+  expect(reconciled.toSorted()).toEqual(['c1', 'c2']);
+  expect(attach).toHaveBeenCalledExactlyOnceWith({ team_id: 't', slot_id: 's2' });
+  expect(onReconciled).toHaveBeenCalledTimes(2);
 });
 
 it('uses explicit effort and stays in family when no price advantage is known', () => {

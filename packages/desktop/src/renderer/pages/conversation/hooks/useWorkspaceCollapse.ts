@@ -34,44 +34,46 @@ type UseWorkspaceCollapseReturn = {
   setRightSiderCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
 };
 
+const LAST_WORKSPACE_PREFERENCE_KEY = 'workspace-preference-last';
+
+const readWorkspacePreference = (preferenceKey?: string): 'expanded' | 'collapsed' | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    if (preferenceKey) {
+      const stored = localStorage.getItem(`workspace-preference-${preferenceKey}`);
+      if (stored === 'expanded' || stored === 'collapsed') {
+        return stored;
+      }
+    }
+    const lastStored = localStorage.getItem(LAST_WORKSPACE_PREFERENCE_KEY);
+    if (lastStored === 'expanded' || lastStored === 'collapsed') {
+      return lastStored;
+    }
+  } catch {
+    // ignore errors
+  }
+  return null;
+};
+
 /**
  * Manages workspace panel collapse/expand state.
  *
- * Default: collapsed. Auto-expand fires when WORKSPACE_HAS_FILES_EVENT arrives
- * and either:
- *   - the workspace is user-picked (folder chosen at creation), or
- *   - files appear mid-session in a temporary workspace (e.g. agent writes a
- *     file while the user is here).
- *
- * Manual toggle is persisted under `workspace-preference-${preferenceKey}` and
- * overrides auto-expand. The caller decides what `preferenceKey` is — single
- * chats use `conversation_id`, teams use `team_id`.
- *
- * Known limitation: leaving and re-entering a temporary workspace remounts the
- * workspace tree, so files added while away report as initial load. They will
- * not trigger auto-expand on return — the user must open the panel manually
- * that one time.
+ * Default: collapsed. The panel never auto-expands on file events — it opens
+ * only when the user manually expanded it (persisted under
+ * `workspace-preference-${preferenceKey}` with a fallback to the last manual
+ * toggle state under `workspace-preference-last`).
  */
 export function useWorkspaceCollapse({
   workspaceEnabled,
   isMobile,
   conversation_id,
   preferenceKey,
-  isTemporaryWorkspace,
+  isTemporaryWorkspace: _isTemporaryWorkspace,
 }: UseWorkspaceCollapseParams): UseWorkspaceCollapseReturn {
-  // Default: restore user preference if present, otherwise start collapsed.
+  // Default: restore user preference (or last state) if present, otherwise stay collapsed.
   const [rightSiderCollapsed, setRightSiderCollapsed] = useState<boolean>(() => {
     if (isMobile) return true;
-    if (preferenceKey && typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(`workspace-preference-${preferenceKey}`);
-        if (stored === 'expanded') return false;
-        if (stored === 'collapsed') return true;
-      } catch {
-        // ignore errors
-      }
-    }
-    return true;
+    return readWorkspacePreference(preferenceKey) !== 'expanded';
   });
 
   // Keep preference in sync when active conversation/team changes
@@ -80,20 +82,11 @@ export function useWorkspaceCollapse({
       setRightSiderCollapsed(true);
       return;
     }
-    if (preferenceKey && typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(`workspace-preference-${preferenceKey}`);
-        if (stored === 'expanded') {
-          setRightSiderCollapsed(false);
-          return;
-        }
-        if (stored === 'collapsed') {
-          setRightSiderCollapsed(true);
-          return;
-        }
-      } catch {
-        // ignore errors
-      }
+    const stored = readWorkspacePreference(preferenceKey);
+    if (stored === 'expanded') {
+      setRightSiderCollapsed(false);
+    } else if (stored === 'collapsed') {
+      setRightSiderCollapsed(true);
     }
   }, [preferenceKey, isMobile]);
 
@@ -119,12 +112,14 @@ export function useWorkspaceCollapse({
       event.preventDefault();
       setRightSiderCollapsed((prev) => {
         const newState = !prev;
-        if (preferenceKey) {
-          try {
-            localStorage.setItem(`workspace-preference-${preferenceKey}`, newState ? 'collapsed' : 'expanded');
-          } catch {
-            // ignore errors
+        const nextPreference = newState ? 'collapsed' : 'expanded';
+        try {
+          if (preferenceKey) {
+            localStorage.setItem(`workspace-preference-${preferenceKey}`, nextPreference);
           }
+          localStorage.setItem(LAST_WORKSPACE_PREFERENCE_KEY, nextPreference);
+        } catch {
+          // ignore errors
         }
         return newState;
       });
@@ -135,13 +130,13 @@ export function useWorkspaceCollapse({
     };
   }, [workspaceEnabled, preferenceKey]);
 
-  // Auto expand/collapse workspace panel based on files state (user preference takes priority)
+  // Respect persisted user preference when workspace file state arrives (never auto-expand)
   useEffect(() => {
     if (typeof window === 'undefined' || !workspaceEnabled) {
       return undefined;
     }
     const handleHasFiles = (event: Event) => {
-      const detail = (event as CustomEvent<WorkspaceHasFilesDetail>).detail;
+      void (event as CustomEvent<WorkspaceHasFilesDetail>).detail;
 
       // Mobile: always keep workspace collapsed to avoid covering main chat area
       if (isMobile) {
@@ -151,47 +146,17 @@ export function useWorkspaceCollapse({
         return;
       }
 
-      // Check if user has manual preference
-      let userPreference: 'expanded' | 'collapsed' | null = null;
-      if (preferenceKey) {
-        try {
-          const stored = localStorage.getItem(`workspace-preference-${preferenceKey}`);
-          if (stored === 'expanded' || stored === 'collapsed') {
-            userPreference = stored;
-          }
-        } catch {
-          // ignore errors
-        }
-      }
-
-      // If user has preference, use it; otherwise decide by file state
-      if (userPreference) {
-        const shouldCollapse = userPreference === 'collapsed';
-        if (shouldCollapse !== rightSiderCollapsed) {
-          setRightSiderCollapsed(shouldCollapse);
-        }
-      } else {
-        // No user preference: decide by workspace kind + when the files appeared.
-        // - User-picked workspace: expand on any hasFiles (initial seed is the
-        //   user's own files, worth showing).
-        // - Temporary workspace: ignore the initial seed (backend may inject
-        //   rules/skills the user never asked for) and only expand when files
-        //   show up mid-session.
-        const isUserPicked = !isTemporaryWorkspace;
-        const isMidSession = !detail.isInitial;
-        const allowAutoExpand = isUserPicked || isMidSession;
-        if (allowAutoExpand && detail.hasFiles && rightSiderCollapsed) {
-          setRightSiderCollapsed(false);
-        } else if (!detail.hasFiles && !rightSiderCollapsed) {
-          setRightSiderCollapsed(true);
-        }
+      const userPreference = readWorkspacePreference(preferenceKey);
+      const shouldCollapse = userPreference !== 'expanded';
+      if (shouldCollapse !== rightCollapsedRef.current) {
+        setRightSiderCollapsed(shouldCollapse);
       }
     };
     window.addEventListener(WORKSPACE_HAS_FILES_EVENT, handleHasFiles);
     return () => {
       window.removeEventListener(WORKSPACE_HAS_FILES_EVENT, handleHasFiles);
     };
-  }, [isMobile, workspaceEnabled, rightSiderCollapsed, isTemporaryWorkspace, preferenceKey]);
+  }, [isMobile, workspaceEnabled, preferenceKey]);
 
   // Broadcast workspace state event
   useEffect(() => {

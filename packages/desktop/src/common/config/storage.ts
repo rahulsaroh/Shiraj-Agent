@@ -97,6 +97,8 @@ export interface IConfigStorageRefer {
   'pet.confirmEnabled'?: boolean;
   /** Centralized Token Optimization settings shared by Workplace and Organization. */
   'tokenOptimization.settings'?: TokenOptimizationSettings;
+  /** Last synced RTK cumulative gain baseline to avoid double-counting. */
+  'tokenOptimization.rtkWatermark'?: import('@/common/costs/optimization').RtkGainSnapshot;
 }
 
 /**

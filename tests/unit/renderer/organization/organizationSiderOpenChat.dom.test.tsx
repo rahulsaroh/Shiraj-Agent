@@ -549,6 +549,52 @@ describe('OrganizationSiderContent openChat wiring', () => {
     expect(setOrgViewMode).toHaveBeenCalledWith('canvas');
   });
 
+  it('places Jarvis immediately after Canvas in the quick-links grid instead of above Talk to Root CEO', () => {
+    renderSider();
+    const grid = document.getElementById('org-sider-quick-links-grid');
+    expect(grid).toBeInTheDocument();
+    const buttons = within(grid!).getAllByRole('button');
+    expect(buttons.map((btn) => btn.textContent?.trim())).toEqual([
+      'Automation',
+      'Home',
+      'Digest',
+      'Costs',
+      'Canvas',
+      'Jarvis',
+    ]);
+    // Only one Jarvis entry should exist in the expanded sidebar (inside the grid).
+    expect(screen.getAllByText('Jarvis')).toHaveLength(1);
+    expect(screen.getByTestId('sider-org-jarvis-btn')).toBeInTheDocument();
+  });
+
+  it('hides and shows all six quick-link cards and persists the preference', () => {
+    renderSider();
+    const toggle = screen.getByTestId('sider-org-quick-links-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('org-sider-quick-links-grid')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById('org-sider-quick-links-grid')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Organization Canvas' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sider-org-jarvis-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sider-org-home-btn')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('aionui:org-ui') || '{}')).toMatchObject({ showQuickLinks: false });
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('org-sider-quick-links-grid')).toBeInTheDocument();
+    expect(screen.getByTestId('sider-org-jarvis-btn')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('aionui:org-ui') || '{}')).toMatchObject({ showQuickLinks: true });
+  });
+
+  it('opens the sidebar with quick-link cards hidden when persisted as false', () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showQuickLinks: false }));
+    renderSider();
+    expect(screen.getByTestId('sider-org-quick-links-toggle')).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById('org-sider-quick-links-grid')).not.toBeInTheDocument();
+  });
+
   it('opens the member list independently from the Root CEO chat', async () => {
     renderSider();
     fireEvent.click(screen.getByRole('button', { name: /^All members/ }));

@@ -315,6 +315,21 @@
 
 /* Compact quick-link pill for secondary Org views — equal-width tiles,
    labels never truncate (short keys used). */
+.quickLinksToggle {
+  background: transparent !important;
+  border: none !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--text-tertiary) !important;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--motion-ease, ease),
+    color var(--motion-fast, 120ms) var(--motion-ease, ease) !important;
+}
+
+.quickLinksToggle:hover {
+  background: var(--color-fill-2) !important;
+  color: var(--text-primary) !important;
+}
+
 .quickLinkPill {
   background: color-mix(in srgb, var(--bg-1) 70%, transparent) !important;
   border: 1px solid color-mix(in srgb, var(--color-border-2) 85%, transparent) !important;
@@ -596,5 +611,9 @@
 
   .canvasAccent {
     --utility-accent: var(--info);
+  }
+
+  .jarvisAccent {
+    --utility-accent: var(--success);
   }
 }

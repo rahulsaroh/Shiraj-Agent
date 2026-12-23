@@ -1,3 +1,4 @@
+import { ProviderModelSelect } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderModelSelect';
 /**
  * @license
  * Copyright 2026 AionUi (aionui.com)
@@ -5,7 +6,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Empty, Input, Message, Modal, Select, Spin, Tag } from '@arco-design/web-react';
+import { Button, Empty, Input, Message, Modal, Spin, Tag } from '@arco-design/web-react';
 import { Contrast, PlayOne } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { ipcBridge } from '@/common';
@@ -214,21 +215,20 @@ export const ModelComparisonModal: React.FC<ModelComparisonModalProps> = ({
     <div className='flex flex-col gap-10px p-12px rd-10px border border-border-1 bg-fill-1 min-h-[280px]'>
       <div className='flex items-center justify-between gap-8px'>
         <span className='font-600 text-sm text-t-primary shrink-0'>{title}</span>
-        <Select
+        <ProviderModelSelect
           size='small'
-          showSearch
           value={selectedKey}
           onChange={onSelect}
           className='flex-1 min-w-0'
           disabled={isRunning}
           placeholder={t('conversation.compareSelectModelPlaceholder', { defaultValue: 'Select model' })}
-        >
-          {modelOptions.map((opt) => (
-            <Select.Option key={opt.key} value={opt.key}>
-              {opt.label}
-            </Select.Option>
-          ))}
-        </Select>
+          models={modelOptions.map((opt) => ({
+            value: opt.key,
+            label: opt.label,
+            group: opt.provider.name,
+            providerId: opt.provider.id,
+          }))}
+        />
       </div>
 
       <div className='flex items-center justify-between text-xs text-t-tertiary'>

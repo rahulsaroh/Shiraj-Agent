@@ -305,6 +305,27 @@ export const THIRD_PARTY_KEY_PATTERNS: Array<{ pattern: RegExp; name: string; pr
   { pattern: /^[A-Za-z0-9]{64}$/, name: 'SiliconFlow/Together', protocol: 'openai' },
 ];
 
+const INVISIBLE_CHARS_RE = /[\u200B-\u200D\uFEFF]/g;
+
+/**
+ * Strip invisible characters (zero-width spaces, BOM) and trim outer whitespace
+ */
+export function sanitizeApiKeyInput(apiKey: string): string {
+  if (!apiKey) return '';
+  return apiKey.replace(INVISIBLE_CHARS_RE, '').trim();
+}
+
+/**
+ * Check whether an API key string represents a single direct provider key
+ * (no internal whitespace, line breaks, commas, or multiple keys).
+ */
+export function isSingleDirectApiKey(apiKey: string): boolean {
+  const sanitized = sanitizeApiKeyInput(apiKey);
+  if (!sanitized) return true;
+  if (/[,\s]/.test(sanitized)) return false;
+  return parseApiKeys(sanitized).length <= 1;
+}
+
 /**
  * 解析多个 API Key
  * Parse multiple API keys from string
@@ -312,6 +333,7 @@ export const THIRD_PARTY_KEY_PATTERNS: Array<{ pattern: RegExp; name: string; pr
 export function parseApiKeys(api_keyString: string): string[] {
   if (!api_keyString) return [];
   return api_keyString
+    .replace(INVISIBLE_CHARS_RE, '')
     .split(/[,\s]+/)
     .map((k) => k.trim())
     .filter((k) => k.length > 0);

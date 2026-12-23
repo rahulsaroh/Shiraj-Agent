@@ -391,9 +391,47 @@ export async function createTeamChatBackend(
   if (!source?.assistants.some((assistant) => assistant.role === 'leader')) {
     throw new Error('The team has no available leader.');
   }
+  const needsAssistantLookup = source.assistants.some(({ slot_id, role, assistant_name }) => {
+    const normName = assistant_name.trim().toLowerCase();
+    const override =
+      role === 'leader'
+        ? { assistantId: cliOverrides?.leaderAssistantId, backend: cliOverrides?.leaderBackend }
+        : (cliOverrides?.byMemberId?.[slot_id] ?? cliOverrides?.byMemberName?.[normName]);
+    return Boolean(override?.assistantId || override?.backend);
+  });
+  const cachedAssistants = needsAssistantLookup
+    ? await ipcBridge.assistants.list.invoke().catch((): Assistant[] => [])
+    : [];
+  const resolveOverriddenAssistant = async (
+    preferredAssistantId?: string,
+    preferredBackend?: string
+  ): Promise<Assistant> => {
+    if (cachedAssistants.length > 0) {
+      if (preferredAssistantId) {
+        const directMatch = cachedAssistants.find((a) => a.id === preferredAssistantId);
+        if (directMatch) return directMatch;
+      }
+      const teamEligible = cachedAssistants.filter((a) => a.enabled !== false && a.team_selectable !== false);
+      const candidates = teamEligible.length > 0 ? teamEligible : cachedAssistants;
+      if (preferredBackend && preferredBackend !== 'settings') {
+        const match = candidates.find((assistant) => teamRuntimeKey(assistant) === preferredBackend);
+        if (match) return match;
+      }
+    }
+    return pickLeadAssistant(preferredAssistantId, preferredBackend);
+  };
   const agents = await Promise.all(
     source.assistants.map(
-      async ({ slot_id, role, assistant_id, assistant_name, model, knowledgeRepoIds, whenToUseHint }) => {
+      async ({
+        slot_id,
+        role,
+        assistant_id,
+        assistant_backend,
+        assistant_name,
+        model,
+        knowledgeRepoIds,
+        whenToUseHint,
+      }) => {
         const normName = assistant_name.trim().toLowerCase();
         const override =
           role === 'leader'
@@ -404,15 +442,27 @@ export async function createTeamChatBackend(
               }
             : (cliOverrides?.byMemberId?.[slot_id] ?? cliOverrides?.byMemberName?.[normName]);
         let nextAssistantId = assistant_id;
+        let nextBackend = override?.backend ?? assistant_backend;
         if (override?.assistantId || override?.backend) {
           try {
-            const picked = await pickLeadAssistant(override.assistantId, override.backend);
+            const picked = await resolveOverriddenAssistant(override.assistantId, override.backend);
             nextAssistantId = picked.id;
+            nextBackend = teamRuntimeKey(picked) || nextBackend;
           } catch {
             throw new Error('Assigned CLI unavailable for ' + assistant_name);
           }
         }
-        const nextModel = override?.model?.trim() || model;
+        const cliChanged =
+          nextAssistantId !== assistant_id || Boolean(nextBackend && nextBackend !== assistant_backend);
+        const explicitModel = override?.model?.trim();
+        const nextModel = explicitModel
+          ? explicitModel
+          : cliChanged
+            ? await resolveDefaultTeamAgentModel({
+                assistant_id: nextAssistantId,
+                assistant_backend: nextBackend,
+              })
+            : model;
         return {
           role,
           assistant_id: nextAssistantId,

@@ -1,3 +1,4 @@
+import { RuntimeSelectorModelList } from '@/renderer/components/agent/runtimeSelectorOptions';
 import type { GoogleModelSelection } from '@/renderer/pages/conversation/platforms/gemini/useGoogleModelSelection';
 import { usePreviewContext } from '@/renderer/pages/conversation/Preview';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
@@ -103,25 +104,22 @@ const GoogleModelSelector: React.FC<{
       position={variant === 'settings' ? 'br' : undefined}
       droplist={
         <Menu>
-          {providers.map((provider) => {
-            const models = getAvailableModels(provider);
-            if (!models.length) return null;
-
-            return (
-              <Menu.ItemGroup title={provider.name} key={provider.id}>
-                {models.map((modelName) => (
-                  <Menu.Item
-                    key={`${provider.id}-${modelName}`}
-                    onClick={() => void handleSelectModel(provider, modelName)}
-                  >
-                    <div className='flex items-center gap-8px w-full'>
-                      <span>{modelName}</span>
-                    </div>
-                  </Menu.Item>
-                ))}
-              </Menu.ItemGroup>
-            );
-          })}
+          <RuntimeSelectorModelList
+            groups={providers.map((provider) => ({
+              key: provider.id,
+              title: provider.name || provider.id,
+              models: getAvailableModels(provider).map((name) => ({
+                id: JSON.stringify([provider.id, name]),
+                label: name,
+              })),
+            }))}
+            currentModelId={current_model && JSON.stringify([current_model.id, current_model.use_model])}
+            onSelect={(id) => {
+              const [providerId, name] = JSON.parse(id) as [string, string];
+              const provider = providers.find((item) => item.id === providerId);
+              if (provider) void handleSelectModel(provider, name);
+            }}
+          />
         </Menu>
       }
     >

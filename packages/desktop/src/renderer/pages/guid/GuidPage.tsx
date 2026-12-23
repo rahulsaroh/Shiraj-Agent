@@ -61,7 +61,7 @@ const GuidPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const guidContainerRef = useRef<HTMLDivElement>(null);
-  const { activeBorderColor, inactiveBorderColor, activeShadow } = useInputFocusRing();
+  const { inactiveBorderColor, activeShadow } = useInputFocusRing();
 
   const localeKey = resolveLocaleKey(i18n.language);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -291,8 +291,10 @@ const GuidPage: React.FC = () => {
   });
 
   // --- Coordinated handlers (depend on multiple hooks) ---
+  const [jarvisCancelSignal, setJarvisCancelSignal] = useState(0);
   const handleInputChange = useCallback(
     (value: string) => {
+      setJarvisCancelSignal((prev) => prev + 1);
       guidInput.setInput(value);
     },
     [guidInput.setInput]
@@ -310,6 +312,7 @@ const GuidPage: React.FC = () => {
         // chat"). Mirror the send button's gate so Enter and click behave
         // identically (blocked only while loading or with no assistant).
         if (send.isButtonDisabled) return;
+        setJarvisCancelSignal((prev) => prev + 1);
         send.sendMessageHandler();
       }
     },
@@ -666,13 +669,21 @@ const GuidPage: React.FC = () => {
       onToggleMcpServer={handleToggleMcpServer}
       speechInputNode={
         <div className='flex items-center gap-1'>
-          <JarvisVoiceButton onSendPrompt={handleJarvisVoicePrompt} />
+          <JarvisVoiceButton
+            onSendPrompt={handleJarvisVoicePrompt}
+            onLiveTranscript={handleLiveTranscript}
+            onCommitTranscript={handleSpeechTranscript}
+            cancelAutoSendSignal={jarvisCancelSignal}
+          />
           <SpeechInputButton onLiveTranscript={handleLiveTranscript} onTranscript={handleSpeechTranscript} />
         </div>
       }
       loading={guidInput.loading}
       isButtonDisabled={send.isButtonDisabled}
-      onSend={send.sendMessageHandler}
+      onSend={() => {
+        setJarvisCancelSignal((prev) => prev + 1);
+        send.sendMessageHandler();
+      }}
     />
   );
   const slashCommandMenuNode = slashController.isOpen ? (
@@ -721,11 +732,7 @@ const GuidPage: React.FC = () => {
             onFocus={guidInput.handleTextareaFocus}
             onBlur={guidInput.handleTextareaBlur}
             placeholder={typewriterPlaceholder || t('conversation.welcome.placeholder')}
-            isInputActive={guidInput.isInputFocused}
             isFileDragging={guidInput.isFileDragging}
-            activeBorderColor={activeBorderColor}
-            inactiveBorderColor={inactiveBorderColor}
-            activeShadow={activeShadow}
             dragHandlers={guidInput.dragHandlers}
             files={displayFilePaths}
             onRemoveFile={guidInput.handleRemoveFile}

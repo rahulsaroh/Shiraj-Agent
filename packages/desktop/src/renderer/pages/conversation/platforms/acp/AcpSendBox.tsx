@@ -1,3 +1,4 @@
+import { runtimeProvider } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderColumns';
 import { parseTeamAdmin } from '@/common/team/teamAdmin';
 import { ipcBridge } from '@/common';
 import type { IConversationMcpStatus } from '@/common/config/storage';
@@ -643,6 +644,7 @@ Please check your local CLI tool authentication status`,
     const modelOptions: MobileActionSheetOption[] = canSwitchModel
       ? (model_info?.available_models ?? []).map((model) => ({
           key: model.id,
+          provider: runtimeProvider(model.id),
           label: model.label || model.id,
           description: model.description,
           active: model_info?.current_model_id === model.id,
@@ -915,10 +917,10 @@ Please check your local CLI tool authentication status`,
         compactDisabled={Boolean(teamRuntime?.loading ?? isBusy)}
       />
       <ThoughtDisplay
-        running={teamRuntime?.loading ?? (aiProcessing && !hasThinkingMessage)}
+        running={teamRuntime ? teamRuntime.loading || runtimeView.isProcessing : aiProcessing && !hasThinkingMessage}
         statusText={teamRuntime?.statusText}
         externalElapsedSource={Boolean(teamRuntime) || turnStartedAtMs != null}
-        startedAtMs={teamRuntime ? (teamRuntime.startedAtMs ?? null) : turnStartedAtMs}
+        startedAtMs={teamRuntime?.startedAtMs ?? turnStartedAtMs}
         onStop={effectiveHandleStop}
         onRetryStart={teamRuntime?.onRetryStart ? () => void teamRuntime.onRetryStart?.() : undefined}
       />
@@ -936,7 +938,7 @@ Please check your local CLI tool authentication status`,
         onSelectedSessionsChange={setSelectedSessions}
         crossSessionEnabled={crossSessionEnabled}
         isTeamConversation={Boolean(teamRuntime)}
-        loading={teamRuntime?.loading ?? isBusy}
+        loading={teamRuntime ? teamRuntime.loading || runtimeView.isProcessing : isBusy}
         active={teamRuntime?.isActive}
         onFocused={teamRuntime?.onFocus}
         disabled={false}
@@ -969,7 +971,7 @@ Please check your local CLI tool authentication status`,
           />
         }
         rightTools={
-          <div className='flex flex-wrap items-center gap-x-6px gap-y-4px min-w-0 max-w-full'>
+          <div className='sendbox-selector-group flex flex-wrap items-center gap-x-6px gap-y-4px min-w-0 max-w-full'>
             <SendBoxTokenEstimator
               conversationId={conversation_id}
               modelKey={model_info?.current_model_id}
@@ -981,8 +983,9 @@ Please check your local CLI tool authentication status`,
               turnsUsage={messageState.turnsTokenUsage}
               contextLimit={context_limit}
             />
+            {teamRuntime?.leaderControl}
             {!isMobile && (
-              <div className='min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
+              <div className='sendbox-model-control min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
                 <AcpModelSelector
                   conversation_id={conversation_id}
                   backend={backend}
@@ -992,11 +995,12 @@ Please check your local CLI tool authentication status`,
                   prepareRuntime={prepareRuntimeConfig}
                   prepareSetRuntime={teamPermission?.warmupSession}
                   configOptionsPort={teamPermission?.configOptionsPort}
+                  warmup={teamRuntime?.modelWarmup}
                 />
               </div>
             )}
             {showModeSelector && (
-              <div className='min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
+              <div className='sendbox-permission-control min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
                 <AgentModeSelector
                   backend={backend}
                   conversation_id={conversation_id}

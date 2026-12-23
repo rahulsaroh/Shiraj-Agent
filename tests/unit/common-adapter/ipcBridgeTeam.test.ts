@@ -93,6 +93,18 @@ describe('ipcBridge team adapter', () => {
     });
   });
 
+  it.each(['read', 'write'])('continues startup when a removed teammate disappears during %s', async (stage) => {
+    const { team } = await import('@/common/adapter/ipcBridge');
+    const request = httpBridgeMocks.httpRequest;
+    request
+      .mockResolvedValueOnce({ assistants: [{ assistant_backend: 'aionrs', conversation_id: 'old' }] })
+      .mockResolvedValueOnce([{ id: 'custom', models: ['selected'] }]);
+    if (stage === 'write') request.mockResolvedValueOnce({ model: { provider_id: 'aionrs', model: 'selected' } });
+    request.mockRejectedValueOnce({ status: 404 }).mockResolvedValueOnce({ assistants: [] });
+    await team.ensureSession.invoke({ team_id: 'team-1' });
+    expect(request).toHaveBeenLastCalledWith('POST', '/api/teams/team-1/session', { team_id: 'team-1' });
+  });
+
   it('preserves an explicitly selected provider even when it is missing', async () => {
     const { team } = await import('@/common/adapter/ipcBridge');
     httpBridgeMocks.httpRequest

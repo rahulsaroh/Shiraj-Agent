@@ -129,6 +129,8 @@ export type IMessageText = IMessage<
   'text',
   {
     content: string;
+    /** Stream turn identity for plan/checklist display; independent of persisted fork anchors. */
+    turn_id?: string;
     /** Backend explicitly replaced the accumulated text for this msg_id. */
     replace?: boolean;
     cronMeta?: CronMessageMeta;
@@ -780,9 +782,10 @@ const transformMessageInner = (message: IResponseMessage): TMessage | undefined 
         ...(status ? { status } : {}),
         conversation_id: message.conversation_id,
         created_at,
-        content: normalizeTextMessageContent(data, {
-          replace: message.replace === true,
-        }),
+        content: {
+          ...normalizeTextMessageContent(data, { replace: message.replace === true }),
+          ...(position === 'left' && message.turn_id ? { turn_id: message.turn_id } : {}),
+        },
         ...(message.hidden && { hidden: true }),
       };
     }

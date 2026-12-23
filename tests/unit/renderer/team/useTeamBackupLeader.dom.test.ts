@@ -13,10 +13,15 @@ vi.mock('@/renderer/pages/organization/store/orgBackendTeam', () => ({
 }));
 
 import {
+  clearTeamCliSwitch,
   cloneTeamWithNewLeader,
+  failTeamCliSwitch,
+  getTeamCliSwitchState,
   isQuotaExhaustedError,
   readBackupLeader,
+  resetTeamCliSwitchStates,
   saveBackupLeader,
+  startTeamCliSwitch,
   type TeamLeaderProfile,
 } from '@/renderer/pages/team/hooks/useTeamBackupLeader';
 import type { TTeam } from '@/common/types/team/teamTypes';
@@ -81,5 +86,38 @@ describe('backup leader storage & cloning', () => {
       leaderModel: 'o3',
     });
     expect(readBackupLeader('team-cloned-2')).toBeNull();
+  });
+
+  it('tracks leader and teammate CLI switch state independently per team and slot', () => {
+    resetTeamCliSwitchStates();
+    startTeamCliSwitch({ teamId: 'team-1', target: 'leader', targetLabel: 'Aion CLI' });
+    startTeamCliSwitch({ teamId: 'team-1', slotId: 'slot-2', target: 'teammate', targetLabel: 'Codex CLI' });
+
+    expect(getTeamCliSwitchState('team-1')).toMatchObject({
+      target: 'leader',
+      targetLabel: 'Aion CLI',
+      status: 'switching',
+    });
+    expect(getTeamCliSwitchState('team-1', 'slot-2')).toMatchObject({
+      target: 'teammate',
+      targetLabel: 'Codex CLI',
+      status: 'switching',
+    });
+    expect(getTeamCliSwitchState('team-2')).toBeUndefined();
+
+    failTeamCliSwitch({ teamId: 'team-1', error: 'Timed out' });
+    expect(getTeamCliSwitchState('team-1')).toMatchObject({
+      target: 'leader',
+      targetLabel: 'Aion CLI',
+      status: 'failed',
+      error: 'Timed out',
+    });
+
+    clearTeamCliSwitch('team-1');
+    expect(getTeamCliSwitchState('team-1')).toBeUndefined();
+    expect(getTeamCliSwitchState('team-1', 'slot-2')?.status).toBe('switching');
+
+    clearTeamCliSwitch('team-1', 'slot-2');
+    expect(getTeamCliSwitchState('team-1', 'slot-2')).toBeUndefined();
   });
 });

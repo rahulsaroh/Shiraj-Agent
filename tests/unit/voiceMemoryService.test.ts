@@ -76,13 +76,53 @@ describe('VoiceMemoryService', () => {
       const defaults = svc.getSettings();
       expect(defaults.kokoroVoice).toBe('bm_george');
 
-      expect(defaults.turnPauseMs).toBe(2500);
+      expect(defaults.turnPauseMs).toBe(1500);
 
       const updated = svc.updateSettings({ enabled: true, kokoroVoice: 'af_heart', turnPauseMs: 4000 });
       expect(svc.getSettings().turnPauseMs).toBe(4000);
       expect(updated.enabled).toBe(true);
       expect(updated.kokoroVoice).toBe('af_heart');
       expect(svc.getSettings().kokoroVoice).toBe('af_heart');
+
+      expect(defaults.dictateSendMode).toBe('manual');
+      svc.updateSettings({ turnPauseMs: 10000, dictateSendMode: 'auto_pause' });
+      expect(svc.getSettings().turnPauseMs).toBe(10000);
+      expect(svc.getSettings().dictateSendMode).toBe('auto_pause');
+      svc.updateSettings({ turnPauseMs: 15000, dictateSendMode: 'over_cue' });
+      expect(svc.getSettings().turnPauseMs).toBe(15000);
+      expect(svc.getSettings().dictateSendMode).toBe('over_cue');
+    } finally {
+      svc.close();
+    }
+  });
+
+  it('infers dictateSendMode from legacy waitForOver and dictateAutoSend flags', () => {
+    const db = createTestDb();
+    db.exec(`
+      CREATE TABLE voice_settings (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        payload TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `);
+    const saveLegacy = (payload: Record<string, unknown>) => {
+      db.prepare(
+        `INSERT INTO voice_settings (id, payload, updated_at)
+         VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`
+      ).run(JSON.stringify(payload), Date.now());
+    };
+
+    const svc = new VoiceMemoryService(undefined, db);
+    try {
+      saveLegacy({ waitForOver: true, dictateAutoSend: false });
+      expect(svc.getSettings().dictateSendMode).toBe('over_cue');
+
+      saveLegacy({ waitForOver: false, dictateAutoSend: true });
+      expect(svc.getSettings().dictateSendMode).toBe('auto_pause');
+
+      saveLegacy({ waitForOver: false, dictateAutoSend: false });
+      expect(svc.getSettings().dictateSendMode).toBe('manual');
     } finally {
       svc.close();
     }

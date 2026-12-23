@@ -15,6 +15,7 @@ type RuntimeSelectorPillProps = Omit<
   testId?: string;
   className: string;
   label?: string;
+  narrowLabel?: string;
   leading?: React.ReactNode;
   trailing?: React.ReactNode;
   loading?: boolean;
@@ -42,7 +43,19 @@ export const RuntimeSelectorLoadingIndicator: React.FC = () => (
 
 const RuntimeSelectorPill = React.forwardRef<React.ElementRef<typeof Button>, RuntimeSelectorPillProps>(
   (
-    { testId, className, label, leading, trailing, loading = false, disabled = false, onClick, style, ...buttonProps },
+    {
+      testId,
+      className,
+      label,
+      narrowLabel,
+      leading,
+      trailing,
+      loading = false,
+      disabled = false,
+      onClick,
+      style,
+      ...buttonProps
+    },
     ref
   ) => (
     <Button
@@ -58,7 +71,19 @@ const RuntimeSelectorPill = React.forwardRef<React.ElementRef<typeof Button>, Ru
     >
       <span className='flex items-center gap-6px min-w-0 leading-none'>
         {leading}
-        {label && <MarqueePillLabel>{label}</MarqueePillLabel>}
+        {label &&
+          (narrowLabel ? (
+            <>
+              <span className='sendbox-full-label inline-flex min-w-0'>
+                <MarqueePillLabel>{label}</MarqueePillLabel>
+              </span>
+              <span className='sendbox-narrow-label hidden min-w-0'>
+                <MarqueePillLabel>{narrowLabel}</MarqueePillLabel>
+              </span>
+            </>
+          ) : (
+            <MarqueePillLabel>{label}</MarqueePillLabel>
+          ))}
         {loading ? <RuntimeSelectorLoadingIndicator /> : trailing}
       </span>
     </Button>

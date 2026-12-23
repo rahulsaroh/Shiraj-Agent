@@ -92,7 +92,7 @@ export function useAutoCompaction({
       scope,
       strategy: 'auto_compact',
       conversationId,
-      originalChars: tokenUsage?.context_tokens ?? 0,
+      originalChars: 0,
       optimizedChars: 0,
       // Do not fabricate token savings for compaction: real post-compaction input/cached
       // tokens are measured directly in the Usage & Costs ledger on subsequent turns.

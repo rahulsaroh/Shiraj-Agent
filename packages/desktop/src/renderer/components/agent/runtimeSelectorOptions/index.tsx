@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { ProviderColumns, useProviderColumns, groupRuntimeModels } from './ProviderColumns';
 import type { AcpConfigSetStatus, AcpDerivedOption } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import AionInlineSearchInput from '@/renderer/components/base/AionInlineSearchInput';
 import { Menu, Tooltip } from '@arco-design/web-react';
@@ -22,7 +23,7 @@ type RuntimeSelectorModel = { id: string; label?: string; description?: string; 
 export type RuntimeSelectorModelGroup = { key: string; title: string; models: RuntimeSelectorModel[] };
 
 const matchesModelQuery = (model: RuntimeSelectorModel, keyword: string): boolean =>
-  (model.label || model.id).toLowerCase().includes(keyword);
+  Boolean(model.label?.toLowerCase().includes(keyword) || model.id.toLowerCase().includes(keyword));
 
 export const getCurrentThoughtLevelLabel = (thoughtLevel: AcpDerivedOption | null | undefined): string => {
   if (!thoughtLevel) return '';
@@ -104,26 +105,29 @@ export const RuntimeSelectorModelList: React.FC<{
   const showSearch = totalCount > DROPDOWN_SEARCH_THRESHOLD;
   const keyword = query.trim().toLowerCase();
 
-  const filteredModels = useMemo(() => {
-    if (!models) return [];
-    if (!keyword) return models;
-    return models.filter((model) => matchesModelQuery(model, keyword));
-  }, [models, keyword]);
-
-  const filteredGroups = useMemo(() => {
-    if (!groups) return [];
-    return groups
-      .map((group) => ({
-        ...group,
-        models: keyword ? group.models.filter((m) => matchesModelQuery(m, keyword)) : group.models,
-      }))
-      .filter((group) => group.models.length > 0);
-  }, [groups, keyword]);
+  const catalog = useMemo(() => groups ?? groupRuntimeModels(models ?? [], t('common.model')), [groups, models, t]);
+  const filteredGroups = useMemo(
+    () =>
+      catalog
+        .map((group) => ({
+          ...group,
+          models:
+            !keyword || group.title.toLowerCase().includes(keyword)
+              ? group.models
+              : group.models.filter((model) => matchesModelQuery(model, keyword)),
+        }))
+        .filter((group) => group.models.length),
+    [catalog, keyword]
+  );
+  const selectedKey = catalog.find((group) => group.models.some((model) => model.id === currentModelId))?.key;
+  const columns = useProviderColumns(filteredGroups, selectedKey);
+  const grouped = Boolean(groups || catalog.length > 1 || catalog[0]?.key);
 
   const renderRow = (model: RuntimeSelectorModel) =>
     renderModelRow?.(model, model.id === currentModelId) ?? (
       <Menu.Item
         key={model.id}
+        title={model.label || model.id}
         className={model.id === currentModelId ? 'bg-2!' : ''}
         onClick={() => {
           if (!disabled) onSelect(model.id);
@@ -145,14 +149,22 @@ export const RuntimeSelectorModelList: React.FC<{
       </Menu.Item>
     );
 
-  const isEmpty = groups ? filteredGroups.length === 0 : filteredModels.length === 0;
-
-  // Layout: a fixed (non-scrolling) search box on top, and a single scroll
-  // container below for the list (`.dropdown-search-scroll`). The host Arco popup's
-  // own scroll/height cap is disabled via a CSS override keyed off
-  // `:has(.dropdown-search-scroll)`, so there is exactly one scrollbar — this one.
-  // The search box lives outside it, so it never moves or leaves a gap, and
-  // provider group titles pin to the top of the scroll container cleanly.
+  const rows = columns.active?.models.map(renderRow);
+  const list = (
+    <div
+      key={columns.active?.key}
+      style={{ maxHeight: 'min(280px,48vh)' }}
+      className='dropdown-search-scroll max-h-280px overflow-y-auto min-w-0'
+    >
+      {rows?.length ? (
+        rows
+      ) : (
+        <div className='px-12px py-10px text-12px text-t-tertiary text-center'>
+          {t('agent.model.noResults', { defaultValue: 'No matching models' })}
+        </div>
+      )}
+    </div>
+  );
   return (
     <>
       {showSearch ? (
@@ -165,21 +177,13 @@ export const RuntimeSelectorModelList: React.FC<{
           />
         </div>
       ) : null}
-      <div className='dropdown-search-scroll max-h-280px overflow-y-auto'>
-        {isEmpty ? (
-          <div className='px-12px py-10px text-12px text-t-tertiary text-center'>
-            {t('agent.model.noResults', { defaultValue: 'No matching models' })}
-          </div>
-        ) : groups ? (
-          filteredGroups.map((group) => (
-            <Menu.ItemGroup key={group.key} title={group.title}>
-              {group.models.map(renderRow)}
-            </Menu.ItemGroup>
-          ))
-        ) : (
-          filteredModels.map(renderRow)
-        )}
-      </div>
+      {grouped ? (
+        <ProviderColumns {...columns} maxRows={Math.max(0, ...filteredGroups.map((group) => group.models.length))}>
+          {list}
+        </ProviderColumns>
+      ) : (
+        list
+      )}
     </>
   );
 };

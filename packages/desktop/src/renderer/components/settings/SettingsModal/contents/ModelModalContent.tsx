@@ -8,7 +8,6 @@ import { ipcBridge } from '@/common';
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import type { IProvider } from '@/common/config/storage';
 import type { GatewayAccount } from '@/common/types/gateway/gatewayTypes';
-import { parseApiKeys } from '@/common/utils/protocolDetector';
 import { supportsOpenAiApiMode } from '@/common/utils/modelCapabilities';
 import { Button, Divider, Message, Popconfirm, Collapse, Tag, Switch, Tooltip } from '@arco-design/web-react';
 import {
@@ -70,12 +69,6 @@ const getNextProtocol = (current: string): string => {
   const idx = NEW_API_PROTOCOL_OPTIONS.findIndex((p) => p.value === current);
   const nextIdx = (idx + 1) % NEW_API_PROTOCOL_OPTIONS.length;
   return NEW_API_PROTOCOL_OPTIONS[nextIdx].value;
-};
-
-// Calculate API Key count
-const getApiKeyCount = (api_key: string): number => {
-  if (!api_key) return 0;
-  return new Set(parseApiKeys(api_key)).size;
 };
 
 /**
@@ -500,16 +493,9 @@ const ModelModalContent: React.FC = () => {
                             >
                               {t('settings.modelCount')}（{(platform.models ?? []).length}）
                             </span>
-                            <span className='mx-6px'>|</span>
-                            <span
-                              className='cursor-pointer hover:text-t-primary transition-colors'
-                              onClick={() => editModalCtrl.open({ data: platform })}
-                            >
-                              {t('settings.apiKeyCount')}（{getApiKeyCount(platform.api_key)}）
-                            </span>
                           </span>
                           <span className='text-12px text-t-secondary whitespace-nowrap md:hidden'>
-                            {(platform.models ?? []).length} / {getApiKeyCount(platform.api_key)}
+                            {(platform.models ?? []).length}
                           </span>
                           {/* 供应商启用开关 / Provider enable switch */}
                           <Switch

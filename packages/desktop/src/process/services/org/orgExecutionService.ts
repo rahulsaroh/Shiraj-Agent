@@ -216,9 +216,18 @@ async function resolveAssistantAndModel(
     }
   }
   const linkedId = pinnedAssistant ? undefined : agent.linkedAssistantId || agent.canonicalAgentId;
-  let isAcp = agent.assistant_backend === 'acp';
+  const requestedBackend = (agent.assistant_backend || '').trim().toLowerCase();
+  let isAcp = requestedBackend === 'acp';
   let assistantId = '';
   let resolvedAssistant = pinnedAssistant ?? enabled.find((a) => a.id === linkedId);
+  if (!resolvedAssistant && requestedBackend && requestedBackend !== 'acp' && requestedBackend !== 'aionrs') {
+    resolvedAssistant = enabled.find(
+      (a) =>
+        (typeof a.agent?.acp_backend === 'string' && a.agent.acp_backend.toLowerCase() === requestedBackend) ||
+        (typeof a.agent?.type === 'string' && a.agent.type.toLowerCase() === requestedBackend) ||
+        a.id.toLowerCase().includes(requestedBackend)
+    );
+  }
   if (resolvedAssistant) {
     assistantId = resolvedAssistant.id;
     isAcp = resolvedAssistant.agent?.type === 'acp' || Boolean(resolvedAssistant.agent?.acp_backend);
@@ -243,9 +252,13 @@ async function resolveAssistantAndModel(
     resolvedAssistant = preferred;
   }
 
-  const skillIds = Array.isArray(resolvedAssistant?.enabled_skills)
+  const assistantSkillIds = Array.isArray(resolvedAssistant?.enabled_skills)
     ? resolvedAssistant.enabled_skills.map((s) => (typeof s === 'string' ? s : s.id || '')).filter(Boolean)
     : [];
+  const memberSkillIds = Array.isArray(agent.skills)
+    ? agent.skills.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
+    : [];
+  const skillIds = Array.from(new Set([...assistantSkillIds, ...memberSkillIds]));
 
   if (isAcp) {
     // CLI model IDs belong to the assistant runtime and need no API provider entry.
@@ -354,14 +367,34 @@ async function buildDirectoryBlock(target: OrgResolvedTarget): Promise<string> {
   return lines.join('\n');
 }
 
+function getMemberIdentityKeys(agent: { id: string; canonicalAgentId?: string; linkedAssistantId?: string }): string[] {
+  const keys = [`org:${agent.id}`];
+  if (agent.canonicalAgentId && agent.canonicalAgentId !== agent.id) {
+    keys.push(`org:${agent.canonicalAgentId}`);
+  }
+  if (
+    agent.linkedAssistantId &&
+    agent.linkedAssistantId !== agent.id &&
+    agent.linkedAssistantId !== agent.canonicalAgentId
+  ) {
+    keys.push(`org:${agent.linkedAssistantId}`);
+  }
+  return Array.from(new Set(keys));
+}
+
 async function buildKnowledgeBlock(
   target: OrgResolvedTarget,
   conversationId?: string,
   directive?: string
 ): Promise<{ block: string; lockedRepoIds: string[] }> {
   try {
-    const memberKey = `org:${target.agent.id}`;
-    const memberAssign = knowledgeRepoService.getAssignment(memberKey);
+    const memberKeys = getMemberIdentityKeys(target.agent);
+    const memberKey = memberKeys[0];
+    const memberAssigns = memberKeys
+      .map((key) => knowledgeRepoService.getAssignment(key))
+      .filter((a): a is NonNullable<typeof a> => Boolean(a));
+    const memberRepoIds = memberAssigns.flatMap((a) => a.repoIds || []);
+    const memberHint = memberAssigns.find((a) => a.whenToUseHint)?.whenToUseHint;
     const projectAssign = target.projectId
       ? knowledgeRepoService.getAssignment(`project:${target.projectId}`)
       : undefined;
@@ -369,7 +402,7 @@ async function buildKnowledgeBlock(
     const matchedRepos = directive ? matchKnowledgeReposFromDirective(directive, allRepos) : [];
     const repoIds = Array.from(
       new Set([
-        ...(memberAssign?.repoIds || []),
+        ...memberRepoIds,
         ...(projectAssign?.repoIds || []),
         ...(target.project?.context?.repos || []),
         ...matchedRepos.map((repo) => repo.id),
@@ -383,7 +416,7 @@ async function buildKnowledgeBlock(
         conversationId,
         memberName: target.agent.name,
         repoIds,
-        whenToUseHint: memberAssign?.whenToUseHint || projectAssign?.whenToUseHint,
+        whenToUseHint: memberHint || projectAssign?.whenToUseHint,
       });
       knowledgeRepoService.setAgentTaskRunning(repoIds, true);
       if (result.instructions) {
@@ -404,13 +437,15 @@ async function buildKnowledgeBlock(
 
 function releaseKnowledgeLocks(target: OrgResolvedTarget, extraRepoIds: string[] = []): void {
   try {
-    const memberAssign = knowledgeRepoService.getAssignment(`org:${target.agent.id}`);
+    const memberRepoIds = getMemberIdentityKeys(target.agent).flatMap(
+      (key) => knowledgeRepoService.getAssignment(key)?.repoIds || []
+    );
     const projectAssign = target.projectId
       ? knowledgeRepoService.getAssignment(`project:${target.projectId}`)
       : undefined;
     const repoIds = Array.from(
       new Set([
-        ...(memberAssign?.repoIds || []),
+        ...memberRepoIds,
         ...(projectAssign?.repoIds || []),
         ...(target.project?.context?.repos || []),
         ...extraRepoIds,

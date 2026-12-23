@@ -1,3 +1,4 @@
+import { ProviderModelSelect } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderModelSelect';
 import type { VoiceModeState } from '@/common/voice/types';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
 import { Button, Drawer, Input, Select, Tooltip } from '@arco-design/web-react';
@@ -134,19 +135,6 @@ export default function JarvisHome({ home, onClose }: { home: boolean; onClose: 
     if (selectedAssistantName && modelLabel) return `${selectedAssistantName} · ${modelLabel}`;
     return selectedAssistantName || modelLabel;
   }, [selectedAssistant, selectedAssistantName, selectedModel, t]);
-
-  const groupedModels = useMemo(() => {
-    const groups = new Map<string, { groupName: string; options: typeof availableModels }>();
-    for (const opt of availableModels) {
-      const existing = groups.get(opt.groupId);
-      if (existing) {
-        existing.options.push(opt);
-      } else {
-        groups.set(opt.groupId, { groupName: opt.groupName, options: [opt] });
-      }
-    }
-    return Array.from(groups.entries());
-  }, [availableModels]);
 
   const approvalBanner = pendingApproval && (
     <div
@@ -380,43 +368,21 @@ export default function JarvisHome({ home, onClose }: { home: boolean; onClose: 
                 <Tooltip
                   content={selectedModel ? `${selectedModel.modelName} (${selectedModel.groupName})` : undefined}
                 >
-                  <Select
+                  <ProviderModelSelect
                     size='small'
                     aria-label={t('common.model')}
                     data-testid='jarvis-model-selector'
                     style={{ minWidth: 200, maxWidth: 320 }}
                     value={selectedModelKey}
                     onChange={(val: string) => setSelectedModelKey(val)}
-                    showSearch
-                    filterOption={(inputValue, option) => {
-                      const query = inputValue.trim().toLowerCase();
-                      if (!query) return true;
-                      const optionProps = option.props as { value?: unknown };
-                      const value = String(optionProps.value ?? '');
-                      const match = availableModels.find((item) => item.key === value);
-                      if (!match) return false;
-                      return (
-                        match.modelName.toLowerCase().includes(query) || match.groupName.toLowerCase().includes(query)
-                      );
-                    }}
-                    renderFormat={(_option, value) => {
-                      const key = typeof value === 'string' ? value : String(value ?? '');
-                      const match = availableModels.find((item) => item.key === key);
-                      return match ? match.modelName : key;
-                    }}
-                    dropdownMenuClassName={styles.modelDropdown}
-                    triggerProps={{ autoAlignPopupWidth: false, position: 'br' }}
-                  >
-                    {groupedModels.map(([groupId, group]) => (
-                      <Select.OptGroup key={groupId} label={group.groupName}>
-                        {group.options.map((opt) => (
-                          <Select.Option key={opt.key} value={opt.key}>
-                            {opt.modelName}
-                          </Select.Option>
-                        ))}
-                      </Select.OptGroup>
-                    ))}
-                  </Select>
+                    models={availableModels.map((opt) => ({
+                      value: opt.key,
+                      label: opt.modelName,
+                      group: opt.groupName,
+                      providerId: opt.groupId,
+                    }))}
+                    triggerProps={{ position: 'br' }}
+                  />
                 </Tooltip>
               ) : selectedAssistant ? (
                 <Button

@@ -17,6 +17,9 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    css: {
+      include: [/\.css\?raw$/],
+    },
     // CI runners (especially windows-2022) can be slow enough that dom tests
     // rendering heavy components occasionally exceed the local 10s budget.
     testTimeout: process.env.CI ? 30000 : 10000,

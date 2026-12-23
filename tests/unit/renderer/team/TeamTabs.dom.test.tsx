@@ -4,12 +4,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TeamAssistant } from '@/common/types/team/teamTypes';
 
 vi.mock('@/renderer/pages/team/components/AgentStatusBadge', () => ({
-  default: ({ testId }: { testId: string }) => <span data-testid={testId} />,
+  default: ({ testId, status }: { testId: string; status: string }) => (
+    <span data-testid={testId} data-status={status} />
+  ),
 }));
 
 vi.mock('@/renderer/pages/team/components/TeamAgentIdentity', () => ({
-  default: ({ assistant_name, nameTestId }: { assistant_name: string; nameTestId?: string }) => (
-    <span data-testid={nameTestId}>{assistant_name}</span>
+  default: ({
+    assistant_name,
+    nameTestId,
+    avatarOverlay,
+  }: {
+    assistant_name: string;
+    nameTestId?: string;
+    avatarOverlay?: React.ReactNode;
+  }) => (
+    <span data-testid={nameTestId}>
+      {avatarOverlay}
+      {assistant_name}
+    </span>
   ),
 }));
 
@@ -55,6 +68,26 @@ const renderTabs = (warmingUp: boolean, members = assistants) =>
   );
 
 describe('TeamTabs', () => {
+  it('shows live work status on the roster even before the status feed catches up', () => {
+    render(
+      <TeamTabsProvider
+        assistants={assistants}
+        statusMap={new Map()}
+        defaultActiveSlotId='lead-slot'
+        team_id='team-1'
+        renameAssistant={renameAssistantMock}
+      >
+        <TeamTabs slotWorkBySlot={{ 'worker-slot': { state: 'running' } }} />
+      </TeamTabsProvider>
+    );
+    expect(screen.getByTestId('team-tab-status-worker-slot')).toHaveAttribute('data-status', 'active');
+    expect(screen.getByTestId('team-tab-status-lead-slot')).toHaveAttribute('data-status', 'idle');
+    expect(screen.queryByTestId('team-active-members')).not.toBeInTheDocument();
+  });
+  it('hides the active row when nobody is working', () => {
+    renderTabs(false);
+    expect(screen.queryByTestId('team-active-members')).not.toBeInTheDocument();
+  });
   beforeEach(() => {
     renameAssistantMock.mockReset();
     localStorage.clear();

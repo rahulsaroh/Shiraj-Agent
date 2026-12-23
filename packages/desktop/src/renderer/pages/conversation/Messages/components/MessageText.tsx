@@ -29,7 +29,8 @@ import { stripSkillSuggest, hasSkillSuggest } from '@renderer/utils/chat/skillSu
 import { isForkEnabled } from '@/common/chat/forkConversation';
 import { useForkConversation } from '@/renderer/hooks/chat/useForkConversation';
 import ForkBranchIcon from '@renderer/components/base/ForkBranchIcon';
-import { estimateTurnTokenUsage } from '@/common/chat/tokenUsage';
+import type { TokenUsageData } from '@/common/config/storage';
+import { isContextOnlyUsage } from '@/common/chat/tokenUsage';
 
 /**
  * Format a timestamp for message display.
@@ -172,13 +173,12 @@ const MessageText: React.FC<{
   const { data, json } = useFormatContent(renderedText);
   const shouldRenderPlainText = isUserMessage || Boolean(contextResetNotice);
   const conversationContext = useConversationContextSafe();
+  const pickExactUsage = (usage?: TokenUsageData) =>
+    usage && !usage.estimated && !isContextOnlyUsage(usage) ? usage : undefined;
   const turnUsage =
-    message.content.token_usage ??
-    (message.msg_id ? conversationContext?.turnsTokenUsage?.[message.msg_id] : undefined) ??
-    (message.id ? conversationContext?.turnsTokenUsage?.[message.id] : undefined) ??
-    (!isUserMessage && typeof message.content.content === 'string' && message.content.content.trim()
-      ? estimateTurnTokenUsage(message.content.content)
-      : undefined);
+    pickExactUsage(message.content.token_usage) ??
+    (message.msg_id ? pickExactUsage(conversationContext?.turnsTokenUsage?.[message.msg_id]) : undefined) ??
+    (message.id ? pickExactUsage(conversationContext?.turnsTokenUsage?.[message.id]) : undefined);
   const forkConversation = useForkConversation(conversationContext?.conversation_id);
   const layout = useLayoutContext();
   const isMobile = layout?.isMobile ?? false;

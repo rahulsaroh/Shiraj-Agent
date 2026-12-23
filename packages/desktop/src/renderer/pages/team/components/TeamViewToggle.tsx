@@ -5,12 +5,15 @@
  */
 
 import React from 'react';
+import { Button } from '@arco-design/web-react';
 import { AllApplication, Square, ViewGridList } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import type { TeamViewMode } from '../hooks/useTeamViewMode';
 
 type Props = {
   value: TeamViewMode;
+  parallelDisabled?: boolean;
+  showLabel?: boolean;
   onChange: (mode: TeamViewMode) => void;
 };
 
@@ -18,7 +21,7 @@ type Props = {
  * 并行 / 单聊视图切换 —— 放在标题行右侧的分段控件。
  * 并行：所有成员并排；单聊：全屏当前选中成员。
  */
-const TeamViewToggle: React.FC<Props> = ({ value, onChange }) => {
+const TeamViewToggle: React.FC<Props> = ({ value, onChange, parallelDisabled, showLabel }) => {
   const { t } = useTranslation();
   const options: Array<{ mode: TeamViewMode; icon: React.ReactNode; label: string }> = [
     {
@@ -40,29 +43,32 @@ const TeamViewToggle: React.FC<Props> = ({ value, onChange }) => {
 
   return (
     <div className='flex items-center gap-6px' data-testid='team-view-toggle'>
-      <span className='text-12px text-[color:var(--color-text-3)] whitespace-nowrap select-none'>
-        {t('team.view.label', { defaultValue: 'View' })}
-      </span>
+      {showLabel && <span className='text-12px text-t-tertiary'>{t('team.view.label')}</span>}
       <div className='flex items-center gap-2px p-2px rounded-8px bg-2'>
         {options.map((opt) => {
           const selected = value === opt.mode;
           return (
-            <button
+            <Button
               key={opt.mode}
-              type='button'
+              type='text'
+              size='small'
+              aria-pressed={selected}
+              disabled={opt.mode === 'parallel' && parallelDisabled}
               data-testid={`team-view-toggle-${opt.mode}`}
               data-selected={selected ? 'true' : 'false'}
               aria-label={opt.label}
               title={opt.label}
               onClick={() => onChange(opt.mode)}
-              className={`flex items-center justify-center h-26px w-30px rounded-6px border-none cursor-pointer transition-colors duration-150 ${
+              className={`!inline-flex items-center justify-center !p-0 !h-26px !w-28px rounded-6px border-none cursor-pointer transition-colors duration-150 ${
                 selected
-                  ? 'bg-[color:var(--brand)] text-white shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
-                  : 'bg-transparent text-[color:var(--color-text-3)] hover:text-[color:var(--color-text-1)] hover:bg-[color:var(--bg-3)]'
+                  ? showLabel
+                    ? '!bg-[color:color-mix(in_srgb,var(--brand)_60%,var(--color-text-3))] !text-[color:var(--color-white)] !rounded-6px'
+                    : '!bg-fill-3 !text-primary shadow-[inset_0_-2px_var(--brand)]'
+                  : '!bg-transparent !text-[color:var(--color-text-3)] hover:text-[color:var(--color-text-1)] hover:bg-[color:var(--bg-3)]'
               }`}
             >
               {opt.icon}
-            </button>
+            </Button>
           );
         })}
       </div>

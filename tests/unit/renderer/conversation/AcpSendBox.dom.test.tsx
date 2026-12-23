@@ -119,6 +119,7 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
     onSelectedSessionsChange,
     crossSessionEnabled,
     isTeamConversation,
+    loading,
   }: {
     onSend: (message: string) => Promise<void>;
     onChange?: (value: string) => void;
@@ -135,6 +136,7 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
     onSelectedSessionsChange?: (sessions: Array<{ id: string }>) => void;
     crossSessionEnabled?: boolean;
     isTeamConversation?: boolean;
+    loading?: boolean;
   }) => {
     sendBoxPropsSpy({
       active,
@@ -146,6 +148,7 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
       selectedSessions,
       crossSessionEnabled,
       isTeamConversation,
+      loading,
     });
     return (
       <div>
@@ -202,7 +205,9 @@ vi.mock('@/renderer/components/chat/MobileActionSheet', () => ({
   },
   useAttachEntry: () => ({ entries: [], hiddenFileInput: null }),
 }));
-vi.mock('@/renderer/components/chat/ThoughtDisplay', () => ({ default: () => null }));
+vi.mock('@/renderer/components/chat/ThoughtDisplay', () => ({
+  default: ({ running }: { running: boolean }) => (running ? <div data-testid='live-thought' /> : null),
+}));
 vi.mock('@/renderer/components/media/FileAttachButton', () => ({ default: () => null }));
 vi.mock('@/renderer/components/media/FilePreview', () => ({ default: () => null }));
 vi.mock('@/renderer/components/media/HorizontalFileList', () => ({
@@ -774,6 +779,24 @@ describe('AcpSendBox', () => {
     await waitFor(() => {
       expect(setConfigOption).toHaveBeenCalledWith('reasoning_effort', 'high');
     });
+  });
+
+  it('shows active progress when the conversation backend is processing but the team slot summary is idle', () => {
+    runtimeViewMock.isProcessing = true;
+    const props = {
+      conversation_id: 'conv-1',
+      backend: 'codex' as const,
+      workspacePath: '/tmp/workspace',
+      messageState: makeMessageState(),
+      teamRuntime: { loading: false, startedAtMs: null } as unknown as TeamSendBoxRuntime,
+    };
+    const { rerender } = render(<AcpSendBox {...props} />);
+    expect(screen.getByTestId('live-thought')).toBeInTheDocument();
+    expect(sendBoxPropsSpy.mock.calls.at(-1)?.[0]).toMatchObject({ loading: true });
+    runtimeViewMock.isProcessing = false;
+    rerender(<AcpSendBox {...props} />);
+    expect(screen.queryByTestId('live-thought')).toBeNull();
+    expect(sendBoxPropsSpy.mock.calls.at(-1)?.[0]).toMatchObject({ loading: false });
   });
 
   it('passes teamRuntime.isActive and onFocus down to SendBox as active/onFocused', () => {

@@ -160,6 +160,58 @@ describe('resolveDefaultTeamAgentModel', () => {
     ).resolves.toBe('gpt-4o');
   });
 
+  it('falls back to an enabled provider model when an aionrs assistant has an incompatible fixed default model', async () => {
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'fixed', value: 'Haiku' },
+      },
+      preferences: {},
+      engine: {
+        agent_id: '632f31d2',
+        agent: {
+          id: '632f31d2',
+          type: 'aionrs',
+          source: 'internal',
+        },
+      },
+    });
+    listProvidersMock.mockResolvedValue([{ id: 'p1', name: 'Gateway', models: ['kilo-auto/free'], enabled: true }]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'bare:632f31d2',
+        assistant_backend: 'aionrs',
+      })
+    ).resolves.toBe('kilo-auto/free');
+  });
+
+  it('keeps an aionrs assistant fixed default model when it exists in an enabled provider', async () => {
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'fixed', value: 'gpt-4o-mini' },
+      },
+      preferences: {},
+      engine: {
+        agent_id: '632f31d2',
+        agent: {
+          id: '632f31d2',
+          type: 'aionrs',
+          source: 'internal',
+        },
+      },
+    });
+    listProvidersMock.mockResolvedValue([
+      { id: 'p1', name: 'OpenAI', models: ['gpt-4o', 'gpt-4o-mini'], enabled: true },
+    ]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'bare:632f31d2',
+        assistant_backend: 'aionrs',
+      })
+    ).resolves.toBe('gpt-4o-mini');
+  });
+
   it('keeps the default placeholder for aionrs assistants when no providers configured', async () => {
     listProvidersMock.mockResolvedValue([]);
 

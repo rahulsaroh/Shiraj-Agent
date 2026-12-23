@@ -48,10 +48,18 @@ export function cleanTextForSpeech(raw: string): string {
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/https?:\/\/\S+/g, '')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/[*_~>-]{1,3}/g, ' ')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\bwww\.\S+/gi, '')
+    .replace(/<\/?[a-z][^>]*>/gi, ' ')
+    .replace(/^\s*#{1,6}\s*/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/[|/\\]+/g, ' ')
+    .replace(/[#*_~^`{}[\]<>+=@$]/g, ' ')
+    .replace(/(^|\s)[.?!,:;-]+(?=\s|$)/g, ' ')
+    .replace(/([.?!]){2,}/g, '$1')
     .replace(/\s+/g, ' ')
+    .replace(/([.?!])\s*(?=[.?!])/g, '')
     .trim();
 }
 
@@ -63,7 +71,46 @@ export function splitIntoSentences(text: string): string[] {
   return cleaned
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+    .filter((s) => /[\p{L}\p{N}]/u.test(s));
+}
+
+const EDGE_PREFETCH_LOOKAHEAD = 2;
+const SILENCE_TRIM_THRESHOLD = 0.004;
+const KEEP_LEADING_SILENCE_SEC = 0.02;
+const KEEP_TRAILING_SILENCE_SEC = 0.08;
+
+/**
+ * Trim dead leading/trailing silence from decoded TTS clips so consecutive
+ * lines transition naturally instead of stalling with long encoder padding.
+ */
+export function trimAudioBufferSilence(ctx: AudioContext, buffer: AudioBuffer): AudioBuffer {
+  if (buffer.length === 0 || buffer.numberOfChannels === 0) {
+    return buffer;
+  }
+  const sampleRate = buffer.sampleRate || 24000;
+  const channel = buffer.getChannelData(0);
+  let start = 0;
+  while (start < channel.length && Math.abs(channel[start]) < SILENCE_TRIM_THRESHOLD) {
+    start += 1;
+  }
+  if (start >= channel.length) {
+    return buffer;
+  }
+  let end = channel.length - 1;
+  while (end > start && Math.abs(channel[end]) < SILENCE_TRIM_THRESHOLD) {
+    end -= 1;
+  }
+  const trimStart = Math.max(0, start - Math.floor(sampleRate * KEEP_LEADING_SILENCE_SEC));
+  const trimEnd = Math.min(channel.length, end + 1 + Math.floor(sampleRate * KEEP_TRAILING_SILENCE_SEC));
+  const trimmedLength = trimEnd - trimStart;
+  if (trimmedLength <= 0 || trimmedLength >= channel.length - Math.floor(sampleRate * 0.04)) {
+    return buffer;
+  }
+  const out = ctx.createBuffer(buffer.numberOfChannels, trimmedLength, sampleRate);
+  for (let ch = 0; ch < buffer.numberOfChannels; ch += 1) {
+    out.copyToChannel(buffer.getChannelData(ch).subarray(trimStart, trimEnd), ch);
+  }
+  return out;
 }
 
 type SpeechBackend = Device | 'edge' | 'system' | 'fallback' | 'idle';
@@ -105,6 +152,10 @@ class KokoroTtsService {
   private isProcessing = false;
   private generationToken = 0;
   private finishPlayback?: () => void;
+  private prefetchedEdge = new Map<
+    KokoroTtsService['queue'][number],
+    { token: number; promise: Promise<AudioBuffer | null> }
+  >();
   private speakingListeners = new Set<(speaking: boolean) => void>();
   private speaking = false;
   private suppressMicUntil = 0;
@@ -215,12 +266,17 @@ class KokoroTtsService {
     for (const sentence of splitIntoSentences(text)) {
       this.queue.push({ text: sentence, voice, dtype, preference, ttsEngine, edgeVoice });
     }
-    if (this.queue.length && !this.isProcessing) void this.drainQueue();
+    if (this.queue.length && !this.isProcessing) {
+      void this.drainQueue();
+    } else if (this.queue.length && this.isProcessing && this.speaking) {
+      this.startEdgePrefetch(this.generationToken);
+    }
   }
 
   stop(): void {
     this.generationToken += 1;
     this.queue = [];
+    this.prefetchedEdge.clear();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -237,6 +293,52 @@ class KokoroTtsService {
     this.emitSpeaking(false);
   }
 
+  private resolveEdgeVoice(_text: string, edgeVoice: string): string {
+    return edgeVoice;
+  }
+
+  private async synthesizeEdgeBuffer(item: KokoroTtsService['queue'][number]): Promise<AudioBuffer | null> {
+    if (item.ttsEngine !== 'edge' || typeof window === 'undefined' || !window.electronAPI?.voiceSynthesizeEdge) {
+      return null;
+    }
+    const targetVoice = this.resolveEdgeVoice(item.text, item.edgeVoice);
+    try {
+      const res = await window.electronAPI.voiceSynthesizeEdge({ text: item.text, voice: targetVoice });
+      if (!res?.success || !res.data?.audioBase64) return null;
+      const binary = atob(res.data.audioBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const ctx = this.getAudioContext();
+      const decoded = await ctx.decodeAudioData(bytes.buffer.slice(0));
+      return trimAudioBufferSilence(ctx, decoded);
+    } catch {
+      return null;
+    }
+  }
+
+  private startEdgePrefetch(token: number): void {
+    if (typeof window === 'undefined' || !window.electronAPI?.voiceSynthesizeEdge) {
+      return;
+    }
+    const lookahead = Math.min(EDGE_PREFETCH_LOOKAHEAD, this.queue.length);
+    for (let i = 0; i < lookahead; i += 1) {
+      const next = this.queue[i];
+      if (!next || next.ttsEngine !== 'edge') {
+        continue;
+      }
+      const existing = this.prefetchedEdge.get(next);
+      if (existing && existing.token === token) {
+        continue;
+      }
+      this.prefetchedEdge.set(next, {
+        token,
+        promise: this.synthesizeEdgeBuffer(next),
+      });
+    }
+  }
+
   private async drainQueue(): Promise<void> {
     this.isProcessing = true;
     const token = this.generationToken;
@@ -244,34 +346,30 @@ class KokoroTtsService {
     try {
       while (this.queue.length && token === this.generationToken) {
         const item = this.queue.shift()!;
-        const { text, voice, dtype, preference, ttsEngine, edgeVoice } = item;
+        const { text, voice, dtype, preference, ttsEngine } = item;
         if (ttsEngine === 'edge' && typeof window !== 'undefined' && window.electronAPI?.voiceSynthesizeEdge) {
-          const hasDevanagari = /[\u0900-\u097F]/.test(text);
-          const targetVoice =
-            hasDevanagari && !edgeVoice.includes('Multilingual') && !edgeVoice.startsWith('hi-IN-')
-              ? /(Ava|Swara|Neerja|Hollie|Emma)/i.test(edgeVoice)
-                ? 'hi-IN-SwaraNeural'
-                : 'hi-IN-MadhurNeural'
-              : edgeVoice;
-          try {
-            const res = await window.electronAPI.voiceSynthesizeEdge({ text, voice: targetVoice });
+          // Prefetch upcoming sentences immediately so synthesis overlaps with the current line.
+          this.startEdgePrefetch(token);
+          const prefetchedEntry = this.prefetchedEdge.get(item);
+          this.prefetchedEdge.delete(item);
+          const prefetched = prefetchedEntry && prefetchedEntry.token === token ? prefetchedEntry.promise : undefined;
+          let audioBuffer = await (prefetched ?? this.synthesizeEdgeBuffer(item));
+          if (token !== this.generationToken) break;
+          if (!audioBuffer) {
+            // Retry Edge TTS once and never silently fall back to a different voice mid-reply.
+            audioBuffer = await this.synthesizeEdgeBuffer(item);
             if (token !== this.generationToken) break;
-            if (res?.success && res.data?.audioBase64) {
-              const binary = atob(res.data.audioBase64);
-              const bytes = new Uint8Array(binary.length);
-              for (let i = 0; i < binary.length; i++) {
-                bytes[i] = binary.charCodeAt(i);
-              }
-              const ctx = this.getAudioContext();
-              const audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
-              if (token !== this.generationToken) break;
-              this.setBackend('edge');
-              await this.playAudioBuffer(audioBuffer, token);
-              continue;
-            }
-          } catch {
-            // Edge TTS failed (e.g. offline); fall back gracefully to local Kokoro / system voice.
           }
+          if (audioBuffer) {
+            this.setBackend('edge');
+            this.startEdgePrefetch(token);
+            await this.playAudioBuffer(audioBuffer, token);
+          } else {
+            console.warn(
+              `[KokoroTtsService] Edge TTS failed after retry for "${item.edgeVoice}"; skipping segment to keep a single consistent voice.`
+            );
+          }
+          continue;
         }
         if (/[\u0900-\u097F]/.test(text)) {
           await this.speakWithBrowserSynthesis(text, token);
@@ -349,19 +447,36 @@ class KokoroTtsService {
       }
 
       const ctx = this.getAudioContext();
+      if (this.activeSource) {
+        try {
+          this.activeSource.stop();
+          this.activeSource.disconnect();
+        } catch {
+          // Ignore already-stopped source
+        }
+        this.activeSource = null;
+      }
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
       this.activeSource = source;
 
-      this.finishPlayback = source.onended = () => {
-        if (this.finishPlayback === source.onended) this.finishPlayback = undefined;
+      let settled = false;
+      const safetyTimer = setTimeout(() => finish(), Math.max(5_000, Math.ceil((buffer.duration || 0) * 1000) + 3_000));
+      const finish = () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(safetyTimer);
+        if (this.finishPlayback === finish) this.finishPlayback = undefined;
         if (this.activeSource === source) {
           this.activeSource = null;
         }
         resolve();
       };
 
+      this.finishPlayback = source.onended = finish;
       this.playbackStartedAt = ctx.currentTime;
       source.start(this.playbackStartedAt);
     });

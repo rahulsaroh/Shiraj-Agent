@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ipcBridge } from '@/common';
 import { Message } from '@arco-design/web-react';
 import i18next from 'i18next';
@@ -48,6 +48,7 @@ export function useTeamWarmup(team_id: string): TeamWarmupState {
   const isAlreadyWarmed = Boolean(team_id && warmedUpTeamIds.has(team_id));
   const [phase, setPhase] = useState<TeamWarmupPhase>(isAlreadyWarmed ? 'ready' : team_id ? 'warming' : 'ready');
   const [runtimeStatus, setRuntimeStatus] = useState<Map<string, TeamWarmupMemberState>>(() => new Map());
+  const sessionRevision = useRef(0);
   const [ensureAttempt, setEnsureAttempt] = useState(0);
 
   useEffect(() => {
@@ -74,6 +75,9 @@ export function useTeamWarmup(team_id: string): TeamWarmupState {
 
     const unsubSessionStatus = ipcBridge.team.sessionStatusChanged.on((event: ITeamSessionStatusChangedEvent) => {
       if (event.team_id !== team_id || cancelled) return;
+      if (event.status === 'failed' || (event.status === 'ready' && !hasLaunchModels(team_id))) {
+        sessionRevision.current++;
+      }
       if (event.status === 'starting') {
         setPhase('warming');
       } else if (event.status === 'ready') {
@@ -104,19 +108,23 @@ export function useTeamWarmup(team_id: string): TeamWarmupState {
     if (!warmedUpTeamIds.has(team_id)) {
       setPhase('warming');
     }
+    const revision = sessionRevision.current;
     ipcBridge.team.ensureSession
       .invoke({ team_id })
       .then(async () => {
+        if (cancelled || revision !== sessionRevision.current) return;
         await applyLaunchModels(team_id).catch((error: unknown) => {
           console.warn('[useTeamWarmup] Model switch failed', error);
           Message.error(i18next.t('agent.model.switchFailed'));
         });
+        if (cancelled || revision !== sessionRevision.current) return;
         warmedUpTeamIds.add(team_id);
-        if (!cancelled) setPhase('ready');
+        setPhase('ready');
       })
       .catch(() => {
+        if (cancelled || revision !== sessionRevision.current) return;
         warmedUpTeamIds.delete(team_id);
-        if (!cancelled) setPhase('error');
+        setPhase('error');
       });
 
     return () => {

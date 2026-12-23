@@ -1,5 +1,5 @@
 // src/renderer/pages/team/hooks/useTeamSession.ts
-import { listenForQuality } from '../admin/runtimeHealth';
+import { listenForQuality, reconcileTeamRuntimes } from '../admin/runtimeHealth';
 import { ipcBridge } from '@/common';
 import { memberHandbook } from '@/common/adapter/ipcBridge';
 import { normalizeTeamStatus } from '@/common/adapter/teamMapper';
@@ -17,7 +17,7 @@ import type {
   TeammateStatus,
   TTeam,
 } from '@/common/types/team/teamTypes';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import { revalidateAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
@@ -41,13 +41,22 @@ export function useTeamSession(team: TTeam, warmupPhase?: TeamWarmupPhase) {
     ipcBridge.team.get.invoke({ id: team.id })
   );
 
-  useEffect(
-    () =>
-      listenForQuality(ipcBridge, team, () => {
-        void mutateTeam();
-      }),
-    [team, mutateTeam]
-  );
+  const teamRef = useRef(team);
+  teamRef.current = team;
+
+  useEffect(() => {
+    const teamProxy = new Proxy(teamRef.current, {
+      get(_target, prop, receiver) {
+        return Reflect.get(teamRef.current, prop, receiver);
+      },
+    });
+    return listenForQuality(ipcBridge, teamProxy, (conversationId) => {
+      void mutateTeam();
+      if (conversationId) {
+        void Promise.resolve(revalidateAcpConfigOptions(conversationId)).catch(() => {});
+      }
+    });
+  }, [team.id, mutateTeam]);
 
   const [statusMap, setStatusMap] = useState<Map<string, AgentStatusInfo>>(() => {
     return new Map(team.assistants.map((a) => [a.slot_id, { slot_id: a.slot_id, status: a.status }]));
@@ -70,8 +79,15 @@ export function useTeamSession(team: TTeam, warmupPhase?: TeamWarmupPhase) {
       for (const conversationId of assistantConversationIdsKey.split('|')) {
         void Promise.resolve(revalidateAcpConfigOptions(conversationId)).catch(() => {});
       }
+      void reconcileTeamRuntimes(ipcBridge, team.id, {
+        attachDormant: true,
+        onReconciled: (conversationId) => {
+          void mutateTeam();
+          void Promise.resolve(revalidateAcpConfigOptions(conversationId)).catch(() => {});
+        },
+      }).catch(() => {});
     }
-  }, [team.id, assistantConversationIdsKey, warmupPhase]);
+  }, [team.id, assistantConversationIdsKey, warmupPhase, mutateTeam]);
 
   useEffect(() => {
     const unsubStatus = ipcBridge.team.agentStatusChanged.on((event: ITeamAgentStatusEvent) => {

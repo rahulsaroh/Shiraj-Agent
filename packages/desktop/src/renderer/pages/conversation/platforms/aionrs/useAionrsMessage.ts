@@ -7,7 +7,7 @@
 import { ipcBridge } from '@/common';
 import { isErrorTipMessage, transformMessage } from '@/common/chat/chatLib';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
-import { estimateTurnTokenUsage, isContextOnlyUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
+import { isContextOnlyUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
 import { recordTokenUsageTurn } from '@/common/costs';
 import type { TChatConversation, TokenUsageBreakdown, TokenUsageData } from '@/common/config/storage';
 import { uuid } from '@/common/utils';
@@ -493,10 +493,6 @@ export const useAionrsMessage = (
             const rawData = message.data as ({ usage?: TokenUsage } & TokenUsage) | undefined;
             const usageData: TokenUsage | undefined =
               rawData?.usage && typeof rawData.usage === 'object' ? rawData.usage : rawData;
-            const completedText =
-              (message.msg_id ? messageBufferRef.current.get(message.msg_id) : undefined) ||
-              turnTextBufferRef.current ||
-              '';
             const rawInputTokens =
               typeof usageData?.input_tokens === 'number'
                 ? usageData.input_tokens
@@ -621,31 +617,27 @@ export const useAionrsMessage = (
               });
             } else {
               // aioncore often sends finish without usage counters; read exact provider usage
-              // from aionrs's session state.json before falling back to text estimation.
+              // from aionrs's session state.json. When unavailable, leave turn usage unset
+              // instead of persisting estimated numbers.
               const finishMsgId = message.msg_id;
-              const fallbackPrompt = lastPromptRef.current;
               void syncAionrsSessionUsage({
                 persist: true,
                 advanceBaseline: true,
                 turnId: finishMsgId || undefined,
               }).then((exactTurnDelta) => {
-                if (exactTurnDelta && exactTurnDelta.total_tokens > 0) {
-                  if (finishMsgId) {
-                    mergeLiveMessage({
-                      id: finishMsgId,
-                      msg_id: finishMsgId,
-                      type: 'text',
-                      position: 'left',
-                      conversation_id,
-                      content: {
-                        content: '',
-                        token_usage: exactTurnDelta,
-                      },
-                    });
-                  }
-                  return;
+                if (exactTurnDelta && exactTurnDelta.total_tokens > 0 && finishMsgId) {
+                  mergeLiveMessage({
+                    id: finishMsgId,
+                    msg_id: finishMsgId,
+                    type: 'text',
+                    position: 'left',
+                    conversation_id,
+                    content: {
+                      content: '',
+                      token_usage: exactTurnDelta,
+                    },
+                  });
                 }
-                applyFinishTokenUsage(estimateTurnTokenUsage(completedText, fallbackPrompt));
               });
             }
 
@@ -881,54 +873,6 @@ export const useAionrsMessage = (
                 usage: fallbackUsage,
               });
             }
-          } else {
-            // If no token usage was recorded yet, estimate from existing assistant messages
-            void ipcBridge.database.getConversationMessages
-              .invoke({ conversation_id, limit: 100 })
-              .then(
-                (page: {
-                  items?: Array<{ position?: string; type?: string; content?: unknown; msg_id?: string; id?: string }>;
-                }) => {
-                  if (cancelled || !page?.items || page.items.length === 0) return;
-                  const estimatedTurns: Record<string, TokenUsageData> = {};
-                  for (const item of page.items) {
-                    if (item.position === 'left' && item.type === 'text') {
-                      const content =
-                        typeof item.content === 'object' && item.content !== null
-                          ? (item.content as { content?: string; token_usage?: TokenUsageData }).content
-                          : String(item.content || '');
-                      const existingUsage =
-                        typeof item.content === 'object' && item.content !== null
-                          ? (item.content as { token_usage?: TokenUsageData }).token_usage
-                          : undefined;
-                      const id = item.msg_id || item.id;
-                      if (id) {
-                        if (existingUsage && existingUsage.total_tokens > 0) {
-                          estimatedTurns[id] = existingUsage;
-                        } else if (content && typeof content === 'string' && content.trim()) {
-                          estimatedTurns[id] = estimateTurnTokenUsage(content);
-                        }
-                      }
-                    }
-                  }
-                  if (Object.keys(estimatedTurns).length > 0) {
-                    setTurnsTokenUsage(estimatedTurns);
-                    const nextCumulative = sumTokenUsages(estimatedTurns);
-                    setCumulativeTokenUsage(nextCumulative);
-                    void ipcBridge.conversation.update.invoke({
-                      id: conversation_id,
-                      updates: {
-                        extra: {
-                          turns_token_usage: estimatedTurns,
-                          cumulative_token_usage: nextCumulative,
-                        } as TChatConversation['extra'],
-                      },
-                      merge_extra: true,
-                    });
-                  }
-                }
-              )
-              .catch(() => {});
           }
         }
       }

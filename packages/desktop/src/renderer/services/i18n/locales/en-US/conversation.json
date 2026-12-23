@@ -563,7 +563,12 @@
       "liveReadout": "LIVE OUTPUT FEED",
       "transcriptLog": "LOG",
       "transcriptTitle": "J.A.R.V.I.S. Transcript Log",
-      "ttsEngineLabel": "Voice Engine"
+      "ttsEngineLabel": "Voice Engine",
+      "sendingIn": "Sending in {{seconds}}s",
+      "cancelAutoSend": "Cancel",
+      "cancelAutoSendTooltip": "Cancel auto-send and keep draft in input",
+      "segmentBuffered": "Added to draft — keep speaking",
+      "autoSendCancelled": "Auto-send cancelled"
     },
     "handy": {
       "title": "Handy Dictate Anywhere",
@@ -925,6 +930,7 @@
     "disableFeature": "Turn off cross-conversation messages"
   },
   "planBar": {
+    "incompleteTurn": "Turn ended with unfinished tasks",
     "title": "Plan",
     "progress": "{{completed}}/{{total}}",
     "expand": "Expand plan",

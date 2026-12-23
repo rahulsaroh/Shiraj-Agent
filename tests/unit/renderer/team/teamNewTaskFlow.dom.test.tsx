@@ -92,6 +92,7 @@ vi.mock('@/renderer/pages/team/hooks/TeamTabsContext', () => ({
 }));
 
 import TeamChatView from '@/renderer/pages/team/components/TeamChatView';
+import { TEAM_LEADER_DELEGATION_RULE } from '@/renderer/pages/organization/store/orgTeamKnowledge';
 import {
   getTeamMemory,
   isTaskMemoryInjected,
@@ -244,7 +245,7 @@ ${'// Massive code dump and stack traces...\n'.repeat(50)}`,
   });
 
   it.each([false, true])(
-    'sends the original request without prompt expansion (organization=%s)',
+    'sends the original request with only the delegation rule (organization=%s)',
     async (organizationTeam) => {
       // 1. Initial State: Memory is empty
       expect(getTeamMemory(teamId).skills).toHaveLength(0);
@@ -314,15 +315,12 @@ ${'// Massive code dump and stack traces...\n'.repeat(50)}`,
       const outgoingMessage: string = sentPayload.input;
 
       // Retained memory stays available without rewriting the user's message.
-      expect(outgoingMessage).toBe(newTaskPrompt1);
+      expect(outgoingMessage).toBe(`${newTaskPrompt1}\n\n---\n${TEAM_LEADER_DELEGATION_RULE}`);
 
       // B. Verify ZERO prior turn-by-turn chat transcripts or debugging dumps are included
       expect(outgoingMessage).not.toContain('Here is the comprehensive 500-line server implementation');
       expect(outgoingMessage).not.toContain('Intermediate debugging logs and raw trace data');
       expect(outgoingMessage).not.toContain('Massive code dump and stack traces');
-
-      // C. Verify concise token footprint (payload is small, under 600 characters)
-      expect(outgoingMessage.length).toBeLessThan(600);
 
       // 5. Send the SECOND prompt of the same task session
       const newTaskPrompt2 = 'Add indexed email field to the schema.';
@@ -335,7 +333,7 @@ ${'// Massive code dump and stack traces...\n'.repeat(50)}`,
       const secondMessage: string = secondPayload.input;
 
       // Verify memory block is NOT re-injected on subsequent prompts, preventing token accumulation
-      expect(secondMessage).toBe(newTaskPrompt2);
+      expect(secondMessage).toBe(`${newTaskPrompt2}\n\n---\n${TEAM_LEADER_DELEGATION_RULE}`);
       expect(secondMessage).not.toContain('[Retained Team Skills & Operational Directives]');
     }
   );

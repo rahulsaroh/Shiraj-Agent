@@ -139,14 +139,14 @@ describe('DefaultsSection dropdown search', () => {
     expect(screen.getByTestId('select-assistant-default-mcp')).toHaveAttribute('data-show-search', 'true');
   });
 
-  it('keeps search disabled when option counts stay at or below the threshold', () => {
+  it('keeps model search available and disables skill and MCP search below the threshold', () => {
     renderDefaultsSection({
       modelOptions: makeModelOptions(5),
       editableSkillOptions: makeSkillOptions(5),
       enabledMcpServers: makeMcpServers(5),
     });
 
-    expect(screen.getByTestId('select-assistant-default-model')).toHaveAttribute('data-show-search', 'false');
+    expect(screen.getByTestId('select-assistant-default-model')).toHaveAttribute('data-show-search', 'true');
     expect(screen.getByTestId('select-assistant-default-skills')).toHaveAttribute('data-show-search', 'false');
     expect(screen.getByTestId('select-assistant-default-mcp')).toHaveAttribute('data-show-search', 'false');
   });

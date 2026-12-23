@@ -201,6 +201,7 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
       React.createElement(OrgEntityEditModal, { visible: true, entity: 'project', data: project, onClose: vi.fn() })
     );
     fireEvent.click(await screen.findByText('Custom Model: custom-llama-3'));
+    fireEvent.mouseEnter(await screen.findByRole('button', { name: 'team.organization.switchCli' }));
     const codex = await screen.findByText('codex (codex)');
     expect(screen.getByText('claude (claude)')).toBeTruthy();
     expect(screen.getByText('gemini (gemini)')).toBeTruthy();

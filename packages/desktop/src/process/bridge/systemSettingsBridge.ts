@@ -19,7 +19,7 @@ import { electronPowerSaveBlocker } from '@/common/electronSafe';
 import type { PetSize } from '@process/pet/petTypes';
 import { createOrUpdateTray, destroyTray, setCloseToTrayEnabled } from '@process/utils/tray';
 import { readCloseToTraySetting, writeCloseToTraySetting } from '@process/utils/closeToTraySetting';
-import { detectRtkStatus, mainTokenOptimizer } from '@process/backend/tokenOptimization';
+import { detectRtkStatus, fetchRtkGainSnapshot, mainTokenOptimizer } from '@process/backend/tokenOptimization';
 
 type LanguageChangeListener = () => void;
 let _languageChangeListener: LanguageChangeListener | null = null;
@@ -137,8 +137,31 @@ export function initSystemSettingsBridge(): void {
   if (storedTokenOpt) {
     mainTokenOptimizer.setSettings(storedTokenOpt);
   }
-  // Probe RTK availability in the background so first shell call doesn't block
-  void detectRtkStatus().catch(() => {});
+  const storedWatermark = ProcessConfig.getSync('tokenOptimization.rtkWatermark');
+  if (storedWatermark) {
+    mainTokenOptimizer.setRtkWatermark(storedWatermark);
+  }
+
+  const syncRtkSavings = async (scope: 'workplace' | 'organization' = 'workplace'): Promise<void> => {
+    const snapshot = await fetchRtkGainSnapshot().catch((): null => null);
+    if (!snapshot) return;
+    const hadWatermark = Boolean(mainTokenOptimizer.getRtkWatermark());
+    const event = mainTokenOptimizer.syncRtkGain(snapshot, { scope });
+    if (!hadWatermark || event) {
+      const nextWatermark = mainTokenOptimizer.getRtkWatermark();
+      if (nextWatermark) {
+        await ProcessConfig.set('tokenOptimization.rtkWatermark', nextWatermark).catch(() => {});
+      }
+    }
+  };
+
+  // Probe RTK availability and baseline/sync gain in the background so startup never blocks
+  void detectRtkStatus()
+    .then((status) => {
+      if (status.available) return syncRtkSavings('workplace');
+      return undefined;
+    })
+    .catch(() => {});
 
   mainTokenOptimizer.subscribeEvents((event) => {
     ipcBridge.tokenOptimization.eventRecorded.emit(event);
@@ -159,10 +182,15 @@ export function initSystemSettingsBridge(): void {
   });
 
   ipcBridge.tokenOptimization.getRtkStatus.provider(async (params) => {
-    return detectRtkStatus({ forceRefresh: Boolean(params && params.forceRefresh) });
+    const status = await detectRtkStatus({ forceRefresh: Boolean(params && params.forceRefresh) });
+    if (status.available) {
+      void syncRtkSavings('workplace');
+    }
+    return status;
   });
 
   ipcBridge.tokenOptimization.getRecentEvents.provider(async () => {
+    await syncRtkSavings('workplace');
     return mainTokenOptimizer.getRecentEvents();
   });
 

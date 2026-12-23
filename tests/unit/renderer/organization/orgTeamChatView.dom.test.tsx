@@ -6,7 +6,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { within, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { OrgTeamChatHeader } from '@/renderer/pages/organization/components/teamChat/OrgTeamChatHeader';
 import { OrgTeamChatSlot } from '@/renderer/pages/organization/components/teamChat/OrgTeamChatSlot';
@@ -211,11 +211,12 @@ describe('OrgTeamChatHeader', () => {
       />
     );
 
+    expect(screen.getByTestId('unified-team-header')).toBeInTheDocument();
     expect(screen.getByText('Core Engineering')).toBeInTheDocument();
-    expect(screen.getByText('Engineering')).toBeInTheDocument();
+    expect(screen.queryByText('Engineering')).not.toBeInTheDocument();
 
-    // Verify all member tabs are rendered
-    expect(screen.getByText('Alice Lead')).toBeInTheDocument();
+    // The selected member appears only once in the header.
+    expect(within(screen.getByTestId('unified-team-header')).getAllByText('Alice Lead')).toHaveLength(1);
     expect(screen.getByText('Bob HR')).toBeInTheDocument();
     expect(screen.getByText('Charlie Dev')).toBeInTheDocument();
 
@@ -248,6 +249,8 @@ describe('OrgTeamChatHeader', () => {
     const parallelButton = screen.getByText('Parallel');
     fireEvent.click(parallelButton);
     expect(onChangeViewMode).toHaveBeenCalledWith('parallel');
+    fireEvent.click(screen.getByText('Board'));
+    expect(onChangeViewMode).toHaveBeenCalledWith('board');
   });
 
   it('renders all teammates trigger, hides duplicate role labels, and supports editing', () => {
@@ -588,7 +591,8 @@ describe('OrgChatView with Team Chat Mode', () => {
       </MemoryRouter>
     );
 
-    // Header rendered with Team name
+    // The header shows the team title without a folder path.
+    expect(screen.getByTestId('unified-team-header')).toBeInTheDocument();
     expect(screen.getByText('Core Engineering')).toBeInTheDocument();
 
     // All 3 team members are present in the side-by-side view
@@ -599,6 +603,10 @@ describe('OrgChatView with Team Chat Mode', () => {
     // View toggle is present with Parallel and Single
     expect(screen.getByText('Parallel')).toBeInTheDocument();
     expect(screen.getByText('Single')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Board'));
+    expect(screen.getByTestId('org-member-board')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Message Bob HR...')).toBeNull();
 
     // Toggle to Single mode
     fireEvent.click(screen.getByText('Single'));

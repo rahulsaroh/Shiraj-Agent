@@ -16,6 +16,8 @@ export type KnowledgeChipProps = {
   onClick?: () => void;
   className?: string;
   showWhenEmpty?: boolean;
+  /** Icon-only badge mode for narrow containers like TeamTabs so teammate names are never truncated. */
+  compact?: boolean;
 };
 
 export const KnowledgeChip: React.FC<KnowledgeChipProps> = ({
@@ -24,6 +26,7 @@ export const KnowledgeChip: React.FC<KnowledgeChipProps> = ({
   onClick,
   className = '',
   showWhenEmpty = false,
+  compact = false,
 }) => {
   const { t } = useTranslation();
   const { assignedRepos, status, loading } = useMemberKnowledge(memberKey);
@@ -78,12 +81,32 @@ export const KnowledgeChip: React.FC<KnowledgeChipProps> = ({
 
   const tooltipText = `${memberName || memberKey} — Knowledge: ${repoNames} (${statusLabel})`;
 
+  if (compact) {
+    return (
+      <Tooltip content={tooltipText} position='top'>
+        <Tag
+          color={statusColor}
+          size='small'
+          className={`shrink-0 cursor-pointer select-none text-10px !px-4px !h-18px !leading-18px flex items-center gap-2px hover:opacity-85 transition-opacity ${className}`}
+          icon={statusIcon}
+          aria-label={tooltipText}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClick?.();
+          }}
+        >
+          {assignedRepos.length > 1 ? assignedRepos.length : null}
+        </Tag>
+      </Tooltip>
+    );
+  }
+
   return (
     <Tooltip content={tooltipText} position='top'>
       <Tag
         color={statusColor}
         size='small'
-        className={`cursor-pointer select-none text-11px flex items-center gap-4px hover:opacity-85 transition-opacity ${className}`}
+        className={`shrink-0 cursor-pointer select-none text-11px flex items-center gap-4px hover:opacity-85 transition-opacity ${className}`}
         icon={statusIcon}
         onClick={(e) => {
           e.stopPropagation();

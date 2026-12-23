@@ -61,7 +61,16 @@ interface MessageIndex {
   terminal_idIndex: Map<string, number>; // acp_terminal_output.content.terminal_id -> index
 }
 
+/** Key every permission by the actual request ID, even when frames share a turn message ID. */
+export function getPermissionCallId(message: TMessage): string | undefined {
+  if (message.type === 'permission') return message.content?.call_id;
+  if (message.type === 'acp_permission') return message.content?.tool_call?.tool_call_id;
+  return undefined;
+}
+
 function getMessageIndexKey(message: TMessage): string | undefined {
+  const permissionId = getPermissionCallId(message);
+  if (permissionId) return `permission:${permissionId}`;
   if (!message.msg_id) return undefined;
   // Every frame of a turn shares one msg_id, so any type that needs its own
   // slot in the shared msgIdIndex must namespace its key. Without this, a plan
@@ -109,9 +118,8 @@ export function buildMessageIndex(list: TMessage[]): MessageIndex {
     if (msg.type === 'acp_tool_call' && msg.content?.update?.tool_call_id) {
       tool_call_idIndex.set(msg.content.update.tool_call_id, i);
     }
-    if (msg.type === 'permission' && msg.content?.call_id) {
-      permission_call_idIndex.set(msg.content.call_id, i);
-    }
+    const permissionId = getPermissionCallId(msg);
+    if (permissionId) permission_call_idIndex.set(permissionId, i);
     if (msg.type === 'acp_terminal_output' && msg.content?.terminal_id) {
       terminal_idIndex.set(msg.content.terminal_id, i);
     }
@@ -156,6 +164,8 @@ export function composeMessageWithIndex(
     if (msgIndexKey) {
       index.msgIdIndex.set(msgIndexKey, 0);
     }
+    const permissionId = getPermissionCallId(firstMessage);
+    if (permissionId) index.permission_call_idIndex.set(permissionId, 0);
     return [firstMessage];
   }
 
@@ -273,19 +283,22 @@ export function composeMessageWithIndex(
     return list.concat(sanitizeMessageForList(message));
   }
 
-  // permission: use call_id for recovery/live stream dedupe.
-  if (message.type === 'permission' && message.content?.call_id) {
-    const existingIdx = index.permission_call_idIndex.get(message.content.call_id);
+  // A turn may raise several ACP permission requests at once. Recover and merge
+  // each request independently, preferring the richer live ACP card.
+  const permissionId = getPermissionCallId(message);
+  if (permissionId) {
+    const existingIdx = index.permission_call_idIndex.get(permissionId);
     if (existingIdx !== undefined && existingIdx < list.length) {
       const existingMsg = list[existingIdx];
-      if (existingMsg.type === 'permission') {
+      if (getPermissionCallId(existingMsg) === permissionId) {
+        if (existingMsg.type === 'acp_permission' && message.type === 'permission') return list;
         const newList = list.slice();
-        newList[existingIdx] = { ...existingMsg, ...message, content: message.content };
+        newList[existingIdx] = message;
         return newList;
       }
     }
     const newIdx = list.length;
-    index.permission_call_idIndex.set(message.content.call_id, newIdx);
+    index.permission_call_idIndex.set(permissionId, newIdx);
     const msgIndexKey = getMessageIndexKey(message);
     if (msgIndexKey) index.msgIdIndex.set(msgIndexKey, newIdx);
     return list.concat(message);
@@ -457,9 +470,8 @@ export const useMergeLiveMessage = () => {
           if (msg.type === 'acp_tool_call' && msg.content?.update?.tool_call_id) {
             index.tool_call_idIndex.set(msg.content.update.tool_call_id, newIdx);
           }
-          if (msg.type === 'permission' && msg.content?.call_id) {
-            index.permission_call_idIndex.set(msg.content.call_id, newIdx);
-          }
+          const permissionId = getPermissionCallId(msg);
+          if (permissionId) index.permission_call_idIndex.set(permissionId, newIdx);
           if (msg.type === 'acp_terminal_output' && msg.content?.terminal_id) {
             index.terminal_idIndex.set(msg.content.terminal_id, newIdx);
           }

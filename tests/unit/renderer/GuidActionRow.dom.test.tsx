@@ -59,7 +59,7 @@ vi.mock('@/renderer/utils/platform', () => ({
 vi.mock('@icon-park/react', () => {
   const Icon = () => <span aria-hidden='true' />;
   return {
-    ArrowUp: Icon,
+    Send: Icon,
     Brain: Icon,
     FolderOpen: Icon,
     FolderUpload: Icon,

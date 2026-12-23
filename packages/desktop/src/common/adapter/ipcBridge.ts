@@ -2501,13 +2501,20 @@ export const team = {
       if (members.length) {
         const providers = await httpRequest<IProvider[]>('GET', '/api/providers');
         for (const member of members) {
-          const memberConversation = await httpRequest<{ model?: ApiProviderWithModel }>(
-            'GET',
-            `/api/conversations/${member.conversation_id}`
-          );
-          const model = resolveTeamProviderModel(memberConversation.model, providers);
-          if (model) {
-            await httpRequest('PATCH', `/api/conversations/${member.conversation_id}`, { model });
+          try {
+            const memberConversation = await httpRequest<{ model?: ApiProviderWithModel }>(
+              'GET',
+              `/api/conversations/${member.conversation_id}`
+            );
+            const model = resolveTeamProviderModel(memberConversation.model, providers);
+            if (model) {
+              await httpRequest('PATCH', `/api/conversations/${member.conversation_id}`, { model });
+            }
+          } catch (error) {
+            // Roster edits can delete a conversation between the snapshot and either request.
+            if (!error || typeof error !== 'object' || !('status' in error) || error.status !== 404) throw error;
+            const current = await httpRequest<TTeam>('GET', `/api/teams/${team_id}`);
+            if (current.assistants.some((slot) => slot.conversation_id === member.conversation_id)) throw error;
           }
         }
       }

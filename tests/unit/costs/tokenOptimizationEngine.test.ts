@@ -20,6 +20,7 @@ import {
   recordOptimizationEvent,
   setTokenOptimizationSettings,
 } from '@/common/costs/optimization';
+import { mainTokenOptimizer, parseRtkGainOutput } from '@process/backend/tokenOptimization';
 
 describe('Token optimization settings normalization', () => {
   it('returns documented defaults when persisted settings are missing', () => {
@@ -318,5 +319,122 @@ describe('Token savings store', () => {
     const next = setTokenOptimizationSettings({ keepRecentToolResults: 8, autoCompactThreshold: 80 });
     expect(next.keepRecentToolResults).toBe(8);
     expect(next.autoCompactThreshold).toBe(80);
+  });
+
+  it('ignores legacy inflated char totals for auto_compact in summary', () => {
+    recordOptimizationEvent({
+      scope: 'workplace',
+      strategy: 'auto_compact',
+      conversationId: 'conv-compact',
+      originalChars: 6_200_000,
+      optimizedChars: 0,
+      estimatedTokensSaved: 0,
+      detail: '82.0% context (native /compact)',
+    });
+    const summary = getTokenSavingsSummary();
+    expect(summary.byStrategy.auto_compact.events).toBe(1);
+    expect(summary.byStrategy.auto_compact.originalChars).toBe(0);
+    expect(summary.byStrategy.auto_compact.optimizedChars).toBe(0);
+    expect(summary.byStrategy.auto_compact.estimatedTokensSaved).toBe(0);
+  });
+});
+
+describe('RTK gain parsing and delta syncing', () => {
+  beforeEach(() => {
+    mainTokenOptimizer.resetForTests();
+  });
+
+  it('parses rtk gain --format json output accurately', () => {
+    const parsed = parseRtkGainOutput(
+      JSON.stringify({
+        summary: {
+          total_commands: 14195,
+          total_input: 19672053,
+          total_output: 18859619,
+          total_saved: 813272,
+        },
+      })
+    );
+    expect(parsed).toEqual({
+      totalCommands: 14195,
+      totalInputTokens: 19672053,
+      totalOutputTokens: 18859619,
+      totalSavedTokens: 813272,
+    });
+  });
+
+  it('falls back to plain-text rtk gain parsing and returns null for invalid output', () => {
+    const parsed = parseRtkGainOutput(
+      'Total commands: 120\nInput tokens: 2.5M\nOutput tokens: 2.0M\nTokens saved: 500.0K (20.0%)'
+    );
+    expect(parsed).toEqual({
+      totalCommands: 120,
+      totalInputTokens: 2_500_000,
+      totalOutputTokens: 2_000_000,
+      totalSavedTokens: 500_000,
+    });
+    expect(parseRtkGainOutput('not valid rtk output')).toBeNull();
+  });
+
+  it('baselines first snapshot, emits exact deltas without double-counting, and resets on counter drop', () => {
+    const first = mainTokenOptimizer.syncRtkGain({
+      totalCommands: 100,
+      totalInputTokens: 10_000,
+      totalOutputTokens: 8_000,
+      totalSavedTokens: 2_000,
+    });
+    expect(first).toBeNull();
+
+    const second = mainTokenOptimizer.syncRtkGain({
+      totalCommands: 105,
+      totalInputTokens: 12_000,
+      totalOutputTokens: 9_500,
+      totalSavedTokens: 2_500,
+    });
+    expect(second).not.toBeNull();
+    expect(second?.strategy).toBe('rtk_filter');
+    expect(second?.estimatedTokensSaved).toBe(500);
+    expect(second?.originalChars).toBe(8_000);
+    expect(second?.optimizedChars).toBe(6_000);
+
+    // Identical replay should not double-count
+    const replay = mainTokenOptimizer.syncRtkGain({
+      totalCommands: 105,
+      totalInputTokens: 12_000,
+      totalOutputTokens: 9_500,
+      totalSavedTokens: 2_500,
+    });
+    expect(replay).toBeNull();
+
+    // Reset/drop re-baselines silently
+    const reset = mainTokenOptimizer.syncRtkGain({
+      totalCommands: 2,
+      totalInputTokens: 500,
+      totalOutputTokens: 300,
+      totalSavedTokens: 200,
+    });
+    expect(reset).toBeNull();
+  });
+
+  it('deduplicates repeated tool payloads across mainTokenOptimizer.optimizeToolPayload', () => {
+    const payload = 'duplicate-entry-'.repeat(80);
+    const first = mainTokenOptimizer.optimizeToolPayload({
+      toolName: 'read_file',
+      args: { path: '/src/index.ts' },
+      result: payload,
+      scope: 'workplace',
+      sessionKey: 'wp-session-1',
+    });
+    const second = mainTokenOptimizer.optimizeToolPayload({
+      toolName: 'read_file',
+      args: { path: '/src/index.ts' },
+      result: payload,
+      scope: 'workplace',
+      sessionKey: 'wp-session-1',
+    });
+    expect(first.optimized).toBe(false);
+    expect(second.optimized).toBe(true);
+    expect(second.estimatedTokensSaved).toBeGreaterThan(50);
+    expect(String(second.result)).toContain('Identical read_file result already in context');
   });
 });

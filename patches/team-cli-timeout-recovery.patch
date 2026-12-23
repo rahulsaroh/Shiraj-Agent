@@ -1,0 +1,277 @@
+diff --git a/crates/aionui-app/src/commands/cmd_team.rs b/crates/aionui-app/src/commands/cmd_team.rs
+index 90f3c1bc..8bd79121 100644
+--- a/crates/aionui-app/src/commands/cmd_team.rs
++++ b/crates/aionui-app/src/commands/cmd_team.rs
+@@ -1,6 +1,12 @@
+ use std::ffi::OsString;
+ use std::io::{self, Read, Write};
+ use std::process::ExitCode;
++use std::sync::{
++    Arc,
++    atomic::{AtomicBool, Ordering},
++    mpsc,
++};
++use std::time::Duration;
+ 
+ use aionui_api_types::{
+     TeamToolCliEnvelope, TeamToolErrorCode, TeamToolErrorPayload, TeamToolName, TeamToolRuntimeCallRequest,
+@@ -11,6 +17,9 @@ use serde_json::{Value, json};
+ use crate::cli::{TeamArgs, TeamCommand, TeamTaskCommand};
+ use crate::commands::team_capabilities;
+ 
++const STDIN_TIMEOUT: Duration = Duration::from_secs(3);
++const HTTP_TIMEOUT: Duration = Duration::from_secs(60);
++
+ const ENV_BASE_URL: &str = "AIONUI_BASE_URL";
+ const ENV_USER_ID: &str = "AIONUI_USER_ID";
+ const ENV_CONVERSATION_ID: &str = "AIONUI_CONVERSATION_ID";
+@@ -36,7 +45,7 @@ async fn run_team_inner(args: TeamArgs) -> Result<(), ExitCode> {
+         TeamCommand::Context => {
+             let env = runtime_env("team context")?;
+             let url = format!("{}/api/runtime/team-tools/context", env.base_url.trim_end_matches('/'));
+-            let response = reqwest::Client::new()
++            let response = http_client("team context")?
+                 .get(url)
+                 .headers(env.headers())
+                 .send()
+@@ -77,13 +86,29 @@ async fn call_tool(path: Vec<&'static str>) -> Result<(), ExitCode> {
+         })?;
+     let arguments = read_stdin_json_object(&command, tool)?;
+     let url = format!("{}/api/runtime/team-tools/call", env.base_url.trim_end_matches('/'));
+-    let response = reqwest::Client::new()
+-        .post(url)
+-        .headers(env.headers())
+-        .json(&TeamToolRuntimeCallRequest { tool, arguments })
+-        .send()
+-        .await
+-        .map_err(|error| runtime_error(&command, "TEAM_CLI_HTTP_BRIDGE_FAILED", error.to_string()))?;
++    let client = http_client(&command)?;
++    let request = TeamToolRuntimeCallRequest { tool, arguments };
++    let send = || client.post(&url).headers(env.headers()).json(&request).send();
++    let retryable = matches!(
++        tool,
++        TeamToolName::TeamMembers
++            | TeamToolName::TeamReadMessages
++            | TeamToolName::TeamTaskList
++            | TeamToolName::TeamListAssistants
++            | TeamToolName::TeamDescribeAssistant
++    );
++    let first = send().await;
++    // Only replay calls that inspect state. A timed-out mutation may have
++    // reached the backend, so report it and let the agent inspect current state.
++    let response = match first {
++        Err(error) if retryable && (error.is_connect() || error.is_timeout()) => {
++            eprintln!("TEAM_CLI_HTTP_RETRY command={command}: transient connection failure");
++            tokio::time::sleep(Duration::from_millis(250)).await;
++            send().await
++        }
++        result => result,
++    }
++    .map_err(|error| runtime_error(&command, "TEAM_CLI_HTTP_BRIDGE_FAILED", error.to_string()))?;
+     print_response(response).await
+ }
+ 
+@@ -130,25 +155,72 @@ fn required_env(command: &str, name: &'static str) -> Result<String, ExitCode> {
+     })
+ }
+ 
++fn http_client(command: &str) -> Result<reqwest::Client, ExitCode> {
++    reqwest::Client::builder()
++        .connect_timeout(Duration::from_secs(5))
++        .timeout(HTTP_TIMEOUT)
++        .build()
++        .map_err(|error| runtime_error(command, "TEAM_CLI_HTTP_CLIENT_FAILED", error.to_string()))
++}
++
++// Agent shells can leave stdin open even when they pass no arguments. Read
++// one JSON value without waiting for EOF, and bound the wait on a detached
++// thread. The short-lived helper exits even if the pipe remains open.
+ fn read_stdin_json_object(command: &str, tool: TeamToolName) -> Result<Value, ExitCode> {
+-    let mut input = String::new();
+-    io::stdin().read_to_string(&mut input).map_err(|error| {
+-        print_failure(
+-            command,
+-            "TEAM_CLI_STDIN_READ_FAILED",
+-            TeamToolErrorPayload::new(TeamToolErrorCode::SchemaValidationFailed, error.to_string()),
+-        )
+-    })?;
+-    let value = if input.trim().is_empty() {
+-        json!({})
+-    } else {
+-        serde_json::from_str(&input).map_err(|error| {
+-            print_failure(
++    let descriptor = aionui_api_types::team_tool_descriptor(tool.as_str()).expect("descriptor for canonical tool");
++    let permits_empty = descriptor.input_schema["required"].as_array().is_none_or(Vec::is_empty);
++    let received_input = Arc::new(AtomicBool::new(false));
++    let reader_input = Arc::clone(&received_input);
++    let (sender, receiver) = mpsc::sync_channel(1);
++    std::thread::spawn(move || {
++        struct TrackedReader<R> {
++            inner: R,
++            received_input: Arc<AtomicBool>,
++        }
++
++        impl<R: Read> Read for TrackedReader<R> {
++            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
++                let count = self.inner.read(buffer)?;
++                if buffer[..count].iter().any(|byte| !byte.is_ascii_whitespace()) {
++                    self.received_input.store(true, Ordering::SeqCst);
++                }
++                Ok(count)
++            }
++        }
++
++        let reader = TrackedReader {
++            inner: io::stdin().lock(),
++            received_input: reader_input,
++        };
++        let value = serde_json::Deserializer::from_reader(reader)
++            .into_iter::<Value>()
++            .next()
++            .transpose();
++        let _ = sender.send(value);
++    });
++
++    let value = match receiver.recv_timeout(STDIN_TIMEOUT) {
++        Ok(Ok(value)) => value.unwrap_or_else(|| json!({})),
++        Err(mpsc::RecvTimeoutError::Timeout) if permits_empty && !received_input.load(Ordering::SeqCst) => json!({}),
++        Ok(Err(error)) => {
++            return Err(print_failure(
+                 command,
+                 "TEAM_CLI_STDIN_JSON_INVALID",
+                 TeamToolErrorPayload::new(TeamToolErrorCode::SchemaValidationFailed, error.to_string()),
+-            )
+-        })?
++            ));
++        }
++        Err(error) => {
++            return Err(print_failure(
++                command,
++                "TEAM_CLI_STDIN_TIMEOUT",
++                TeamToolErrorPayload::new(
++                    TeamToolErrorCode::SchemaValidationFailed,
++                    format!(
++                        "stdin did not provide a complete JSON object: {error}. Pipe a JSON object into the command and retry."
++                    ),
++                ),
++            ));
++        }
+     };
+     validate_against_descriptor(command, tool, value)
+ }
+diff --git a/crates/aionui-app/tests/team_cli_e2e.rs b/crates/aionui-app/tests/team_cli_e2e.rs
+index 30103b16..cd238058 100644
+--- a/crates/aionui-app/tests/team_cli_e2e.rs
++++ b/crates/aionui-app/tests/team_cli_e2e.rs
+@@ -136,3 +136,97 @@ async fn unknown_team_command_returns_json_error_envelope() {
+     assert_eq!(stdout["error"]["code"], "unknown_tool");
+     assert_eq!(stdout["meta"]["command"], "team does-not-exist");
+ }
++
++#[tokio::test]
++async fn team_members_recovers_when_stdin_is_open_without_input() {
++    let server = wiremock::MockServer::start().await;
++    wiremock::Mock::given(wiremock::matchers::method("POST"))
++        .and(wiremock::matchers::path("/api/runtime/team-tools/call"))
++        .and(wiremock::matchers::body_json(
++            serde_json::json!({"tool": "team_members", "arguments": {}}),
++        ))
++        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({"success": true})))
++        .expect(1)
++        .mount(&server)
++        .await;
++    let mut child = team_command()
++        .arg("members")
++        .env("AIONUI_BASE_URL", server.uri())
++        .env("AIONUI_CONVERSATION_ID", "conv-1")
++        .env("AIONUI_USER_ID", "user-1")
++        .env("AIONUI_RUNTIME_TOKEN", "test-token")
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .stderr(Stdio::piped())
++        .kill_on_drop(true)
++        .spawn()
++        .unwrap();
++    let _open_stdin = child.stdin.take().unwrap();
++    let output = tokio::time::timeout(std::time::Duration::from_secs(15), child.wait_with_output())
++        .await
++        .expect("helper must exit even without EOF")
++        .unwrap();
++    let stderr = String::from_utf8_lossy(&output.stderr);
++    assert!(output.status.success(), "{stderr}");
++    assert!(String::from_utf8_lossy(&output.stdout).contains("\"success\":true"));
++}
++
++#[tokio::test]
++async fn team_read_messages_accepts_complete_json_without_eof() {
++    let server = wiremock::MockServer::start().await;
++    wiremock::Mock::given(wiremock::matchers::method("POST"))
++        .and(wiremock::matchers::path("/api/runtime/team-tools/call"))
++        .and(wiremock::matchers::body_json(
++            serde_json::json!({"tool": "team_read_messages", "arguments": {"since_message_id":"cursor"}}),
++        ))
++        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({"success": true})))
++        .expect(1)
++        .mount(&server)
++        .await;
++    let mut child = team_command()
++        .arg("read-messages")
++        .env("AIONUI_BASE_URL", server.uri())
++        .env("AIONUI_CONVERSATION_ID", "conv-1")
++        .env("AIONUI_USER_ID", "user-1")
++        .env("AIONUI_RUNTIME_TOKEN", "test-token")
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .stderr(Stdio::piped())
++        .kill_on_drop(true)
++        .spawn()
++        .unwrap();
++    let mut stdin = child.stdin.take().unwrap();
++    stdin.write_all(br#"{"since_message_id":"cursor"}"#).await.unwrap();
++    let output = tokio::time::timeout(std::time::Duration::from_secs(15), child.wait_with_output())
++        .await
++        .expect("complete JSON must not wait for EOF")
++        .unwrap();
++    let stderr = String::from_utf8_lossy(&output.stderr);
++    assert!(output.status.success(), "{stderr}");
++    assert!(String::from_utf8_lossy(&output.stdout).contains("\"success\":true"));
++}
++
++#[tokio::test]
++async fn team_mutation_with_incomplete_json_fails_without_dispatch() {
++    let mut child = team_command()
++        .arg("send-message")
++        .env("AIONUI_BASE_URL", "http://127.0.0.1:9")
++        .env("AIONUI_CONVERSATION_ID", "conv-1")
++        .env("AIONUI_USER_ID", "user-1")
++        .env("AIONUI_RUNTIME_TOKEN", "test-token")
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .stderr(Stdio::piped())
++        .kill_on_drop(true)
++        .spawn()
++        .unwrap();
++    let mut stdin = child.stdin.take().unwrap();
++    stdin.write_all(br#"{"to":"slot""#).await.unwrap();
++    let output = tokio::time::timeout(std::time::Duration::from_secs(12), child.wait_with_output())
++        .await
++        .expect("incomplete JSON must not hang")
++        .unwrap();
++    let stderr = String::from_utf8_lossy(&output.stderr);
++    assert!(stderr.contains("TEAM_CLI_STDIN_TIMEOUT"), "{stderr}");
++    assert!(!stderr.contains("TEAM_CLI_HTTP"), "{stderr}");
++}
+diff --git a/crates/aionui-team-prompts/src/team_tool_usage.rs b/crates/aionui-team-prompts/src/team_tool_usage.rs
+index 85e5ce24..23325183 100644
+--- a/crates/aionui-team-prompts/src/team_tool_usage.rs
++++ b/crates/aionui-team-prompts/src/team_tool_usage.rs
+@@ -49,6 +49,9 @@ Run \"$AIONUI_HELPER_BIN\" team capabilities when you need command names,\n\
+ stdin JSON schema, required fields, enum values, permissions, examples,\n\
+ or error meanings.\n\n\
+ Run \"$AIONUI_HELPER_BIN\" team help when you need a short readable guide.\n\n\
++Always pipe a JSON object into tool commands, including '{}' when there are no arguments.\n\
++If a tool times out reading input, retry it once with explicit JSON. If a request times out after dispatch,\n\
++check the current state before retrying any mutation, to avoid duplicate work.\n\
+ Do not guess team_id, slot_id, role, permissions, or internal tokens.\n\
+ Do not claim you used MCP tools in CLI transport.\n\
+ Use slot_id values from this prompt, team context, or team members results\n\

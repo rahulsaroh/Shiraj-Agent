@@ -98,11 +98,12 @@ const AcpChat: React.FC<{
     >
       <ConversationArtifactProvider conversation_id={conversation_id}>
         <div className={`${CHAT_SURFACE_CONTAINER_CLASS} flex-1 flex flex-col px-20px min-h-0`}>
+          {teamRuntime && <ConversationPlanBar conversation_id={conversation_id} position='top' />}
           <FlexFullContainer>
             <MessageList className='flex-1' emptySlot={emptySlot} />
           </FlexFullContainer>
           <AcpE2EStreamInjector conversationId={conversation_id} />
-          <ConversationPlanBar conversation_id={conversation_id} />
+          {!teamRuntime && <ConversationPlanBar conversation_id={conversation_id} />}
           {!hideSendBox && (
             <AcpSendBox
               conversation_id={conversation_id}

@@ -14,37 +14,14 @@ const getRuleBodyContainingSelector = (selector: string): string => {
 };
 
 describe('SendBox action button styles', () => {
-  it('keeps disabled send and draft buttons synchronized in dark mode', () => {
-    const sendBody = getRuleBodyContainingSelector(
-      "html[data-theme='dark'] body .sendbox-panel .send-button-custom--disabled.arco-btn:disabled"
+  it('uses the shared outlined send button and its disabled state', () => {
+    const baseCss = readFileSync(
+      resolve(__dirname, '../../../../packages/desktop/src/renderer/styles/themes/base.css'),
+      'utf8'
     );
-    const draftBody = getRuleBodyContainingSelector(
-      "html[data-theme='dark'] body .sendbox-panel .sendbox-draft-tool-action--disabled.arco-btn-secondary:disabled"
-    );
-
-    expect(sendBody).toContain('background-color: var(--bg-4)');
-    expect(sendBody).toContain('color: var(--text-disabled)');
-    expect(draftBody).toContain('background-color: var(--bg-4)');
-    expect(draftBody).toContain('color: var(--text-disabled)');
-  });
-
-  it('keeps active send and draft buttons synchronized', () => {
-    const sendBody = getRuleBodyContainingSelector('.send-button-custom--enabled.arco-btn');
-    const draftBody = getRuleBodyContainingSelector('.sendbox-draft-tool-action--enabled.arco-btn-secondary');
-
-    expect(sendBody).toContain('background-color: rgb(var(--primary-6))');
-    expect(sendBody).toContain('color: var(--text-white)');
-    expect(draftBody).toContain('background-color: rgb(var(--primary-6))');
-    expect(draftBody).toContain('color: var(--text-white)');
-  });
-
-  it('prevents the send button from drawing a square primary background', () => {
-    const layoutBody = getRuleBodyContainingSelector('.send-button-custom.arco-btn');
-
-    expect(layoutBody).toContain('border-radius: 50%');
-    expect(layoutBody).toContain('clip-path: circle(50% at 50% 50%)');
-    expect(tsx).toContain("type='text'");
-    expect(tsx).not.toContain('<ArrowUp');
+    expect(baseCss).toMatch(/\.chat-send-action\.arco-btn:disabled\s*\{[^}]*background: transparent/);
+    expect(baseCss).toMatch(/\.chat-send-action\.arco-btn\s*\{[^}]*border-radius: 10px/);
+    expect(tsx).toContain("className='chat-send-action'");
   });
 
   it('keeps toolbar tools, selectors, and actions visible in narrow chatboxes', () => {
@@ -66,57 +43,56 @@ describe('SendBox action button styles', () => {
     const rightToolsBody = getExactRuleBody('.sendbox-right-tools');
 
     expect(containerBody).toContain('container-type: inline-size');
-    expect(containerBody).toContain('border-top: 1px solid var(--chatbox-3d-divider)');
-    expect(toolbarBody).toContain('flex-wrap: wrap');
+    expect(containerBody).not.toContain('border-top:');
+    expect(toolbarBody).toContain('flex-wrap: nowrap');
     expect(toolsBody).toContain('flex-shrink: 0');
-    expect(rightToolsBody).toContain('flex-wrap: wrap');
-    expect(css).toContain('@container (max-width: 520px)');
+    expect(rightToolsBody).toContain('flex-wrap: nowrap');
+    expect(css).toContain("[data-chat-composer-layout='parallel']");
     expect(css).toContain('order: -1');
+    expect(css).toContain('grid-template-columns: minmax(0, 1fr) auto');
+    expect(css).toContain('grid-column: 1 / -1');
+    expect(css).toContain('.sendbox-model-control .sendbox-model-btn');
     expect(tsx).toContain('sendbox-toolbar-container');
     expect(tsx).toContain('sendbox-right-tools');
   });
 
-  it('applies 3D beveled outer shell, glowing recessed input well, and raised pills across chat surfaces', () => {
-    const themeCss = readFileSync(
-      resolve(__dirname, '../../../../packages/desktop/src/renderer/styles/themes/default-color-scheme.css'),
-      'utf8'
-    );
-    const teamChatCss = readFileSync(
-      resolve(
-        __dirname,
-        '../../../../packages/desktop/src/renderer/pages/organization/components/teamChat/TeamChat.module.css'
-      ),
-      'utf8'
-    );
-    const guidCss = readFileSync(
-      resolve(__dirname, '../../../../packages/desktop/src/renderer/pages/guid/index.module.css'),
-      'utf8'
-    );
-
-    expect(themeCss).toContain('--chatbox-3d-shell-bg:');
-    expect(themeCss).toContain('--chatbox-3d-well-shadow-focus:');
-    expect(themeCss).toContain('--chatbox-3d-cost-border:');
-
-    const panelBody = getRuleBodyContainingSelector('.sendbox-panel:not(.sendbox-panel--dragging)');
-    const wellBody = getRuleBodyContainingSelector('.sendbox-input-well');
-    const costPillBody = getRuleBodyContainingSelector('.sendbox-token-estimator-pill');
-    const modelPillBody = getRuleBodyContainingSelector('.sendbox-right-tools .sendbox-model-btn');
-
-    expect(panelBody).toContain('var(--chatbox-3d-shell-bg)');
-    expect(wellBody).toContain('var(--chatbox-3d-well-border)');
-    expect(costPillBody).toContain('var(--chatbox-3d-cost-border)');
-    expect(modelPillBody).toContain('var(--chatbox-3d-pill-bg)');
-    expect(tsx).toContain('sendbox-input-well');
-    expect(tsx).toContain('sendbox-stop-pill');
-
-    expect(teamChatCss).toContain('var(--chatbox-3d-shell-bg)');
-    expect(teamChatCss).toContain('.inputWell:focus-within');
-    expect(guidCss).toContain('.guidInputWell');
-    expect(guidCss).toContain('var(--chatbox-3d-well-border-focus)');
+  it('uses one glowing composer shell for every chat surface', () => {
+    const rendererPath = resolve(__dirname, '../../../../packages/desktop/src/renderer');
+    const baseCss = readFileSync(resolve(rendererPath, 'styles/themes/base.css'), 'utf8');
+    expect(baseCss).toMatch(/\.chat-composer-shell\s*\{[^}]*border: 2px solid var\(--chatbox-3d-well-border\)/);
+    expect(baseCss).toMatch(/\.chat-composer-shell:focus-within\s*\{[^}]*var\(--chatbox-3d-well-shadow-focus\)/);
+    for (const path of [
+      'components/chat/SendBox/index.tsx',
+      'pages/guid/components/GuidInputCard.tsx',
+      'pages/organization/components/OrgChatView.tsx',
+      'pages/organization/components/teamChat/OrgTeamChatSlot.tsx',
+    ]) {
+      expect(readFileSync(resolve(rendererPath, path), 'utf8')).toContain('chat-composer-shell');
+    }
   });
 
-  it('preserves drag-and-drop visual fallback by excluding dragging state from 3D shell override', () => {
-    expect(css).toContain('.sendbox-panel:not(.sendbox-panel--dragging)');
-    expect(tsx).toContain('sendbox-panel--dragging');
+  it('preserves drag-and-drop visual fallback', () => {
+    expect(tsx).toContain("isFileDragging ? 'b-dashed sendbox-panel--dragging' : 'chat-composer-shell'");
+  });
+
+  it('moves the textarea focus indicator to the composer shell without suppressing high contrast focus', () => {
+    const overrides = readFileSync(
+      resolve(__dirname, '../../../../packages/desktop/src/renderer/styles/arco-override.css'),
+      'utf8'
+    );
+    expect(overrides).toMatch(
+      /@media \(forced-colors: none\)\s*\{\s*\.chat-composer-shell textarea\.arco-textarea:focus-visible\s*\{\s*outline: none/
+    );
+    expect(overrides).toMatch(/:focus-visible\s*\{\s*outline: 2px solid var\(--primary\)/);
+    expect(overrides).toMatch(
+      /@media \(forced-colors: active\)[\s\S]*?:focus-visible\s*\{\s*outline: 2px solid Highlight/
+    );
+  });
+
+  it('retains the model and cost pill surfaces', () => {
+    expect(getRuleBodyContainingSelector('.sendbox-token-estimator-pill')).toContain('var(--chatbox-3d-cost-border)');
+    expect(getRuleBodyContainingSelector('.sendbox-right-tools .sendbox-model-btn')).toContain(
+      'var(--chatbox-3d-pill-bg)'
+    );
   });
 });

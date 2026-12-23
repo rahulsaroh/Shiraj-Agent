@@ -98,6 +98,11 @@ export function useHandyDictation() {
     setErrorMessage(null);
     setAudioLevel(0);
 
+    // Prewarm the local Whisper model while the user speaks to avoid cold-start lag after stop.
+    if (settingsRef.current.sttEngine === 'local' && window.electronAPI?.voiceWarmup) {
+      void window.electronAPI.voiceWarmup(settingsRef.current.whisperModel);
+    }
+
     try {
       const { ManualAudioRecorder: RecorderClass } = await import('@/renderer/services/voice/ManualAudioRecorder');
       const recorder = new RecorderClass({
@@ -131,7 +136,7 @@ export function useHandyDictation() {
     setDictateState('transcribing');
     try {
       const res = await window.electronAPI?.voiceTranscribe?.({
-        audio: Array.from(audio16k),
+        audio: audio16k,
         sampleRate: 16000,
         language: settingsRef.current.language,
       });

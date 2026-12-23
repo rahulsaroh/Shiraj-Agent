@@ -12,6 +12,7 @@ import {
   fingerprintArgs,
   normalizeTokenOptimizationSettings,
   type OptimizationScope,
+  type RtkGainSnapshot,
   type TokenOptimizationEvent,
   type TokenOptimizationSettings,
 } from '@/common/costs/optimization';
@@ -36,6 +37,7 @@ class MainTokenOptimizer {
   private duplicateDetector = new DuplicateResultDetector();
   private sinks = new Set<EventSink>();
   private recentEvents: TokenOptimizationEvent[] = [];
+  private rtkWatermark: RtkGainSnapshot | null = null;
 
   getSettings(): TokenOptimizationSettings {
     return { ...this.settings };
@@ -44,6 +46,60 @@ class MainTokenOptimizer {
   setSettings(patch: Partial<TokenOptimizationSettings>): TokenOptimizationSettings {
     this.settings = normalizeTokenOptimizationSettings({ ...this.settings, ...patch });
     return { ...this.settings };
+  }
+
+  getRtkWatermark(): RtkGainSnapshot | null {
+    return this.rtkWatermark ? { ...this.rtkWatermark } : null;
+  }
+
+  setRtkWatermark(snapshot: RtkGainSnapshot | null): void {
+    this.rtkWatermark = snapshot ? { ...snapshot } : null;
+  }
+
+  /**
+   * Sync cumulative savings reported by `rtk gain` using a persisted baseline/watermark
+   * so external CLI runs (Claude/Codex/Gemini/Antigravity) and AionUi shell runs are all
+   * captured cleanly without double-counting or dumping historical pre-install totals.
+   */
+  syncRtkGain(
+    snapshot: RtkGainSnapshot | null,
+    options?: { scope?: OptimizationScope; detail?: string }
+  ): TokenOptimizationEvent | null {
+    if (!snapshot || !this.settings.enabled || !this.settings.rtkEnabled) {
+      return null;
+    }
+
+    const prev = this.rtkWatermark;
+    this.rtkWatermark = { ...snapshot };
+
+    // First observation establishes the baseline without fabricating a historical spike.
+    if (!prev) {
+      return null;
+    }
+
+    // If RTK history was reset/truncated, adopt the new baseline silently.
+    if (snapshot.totalCommands < prev.totalCommands || snapshot.totalSavedTokens < prev.totalSavedTokens) {
+      return null;
+    }
+
+    const deltaCommands = snapshot.totalCommands - prev.totalCommands;
+    const deltaSaved = snapshot.totalSavedTokens - prev.totalSavedTokens;
+    const deltaInput = Math.max(0, snapshot.totalInputTokens - prev.totalInputTokens);
+    const deltaOutput = Math.max(0, snapshot.totalOutputTokens - prev.totalOutputTokens);
+
+    if (deltaCommands === 0 && deltaSaved === 0) {
+      return null;
+    }
+
+    return this.emitEvent({
+      scope: options?.scope ?? 'workplace',
+      strategy: 'rtk_filter',
+      toolName: 'rtk_gain',
+      originalChars: deltaInput * 4,
+      optimizedChars: deltaOutput * 4,
+      estimatedTokensSaved: deltaSaved,
+      detail: options?.detail ?? `RTK filtered ${deltaCommands} command(s) (saved ~${deltaSaved} tokens)`,
+    });
   }
 
   subscribeEvents(sink: EventSink): () => void {
@@ -69,6 +125,7 @@ class MainTokenOptimizer {
     this.settings = { ...DEFAULT_TOKEN_OPTIMIZATION_SETTINGS };
     this.duplicateDetector.clearAll();
     this.recentEvents = [];
+    this.rtkWatermark = null;
   }
 
   emitEvent(

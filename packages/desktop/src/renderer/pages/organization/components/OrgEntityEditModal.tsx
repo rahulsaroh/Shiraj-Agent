@@ -1,3 +1,4 @@
+import { ProviderModelSelect } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderModelSelect';
 /**
  * @license
  * Copyright 2025 AionUi (aionui.com)
@@ -16,7 +17,13 @@ import {
   type OrgProject,
   type OrgTeamNode,
 } from '@/types/organization';
-import { applyMergeDepartments, flattenTeams, getTeamSubtreeHeight, isTeamDescendant } from '../utils/orgCoherence';
+import {
+  applyMergeDepartments,
+  createDepartmentShell,
+  flattenTeams,
+  getTeamSubtreeHeight,
+  isTeamDescendant,
+} from '../utils/orgCoherence';
 import { assistantRuntimeKey, type Assistant } from '@/common/types/agent/assistantTypes';
 import { ipcBridge } from '@/common';
 import { useOrgStore } from '../store/useOrgStore';
@@ -54,6 +61,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const {
+    addDepartment,
     updateDepartment,
     updateTeamNode,
     updateTeamMember,
@@ -93,6 +101,11 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
   const [projectRepoIds, setProjectRepoIds] = useState<string[]>([]);
   const [draftProjectId] = useState(() => `proj-${Date.now()}`);
   const [modelId, setModelId] = useState('');
+  const [modelProviderId, setModelProviderId] = useState<string>();
+  const selectModel = (id: string, providerId?: string) => {
+    setModelId(id ?? '');
+    setModelProviderId(providerId);
+  };
   const [projectAssistantId, setProjectAssistantId] = useState('');
   const [parentDeptId, setParentDeptId] = useState('');
   const [folderPath, setFolderPath] = useState('');
@@ -142,7 +155,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
         list.push({
           label: formatModelLabel ? formatModelLabel(provider, m) : `${provider.name} - ${m}`,
           value: m,
-          group: provider.name,
+          group: provider.name || provider.platform,
           providerId: provider.id,
         });
       }
@@ -151,7 +164,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       list.unshift({
         label: `${t('common.customModel', { defaultValue: 'Custom Model' })}: ${modelId}`,
         value: modelId,
-        group: 'Custom',
+        group: t('common.customModel'),
       });
     }
     return list;
@@ -159,11 +172,11 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
 
   useEffect(() => {
     if (!visible || !modelId.trim() || !providers || providers.length === 0) return;
-    const resolved = resolveAvailableOrgModel({ modelId: modelId.trim() }, providers);
+    const resolved = resolveAvailableOrgModel({ modelId: modelId.trim(), providerId: modelProviderId }, providers);
     if (resolved && resolved.modelId !== modelId.trim()) {
-      setModelId(resolved.modelId);
+      selectModel(resolved.modelId, resolved.providerId);
     }
-  }, [visible, modelId, providers]);
+  }, [visible, modelId, modelProviderId, providers]);
 
   const departmentOptions = useMemo(
     () => hierarchy.departments.map((d) => ({ label: d.name, value: d.id })),
@@ -252,13 +265,27 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
 
   useEffect(() => {
     if (!visible) return;
+    setPathScopeError(null);
     if (!data) {
+      setName('');
+      setDescription('');
+      setHeadName('');
+      setHeadPrompt(entity === 'department' ? 'Department CEO' : '');
+      setHeadCliBackend(entity === 'department' ? (hierarchy.rootCeo.ceoAgent.assistant_backend ?? '') : '');
+      setHeadAssistantId(entity === 'department' ? (hierarchy.rootCeo.ceoAgent.linkedAssistantId ?? '') : '');
+      setParentDeptId(entity === 'department' ? 'root-ceo' : '');
+      setFolderPath('');
+      setFolderPaths([]);
+      setMergeTargetDeptId('');
       setProjectRepoIds([]);
       setMemberName('');
       setMemberRole('');
       setMemberPrompt('');
       setMemberMcp('');
-      setModelId('');
+      selectModel(
+        entity === 'department' ? (hierarchy.rootCeo.ceoAgent.model?.modelId ?? '') : '',
+        entity === 'department' ? hierarchy.rootCeo.ceoAgent.model?.providerId : undefined
+      );
       setProjectAssistantId('');
       setReportsToMemberId('');
       setMemberAssistantId('');
@@ -278,7 +305,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setDescription('Chief Executive Command');
       setHeadName(rootCeo.ceoAgent.name);
       setHeadPrompt(rootCeo.ceoAgent.title ?? '');
-      setModelId(rootCeo.ceoAgent.model?.modelId ?? '');
+      selectModel(rootCeo.ceoAgent.model?.modelId ?? '', rootCeo.ceoAgent.model?.providerId);
       setFolderPath(rootCeo.workspacePath ?? '');
     } else if (entity === 'department') {
       const dept = data as OrgDepartmentNode;
@@ -288,7 +315,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setHeadPrompt(dept.departmentCeoAgent.title ?? '');
       setHeadCliBackend(dept.departmentCeoAgent.assistant_backend ?? '');
       setHeadAssistantId(dept.departmentCeoAgent.linkedAssistantId ?? '');
-      setModelId(dept.departmentCeoAgent.model?.modelId ?? '');
+      selectModel(dept.departmentCeoAgent.model?.modelId ?? '', dept.departmentCeoAgent.model?.providerId);
       setParentDeptId(dept.parentDepartmentId ?? '');
       setFolderPath(dept.workspacePath ?? '');
     } else if (entity === 'team') {
@@ -301,7 +328,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setHeadPrompt(team.teamLeadAgent.title ?? '');
       setHeadCliBackend(team.teamLeadAgent.assistant_backend ?? '');
       setHeadAssistantId(team.teamLeadAgent.linkedAssistantId ?? '');
-      setModelId(team.teamLeadAgent.model?.modelId ?? '');
+      selectModel(team.teamLeadAgent.model?.modelId ?? '', team.teamLeadAgent.model?.providerId);
       setHrName(team.hrCoordinatorAgent?.name ?? '');
       setFolderPath(team.workspacePath ?? '');
       setFolderPaths(
@@ -316,7 +343,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       setMemberName(member.name);
       setMemberRole(member.title ?? member.role);
       setMemberPrompt(member.systemPrompt ?? '');
-      setModelId(member.model?.modelId ?? '');
+      selectModel(member.model?.modelId ?? '', member.model?.providerId);
       setMemberMcp(member.assistant_backend ?? '');
     } else if (entity === 'project') {
       const project = data as OrgProject;
@@ -342,7 +369,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       );
       setProjectStatus((project.status ?? 'active') as 'active' | 'dormant' | 'done');
       setProjectRepoIds(project.context?.repos ?? []);
-      setModelId(project.model?.modelId ?? '');
+      selectModel(project.model?.modelId ?? '', project.model?.providerId);
       setProjectAssistantId(project.cliDefaults?.leaderAssistantId ?? project.leadAssistantId ?? '');
     }
   }, [visible, data, entity]);
@@ -369,7 +396,9 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
         name: name.trim() || hierarchy.rootCeo.name,
         workspacePath: folderPath.trim() || null,
       });
-      const matchedProvider = providers?.find((p) => getAvailableModels(p).includes(modelId));
+      const matchedProvider = providers?.find(
+        (p) => (!modelProviderId || p.id === modelProviderId) && getAvailableModels(p).includes(modelId)
+      );
       updateAgentModel(hierarchy.rootCeo.ceoAgent.id, {
         modelId,
         providerId: matchedProvider?.id,
@@ -381,12 +410,70 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
       return;
     }
 
+    if (entity === 'department' && !data) {
+      if (!name.trim()) return;
+      const trimmedModelId = modelId.trim();
+      const matchedProvider = trimmedModelId
+        ? providers?.find(
+            (provider) =>
+              (!modelProviderId || provider.id === modelProviderId) &&
+              getAvailableModels(provider).includes(trimmedModelId)
+          )
+        : undefined;
+      const resolvedModel = trimmedModelId
+        ? {
+            modelId: trimmedModelId,
+            providerId: matchedProvider?.id,
+            modelName:
+              matchedProvider && formatModelLabel ? formatModelLabel(matchedProvider, trimmedModelId) : trimmedModelId,
+          }
+        : hierarchy.rootCeo.ceoAgent.model;
+      let workspacePath = folderPath.trim() || undefined;
+      if (workspacePath) {
+        const result = await requestDepartmentFolder(workspacePath);
+        if (result.success === false) {
+          if (result.error) {
+            setPathScopeError(result.error);
+            Message.error(result.error);
+          }
+          return;
+        }
+        workspacePath = result.folder;
+      }
+      const shell = createDepartmentShell(name.trim(), resolvedModel);
+      const nextBackend = headCliBackend.trim() || shell.departmentCeoAgent.assistant_backend;
+      const nextAssistantId = headAssistantId || (nextBackend ? resolveCliAssistantId(nextBackend) : undefined);
+      await addDepartment({
+        ...shell,
+        description: description.trim() || undefined,
+        parentDepartmentId: parentDeptId.trim() || 'root-ceo',
+        ...(workspacePath ? { workspacePath } : {}),
+        departmentCeoAgent: {
+          ...shell.departmentCeoAgent,
+          name: headName.trim() || shell.departmentCeoAgent.name,
+          title: headPrompt.trim() || shell.departmentCeoAgent.title,
+          assistant_backend: nextBackend,
+          linkedAssistantId: nextAssistantId || undefined,
+          model: resolvedModel,
+          ...(workspacePath ? { workspacePath } : {}),
+        },
+      });
+      Message.success(t('team.organization.departmentSaved', { defaultValue: 'Department saved' }));
+      onSave?.();
+      onClose();
+      return;
+    }
+
     if (entity === 'department' && data) {
       const dept = data as OrgDepartmentNode;
       if (!name.trim()) return;
       const trimmedModelId = modelId.trim();
       const matchedProvider = trimmedModelId
-        ? providers?.find((provider) => getAvailableModels(provider).includes(trimmedModelId))
+        ? providers?.find(
+            (provider) =>
+              (!modelProviderId || provider.id === modelProviderId) &&
+              getAvailableModels(provider).includes(trimmedModelId)
+          )
         : undefined;
       let workspacePath = folderPath.trim() || undefined;
       if (workspacePath && workspacePath !== dept.workspacePath) {
@@ -440,7 +527,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           title: headPrompt.trim() || team.teamLeadAgent.title,
           assistant_backend: headCliBackend.trim() || undefined,
           linkedAssistantId: headAssistantId || resolveCliAssistantId(headCliBackend.trim()) || undefined,
-          model: modelId.trim() ? { modelId: modelId.trim() } : team.teamLeadAgent.model,
+          model: modelId.trim() ? { modelId: modelId.trim(), providerId: modelProviderId } : team.teamLeadAgent.model,
         },
         ...(team.hrCoordinatorAgent
           ? {
@@ -478,7 +565,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
             linkedAssistantId: memberAssistantId || undefined,
             systemPrompt: memberPrompt.trim() || undefined,
             role: (memberRole.trim() || member.role) as OrgAgentMember['role'],
-            model: modelId.trim() ? { modelId: modelId.trim() } : undefined,
+            model: modelId.trim() ? { modelId: modelId.trim(), providerId: modelProviderId } : undefined,
             assistant_backend: memberMcp.trim() || undefined,
           });
         }
@@ -488,7 +575,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           linkedAssistantId: memberAssistantId || undefined,
           systemPrompt: memberPrompt.trim() || undefined,
           role: (memberRole.trim() || member.role) as OrgAgentMember['role'],
-          model: modelId.trim() ? { modelId: modelId.trim() } : undefined,
+          model: modelId.trim() ? { modelId: modelId.trim(), providerId: modelProviderId } : undefined,
           assistant_backend: memberMcp.trim() || undefined,
         });
       } else {
@@ -505,7 +592,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
           departmentId: context.departmentId,
           lastActiveAt: Date.now(),
           status: 'idle',
-          model: modelId.trim() ? { modelId: modelId.trim() } : undefined,
+          model: modelId.trim() ? { modelId: modelId.trim(), providerId: modelProviderId } : undefined,
           assistant_backend: memberMcp.trim() || undefined,
         };
         upsertMember(newMember);
@@ -518,7 +605,9 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     if (entity === 'project') {
       if (!name.trim() || !projectDeptId) return;
       const assignedPaths = [...new Set(authorizedPaths)];
-      const matchedOpt = configuredModelOptions.find((o) => o.value === modelId.trim());
+      const matchedOpt = configuredModelOptions.find(
+        (o) => o.value === modelId.trim() && (!modelProviderId || o.providerId === modelProviderId)
+      );
       const selectedModel = modelId.trim()
         ? {
             modelId: modelId.trim(),
@@ -587,6 +676,8 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     memberPrompt,
     memberMcp,
     modelId,
+    modelProviderId,
+    configuredModelOptions,
     projectAssistantId,
     parentDeptId,
     folderPath,
@@ -602,6 +693,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     projectStatus,
     projectRepoIds,
     draftProjectId,
+    addDepartment,
     updateDepartment,
     updateTeamNode,
     updateTeamMember,
@@ -717,7 +809,11 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
             <Setting size={16} theme='outline' />
             <span className='font-bold text-sm text-t-primary'>
               {isCeo ? 'Edit Executive HQ (Root CEO)' : ''}
-              {isDept ? t('team.organization.editDepartment', { defaultValue: 'Edit Department' }) : ''}
+              {isDept
+                ? data
+                  ? t('team.organization.editDepartment', { defaultValue: 'Edit Department' })
+                  : t('team.organization.addDepartment', { defaultValue: 'Add Department' })
+                : ''}
               {isTeam ? 'Edit Team' : ''}
               {isMember ? 'Edit Team Member' : ''}
               {isProject ? t('team.organization.editProject', { defaultValue: 'Edit Project' }) : ''}
@@ -741,7 +837,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
             </div>
             <div className='flex items-center gap-8px'>
               <Button onClick={onClose}>{t('team.organization.cancel', { defaultValue: 'Cancel' })}</Button>
-              <Button type='primary' onClick={() => void handleSave()}>
+              <Button type='primary' disabled={isDept && !name.trim()} onClick={() => void handleSave()}>
                 {t('team.organization.save', { defaultValue: 'Save' })}
               </Button>
             </div>
@@ -765,13 +861,13 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>Assigned AI Model (Root Default)</span>
-                <Select value={modelId} onChange={setModelId} placeholder='Select model for Root CEO...' showSearch>
-                  {configuredModelOptions.map((opt) => (
-                    <Select.Option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </Select.Option>
-                  ))}
-                </Select>
+                <ProviderModelSelect
+                  value={modelId}
+                  onChange={selectModel}
+                  placeholder='Select model for Root CEO...'
+                  models={configuredModelOptions}
+                  providerId={modelProviderId}
+                />
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>Master Organization Folder</span>
@@ -791,7 +887,12 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                 <span className='text-xs text-t-secondary'>
                   {t('team.organization.departmentName', { defaultValue: 'Department name' })}
                 </span>
-                <Input value={name} onChange={setName} autoFocus />
+                <Input
+                  value={name}
+                  onChange={setName}
+                  autoFocus
+                  placeholder={t('team.organization.departmentName', { defaultValue: 'Department name' })}
+                />
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>
@@ -831,19 +932,14 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>Assigned AI Bot Model</span>
-                <Select
+                <ProviderModelSelect
                   value={modelId || undefined}
-                  onChange={(val) => setModelId(val ?? '')}
+                  onChange={selectModel}
                   allowClear
-                  showSearch
                   placeholder={t('team.organization.inheritModel', { defaultValue: 'Inherit from Root CEO / default' })}
-                >
-                  {configuredModelOptions.map((option) => (
-                    <Select.Option key={option.value} value={option.value}>
-                      {option.label}
-                    </Select.Option>
-                  ))}
-                </Select>
+                  models={configuredModelOptions}
+                  providerId={modelProviderId}
+                />
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>Parent Department</span>
@@ -1088,13 +1184,13 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>Assigned AI Bot Model (from App Settings)</span>
-                <Select value={modelId} onChange={setModelId} showSearch placeholder='Select AI model'>
-                  {configuredModelOptions.map((opt) => (
-                    <Select.Option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </Select.Option>
-                  ))}
-                </Select>
+                <ProviderModelSelect
+                  value={modelId}
+                  onChange={selectModel}
+                  placeholder='Select AI model'
+                  models={configuredModelOptions}
+                  providerId={modelProviderId}
+                />
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>HR Coordinator Name</span>
@@ -1186,13 +1282,13 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>Assigned AI Bot Model (from App Settings)</span>
-                <Select value={modelId} onChange={setModelId} showSearch placeholder='Select AI model'>
-                  {configuredModelOptions.map((opt) => (
-                    <Select.Option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </Select.Option>
-                  ))}
-                </Select>
+                <ProviderModelSelect
+                  value={modelId}
+                  onChange={selectModel}
+                  placeholder='Select AI model'
+                  models={configuredModelOptions}
+                  providerId={modelProviderId}
+                />
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>
@@ -1278,28 +1374,25 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
               </div>
               <div className='flex flex-col gap-4px'>
                 <span className='text-xs text-t-secondary'>{t('common.model', { defaultValue: 'Model' })}</span>
-                <Select
+                <ProviderModelSelect
                   value={projectAssistantId ? `cli:${projectAssistantId}` : modelId || undefined}
-                  onChange={(value) => {
+                  onChange={(value, providerId) => {
                     const cli = projectCliOptions.find((option) => `cli:${option.value}` === value);
                     setProjectAssistantId(cli?.value ?? '');
-                    setModelId(cli ? '' : (value ?? ''));
+                    selectModel(cli ? '' : (value ?? ''), providerId);
                   }}
-                  showSearch
                   allowClear
                   placeholder={t('conversation.selectModel', { defaultValue: 'Select or enter custom model...' })}
-                >
-                  {projectCliOptions.map((opt) => (
-                    <Select.Option key={`cli:${opt.value}`} value={`cli:${opt.value}`}>
-                      {opt.label}
-                    </Select.Option>
-                  ))}
-                  {configuredModelOptions.map((opt) => (
-                    <Select.Option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </Select.Option>
-                  ))}
-                </Select>
+                  models={[
+                    ...projectCliOptions.map((opt) => ({
+                      value: 'cli:' + opt.value,
+                      label: opt.label,
+                      group: t('team.organization.switchCli'),
+                    })),
+                    ...configuredModelOptions,
+                  ]}
+                  providerId={modelProviderId}
+                />
               </div>
               <div className='flex flex-col gap-4px'>
                 <div className='flex items-center justify-between'>
