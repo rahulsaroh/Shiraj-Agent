@@ -17,6 +17,7 @@ import { type TFunction } from 'i18next';
 import type { NavigateFunction } from 'react-router-dom';
 import { mutate as swrMutate } from 'swr';
 import { getConversationCreateErrorMessage } from '@/renderer/pages/conversation/utils/conversationCreateError';
+import { markPendingInitialAcpModel } from '@/renderer/pages/conversation/platforms/acp/reconcileInitialModel';
 
 export type GuidSendDeps = {
   // Input state
@@ -267,6 +268,8 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
         return;
       }
 
+      markPendingInitialAcpModel(conversation.id, assistantOverrideModel);
+
       if (isCustomWorkspace) {
         updateWorkspaceTime(finalWorkspace);
       }
@@ -288,6 +291,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
         const initialMessage = {
           input: workProject?.instructions ? `${workProject.instructions}\n\n${expandedInput}` : expandedInput,
           files: files.length > 0 ? files : undefined,
+          ...(assistantOverrideModel ? { model: assistantOverrideModel } : {}),
         };
         sessionStorage.setItem(`acp_initial_message_${conversation.id}`, JSON.stringify(initialMessage));
       }

@@ -9,16 +9,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackendHttpError } from '@/common/adapter/httpBridge';
 import { useAcpInitialMessage } from '@/renderer/pages/conversation/platforms/acp/useAcpInitialMessage';
 
-const { sendMessageInvokeMock, emitterEmitMock } = vi.hoisted(() => ({
-  sendMessageInvokeMock: vi.fn(),
-  emitterEmitMock: vi.fn(),
-}));
+const { sendMessageInvokeMock, ensureRuntimeInvokeMock, setConfigOptionInvokeMock, emitterEmitMock } = vi.hoisted(
+  () => ({
+    sendMessageInvokeMock: vi.fn(),
+    ensureRuntimeInvokeMock: vi.fn(),
+    setConfigOptionInvokeMock: vi.fn(),
+    emitterEmitMock: vi.fn(),
+  })
+);
 
 vi.mock('@/common', () => ({
   ipcBridge: {
+    conversation: {
+      ensureRuntime: {
+        invoke: ensureRuntimeInvokeMock,
+      },
+    },
     acpConversation: {
       sendMessage: {
         invoke: sendMessageInvokeMock,
+      },
+      setConfigOption: {
+        invoke: setConfigOptionInvokeMock,
       },
     },
   },
@@ -147,5 +159,73 @@ describe('useAcpInitialMessage', () => {
       })
     );
     expect(sendMessageInvokeMock.mock.calls[0][0].input).toContain('one by one');
+  });
+
+  it('reconciles selected Antigravity model via setConfigOption before sending the initial message', async () => {
+    const callOrder: string[] = [];
+    sessionStorage.setItem(
+      'acp_initial_message_conv-ag',
+      JSON.stringify({ input: 'Fix this issue', files: [], model: 'claude-opus-5-5-medium' })
+    );
+    ensureRuntimeInvokeMock.mockImplementation(async () => {
+      callOrder.push('ensureRuntime');
+      return {
+        recovered: true,
+        config_options: [
+          {
+            id: 'model',
+            category: 'model',
+            type: 'select',
+            current_value: 'gemini-4-neon-high',
+            options: [
+              { value: 'gemini-4-neon-high', name: 'Gemini Neon (High)' },
+              { value: 'claude-opus-5-5-medium', name: 'Claude Opus 5.5 (Medium)' },
+            ],
+          },
+        ],
+      };
+    });
+    setConfigOptionInvokeMock.mockImplementation(async () => {
+      callOrder.push('setConfigOption');
+      return {
+        confirmation: 'observed',
+        config_options: [
+          {
+            id: 'model',
+            category: 'model',
+            type: 'select',
+            current_value: 'claude-opus-5-5-medium',
+            options: [
+              { value: 'gemini-4-neon-high', name: 'Gemini Neon (High)' },
+              { value: 'claude-opus-5-5-medium', name: 'Claude Opus 5.5 (Medium)' },
+            ],
+          },
+        ],
+      };
+    });
+    sendMessageInvokeMock.mockImplementation(async () => {
+      callOrder.push('sendMessage');
+      return { turn_id: 'turn-ag-1', runtime: {}, msg_id: 'msg-ag-1' };
+    });
+
+    renderHook(() =>
+      useAcpInitialMessage({
+        conversation_id: 'conv-ag',
+        backend: 'antigravity',
+        initialModelId: 'claude-opus-5-5-medium',
+        setAiProcessing: vi.fn(),
+        resetState: vi.fn(),
+        checkAndUpdateTitle: vi.fn(),
+        addOrUpdateMessage: vi.fn(),
+      })
+    );
+
+    await waitFor(() => expect(sendMessageInvokeMock).toHaveBeenCalledTimes(1));
+    expect(callOrder).toEqual(['ensureRuntime', 'setConfigOption', 'sendMessage']);
+    expect(setConfigOptionInvokeMock).toHaveBeenCalledWith({
+      conversation_id: 'conv-ag',
+      option_id: 'model',
+      value: 'claude-opus-5-5-medium',
+    });
   });
 });

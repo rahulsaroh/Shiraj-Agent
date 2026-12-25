@@ -199,7 +199,7 @@ function findDuplicateSlotIds(assistants: BackendTeamAssistant[]): {
   for (const group of groups.values()) {
     if (group.length <= 1) continue;
     duplicateNames.push(group[0].assistant_name);
-    const sorted = [...group].sort((a, b) => {
+    const sorted = [...group].toSorted((a, b) => {
       if (a.role === 'leader' && b.role !== 'leader') return -1;
       if (b.role === 'leader' && a.role !== 'leader') return 1;
       return getRemovalPriority(b.status) - getRemovalPriority(a.status);

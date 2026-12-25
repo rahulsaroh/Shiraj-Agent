@@ -166,7 +166,11 @@ export const ProfitCostWaterfall: React.FC<ProfitCostWaterfallProps> = ({
 
         if (typeof ResizeObserver !== 'undefined') {
           resizeObserver = new ResizeObserver(() => {
-            chartInstance?.resize();
+            try {
+              chartInstance?.resize();
+            } catch {
+              // Ignore resize errors when headless canvas context is unavailable.
+            }
           });
           resizeObserver.observe(containerRef.current);
         }
@@ -176,7 +180,11 @@ export const ProfitCostWaterfall: React.FC<ProfitCostWaterfallProps> = ({
     return () => {
       disposed = true;
       resizeObserver?.disconnect();
-      chartInstance?.dispose();
+      try {
+        chartInstance?.dispose();
+      } catch {
+        // Ignore disposal errors when headless canvas 2D context is unavailable (e.g. jsdom).
+      }
     };
   }, [mode, waterfall, monthlySeries, hasData, t]);
 

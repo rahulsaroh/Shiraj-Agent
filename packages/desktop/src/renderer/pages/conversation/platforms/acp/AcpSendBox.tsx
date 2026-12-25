@@ -63,6 +63,7 @@ import { buildSendFailureError } from './buildSendFailureError';
 import { enforceTaskBreakdownPrompt } from '@/common/chat/slash/antigravityCommands';
 import { applyDesktopControlPrompt } from '../desktopControlPrompt';
 import { useAcpInitialMessage } from './useAcpInitialMessage';
+import { readPendingInitialAcpModel, reconcileInitialAcpModel } from './reconcileInitialModel';
 import type { UseAcpMessageReturn } from './useAcpMessage';
 
 const configErrorMessageKey = (error: unknown) => {
@@ -307,6 +308,7 @@ const AcpSendBox: React.FC<{
   useAcpInitialMessage({
     conversation_id: conversation_id,
     backend,
+    initialModelId: teamRuntime?.assignedModel ?? initialModelId,
     setAiProcessing,
     resetState,
     markSendStarted,
@@ -315,6 +317,21 @@ const AcpSendBox: React.FC<{
     checkAndUpdateTitle,
     addOrUpdateMessage: addOrUpdateMessageRef.current,
   });
+
+  // For empty-start chats (created on Guid with a model selected and no initial
+  // prompt), reconcile the live runtime model on mount so the first manual turn
+  // does not fall back to the CLI's default model.
+  useEffect(() => {
+    if (isInTeam) return;
+    if (sessionStorage.getItem(`acp_initial_message_${conversation_id}`)) return;
+    const pendingModel = readPendingInitialAcpModel(conversation_id);
+    if (!pendingModel) return;
+    void reconcileInitialAcpModel({
+      conversationId: conversation_id,
+      backend,
+      desiredModelId: pendingModel,
+    });
+  }, [backend, conversation_id, isInTeam]);
 
   const executeCommand = useCallback(
     async ({ input, files, sessions }: Pick<ConversationCommandQueueItem, 'input' | 'files' | 'sessions'>) => {
@@ -348,6 +365,10 @@ const AcpSendBox: React.FC<{
 
         markSendStarted();
         setAiProcessing(true);
+        await reconcileInitialAcpModel({
+          conversationId: conversation_id,
+          backend,
+        });
         const result = await ipcBridge.acpConversation.sendMessage.invoke({
           input: finalInput,
           conversation_id,

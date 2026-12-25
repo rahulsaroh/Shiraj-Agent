@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.3.1](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.2.2...v2.3.1) (2026-12-25)
+## [2.3.2](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.2.2...v2.3.2) (2026-12-25)
 
 ### Desktop
 
@@ -11,11 +11,13 @@
 - **voice:** add `TranscribeCppStreamingAdapter`, Handy model setup modal, Kokoro TTS cleanup, and VAD improvements
 - **desktop-control:** add screenshot grid overlay and prompt improvements
 - **layout:** swap Workplace/Organization sidebar scope in-place from Titlebar without unmounting active chats
+- **acp:** reconcile initial model selection reliably when starting new chats
 
 #### Bug Fixes
 
+- **charts:** guard ECharts `resize` and `dispose` when headless 2D canvas context is unavailable
 - **feedback:** map `/org-health` and `/m` routes to feedback modules
-- **tests:** auto-build built-in MCP servers in `phase2-department-team-folder` integration test when absent
+- **tests:** auto-build built-in MCP servers in `phase2-department-team-folder` integration test and scope sidebar project assertions to `org-sider-departments`
 - **hooks:** remove machine-specific Python path from `.husky` Graphify hooks
 
 ---

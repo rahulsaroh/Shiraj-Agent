@@ -1074,8 +1074,9 @@ describe('OrganizationSiderContent openChat wiring', () => {
     expect(within(recentSection).getByText('Org Department Roadmap')).toBeVisible();
 
     // Switch Engineering department to Projects tab to verify Organization projects are visible
-    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-    expect(screen.getByText('Organization Flagship')).toBeVisible();
+    const departmentsSection = screen.getByTestId('org-sider-departments');
+    fireEvent.click(within(departmentsSection).getByRole('button', { name: 'Projects' }));
+    expect(within(departmentsSection).getByText('Organization Flagship')).toBeVisible();
 
     // Clicking the org chat activates organization scope and clears the temporary sidebar override
     fireEvent.click(within(recentSection).getByText('Org Department Roadmap'));

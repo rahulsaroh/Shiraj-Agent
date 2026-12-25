@@ -13,6 +13,7 @@ import {
   type AcpDerivedOption,
   useAcpConfigOptions,
 } from './useAcpConfigOptions';
+import { clearPendingInitialAcpModel } from '@/renderer/pages/conversation/platforms/acp/reconcileInitialModel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 type UseAcpModelInfoArgs = {
@@ -158,6 +159,7 @@ export const useAcpModelInfo = ({
   const selectModel = useCallback(
     (model_id: string) => {
       if (!enabled || !effectiveModelOptionId) return;
+      clearPendingInitialAcpModel(conversation_id);
       // Only the switch itself decides success/failure. The rejection handler is
       // passed to `then` rather than chained as `catch` so it can ONLY see a
       // failure from `setConfigOption` — never one from `onSelectModelSuccess`.
@@ -173,7 +175,7 @@ export const useAcpModelInfo = ({
         // escape would surface as an unhandled rejection.
         .catch(() => {});
     },
-    [enabled, effectiveModelOptionId, onSelectModelFailed, onSelectModelSuccess, setConfigOption]
+    [conversation_id, enabled, effectiveModelOptionId, onSelectModelFailed, onSelectModelSuccess, setConfigOption]
   );
 
   return {

@@ -397,4 +397,30 @@ describe('useGuidSend', () => {
     });
     expect(createConversationInvokeMock).not.toHaveBeenCalled();
   });
+
+  it('stashes the selected Antigravity model for live runtime reconciliation on initial send and empty start', async () => {
+    sessionStorage.clear();
+    const deps = createDeps();
+    deps.selectedAssistantBackend = 'antigravity';
+    deps.selectedAcpModel = 'claude-opus-5-5-medium';
+    deps.input = 'Check model selection';
+
+    const { result } = renderHook(() => useGuidSend(deps));
+    await act(async () => {
+      await result.current.handleSend();
+    });
+
+    expect(sessionStorage.getItem('acp_initial_model_conv-1')).toBe('claude-opus-5-5-medium');
+    expect(JSON.parse(sessionStorage.getItem('acp_initial_message_conv-1')!).model).toBe('claude-opus-5-5-medium');
+
+    sessionStorage.clear();
+    deps.input = '';
+    const emptyStart = renderHook(() => useGuidSend(deps));
+    await act(async () => {
+      await emptyStart.result.current.handleSend();
+    });
+
+    expect(sessionStorage.getItem('acp_initial_model_conv-1')).toBe('claude-opus-5-5-medium');
+    expect(sessionStorage.getItem('acp_initial_message_conv-1')).toBeNull();
+  });
 });

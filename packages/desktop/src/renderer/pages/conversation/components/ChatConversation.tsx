@@ -40,6 +40,7 @@ import LegacyReadOnlyConversation from '../platforms/legacy/LegacyReadOnlyConver
 import SingleChatEmptyState from './SingleChatEmptyState';
 import { useActiveLease } from '../hooks/useActiveLease';
 import { useAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
+import { markPendingInitialAcpModel } from '../platforms/acp/reconcileInitialModel';
 
 const _AssociatedConversation: React.FC<{ conversation_id: string }> = ({ conversation_id }) => {
   const { data } = useSWR(['getAssociateConversation', conversation_id], () =>
@@ -123,6 +124,9 @@ const _AddNewConversation: React.FC<{ conversation: TChatConversation }> = ({ co
                     : source.extra,
               } as TChatConversation,
             });
+            if (source.type === 'acp' || source.type === 'antigravity') {
+              markPendingInitialAcpModel(id, source.extra?.current_model_id);
+            }
             void navigate(`/conversation/${id}`);
             emitter.emit('chat.history.refresh');
           } catch (error) {

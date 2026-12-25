@@ -18,10 +18,12 @@ import { getConversationRuntimeWorkspaceErrorMessage } from '../../utils/convers
 import type { ConversationRuntimeSendFailure } from '../../runtime/conversationRuntimeViewStore';
 import { classifyConversationBusyError } from '../conversationBusyError';
 import { buildSendFailureError } from './buildSendFailureError';
+import { readPendingInitialAcpModel, reconcileInitialAcpModel } from './reconcileInitialModel';
 
 type UseAcpInitialMessageParams = {
   conversation_id: string;
   backend: string;
+  initialModelId?: string;
   setAiProcessing: (value: boolean) => void;
   resetState: () => void;
   markSendStarted?: () => void;
@@ -38,6 +40,7 @@ type UseAcpInitialMessageParams = {
 export const useAcpInitialMessage = ({
   conversation_id,
   backend,
+  initialModelId,
   setAiProcessing,
   resetState,
   markSendStarted,
@@ -76,6 +79,19 @@ export const useAcpInitialMessage = ({
         setAiProcessing(true);
 
         void checkAndUpdateTitle(conversation_id, input);
+        const stashedModel =
+          typeof initialMessage.model === 'string' && initialMessage.model.trim()
+            ? initialMessage.model.trim()
+            : undefined;
+        const pendingModel = readPendingInitialAcpModel(conversation_id) ?? undefined;
+        const desiredModelId = stashedModel ?? pendingModel ?? (backend === 'antigravity' ? initialModelId : undefined);
+        if (desiredModelId) {
+          await reconcileInitialAcpModel({
+            conversationId: conversation_id,
+            backend,
+            desiredModelId,
+          });
+        }
         const withDesktopControl = await applyDesktopControlPrompt(input);
         const finalInput = enforceTaskBreakdownPrompt(withDesktopControl);
         const result = await ipcBridge.acpConversation.sendMessage.invoke({
@@ -143,6 +159,7 @@ export const useAcpInitialMessage = ({
     backend,
     checkAndUpdateTitle,
     conversation_id,
+    initialModelId,
     markSendAccepted,
     markSendFailed,
     markSendStarted,

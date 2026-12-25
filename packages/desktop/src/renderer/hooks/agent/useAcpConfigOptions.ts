@@ -128,6 +128,35 @@ export function revalidateAcpConfigOptions(conversation_id: string): Promise<Acp
   return swrMutate(getRuntimeConfigOptionsKey(conversation_id));
 }
 
+const configSyncInFlight = new Map<string, Promise<unknown>>();
+
+/**
+ * Track an out-of-band config sync (e.g. initial model reconciliation for a
+ * newly created Antigravity conversation) so concurrent `reload()` calls wait
+ * for the confirmed snapshot instead of overwriting it with stale pre-switch
+ * options.
+ */
+export function registerConfigSyncInFlight(conversationId: string, promise: Promise<unknown>): void {
+  const tracked = promise.finally(() => {
+    if (configSyncInFlight.get(conversationId) === tracked) {
+      configSyncInFlight.delete(conversationId);
+    }
+  });
+  configSyncInFlight.set(conversationId, tracked);
+}
+
+/** Publish a confirmed config-options snapshot directly into the conversation cache. */
+export async function publishAcpConfigOptions(
+  conversationId: string,
+  options: AcpConfigOptionDto[],
+  backend?: string
+): Promise<void> {
+  if (!options.length) return;
+  resolvePendingFromSnapshot(conversationId, options);
+  recordBackendConfigOptions(backend, options);
+  await swrMutate(getRuntimeConfigOptionsKey(conversationId), options, { revalidate: false });
+}
+
 /** Publish a team model switch made outside the chat picker to that conversation only. */
 export async function publishTeamModelChange(
   conversationId: string,
@@ -424,6 +453,10 @@ export function useAcpConfigOptions({
     setIsReloading(true);
     try {
       await prepareRuntime?.();
+      const pendingSync = configSyncInFlight.get(conversation_id);
+      if (pendingSync) {
+        await pendingSync.catch(() => {});
+      }
       const next = await fetchConfigOptionsOnce(key, configOptionsPort);
       if (next) {
         replaceSnapshot(next);
@@ -437,7 +470,7 @@ export function useAcpConfigOptions({
       setIsReloading(false);
       throw error;
     }
-  }, [key, configOptionsPort, prepareRuntime, replaceSnapshot]);
+  }, [conversation_id, key, configOptionsPort, prepareRuntime, replaceSnapshot]);
 
   const setConfigOption = useCallback(
     async (optionId: string, value: string) => {
