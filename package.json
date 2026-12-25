@@ -123,7 +123,7 @@
     "buffer": "^6.0.3",
     "builder-util-runtime": "9.5.1",
     "classnames": "^2.5.1",
-    "cookie": "^1.0.2",
+    "cookie": "^2.0.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "croner": "^9.1.0",
