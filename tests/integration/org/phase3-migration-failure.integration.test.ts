@@ -60,7 +60,7 @@ import { runLegacyDatabaseMigrations } from '@process/services/database/runLegac
 import { CURRENT_DB_VERSION, getDatabaseVersion, setDatabaseVersion } from '@process/services/database/schema';
 
 const PROBE_TABLE = 'migration_failure_probe';
-const V48_TABLE = 'org_task_concurrency';
+const EARLIER_MIGRATION_TABLE = 'org_job_queue';
 
 const v49Index = ALL_MIGRATIONS.findIndex((migration) => migration.version === CURRENT_DB_VERSION);
 const realV49 = ALL_MIGRATIONS[v49Index];
@@ -132,7 +132,7 @@ describe('a failing migration cannot commit', () => {
     const state = inspect(path, (driver) => ({
       version: getDatabaseVersion(driver),
       probe: tableExists(driver, PROBE_TABLE),
-      earlierMigration: tableExists(driver, V48_TABLE),
+      earlierMigration: tableExists(driver, EARLIER_MIGRATION_TABLE),
     }));
     expect(state).toEqual({ version: CURRENT_DB_VERSION - 2, probe: false, earlierMigration: false });
   });
@@ -158,21 +158,22 @@ describe('a failing migration cannot commit', () => {
 });
 
 describe('a healthy upgrade is unaffected', () => {
-  it('still upgrades v48 to v49 through startup', async () => {
-    const path = seedDatabase('healthy', CURRENT_DB_VERSION - 1);
+  it('still upgrades v48 through CURRENT_DB_VERSION on startup', async () => {
+    const path = seedDatabase('healthy', 48);
 
     const result = await runLegacyDatabaseMigrations(path);
 
     expect(result).toMatchObject({
-      fromVersion: CURRENT_DB_VERSION - 1,
+      fromVersion: 48,
       toVersion: CURRENT_DB_VERSION,
       migrated: true,
     });
     const state = inspect(path, (driver) => ({
       version: getDatabaseVersion(driver),
       usageTable: tableExists(driver, 'org_run_token_usage'),
+      ecosystemTable: tableExists(driver, 'eco_habits'),
     }));
-    expect(state).toEqual({ version: CURRENT_DB_VERSION, usageTable: true });
+    expect(state).toEqual({ version: CURRENT_DB_VERSION, usageTable: true, ecosystemTable: true });
   });
 
   it('upgrades an unversioned desktop catalog through the whole chain', async () => {

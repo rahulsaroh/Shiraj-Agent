@@ -118,9 +118,10 @@ export const useModelProviderList = (): ModelProviderListResult => {
   }, []);
 
   const providers = useMemo(() => {
-    let list: IProvider[] = Array.isArray(modelConfig) ? modelConfig : [];
+    const rawList: IProvider[] = Array.isArray(modelConfig) ? modelConfig : [];
+    const existingGateway = rawList.find((p) => p.id === GATEWAY_PROVIDER_ID);
     // 过滤掉被禁用的 provider（默认为启用）
-    list = list.filter((p) => p.enabled !== false);
+    let list = rawList.filter((p) => p.enabled !== false);
 
     if (isGoogleAuth) {
       const googleProvider: IProvider = {
@@ -137,7 +138,7 @@ export const useModelProviderList = (): ModelProviderListResult => {
     }
 
     const hasGateway = list.some((p) => p.id === GATEWAY_PROVIDER_ID);
-    if (!hasGateway && gatewayModels && gatewayModels.length > 0) {
+    if (!existingGateway && gatewayModels && gatewayModels.length > 0) {
       const gatewayProvider: IProvider = {
         id: GATEWAY_PROVIDER_ID,
         name: 'Model Provider Hub (Gateway)',

@@ -47,6 +47,7 @@ export type JarvisCommand =
   | { kind: 'deny' }
   | { kind: 'clearSession' }
   | { kind: 'setMode'; mode: JarvisExecutionMode }
+  | { kind: 'desktopControl'; action: 'enable' | 'disable' | 'stop' | 'resume' | 'status' | 'use'; directive?: string }
   | { kind: 'pickWorkspace'; path?: string }
   | { kind: 'launchApp'; appName: string; action?: string }
   | { kind: 'goodMorningRoutine' }
@@ -247,6 +248,39 @@ export function resolveJarvisCommand(prompt: string): JarvisCommand | null {
   }
   if (/^(?:switch\s+to\s+|use\s+|enable\s+)?(?:org|organization)\s+mode$/.test(normalized)) {
     return { kind: 'setMode', mode: 'organization' };
+  }
+  if (/^(?:enable|turn\s+on|start|activate)\s+(?:desktop|pc|computer|gui|screen)\s+control$/.test(normalized)) {
+    return { kind: 'desktopControl', action: 'enable' };
+  }
+  if (/^(?:disable|turn\s+off|deactivate)\s+(?:desktop|pc|computer|gui|screen)\s+control$/.test(normalized)) {
+    return { kind: 'desktopControl', action: 'disable' };
+  }
+  if (/^(?:pause|emergency\s+stop|halt)\s+(?:desktop|pc|computer|gui|screen)\s+control$/.test(normalized)) {
+    return { kind: 'desktopControl', action: 'stop' };
+  }
+  if (/^(?:resume|unpause|continue)\s+(?:desktop|pc|computer|gui|screen)\s+control$/.test(normalized)) {
+    return { kind: 'desktopControl', action: 'resume' };
+  }
+  if (
+    /^(?:(?:desktop|pc|computer)\s+control\s+status|is\s+(?:desktop|pc|computer)\s+control\s+(?:on|enabled|active))$/.test(
+      normalized
+    )
+  ) {
+    return { kind: 'desktopControl', action: 'status' };
+  }
+  const desktopUseMatch =
+    /^(?:(?:call|use|invoke|run|start|activate|launch|open|connect\s+to)\s+(?:the\s+)?(?:desktop|pc|computer|gui)\s+mcp(?:\s+(?:and|to)\s+(.+))?|(?:use|control|operate|take\s+(?:over|control\s+of))\s+(?:my|the)\s+(?:desktop|screen|pc)(?:\s+(?:and|to)\s+(.+))?|(?:take|capture|grab)\s+(?:a\s+)?screenshot(?:\s+of\s+(?:my|the)\s+screen)?(?:\s+(?:and|to)\s+(.+))?|(?:look\s+at|inspect|see)\s+(?:my|the)\s+screen(?:\s+(?:and|to)\s+(.+))?)$/i.exec(
+      text
+    );
+  if (desktopUseMatch) {
+    const directive = (
+      desktopUseMatch[1] ||
+      desktopUseMatch[2] ||
+      desktopUseMatch[3] ||
+      desktopUseMatch[4] ||
+      ''
+    ).trim();
+    return { kind: 'desktopControl', action: 'use', ...(directive ? { directive } : {}) };
   }
   if (/^(?:pick|select|choose|change)\s+(?:a\s+)?(?:workspace|folder|project\s+folder|directory)$/.test(normalized)) {
     return { kind: 'pickWorkspace' };

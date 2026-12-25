@@ -8,6 +8,8 @@ export type AdminRequest = {
   self?: boolean;
   task?: string;
   review?: boolean;
+  teamEditor?: 'retry' | 'open';
+  proposal?: string;
   persist?: boolean;
 };
 
@@ -16,6 +18,21 @@ const normalize = (value: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+
+/** Recognize assignment lines without treating arbitrary chat text as a command. */
+export function parseTeamAssignment(line: string) {
+  const match = line
+    .replace(/[*`]/g, '')
+    .trim()
+    .match(/^(?:[-•] )?(.+?)\s*(?:→|->)\s*([^·]+?)\s*·\s*([\w./:+-]+)$/);
+  if (!match) return undefined;
+  return { name: match[1].trim().toLowerCase(), runtime: match[2].trim().toLowerCase(), model: match[3] };
+}
+
+/** Skip intervening status messages and keep a single proposal for review. */
+export function isTeamProposal(text: string): boolean {
+  return text.includes('·') && text.split(/\r?\n/).some(parseTeamAssignment);
+}
 
 /** Only complete, affirmative configuration commands may produce writes. */
 export function parseTeamAdmin(input: string): AdminRequest | undefined {
@@ -46,6 +63,16 @@ export function parseTeamAdmin(input: string): AdminRequest | undefined {
   if (/^(?:enable|set) yolo (?:for|on) (?:everyone|all teammates|the whole team)$/.test(text)) return { mode: 'yolo' };
   if (/^(?:disable yolo|restore default permissions) for (?:everyone|all teammates)$/.test(text))
     return { mode: 'default' };
+  const editTeam = text.match(
+    /^(?:you )?(?:(try again|retry)(?: to)? )?(?:change|switch|set|update) (?:the )?(?:clis? (?:and|&) models?|models? (?:and|&) clis?|cli\/model) (?:of|for) (?:(?:all|our|my|the) )*(?:team ?mates|team members)$/
+  );
+  if (editTeam) return { review: true, teamEditor: editTeam[1] ? 'retry' : 'open' };
+  const named = input
+    .trim()
+    .match(
+      /^(?:please )?(?:change|switch|set|update) (?:the )?cli and model (?:of|for) ([^\r\n]+?) to ([\w -]+?) (?:with |using )?(?:model )?([\w./:+-]+)$/i
+    );
+  if (named) return { review: true, teamEditor: 'open', proposal: named[1] + ' → ' + named[2] + ' · ' + named[3] };
   const switchCli = text.match(
     /^(?:set|switch|change) (your cli|(?:all|every) ([\w-]+) (?:cli|teammates?)) to ([\w-]+)(?: cli)? (?:with |using )?(?:model )?([\w./:+-]+(?: (?:medium|high|low))?)$/
   );

@@ -36,7 +36,8 @@ export const SiderSearchInput: React.FC<SiderSearchInputProps> = ({
     >
       <Input
         allowClear
-        className={classNames('w-full !h-32px text-xs', styles.searchField)}
+        size='small'
+        className={classNames('w-full !h-30px !min-h-30px text-xs', styles.searchField)}
         placeholder={
           placeholder ??
           t('team.organization.searchPlaceholder', { defaultValue: 'Search departments, teams, projects...' })

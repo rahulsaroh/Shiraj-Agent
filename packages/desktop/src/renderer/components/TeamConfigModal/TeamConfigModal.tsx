@@ -19,6 +19,8 @@ import {
   buildCliGroups,
   buildInitialDrafts,
   computeTeamConfigChanges,
+  draftTeamProposal,
+  getEffectiveMemberConfig,
   getScopeModeOptions,
   getScopeModelOptions,
 } from './teamConfigUtils';
@@ -32,6 +34,7 @@ import type {
 
 type TeamConfigModalProps = {
   visible: boolean;
+  proposal?: string;
   teamName: string;
   members: TeamConfigMemberEntry[];
   loading?: boolean;
@@ -41,6 +44,7 @@ type TeamConfigModalProps = {
 
 export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
   visible,
+  proposal,
   teamName,
   members,
   loading = false,
@@ -64,15 +68,17 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
     return map;
   }, [cliGroups]);
 
+  const initial = useMemo(() => draftTeamProposal(members, proposal), [members, proposal]);
+
   // Initialize drafts when modal opens or members finish loading
   useEffect(() => {
     if (!visible) return;
-    setDrafts(buildInitialDrafts(members));
+    setDrafts(initial.drafts);
     setBulkScope(cliGroups.length === 1 ? cliGroups[0].backendKey : ALL_CLIS_SCOPE);
     setBulkModelValue(undefined);
     setBulkModeValue(undefined);
     setRowErrors({});
-  }, [visible, members, cliGroups]);
+  }, [visible, initial, cliGroups]);
 
   const scopeModelOptions = useMemo(() => getScopeModelOptions(members, bulkScope), [members, bulkScope]);
   const scopeModeOptions = useMemo(() => getScopeModeOptions(members, bulkScope), [members, bulkScope]);
@@ -126,6 +132,41 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
     },
     [members, drafts, bulkScope, t]
   );
+
+  const handleMemberCliChange = useCallback((member: TeamConfigMemberEntry, nextCliKey: string) => {
+    const normalized = nextCliKey.trim().toLowerCase();
+    const nextCli = member.cliOptions?.find((opt) => opt.value === normalized);
+    setDrafts((prev) => {
+      const current = prev[member.id] ?? {
+        cli: member.backendKey,
+        model: member.currentModel,
+        mode: member.currentMode,
+      };
+      const isBackToOriginal = normalized === member.backendKey;
+      const nextModels = isBackToOriginal ? member.models : (nextCli?.models ?? []);
+      const nextModes = isBackToOriginal ? member.modes : (nextCli?.modes ?? []);
+      const preferredModel = isBackToOriginal ? member.currentModel : current.model;
+      const preferredMode = isBackToOriginal ? member.currentMode : current.mode;
+      const nextModel =
+        preferredModel && nextModels.some((m) => m.value === preferredModel) ? preferredModel : nextModels[0]?.value;
+      const nextMode =
+        preferredMode && nextModes.some((m) => m.value === preferredMode) ? preferredMode : nextModes[0]?.value;
+      return {
+        ...prev,
+        [member.id]: {
+          cli: normalized,
+          model: nextModel,
+          mode: nextMode,
+        },
+      };
+    });
+    setRowErrors((prev) => {
+      if (!prev[member.id]) return prev;
+      const next = { ...prev };
+      delete next[member.id];
+      return next;
+    });
+  }, []);
 
   const handleMemberModelChange = useCallback((memberId: string, modelValue: string | undefined) => {
     setDrafts((prev) => ({
@@ -284,6 +325,11 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
       }
       className='w-[94vw] max-w-[920px]'
     >
+      {!loading && initial.unresolved.length > 0 && (
+        <div className='text-12px text-t-secondary mb-8px'>
+          {t('team.configModal.capacity.review')} — {initial.unresolved.join(', ')}
+        </div>
+      )}
       {loading ? (
         <div className='flex items-center justify-center py-48px'>
           <Spin tip={t('team.configModal.loadingOptions', { defaultValue: 'Loading teammate options...' })} />
@@ -392,18 +438,24 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
           {/* Teammate Rows */}
           <div className='flex flex-col gap-8px max-h-[400px] overflow-y-auto pr-4px'>
             {members.map((member) => {
-              const draft = drafts[member.id] ?? { model: member.currentModel, mode: member.currentMode };
+              const draft = drafts[member.id] ?? {
+                cli: member.backendKey,
+                model: member.currentModel,
+                mode: member.currentMode,
+              };
+              const effective = getEffectiveMemberConfig(member, draft);
               const isDirty = dirtyMemberIds.has(member.id);
               const rowError = rowErrors[member.id];
               const canCopyToSameCli =
                 !member.disabled &&
-                (sameCliCountByBackend.get(member.backendKey) ?? 0) > 1 &&
+                !effective.cliChanged &&
+                (sameCliCountByBackend.get(effective.backendKey) ?? 0) > 1 &&
                 Boolean(draft.model || draft.mode);
               const capacity = recommendModelCapacity({
                 name: member.name,
                 roleLabel: member.roleLabel,
                 isLeader: member.isLeader,
-                availableModels: member.models,
+                availableModels: effective.models,
               });
               const reason = t(`team.configModal.capacity.${capacity.tier}Reason`);
               const capacityTooltip =
@@ -434,9 +486,30 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
                           ? t('team.configModal.leaderRole', { defaultValue: 'Leader' })
                           : member.roleLabel || t('team.configModal.teammateRole', { defaultValue: 'Teammate' })}
                       </Tag>
-                      <Tag size='small' bordered>
-                        {member.backendLabel}
-                      </Tag>
+                      {member.cliOptions && member.cliOptions.length > 1 ? (
+                        <Select
+                          size='mini'
+                          className='w-[140px] shrink-0'
+                          disabled={member.disabled}
+                          value={effective.backendKey}
+                          onChange={(val) => handleMemberCliChange(member, String(val))}
+                          aria-label={t('team.configModal.cliSelectAriaLabel', {
+                            name: member.name,
+                            defaultValue: 'Select CLI for {{name}}',
+                          })}
+                          data-testid={`team-config-cli-select-${member.id}`}
+                        >
+                          {member.cliOptions.map((opt) => (
+                            <Select.Option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </Select.Option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <Tag size='small' bordered>
+                          {effective.backendLabel}
+                        </Tag>
+                      )}
                       <Tooltip content={capacityTooltip}>
                         <Tag
                           size='small'
@@ -463,24 +536,24 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
                               t('team.configModal.memberUnavailable', {
                                 defaultValue: 'Teammate is currently busy or starting',
                               })
-                            : member.models.length === 0
+                            : effective.models.length === 0
                               ? t('conversation.welcome.modelSwitchNotSupported', {
                                   defaultValue: 'Model switching not available',
                                 })
                               : undefined
                         }
-                        disabled={!member.disabled && member.models.length > 0}
+                        disabled={!member.disabled && effective.models.length > 0}
                       >
                         <div className='flex items-center gap-4px'>
                           <Brain size='13' theme='outline' className='text-t-secondary shrink-0' />
                           <ProviderModelSelect
                             size='small'
                             className='w-[210px]'
-                            disabled={member.disabled || member.models.length === 0}
+                            disabled={member.disabled || effective.models.length === 0}
                             value={draft.model || undefined}
                             onChange={(val) => handleMemberModelChange(member.id, val as string | undefined)}
                             placeholder={t('common.defaultModel', { defaultValue: 'Default Model' })}
-                            models={member.models}
+                            models={effective.models}
                           />
                         </div>
                       </Tooltip>
@@ -492,25 +565,25 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
                               t('team.configModal.memberUnavailable', {
                                 defaultValue: 'Teammate is currently busy or starting',
                               })
-                            : member.modes.length === 0
+                            : effective.modes.length === 0
                               ? t('team.configModal.modeNotSupported', {
                                   defaultValue: 'Permission mode switching not available for this runtime',
                                 })
                               : undefined
                         }
-                        disabled={!member.disabled && member.modes.length > 0}
+                        disabled={!member.disabled && effective.modes.length > 0}
                       >
                         <div className='flex items-center gap-4px'>
                           <Shield size='13' theme='outline' className='text-t-secondary shrink-0' />
                           <Select
                             size='small'
                             className='w-[170px]'
-                            disabled={member.disabled || member.modes.length === 0}
+                            disabled={member.disabled || effective.modes.length === 0}
                             value={draft.mode || undefined}
                             onChange={(val) => handleMemberModeChange(member.id, val as string | undefined)}
                             placeholder={t('agentMode.permission', { defaultValue: 'Permission' })}
                           >
-                            {member.modes.map((mode) => (
+                            {effective.modes.map((mode) => (
                               <Select.Option key={mode.value} value={mode.value}>
                                 {formatModeLabel(mode)}
                               </Select.Option>
@@ -522,7 +595,7 @@ export const TeamConfigModal: React.FC<TeamConfigModalProps> = ({
                       {canCopyToSameCli && (
                         <Tooltip
                           content={t('team.configModal.copyToSameCliTooltip', {
-                            cli: member.backendLabel,
+                            cli: effective.backendLabel,
                             defaultValue: 'Apply this model & permission to all {{cli}} teammates',
                           })}
                         >

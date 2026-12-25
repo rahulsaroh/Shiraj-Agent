@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { Button } from '@arco-design/web-react';
-import { AllApplication, Square, ViewGridList } from '@icon-park/react';
+import { AllApplication, Lightning, Square, ViewGridList } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import type { TeamViewMode } from '../hooks/useTeamViewMode';
 
@@ -18,8 +18,8 @@ type Props = {
 };
 
 /**
- * 并行 / 单聊视图切换 —— 放在标题行右侧的分段控件。
- * 并行：所有成员并排；单聊：全屏当前选中成员。
+ * 并行 / 活跃 / 单聊 / 看板视图切换 —— 放在标题行右侧的分段控件。
+ * 并行：所有成员并排；活跃：仅显示队长和正在工作的成员；单聊：全屏当前选中成员。
  */
 const TeamViewToggle: React.FC<Props> = ({ value, onChange, parallelDisabled, showLabel }) => {
   const { t } = useTranslation();
@@ -28,6 +28,11 @@ const TeamViewToggle: React.FC<Props> = ({ value, onChange, parallelDisabled, sh
       mode: 'parallel',
       icon: <AllApplication theme='outline' size='15' fill='currentColor' />,
       label: t('team.view.parallel', { defaultValue: 'Parallel' }),
+    },
+    {
+      mode: 'active',
+      icon: <Lightning theme='outline' size='15' fill='currentColor' />,
+      label: t('team.view.active', { defaultValue: 'Active only' }),
     },
     {
       mode: 'single',
@@ -53,7 +58,7 @@ const TeamViewToggle: React.FC<Props> = ({ value, onChange, parallelDisabled, sh
               type='text'
               size='small'
               aria-pressed={selected}
-              disabled={opt.mode === 'parallel' && parallelDisabled}
+              disabled={(opt.mode === 'parallel' || opt.mode === 'active') && parallelDisabled}
               data-testid={`team-view-toggle-${opt.mode}`}
               data-selected={selected ? 'true' : 'false'}
               aria-label={opt.label}

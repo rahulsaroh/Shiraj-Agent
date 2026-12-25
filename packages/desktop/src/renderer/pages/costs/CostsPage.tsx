@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   Card,
   Table,
@@ -22,6 +22,7 @@ import {
 import { Wallet, Robot, SettingConfig, Left } from '@icon-park/react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { ecosystem as ecosystemIpc } from '@/common/adapter/ipcBridge';
 import {
   useCostLedger,
   getLedgerEntries,
@@ -31,8 +32,13 @@ import {
   savePriceTable,
   resetPriceTableToDefault,
   setBudget,
+  type BudgetRecord,
+  type BudgetScopeType,
   type RunRecord,
+  type RunStatus,
+  type RunTrigger,
   type PriceTable,
+  type UsageLedgerEntry,
 } from '@/common/costs';
 import styles from './CostDashboard.module.css';
 import { CostDashboard } from './CostDashboard';
@@ -46,13 +52,153 @@ import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 const { Title, Text, Paragraph } = Typography;
 const TabPane = Tabs.TabPane;
 
+const toFiniteNumberOrNull = (value: unknown): number | null => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
+/** Maps a canonical SQLite `usage_ledger` IPC row into a `UsageLedgerEntry`. */
+export function mapSqliteCostLedgerRow(row: Record<string, unknown>): UsageLedgerEntry {
+  return {
+    id: String(row.id ?? ''),
+    run_id: String(row.runId ?? row.run_id ?? ''),
+    turn_id: row.turnId ? String(row.turnId) : undefined,
+    chat_id: row.chatId ? String(row.chatId) : undefined,
+    chat_title: row.chatTitle ? String(row.chatTitle) : undefined,
+    department_id: row.departmentId ? String(row.departmentId) : undefined,
+    project_id: row.projectId ? String(row.projectId) : undefined,
+    team_id: row.teamId ? String(row.teamId) : undefined,
+    agent_role: String(row.agentRole ?? row.agent_role ?? 'agent'),
+    provider: String(row.provider ?? 'unknown'),
+    model: String(row.model ?? 'unknown'),
+    input_tokens: toFiniteNumberOrNull(row.inputTokens ?? row.input_tokens),
+    output_tokens: toFiniteNumberOrNull(row.outputTokens ?? row.output_tokens),
+    cached_read_tokens: toFiniteNumberOrNull(row.cachedReadTokens ?? row.cached_read_tokens),
+    cached_write_tokens: toFiniteNumberOrNull(row.cachedWriteTokens ?? row.cached_write_tokens),
+    thought_tokens: toFiniteNumberOrNull(row.thoughtTokens ?? row.thought_tokens),
+    estimated_cost: toFiniteNumberOrNull(row.estimatedCostUsd ?? row.estimatedCost ?? row.estimated_cost),
+    created_at: Number(row.createdAt ?? row.created_at ?? Date.now()),
+  };
+}
+
 export const CostsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { runs, budgets, getSpendForRun, loaded: ledgerLoaded } = useCostLedger();
+  const { runs: localRuns, budgets: localBudgets, getSpendForRun, loaded: ledgerLoaded } = useCostLedger();
   const { hierarchy, projects, conversations } = useOrgStore();
   const { teams } = useTeamList();
-  const entries = getLedgerEntries();
+  const [sqliteEntries, setSqliteEntries] = useState<UsageLedgerEntry[]>([]);
+  const [sqliteRuns, setSqliteRuns] = useState<RunRecord[]>([]);
+  const [sqliteBudgets, setSqliteBudgets] = useState<BudgetRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      ecosystemIpc.listCostLedgerEntries(500),
+      ecosystemIpc.listCostRuns(200),
+      ecosystemIpc.getBudgets(),
+    ]).then(([entriesRes, runsRes, budgetsRes]) => {
+      if (!active) return;
+      if (entriesRes.success && Array.isArray(entriesRes.data)) {
+        const mapped: UsageLedgerEntry[] = entriesRes.data.map(mapSqliteCostLedgerRow);
+        setSqliteEntries(mapped.filter((e) => e.id));
+      }
+      if (runsRes.success && Array.isArray(runsRes.data)) {
+        const mappedRuns: RunRecord[] = runsRes.data.map((row) => ({
+          id: String(row.id ?? ''),
+          chat_id: row.chatId ? String(row.chatId) : undefined,
+          chat_title: row.chatTitle ? String(row.chatTitle) : undefined,
+          department_id: row.departmentId ? String(row.departmentId) : undefined,
+          project_id: row.projectId ? String(row.projectId) : undefined,
+          team_id: row.teamId ? String(row.teamId) : undefined,
+          trigger: (String(row.trigger ?? 'cron') as RunTrigger) || 'cron',
+          started_at: Number(row.startedAt ?? row.started_at ?? Date.now()),
+          ended_at: typeof row.endedAt === 'number' ? row.endedAt : undefined,
+          status: (String(row.status ?? 'completed') as RunStatus) || 'completed',
+        }));
+        setSqliteRuns(mappedRuns.filter((r) => r.id));
+      }
+      if (budgetsRes.success && Array.isArray(budgetsRes.data)) {
+        const mappedBudgets: BudgetRecord[] = budgetsRes.data.map((b) => {
+          const scopeMap: Record<string, BudgetScopeType> = {
+            team_daily: 'team_daily',
+            department_monthly: 'department_monthly',
+            run: 'run',
+            agent: 'agent',
+            org: 'org',
+          };
+          return {
+            id: b.id,
+            scope_type: scopeMap[b.scopeType] ?? 'org',
+            scope_id: b.scopeId,
+            amount: b.amountUsd,
+            created_at: b.createdAt,
+            updated_at: b.updatedAt,
+          };
+        });
+        setSqliteBudgets(mappedBudgets);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const localEntries = getLedgerEntries();
+  const entries = useMemo(() => {
+    const map = new Map<string, UsageLedgerEntry>();
+    for (const entry of localEntries) map.set(entry.id, entry);
+    for (const entry of sqliteEntries) map.set(entry.id, entry);
+    return Array.from(map.values()).toSorted((a, b) => b.created_at - a.created_at);
+  }, [localEntries, sqliteEntries]);
+
+  const runs = useMemo(() => {
+    const map = new Map<string, RunRecord>();
+    for (const run of localRuns) map.set(run.id, run);
+    for (const run of sqliteRuns) map.set(run.id, run);
+    // Synthesize run rows for SQLite usage_ledger entries whose run_id is not in runs table
+    for (const entry of entries) {
+      if (entry.run_id && !map.has(entry.run_id)) {
+        map.set(entry.run_id, {
+          id: entry.run_id,
+          department_id: entry.department_id,
+          project_id: entry.project_id,
+          team_id: entry.team_id,
+          chat_id: entry.chat_id,
+          chat_title: entry.chat_title,
+          trigger: 'cron',
+          started_at: entry.created_at,
+          ended_at: entry.created_at,
+          status: 'completed',
+        });
+      }
+    }
+    return Array.from(map.values()).toSorted((a, b) => b.started_at - a.started_at);
+  }, [localRuns, sqliteRuns, entries]);
+
+  const budgets = useMemo(() => {
+    const map = new Map<string, BudgetRecord>();
+    for (const budget of localBudgets) map.set(`${budget.scope_type}:${budget.scope_id}`, budget);
+    for (const budget of sqliteBudgets) map.set(`${budget.scope_type}:${budget.scope_id}`, budget);
+    return Array.from(map.values());
+  }, [localBudgets, sqliteBudgets]);
+
+  const getMergedSpendForRun = (runId: string): { totalSpend: number; hasUnknown: boolean } => {
+    const matching = entries.filter((entry) => entry.run_id === runId);
+    if (matching.length === 0) return getSpendForRun(runId);
+    let totalSpend = 0;
+    let hasUnknown = false;
+    for (const entry of matching) {
+      if (entry.estimated_cost === null) hasUnknown = true;
+      else totalSpend += entry.estimated_cost;
+    }
+    return { totalSpend, hasUnknown };
+  };
+
   const items = costItems(entries, runs, { departments: hierarchy.departments, projects, conversations, teams });
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -169,7 +315,7 @@ export const CostsPage: React.FC = () => {
     {
       title: 'Total Spend',
       render: (_: unknown, r: RunRecord) => {
-        const info = getSpendForRun(r.id);
+        const info = getMergedSpendForRun(r.id);
         if (info.hasUnknown) {
           return info.totalSpend > 0
             ? `~${formatCost(info.totalSpend, { locale: i18n.language, currency: 'USD' })}*`

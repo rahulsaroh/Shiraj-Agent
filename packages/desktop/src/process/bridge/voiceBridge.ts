@@ -23,6 +23,7 @@ import {
   getVoiceMemoryService,
   getVoiceStreamSessionManager,
 } from '../services/voice';
+import { getOrLoadTranscribeModel } from '../services/voice/TranscribeCppStreamingAdapter';
 import { normalizeAudioSamples } from '../services/voice/LocalWhisperService';
 
 function toErrorMessage(error: unknown): string {
@@ -52,6 +53,9 @@ export function registerVoiceBridge(): void {
   // Sync initial whisper model from persisted settings
   const initialSettings = memory.getSettings();
   whisper.setModel(initialSettings.whisperModel);
+  if (initialSettings.enabled && initialSettings.autoSpeak && initialSettings.ttsEngine === 'edge') {
+    edgeTts.warmup();
+  }
   if (initialSettings.sttEngine === 'handy' || initialSettings.sttEngine === 'sidecar') {
     streamManager.probeSidecarWsInBackground();
   }
@@ -77,6 +81,8 @@ export function registerVoiceBridge(): void {
     'voice:buildPromptContext',
     'voice:getHandyStatus',
     'voice:getSuggestedModels',
+    'voice:downloadModel',
+    'voice:cancelModelDownload',
     'voice:handyToggleTranscription',
     'voice:handyCancelTranscription',
     'voice:handyReadTranscripts',
@@ -114,6 +120,14 @@ export function registerVoiceBridge(): void {
         whisper.setModel(updated.whisperModel);
       }
       if (
+        updated.enabled &&
+        updated.autoSpeak &&
+        updated.ttsEngine === 'edge' &&
+        (patch?.enabled !== undefined || patch?.autoSpeak !== undefined || patch?.ttsEngine !== undefined)
+      ) {
+        edgeTts.warmup();
+      }
+      if (
         (updated.sttEngine === 'handy' || updated.sttEngine === 'sidecar') &&
         (patch?.sttEngine !== undefined ||
           patch?.sidecarEndpoint !== undefined ||
@@ -135,6 +149,16 @@ export function registerVoiceBridge(): void {
       const currentSettings = memory.getSettings();
       if (currentSettings.ttsEngine === 'edge') {
         edgeTts.warmup();
+      }
+      if (currentSettings.sttEngine === 'handy') {
+        const installed = handy
+          .getSuggestedModels()
+          .find((m) => m.engine === 'handy' && m.localPath?.toLowerCase().endsWith('.gguf'));
+        if (installed?.localPath) {
+          void getOrLoadTranscribeModel(installed.localPath).catch(() => {
+            // Fall back cleanly if native model warmup fails
+          });
+        }
       }
       if (currentSettings.sttEngine === 'handy' || currentSettings.sttEngine === 'sidecar') {
         streamManager.probeSidecarWsInBackground();
@@ -281,6 +305,30 @@ export function registerVoiceBridge(): void {
   ipcMain.handle('voice:getSuggestedModels', async () => {
     try {
       return { success: true, data: handy.getSuggestedModels() };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:downloadModel', async (event, modelId: string) => {
+    try {
+      const sender = event.sender;
+      const result = await handy.downloadModel(String(modelId || ''), (progress) => {
+        if (!sender.isDestroyed?.()) {
+          sender.send('voice:modelDownloadProgress', progress);
+        }
+      });
+      return result.status === 'completed'
+        ? { success: true, data: result }
+        : { success: false, data: result, error: result.error };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:cancelModelDownload', async (_event, modelId: string) => {
+    try {
+      return { success: true, data: handy.cancelModelDownload(String(modelId || '')) };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
     }

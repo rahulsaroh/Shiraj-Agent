@@ -180,7 +180,13 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { teams, isLoading: teamsLoading, mutate: refreshTeams, removeTeam, removeTeamCascade } = useTeamList();
+  const {
+    teams,
+    isLoading: teamsLoading,
+    mutate: refreshTeams,
+    removeTeam,
+    removeTeamCascade,
+  } = useTeamList('workplace');
   const teamBadgeCounts = useSiderTeamBadges(teams);
   const isTeamRunning = useSiderTeamRunning(teams);
   const { mutate: globalMutate } = useSWRConfig();
@@ -189,8 +195,11 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
   const [createSubTeamParentId, setCreateSubTeamParentId] = useState<string | null>(null);
   const [editTeamTarget, setEditTeamTarget] = useState<TTeam | null>(null);
   const [moveToOrgTarget, setMoveToOrgTarget] = useState<MoveToOrgTarget | null>(null);
-  const { hierarchy: orgHierarchy, projects: orgStoreProjects } = useOrgStore();
-  const orgBackendTeamIds = useMemo(() => getOrganizationBackendTeamIds(), [orgHierarchy, orgStoreProjects]);
+  const { hierarchy: orgHierarchy, projects: orgStoreProjects, organizationProjects } = useOrgStore();
+  const orgBackendTeamIds = useMemo(
+    () => getOrganizationBackendTeamIds(),
+    [orgHierarchy, orgStoreProjects, organizationProjects]
+  );
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState<boolean>(() => localStorage.getItem('team-section-expanded') === 'true');
   useEffect(() => {

@@ -53,7 +53,21 @@ vi.mock('@/renderer/components/base', () => ({
   AionSearchInput: () => null,
 }));
 
+vi.mock('@/renderer/pages/organization/store/useOrgStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/renderer/pages/organization/store/useOrgStore')>();
+  return {
+    ...actual,
+    getOrgStoreSnapshot: () => ({
+      activeScope: testState.pathname.startsWith('/organization') ? 'organization' : 'workplace',
+    }),
+    useOrgStore: () => ({
+      activeScope: testState.pathname.startsWith('/organization') ? 'organization' : 'workplace',
+    }),
+  };
+});
+
 import { useConversationShortcuts } from '@/renderer/hooks/ui/useConversationShortcuts';
+import { getSplitSiderScopeOverride, resetSplitPanesForTest } from '@/renderer/pages/conversation/splitViewStore';
 import ConversationSearchPopover from '@/renderer/pages/conversation/GroupedHistory/ConversationSearchPopover';
 import { useMinimapPanel } from '@/renderer/pages/conversation/components/ConversationTitleMinimap/useMinimapPanel';
 import { useWorkspaceCollapse } from '@/renderer/pages/conversation/hooks/useWorkspaceCollapse';
@@ -93,6 +107,7 @@ describe('common desktop UI shortcuts', () => {
   beforeEach(() => {
     testState.pathname = '/conversation/conversation-1';
     localStorage.clear();
+    resetSplitPanesForTest();
     testState.desktop = true;
     testState.mac = true;
   });
@@ -262,31 +277,34 @@ describe('common desktop UI shortcuts', () => {
     expect(closeEvent.defaultPrevented).toBe(true);
   });
 
-  it('toggles between Workplace and Organization with Cmd/Ctrl+Shift+W', () => {
-    sessionStorage.setItem('aion:last-workplace-path', '/team/team-7');
-    const { navigate, rerender } = renderConversationShortcuts();
+  it('toggles only the sidebar scope between Workplace and Organization with Cmd/Ctrl+Shift+W', () => {
+    const { navigate } = renderConversationShortcuts();
 
     const toOrgEvent = dispatchShortcut(window, { key: 'w', shiftKey: true, metaKey: true });
-    expect(navigate).toHaveBeenCalledWith('/organization');
+    expect(getSplitSiderScopeOverride()).toBe('organization');
+    expect(navigate).not.toHaveBeenCalled();
     expect(toOrgEvent.defaultPrevented).toBe(true);
 
-    testState.pathname = '/organization';
-    rerender();
     const toWorkplaceEvent = dispatchShortcut(window, { key: 'w', shiftKey: true, metaKey: true });
-    expect(navigate).toHaveBeenCalledWith('/team/team-7');
+    expect(getSplitSiderScopeOverride()).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
     expect(toWorkplaceEvent.defaultPrevented).toBe(true);
   });
 
-  it('jumps to last active team, workplace, and approvals with Cmd/Ctrl+1/3/5', () => {
+  it('jumps to last active team and approvals with Cmd/Ctrl+1/5 and switches sidebar scope with Cmd/Ctrl+3/4', () => {
     localStorage.setItem('team:last-active-id', 'team-99');
-    sessionStorage.setItem('aion:last-workplace-path', '/conversation/conv-99');
     const { navigate } = renderConversationShortcuts();
 
     dispatchShortcut(window, { key: '1', metaKey: true });
     expect(navigate).toHaveBeenCalledWith('/team/team-99');
 
+    dispatchShortcut(window, { key: '4', metaKey: true });
+    expect(getSplitSiderScopeOverride()).toBe('organization');
+    expect(navigate).toHaveBeenCalledTimes(1);
+
     dispatchShortcut(window, { key: '3', metaKey: true });
-    expect(navigate).toHaveBeenCalledWith('/conversation/conv-99');
+    expect(getSplitSiderScopeOverride()).toBeNull();
+    expect(navigate).toHaveBeenCalledTimes(1);
 
     dispatchShortcut(window, { key: '5', metaKey: true });
     expect(navigate).toHaveBeenCalledWith('/approvals');

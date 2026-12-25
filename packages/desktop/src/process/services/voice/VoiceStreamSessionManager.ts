@@ -20,10 +20,13 @@ import {
   type SidecarWebSocketLike,
 } from './SidecarWsAdapter';
 import type { StreamingAsrAdapter, VoiceStreamEventEmitter } from './StreamingAsrAdapter';
+import { TranscribeCppStreamingAdapter } from './TranscribeCppStreamingAdapter';
 
 export type { VoiceStreamEventEmitter } from './StreamingAsrAdapter';
 
 export type VoiceStreamSessionManagerOptions = LocalWhisperRollingAdapterOptions & {
+  /** Resolve an installed local Handy GGUF model path for in-process `transcribe-cpp` streaming. */
+  resolveHandyModelPath?: () => string | null;
   /** Override WS reachability probe (used in tests). */
   probeWsReachable?: (endpoint: string, timeoutMs?: number) => Promise<boolean>;
   /** Override WS constructor (used in tests). */
@@ -256,6 +259,16 @@ export class VoiceStreamSessionManager {
   }
 
   private createAdapter(settings: VoiceSettings): { adapter: StreamingAsrAdapter; isSidecarWs: boolean } {
+    if (settings.sttEngine === 'handy') {
+      const localGgufPath = this.options?.resolveHandyModelPath?.() ?? null;
+      if (localGgufPath) {
+        return {
+          isSidecarWs: true,
+          adapter: new TranscribeCppStreamingAdapter({ modelPath: localGgufPath }),
+        };
+      }
+    }
+
     const supportsWsSidecar = settings.sttEngine === 'sidecar' || settings.sttEngine === 'handy';
     if (supportsWsSidecar) {
       const targetEndpoint = resolveSidecarWsEndpoint(settings);

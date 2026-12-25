@@ -23,6 +23,7 @@ const FOLLOW_BOTTOM_THRESHOLD_PX = 4;
 interface UseAutoScrollOptions {
   messages: TMessage[];
   itemCount: number;
+  isProcessing?: boolean;
 }
 
 interface ScrollElementIntoViewOptions {
@@ -46,7 +47,7 @@ const getBottomGap = (element: HTMLElement): number => {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
 };
 
-export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): UseAutoScrollReturn {
+export function useAutoScroll({ messages, itemCount, isProcessing }: UseAutoScrollOptions): UseAutoScrollReturn {
   const [scrollerEl, setScrollerEl] = useState<HTMLDivElement | null>(null);
   const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
@@ -55,7 +56,9 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
   const lastScrollTopRef = useRef(0);
   const previousListLengthRef = useRef(messages.length);
   const previousLastMessageRef = useRef<TMessage | undefined>(messages[messages.length - 1]);
+  const previousIsProcessingRef = useRef(isProcessing);
   const lastProgrammaticScrollTimeRef = useRef(0);
+  const programmaticScrollActiveRef = useRef(false);
   const initialScrollDoneRef = useRef(false);
   const pendingAutoFollowFrameRef = useRef<number | null>(null);
   const userInputActiveRef = useRef(false);
@@ -73,6 +76,7 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
     if (pinnedToBottom) {
       userScrolledRef.current = false;
       userInputActiveRef.current = false;
+      programmaticScrollActiveRef.current = false;
       lastProgrammaticScrollTimeRef.current = Date.now() - (PROGRAMMATIC_SCROLL_GUARD_MS - 50);
     }
 
@@ -83,12 +87,19 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
     (behavior: ScrollBehavior = 'smooth') => {
       if (itemCount <= 0 || !scrollerEl) return;
 
+      const targetTop = Math.max(0, scrollerEl.scrollHeight - scrollerEl.clientHeight);
       markProgrammaticScroll();
+      programmaticScrollActiveRef.current = behavior === 'smooth';
       scrollerEl.scrollTo({
-        top: scrollerEl.scrollHeight - scrollerEl.clientHeight,
+        top: targetTop,
         behavior,
       });
+      if (behavior === 'auto') {
+        lastScrollTopRef.current = scrollerEl.scrollTop;
+        programmaticScrollActiveRef.current = false;
+      }
       userScrolledRef.current = false;
+      userInputActiveRef.current = false;
       setShowScrollButton(false);
     },
     [itemCount, markProgrammaticScroll, scrollerEl]
@@ -145,17 +156,23 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
       const bottomGap = getBottomGap(target);
       const pinnedToBottom = bottomGap <= FOLLOW_BOTTOM_THRESHOLD_PX;
 
+      const isContinuingProgrammaticScroll =
+        programmaticScrollActiveRef.current && !userInputActiveRef.current && delta >= 0;
+
+      if (userInputActiveRef.current && Math.abs(delta) > 2) {
+        programmaticScrollActiveRef.current = false;
+      }
+
       if (
         !pinnedToBottom &&
+        !isContinuingProgrammaticScroll &&
         Math.abs(delta) > 2 &&
         (userInputActiveRef.current || timeSinceGuard >= PROGRAMMATIC_SCROLL_GUARD_MS)
       ) {
         userScrolledRef.current = true;
       }
 
-      if (pinnedToBottom) {
-        userInputActiveRef.current = false;
-      } else if (Math.abs(delta) > 2) {
+      if (pinnedToBottom || Math.abs(delta) > 2) {
         userInputActiveRef.current = false;
       }
 
@@ -166,7 +183,7 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
   );
 
   const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(e.deltaY) > 0 || Math.abs(e.deltaX) > 0) {
+    if (e.deltaY < 0) {
       userInputActiveRef.current = true;
     }
   }, []);
@@ -179,7 +196,10 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
     if (!scrollerEl || !contentEl) return;
 
     const observer = new ResizeObserver(() => {
-      scheduleAutoFollow();
+      if (!userScrolledRef.current) {
+        scheduleAutoFollow();
+        return;
+      }
       updateBottomState(scrollerEl);
     });
 
@@ -229,6 +249,15 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
       });
     });
   }, [messages, scheduleAutoFollow, scrollToBottom]);
+
+  useEffect(() => {
+    const wasProcessing = previousIsProcessingRef.current;
+    previousIsProcessingRef.current = isProcessing;
+
+    if (wasProcessing && !isProcessing) {
+      scheduleAutoFollow();
+    }
+  }, [isProcessing, scheduleAutoFollow]);
 
   useEffect(() => {
     return () => {

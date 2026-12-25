@@ -32,26 +32,26 @@ export const SiderCommandCard: React.FC<SiderCommandCardProps> = ({
   return (
     <div
       className={classNames(
-        'w-full h-36px pr-4px flex items-center gap-2px select-none',
+        'w-full h-30px pr-4px flex items-center gap-2px select-none',
         styles.commandCard,
         selected && styles.commandCardSelected
       )}
     >
       <Button
         type='text'
-        className='!h-full !pl-10px !pr-2px !justify-start flex-1 min-w-0 gap-6px'
+        className='!h-full !pl-8px !pr-2px !justify-start flex-1 min-w-0 gap-5px'
         onClick={onOpenChat || onNewChat}
       >
         <Crown
-          size={16}
+          size={14}
           theme='filled'
           fill='currentColor'
           className='shrink-0 !text-warning'
           style={{ lineHeight: 0 }}
         />
-        <span className='font-semibold text-sm text-t-primary truncate leading-none'>{label}</span>
+        <span className='font-semibold text-xs text-t-primary truncate leading-none'>{label}</span>
         {Boolean(shortcut?.trim()) && (
-          <span className='text-xs font-medium px-5px py-1px rounded bg-fill-2 text-t-secondary border border-[var(--color-border-2)] leading-tight shrink-0'>
+          <span className='text-xs font-medium px-4px py-0.5px rounded bg-fill-2 text-t-secondary border border-[var(--color-border-2)] leading-tight shrink-0'>
             {shortcut}
           </span>
         )}

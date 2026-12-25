@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { useTranslation } from 'react-i18next';
 import { ipcBridge } from '@/common';
+import { assistantRuntimeKey } from '@/common/types/agent/assistantTypes';
 import type { IProvider, TChatConversation, TProviderWithModel } from '@/common/config/storage';
 import type { AcpConfigOptionDto } from '@/common/types/platform/acpTypes';
 import type { TeamAssistant, TTeam } from '@/common/types/team/teamTypes';
@@ -18,12 +19,17 @@ import {
 } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import { useManagedAgentRuntimeCatalog } from '@/renderer/hooks/agent/useManagedAgents';
 import { useModelProviderList } from '@/renderer/hooks/agent/useModelProviderList';
+import { useConversationAssistants } from '@/renderer/pages/conversation/hooks/useConversationAssistants';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
+import { resolveDefaultTeamAgentModel } from '@/renderer/pages/team/components/teamCreateModelResolver';
+import type { TeamLeaderProfile } from '@/renderer/pages/team/hooks/useTeamBackupLeader';
 import { buildAgentRuntimeModeState, buildAgentRuntimeModelInfo } from '@/renderer/utils/model/agentRuntimeCatalog';
+import { resolveAssistantName } from '@/renderer/utils/model/assistantDisplay';
 import { TeamConfigModal } from './TeamConfigModal';
 import { formatBackendLabel } from './teamConfigUtils';
 import type {
   TeamConfigApplyResult,
+  TeamConfigCliOption,
   TeamConfigMemberChange,
   TeamConfigMemberEntry,
   TeamConfigModeOption,
@@ -36,9 +42,11 @@ type WarmupStatusEntry = {
 
 type TeamPageConfigModalProps = {
   visible: boolean;
+  proposal?: string;
   team: TTeam;
   assistants: TeamAssistant[];
   warmupRuntimeStatus?: ReadonlyMap<string, WarmupStatusEntry>;
+  onSwitchLeader?: (nextLeader: TeamLeaderProfile) => Promise<void>;
   onClose: () => void;
 };
 
@@ -67,13 +75,16 @@ const configErrorMessageKey = (error: unknown) => {
  */
 export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
   visible,
+  proposal,
   team,
   assistants,
   warmupRuntimeStatus,
+  onSwitchLeader,
   onClose,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { mutate: globalMutate } = useSWRConfig();
+  const { presetAssistants } = useConversationAssistants();
   const runtimeCatalog = useManagedAgentRuntimeCatalog();
   const { providers, getAvailableModels, formatModelLabel } = useModelProviderList();
   const [loading, setLoading] = useState(false);
@@ -139,6 +150,42 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
       cancelled = true;
     };
   }, [visible, team.id, assistants]);
+
+  const baseCliOptions = useMemo<TeamConfigCliOption[]>(() => {
+    const cliOnly = presetAssistants.filter((a) => a.source === 'generated');
+    const source = cliOnly.length > 0 ? cliOnly : presetAssistants;
+    const byKey = new Map<string, TeamConfigCliOption>();
+    for (const a of source) {
+      const backendKey = assistantRuntimeKey(a).trim().toLowerCase();
+      if (!backendKey || byKey.has(backendKey)) continue;
+      const runtime = runtimeCatalog.find(
+        (agent) => (a.agent_id && agent.id === a.agent_id) || agent.backend === backendKey || agent.id === backendKey
+      );
+      const runtimeModelInfo = buildAgentRuntimeModelInfo(runtime);
+      const runtimeModeState = buildAgentRuntimeModeState(runtime);
+      const models: TeamConfigModelOption[] =
+        backendKey === 'aionrs'
+          ? providerModelOptions
+          : (runtimeModelInfo?.available_models?.map((m) => ({
+              value: m.id,
+              modelId: m.id,
+              label: m.label || m.id,
+            })) ?? (a.models ?? []).map((id) => ({ value: id, modelId: id, label: id })));
+      const modes: TeamConfigModeOption[] = runtimeModeState.options.map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+        description: opt.description,
+      }));
+      byKey.set(backendKey, {
+        value: backendKey,
+        label: resolveAssistantName(a, i18n.language) || formatBackendLabel(backendKey),
+        assistantId: a.id,
+        models,
+        modes,
+      });
+    }
+    return Array.from(byKey.values());
+  }, [presetAssistants, runtimeCatalog, providerModelOptions, i18n.language]);
 
   const memberEntries = useMemo<TeamConfigMemberEntry[]>(() => {
     return assistants.map((assistant) => {
@@ -233,6 +280,18 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
 
       const warmupEntry = warmupRuntimeStatus?.get(assistant.slot_id);
       const isStarting = warmupEntry?.status === 'pending';
+      const cliOptions: TeamConfigCliOption[] = baseCliOptions.some((opt) => opt.value === backendKey)
+        ? baseCliOptions
+        : [
+            {
+              value: backendKey,
+              label: formatBackendLabel(backendKey),
+              assistantId: assistant.assistant_id,
+              models,
+              modes,
+            },
+            ...baseCliOptions,
+          ];
 
       return {
         id: assistant.slot_id,
@@ -240,6 +299,7 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
         isLeader: assistant.role === 'leader',
         backendKey,
         backendLabel: formatBackendLabel(backendKey),
+        cliOptions,
         models,
         currentModel,
         modelOptionId,
@@ -252,38 +312,107 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
           : undefined,
       };
     });
-  }, [assistants, snapshots, runtimeCatalog, providerModelOptions, team.session_mode, warmupRuntimeStatus, t]);
+  }, [
+    assistants,
+    snapshots,
+    runtimeCatalog,
+    providerModelOptions,
+    baseCliOptions,
+    team.session_mode,
+    warmupRuntimeStatus,
+    t,
+  ]);
 
   const handleApply = useCallback(
     async (changes: TeamConfigMemberChange[]): Promise<TeamConfigApplyResult> => {
       const errors: Record<string, string> = {};
       let leaderSessionMode: string | undefined;
       const confirmed: TeamAssistant[] = [];
+      const setProvider = async (conversationId: string, providerId?: string, model?: string) => {
+        const provider = providerId ? providerMap.get(providerId) : undefined;
+        if (!conversationId || !provider || !model) throw new Error(t('agent.config.failed'));
+        const selected = { ...provider, use_model: model } as TProviderWithModel;
+        const ok = await ipcBridge.conversation.update.invoke({ id: conversationId, updates: { model: selected } });
+        if (!ok) throw new Error(t('agent.config.failed'));
+        await globalMutate(['team-conversation', conversationId]);
+      };
 
       for (const change of changes) {
         const assistant = assistants.find((a) => a.slot_id === change.id);
-        if (!assistant || !assistant.conversation_id) continue;
+        if (!assistant || !assistant.conversation_id) {
+          errors[change.id] = t('agent.config.failed');
+          continue;
+        }
 
         try {
+          if (change.cliChanged && change.nextCli) {
+            const nextAssistantId = change.nextCli.assistantId || assistant.assistant_id;
+            const resolvedModel =
+              change.model?.modelId ||
+              change.rawModelValue ||
+              (await resolveDefaultTeamAgentModel({
+                assistant_id: nextAssistantId,
+                assistant_backend: change.nextCli.value,
+              }));
+            if (assistant.role === 'leader') {
+              if (!onSwitchLeader) {
+                throw new Error(t('agent.config.failed', { defaultValue: 'Leader CLI switching is unavailable' }));
+              }
+              await onSwitchLeader({
+                assistantId: nextAssistantId,
+                backend: change.nextCli.value,
+                model: resolvedModel,
+                label: change.nextCli.label,
+              });
+              continue;
+            }
+            const added = await ipcBridge.team.addAgent.invoke({
+              team_id: team.id,
+              assistant: {
+                role: 'teammate',
+                assistant_name: assistant.assistant_name,
+                assistant_id: nextAssistantId,
+                model: resolvedModel,
+              },
+            });
+            if (!added?.slot_id || added.slot_id === assistant.slot_id) {
+              throw new Error(t('agent.config.failed', { defaultValue: 'Failed to switch teammate CLI' }));
+            }
+            if (change.nextCli.value === 'aionrs' && change.model?.providerId) {
+              try {
+                await setProvider(added.conversation_id, change.model.providerId, resolvedModel);
+              } catch (error) {
+                await ipcBridge.team.removeAgent.invoke({ team_id: team.id, slot_id: added.slot_id });
+                throw error;
+              }
+            }
+            await ipcBridge.team.removeAgent.invoke({ team_id: team.id, slot_id: assistant.slot_id });
+            if (team.mode === 'organization') {
+              // The original slot identifies the permanent employee until the roster refreshes.
+              confirmed.push({
+                ...assistant,
+                assistant_id: nextAssistantId,
+                assistant_backend: change.nextCli.value,
+                model: resolvedModel,
+              });
+            }
+            if (change.modeChanged && change.mode && added.conversation_id) {
+              await ipcBridge.team.setConfigOption.invoke({
+                team_id: team.id,
+                conversation_id: added.conversation_id,
+                option_id: change.modeOptionId || 'mode',
+                value: change.mode,
+              });
+              await revalidateAcpConfigOptions(added.conversation_id);
+            }
+            continue;
+          }
+
           if (change.modelChanged) {
             const snapshot = snapshots[assistant.slot_id];
             const isAionrs = snapshot?.conversation?.type === 'aionrs' || assistant.assistant_backend === 'aionrs';
             if (isAionrs) {
-              const providerId = change.model?.providerId;
-              const modelId = change.model?.modelId || change.rawModelValue || '';
-              const provider = providerId ? providerMap.get(providerId) : undefined;
-              if (!provider || !modelId) {
-                throw new Error(t('agent.config.failed', { defaultValue: 'Failed to update configuration' }));
-              }
-              const selected = { ...provider, use_model: modelId } as TProviderWithModel;
-              const ok = await ipcBridge.conversation.update.invoke({
-                id: assistant.conversation_id,
-                updates: { model: selected },
-              });
-              if (!ok) {
-                throw new Error(t('agent.config.failed', { defaultValue: 'Failed to update configuration' }));
-              }
-              await globalMutate(['team-conversation', assistant.conversation_id]);
+              await setProvider(assistant.conversation_id, change.model?.providerId, change.model?.modelId);
             } else {
               const modelValue = change.model?.modelId || change.rawModelValue;
               if (modelValue) {
@@ -297,6 +426,13 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
               }
             }
             const model = change.model?.modelId || change.rawModelValue;
+            if (model && assistant.model !== model) {
+              await ipcBridge.team.updateAgentModel.invoke({
+                team_id: team.id,
+                slot_id: assistant.slot_id,
+                model_id: model,
+              });
+            }
             if (team.mode === 'organization' && model) confirmed.push({ ...assistant, model });
           }
 
@@ -331,12 +467,13 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
       await globalMutate(`team/${team.id}`);
       return { errors };
     },
-    [assistants, snapshots, providerMap, team.id, team.mode, globalMutate, t]
+    [assistants, snapshots, providerMap, team.id, team.mode, globalMutate, onSwitchLeader, t]
   );
 
   return (
     <TeamConfigModal
       visible={visible}
+      proposal={proposal}
       teamName={team.name}
       members={memberEntries}
       loading={loading}

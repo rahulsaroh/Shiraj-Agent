@@ -27,7 +27,7 @@
   margin: 0;
   font-size: var(--text-xl);
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--color-text-1);
 }
 
 .breadcrumb {
@@ -133,7 +133,7 @@
 .needsAttentionCount {
   font-weight: 600;
   font-size: var(--text-sm);
-  color: var(--color-text);
+  color: var(--color-text-1);
 }
 
 .nextUpcomingCard {
@@ -160,7 +160,7 @@
 .nextUpcomingName {
   font-size: var(--text-base);
   font-weight: 500;
-  color: var(--color-text);
+  color: var(--color-text-1);
 }
 
 .nextUpcomingMeta {
@@ -239,7 +239,7 @@
 .timelineName {
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--color-text);
+  color: var(--color-text-1);
   margin-bottom: 2px;
 }
 
@@ -316,7 +316,7 @@
 
 .tableName {
   font-weight: 500;
-  color: var(--color-text);
+  color: var(--color-text-1);
   margin-bottom: 2px;
 }
 
@@ -340,6 +340,12 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  color: var(--color-text-1);
+}
+
+.sectionHeader h3 {
+  margin: 0;
+  color: var(--color-text-1);
 }
 
 .badge {

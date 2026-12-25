@@ -7,6 +7,7 @@
 import type { SpeechToTextConfig } from '@/common/types/provider/speech';
 import type { Theme } from '@/common/theme/types';
 import type { TokenOptimizationSettings } from '@/common/costs/optimization';
+import type { PriceEntry } from '@/common/costs/types';
 import { buildStorage } from '@/common/platform/storage';
 
 // 系统配置存储
@@ -547,6 +548,8 @@ export type ModelImageInputCapability = 'supported' | 'unsupported';
 export type ModelSettings = {
   image_input?: ModelImageInputCapability;
   openai_api_mode?: ModelOpenAiApiMode;
+  /** Optional per-model pricing override (USD per 1M tokens) synced with the shared price table. */
+  pricing?: PriceEntry;
 };
 
 export interface IProvider {

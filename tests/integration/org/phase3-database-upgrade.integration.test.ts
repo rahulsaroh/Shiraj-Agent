@@ -93,7 +93,7 @@ describe('a v48 database upgrades to the usage table through startup', () => {
     const result = await runLegacyDatabaseMigrations(dbPath());
 
     expect(result).toMatchObject({ fromVersion: PREVIOUS_VERSION, toVersion: CURRENT_DB_VERSION, migrated: true });
-    expect(CURRENT_DB_VERSION).toBe(PREVIOUS_VERSION + 1);
+    expect(CURRENT_DB_VERSION).toBeGreaterThanOrEqual(PREVIOUS_VERSION + 1);
 
     // The upgrade landed in the file, not just in the result object.
     const reopened = createTestDatabase(dbPath());

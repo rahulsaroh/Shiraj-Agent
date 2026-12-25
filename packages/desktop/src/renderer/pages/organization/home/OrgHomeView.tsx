@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Button, Message, Radio, Tag } from '@arco-design/web-react';
-import { Home, Lightning, NetworkTree, ChartHistogram, Mail } from '@icon-park/react';
+import { Home, Lightning, NetworkTree, ChartHistogram, Mail, SunOne } from '@icon-park/react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { OrgProject } from '@/types/organization';
 import { useOrgStore } from '../store/useOrgStore';
@@ -19,11 +20,14 @@ import { useOrgHomeStore } from './useOrgHomeStore';
 import { SocialAnalyticsView } from '../dashboards/SocialAnalyticsView';
 import { FreelanceInboxView } from '../dashboards/FreelanceInboxView';
 import { useDashboardsStore } from '../dashboards/useDashboardsStore';
+import { EcosystemCommandHub, resolveEcosystemTabFromLocation, type EcosystemHubTabKey } from '../ecosystem';
 import type { OrgHomeTab } from './types';
 import styles from './OrgHome.module.css';
 
 export const OrgHomeView: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
   const { hierarchy, projects, conversations, nodeStatuses, setOrgViewMode, setSelectedConversationId, openChat } =
     useOrgStore();
 
@@ -48,7 +52,36 @@ export const OrgHomeView: React.FC = () => {
   const { socialSnapshots, freelanceMessages, markMessageRead, dismissMessage, reprocessFreelanceFixture } =
     useDashboardsStore();
 
-  const [extraTab, setExtraTab] = React.useState<'none' | 'social' | 'inbox'>('none');
+  const urlEcosystemTab = useMemo((): EcosystemHubTabKey | null => {
+    const params = new URLSearchParams(location.search);
+    const tab = params.get('tab');
+    if (
+      tab === 'briefing' ||
+      tab === 'planner' ||
+      tab === 'growth' ||
+      tab === 'apps' ||
+      tab === 'freelance' ||
+      tab === 'life' ||
+      tab === 'sync'
+    ) {
+      return tab;
+    }
+    return resolveEcosystemTabFromLocation();
+  }, [location.search]);
+
+  const [extraTab, setExtraTab] = React.useState<'none' | 'ecosystem' | 'social' | 'inbox'>(() =>
+    urlEcosystemTab ? 'ecosystem' : 'none'
+  );
+  const [ecosystemInitialTab, setEcosystemInitialTab] = React.useState<EcosystemHubTabKey>(
+    () => urlEcosystemTab ?? 'briefing'
+  );
+
+  useEffect(() => {
+    if (urlEcosystemTab) {
+      setEcosystemInitialTab(urlEcosystemTab);
+      setExtraTab('ecosystem');
+    }
+  }, [urlEcosystemTab]);
 
   const reconciledPins = useMemo(
     () => reconcilePins(pins, hierarchy.departments, projects),
@@ -132,7 +165,7 @@ export const OrgHomeView: React.FC = () => {
             size='small'
             value={extraTab !== 'none' ? extraTab : route.level === 'home' ? resolvedTab : ''}
             onChange={(value) => {
-              if (value === 'social' || value === 'inbox') {
+              if (value === 'ecosystem' || value === 'social' || value === 'inbox') {
                 setExtraTab(value);
                 return;
               }
@@ -140,6 +173,12 @@ export const OrgHomeView: React.FC = () => {
               setActiveTab(value as OrgHomeTab);
             }}
           >
+            <Radio value='ecosystem'>
+              <span className='inline-flex items-center gap-4px'>
+                <SunOne size={12} />
+                {t('ecosystem.hub.homeTab', { defaultValue: '2027 OS' })}
+              </span>
+            </Radio>
             <Radio value='departments'>
               <span className='inline-flex items-center gap-4px'>
                 <NetworkTree size={12} />
@@ -183,7 +222,14 @@ export const OrgHomeView: React.FC = () => {
 
       <div className={styles.scrollBody}>
         <div className={styles.container}>
-          {extraTab === 'social' ? (
+          {extraTab === 'ecosystem' ? (
+            <EcosystemCommandHub
+              initialTab={ecosystemInitialTab}
+              onAskJarvis={(prompt) => {
+                void navigate(`/jarvis?prompt=${encodeURIComponent(prompt)}`);
+              }}
+            />
+          ) : extraTab === 'social' ? (
             <SocialAnalyticsView
               snapshots={socialSnapshots}
               onPinChannel={(ch) => {

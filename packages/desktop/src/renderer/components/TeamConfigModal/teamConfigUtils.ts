@@ -4,11 +4,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { parseTeamAssignment } from '@/common/team/teamAdmin';
 import type {
   TeamConfigCliGroup,
+  TeamConfigCliOption,
   TeamConfigMemberChange,
   TeamConfigMemberDraft,
   TeamConfigMemberEntry,
+  TeamConfigModeOption,
+  TeamConfigModelOption,
   TeamConfigScopedModeOption,
   TeamConfigScopedModelOption,
 } from './types';
@@ -74,11 +78,97 @@ export function buildInitialDrafts(members: TeamConfigMemberEntry[]): Record<str
   const drafts: Record<string, TeamConfigMemberDraft> = {};
   for (const member of members) {
     drafts[member.id] = {
+      cli: member.backendKey,
       model: member.currentModel,
       mode: member.currentMode,
     };
   }
   return drafts;
+}
+
+/** Draft only unique roster and catalog matches. Chat text must never authorize a write. */
+export function draftTeamProposal(members: TeamConfigMemberEntry[], proposal = '') {
+  const drafts = buildInitialDrafts(members);
+  const key = (s: string) => s.trim().toLowerCase();
+  const assignments = new Map<string, { runtime: string; model: string } | null>();
+  for (const line of proposal.split(/\r?\n/)) {
+    const match = parseTeamAssignment(line);
+    if (!match) continue;
+    assignments.set(match.name, assignments.has(match.name) ? null : match);
+  }
+  const unresolved: string[] = [];
+  for (const [name, assignment] of assignments) {
+    const matches = members.filter((m) => key(m.name) === name);
+    const member = matches[0];
+    if (!assignment || matches.length !== 1 || member.isLeader || member.disabled) {
+      unresolved.push(name);
+      continue;
+    }
+    const { runtime, model } = assignment;
+    const options = [
+      { value: member.backendKey, label: member.backendLabel, models: member.models },
+      ...(member.cliOptions ?? []).filter((o) => o.value !== member.backendKey && o.assistantId),
+    ];
+    const candidates = options.flatMap((cli) =>
+      cli.models
+        .filter((m) => {
+          if (m.modelId !== model) return false;
+          if (m.providerId) {
+            const group = key(m.group ?? '');
+            return group === runtime || (runtime === 'google gemini' && group === 'gemini');
+          }
+          return key(cli.value) === runtime || key(cli.label) === runtime;
+        })
+        .map((m) => ({ cli: cli.value, model: m.value }))
+    );
+    if (candidates.length !== 1) {
+      unresolved.push(member.name);
+      continue;
+    }
+    const target = candidates[0];
+    drafts[member.id] = { ...target, mode: target.cli === member.backendKey ? member.currentMode : undefined };
+  }
+  return { drafts, unresolved };
+}
+
+/**
+ * Resolves the effective CLI, model options, and permission modes for a teammate
+ * row taking any staged CLI change into account.
+ */
+export function getEffectiveMemberConfig(
+  member: TeamConfigMemberEntry,
+  draft?: TeamConfigMemberDraft
+): {
+  backendKey: string;
+  backendLabel: string;
+  cliOption?: TeamConfigCliOption;
+  models: TeamConfigModelOption[];
+  modes: TeamConfigModeOption[];
+  cliChanged: boolean;
+} {
+  const nextBackend = draft?.cli?.trim().toLowerCase();
+  const cliChanged = Boolean(nextBackend && nextBackend !== member.backendKey);
+  if (cliChanged) {
+    const matchedCli = member.cliOptions?.find((opt) => opt.value === nextBackend);
+    if (matchedCli) {
+      return {
+        backendKey: matchedCli.value,
+        backendLabel: matchedCli.label,
+        cliOption: matchedCli,
+        models: matchedCli.models,
+        modes: matchedCli.modes,
+        cliChanged: true,
+      };
+    }
+  }
+  return {
+    backendKey: member.backendKey,
+    backendLabel: member.backendLabel,
+    cliOption: member.cliOptions?.find((opt) => opt.value === member.backendKey),
+    models: member.models,
+    modes: member.modes,
+    cliChanged: false,
+  };
 }
 
 function filterScopeMembers(members: TeamConfigMemberEntry[], scope: string): TeamConfigMemberEntry[] {
@@ -269,22 +359,29 @@ export function computeTeamConfigChanges(
     const draft = drafts[member.id];
     if (!draft) continue;
 
-    const modelChanged = Boolean(draft.model && draft.model !== member.currentModel);
-    const modeChanged = Boolean(draft.mode && draft.mode !== member.currentMode);
+    const effective = getEffectiveMemberConfig(member, draft);
+    const cliChanged = effective.cliChanged;
+    const modelChanged = cliChanged
+      ? Boolean(draft.model)
+      : Boolean(draft.model && draft.model !== member.currentModel);
+    const modeChanged = cliChanged ? Boolean(draft.mode) : Boolean(draft.mode && draft.mode !== member.currentMode);
 
-    if (!modelChanged && !modeChanged) continue;
+    if (!cliChanged && !modelChanged && !modeChanged) continue;
 
-    const matchedModel = draft.model ? member.models.find((m) => m.value === draft.model) : undefined;
+    const matchedModel = draft.model ? effective.models.find((m) => m.value === draft.model) : undefined;
     changes.push({
       id: member.id,
-      backendKey: member.backendKey,
+      backendKey: effective.backendKey,
+      cliChanged: cliChanged || undefined,
+      nextCli: cliChanged ? effective.cliOption : undefined,
+      previousBackendKey: cliChanged ? member.backendKey : undefined,
       modelChanged,
       modeChanged,
       model: modelChanged ? matchedModel : undefined,
       rawModelValue: modelChanged ? draft.model : undefined,
-      modelOptionId: member.modelOptionId,
+      modelOptionId: cliChanged ? 'model' : member.modelOptionId,
       mode: modeChanged ? draft.mode : undefined,
-      modeOptionId: member.modeOptionId,
+      modeOptionId: cliChanged ? 'mode' : member.modeOptionId,
     });
   }
 

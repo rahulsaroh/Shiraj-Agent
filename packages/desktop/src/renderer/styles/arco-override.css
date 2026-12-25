@@ -958,6 +958,22 @@ body[arco-theme='dark'] .arco-message-error {
   flex-shrink: 0 !important;
 }
 
+/* P2-01: Consistent horizontal spacing between icon and label in Arco buttons.
+   Scoped to non-icon-only buttons with a following text span so icon-only
+   buttons remain perfectly centered. */
+.arco-btn:not(.arco-btn-icon-only) > svg + span,
+.arco-btn:not(.arco-btn-icon-only) > .i-icon + span,
+.arco-btn:not(.arco-btn-icon-only) > .arco-btn-icon + span {
+  margin-left: 6px;
+}
+
+[dir='rtl'] .arco-btn:not(.arco-btn-icon-only) > svg + span,
+[dir='rtl'] .arco-btn:not(.arco-btn-icon-only) > .i-icon + span,
+[dir='rtl'] .arco-btn:not(.arco-btn-icon-only) > .arco-btn-icon + span {
+  margin-left: 0;
+  margin-right: 6px;
+}
+
 /* Global focus ring — 2px accent ring on interactive elements. */
 :focus-visible {
   outline: 2px solid var(--primary);

@@ -946,6 +946,13 @@ export interface ElectronBridgeAPI {
   voiceGetSuggestedModels?: () => Promise<
     import('../../voice/types').VoiceIpcResult<import('../../voice/types').HandyModelCatalogEntry[]>
   >;
+  voiceDownloadModel?: (
+    modelId: string
+  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').HandyModelDownloadProgress>>;
+  voiceCancelModelDownload?: (modelId: string) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
+  onVoiceModelDownloadProgress?: (
+    callback: (progress: import('../../voice/types').HandyModelDownloadProgress) => void
+  ) => () => void;
   voiceHandyToggleTranscription?: () => Promise<
     import('../../voice/types').VoiceIpcResult<{ launched: boolean; error?: string }>
   >;
@@ -1024,6 +1031,274 @@ export interface ElectronBridgeAPI {
   ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsRoiEntry>>;
   lifeOsGetRoiSummary?: () => Promise<
     import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsRoiSummary>
+  >;
+  // 2027 Ecosystem SQLite Unified APIs
+  ecosystemGetOverview?: (
+    dateKey?: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoOverviewSnapshot>>;
+  ecosystemListHabits?: (
+    includeInactive?: boolean
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoHabit[]>>;
+  ecosystemUpsertHabit?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoHabit>>;
+  ecosystemDeleteHabit?: (id: string) => Promise<import('../../ecosystem/types').EcoIpcResult<boolean>>;
+  ecosystemListHabitLogs?: (filter?: {
+    habitId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoHabitLog[]>>;
+  ecosystemUpsertHabitLog?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoHabitLog>>;
+  ecosystemGetHealthDailyLog?: (
+    dateKey: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoHealthDailyLog | null>>;
+  ecosystemListHealthDailyLogs?: (params?: {
+    fromDate?: string;
+    toDate?: string;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoHealthDailyLog[]>>;
+  ecosystemUpsertHealthDailyLog?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoHealthDailyLog>>;
+  ecosystemListWorkouts?: (params?: {
+    fromDate?: string;
+    toDate?: string;
+    limit?: number;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoWorkout[]>>;
+  ecosystemUpsertWorkout?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoWorkout>>;
+  ecosystemGetStepsDaily?: (
+    dateKey: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoStepsDaily | null>>;
+  ecosystemListStepsDaily?: (params?: {
+    fromDate?: string;
+    toDate?: string;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoStepsDaily[]>>;
+  ecosystemUpsertStepsDaily?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoStepsDaily>>;
+  ecosystemListSocialChannels?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoSocialChannel[]>
+  >;
+  ecosystemUpsertSocialChannel?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoSocialChannel>>;
+  ecosystemListSocialMetrics?: (params?: {
+    channelId?: string;
+    windowDays?: number;
+  }) => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoSocialMetricSnapshot[]>
+  >;
+  ecosystemUpsertSocialMetric?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoSocialMetricSnapshot>>;
+  ecosystemListContentItems?: (
+    stage?: import('../../ecosystem/types').EcoContentStage
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoContentItem[]>>;
+  ecosystemUpsertContentItem?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoContentItem>>;
+  ecosystemListAppProducts?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoAppProduct[]>
+  >;
+  ecosystemUpsertAppProduct?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoAppProduct>>;
+  ecosystemDeleteAppProduct?: (appIdOrId: string) => Promise<import('../../ecosystem/types').EcoIpcResult<boolean>>;
+  ecosystemListAppMetrics?: (
+    productId: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoAppMetricSnapshot[]>>;
+  ecosystemUpsertAppMetric?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoAppMetricSnapshot>>;
+  ecosystemListAppLaunchChecks?: (
+    productId: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoAppLaunchCheck[]>>;
+  ecosystemUpsertAppLaunchCheck?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoAppLaunchCheck>>;
+  ecosystemListFreelanceContacts?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoFreelanceContact[]>
+  >;
+  ecosystemUpsertFreelanceContact?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoFreelanceContact>>;
+  ecosystemListFreelanceLeads?: (
+    stage?: import('../../ecosystem/types').EcoFreelanceLeadStage
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoFreelanceLead[]>>;
+  ecosystemUpsertFreelanceLead?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoFreelanceLead>>;
+  ecosystemListFreelanceProposals?: (
+    leadId?: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoFreelanceProposal[]>>;
+  ecosystemUpsertFreelanceProposal?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoFreelanceProposal>>;
+  ecosystemListRoiEntries?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoRoiEntry[]>
+  >;
+  ecosystemAddRoiEntry?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoRoiEntry>>;
+  ecosystemGetBudgets?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').OrgCostBudget[]>
+  >;
+  ecosystemUpsertBudget?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').OrgCostBudget>>;
+  ecosystemGetDailySpendUsd?: () => Promise<import('../../ecosystem/types').EcoIpcResult<number>>;
+  ecosystemListSheetBindings?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoSheetSyncBinding[]>
+  >;
+  ecosystemUpsertSheetBinding?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoSheetSyncBinding>>;
+  ecosystemDeleteSheetBinding?: (id: string) => Promise<import('../../ecosystem/types').EcoIpcResult<boolean>>;
+  ecosystemListCompanionDevices?: (
+    includeRevoked?: boolean
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoCompanionDevice[]>>;
+  ecosystemUpsertCompanionDevice?: (
+    input: unknown
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoCompanionDevice>>;
+  ecosystemRevokeCompanionDevice?: (deviceId: string) => Promise<import('../../ecosystem/types').EcoIpcResult<boolean>>;
+  ecosystemListCompanionEvents?: (
+    limit?: number
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoCompanionEvent[]>>;
+  ecosystemListConnectorStates?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').ConnectorStatusSummary[]>
+  >;
+  ecosystemListJobQueue?: (params?: {
+    status?: import('../../ecosystem/types').OrgJobQueueStatus;
+    limit?: number;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').OrgJobQueueItem[]>>;
+  ecosystemRunJobNow?: (params: {
+    jobId?: string;
+    sourceId?: string;
+    name: string;
+    directive: string;
+    departmentId?: string | null;
+    projectId?: string | null;
+    teamId?: string | null;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').OrgJobQueueItem>>;
+  ecosystemGetPauseAll?: () => Promise<import('../../ecosystem/types').EcoIpcResult<boolean>>;
+  ecosystemSetPauseAll?: (paused: boolean) => Promise<import('../../ecosystem/types').EcoIpcResult<boolean>>;
+  ecosystemGetMorningBriefing?: (params?: {
+    dateKey?: string;
+    kind?: 'morning' | 'night';
+  }) => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').MorningBriefingSnapshot | null>
+  >;
+  ecosystemRefreshMorningBriefing?: (params?: {
+    dateKey?: string;
+    kind?: 'morning' | 'night';
+    energyPct?: number | null;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').MorningBriefingSnapshot>>;
+  ecosystemBuildMorningBriefing?: (params?: {
+    dateKey?: string;
+    kind?: 'morning' | 'night';
+    energyPct?: number | null;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemSetMorningEnergy?: (params: {
+    energyPercent: number;
+    dateKey?: string;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemCloseTheDay?: (
+    input?: Record<string, unknown>
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemListMountainHabits?: (
+    referenceDateKey?: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem').MountainClimbHabitStatus[]>>;
+  ecosystemLogHabitCompletion?: (
+    input: Record<string, unknown>
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemRecordDailyCheckin?: (
+    input: Record<string, unknown>
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemGetLifeHealthDashboard?: (
+    referenceDateKey?: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemGetWeeklyMentorLetter?: (
+    referenceDateKey?: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemGetSocialGrowthSummary?: (
+    params?: Record<string, unknown>
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemSetChannelAutonomyPolicy?: (params: {
+    channelId: string;
+    policy: import('../../ecosystem/types').AutonomyPolicy;
+    verifiedAccount?: boolean;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoSocialChannel>>;
+  ecosystemGetAppDevSummaries?: (
+    productId?: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>[]>>;
+  ecosystemRecordLaunchCheck?: (
+    input: Record<string, unknown>
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemReadLocalGitRepoSummary?: (params: {
+    repoPath: string;
+    limit?: number;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemGetRoiAnalytics?: (
+    params?: Record<string, unknown>
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemGetFreelancePipelineSummary?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>
+  >;
+  ecosystemDraftFreelanceProposal?: (
+    input: Record<string, unknown>
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemMarkProposalCopied?: (
+    proposalId: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemMarkProposalSubmittedByHuman?: (params: {
+    proposalId: string;
+    confirmedByHuman: boolean;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemListConnectorStatuses?: () => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemSyncGoogleSheetBinding?: (
+    bindingId: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemPreviewSheetRows?: (params: {
+    spreadsheetId: string;
+    range?: string;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemCreateSheetTemplate?: (params: {
+    templateKind: 'workouts_v2' | 'habits_v1' | 'daily_activity_v1' | 'mobile_tasks_v1';
+    folderId?: string | null;
+    title?: string;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemGetTailscaleHttpsStatus?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>
+  >;
+  ecosystemEnableTailscaleHttps?: (
+    localPort?: number
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemDisableTailscaleHttps?: () => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemCreateQrPairingCode?: (params?: {
+    scopes?: string[];
+    deviceName?: string;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>>;
+  ecosystemGetLiveSubsystemHealth?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>>
+  >;
+  ecosystemListCostLedgerEntries?: (
+    limit?: number
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Array<Record<string, unknown>>>>;
+  ecosystemListCostRuns?: (
+    limit?: number
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<Array<Record<string, unknown>>>>;
+  ecosystemListOrgTasks?: (params?: {
+    horizon?: 'today' | 'week' | 'month' | 'year_2027' | 'all';
+    limit?: number;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<Array<Record<string, unknown>>>>;
+  ecosystemGetEntityNameMaps?: () => Promise<
+    import('../../ecosystem/types').EcoIpcResult<{
+      departments: Record<string, string>;
+      goals: Record<string, string>;
+    }>
   >;
 }
 

@@ -43,5 +43,16 @@
       "access": "Team Access",
       "routing": "Routing"
     }
+  },
+  "recentChats": {
+    "title": "گفتگوهای اخیر",
+    "empty": "هنوز گفتگوی اخیری وجود ندارد.",
+    "showMore": "نمایش بیشتر ({{count}})",
+    "showLess": "نمایش کمتر",
+    "rootCeo": "Root CEO"
+  },
+  "quickLinks": {
+    "more": "+{{count}} بیشتر",
+    "less": "نمایش کمتر"
   }
 }

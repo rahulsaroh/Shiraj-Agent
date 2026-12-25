@@ -9,10 +9,11 @@ import { useCallback, useState } from 'react';
 /**
  * 团队协作视图模式 —— 团队整体属性，按团队记忆（localStorage）。
  * - parallel：所有成员对话列并排（默认）。
+ * - active：仅并排显示队长和当前正在工作的成员（隐藏空闲成员）。
  * - single：全屏显示当前选中的成员。
  * - board：只读的「消息 & 任务」看板视图。
  */
-export type TeamViewMode = 'parallel' | 'single' | 'board';
+export type TeamViewMode = 'parallel' | 'active' | 'single' | 'board';
 
 const storageKey = (team_id: string): string => `team-view-mode-${team_id}`;
 
@@ -28,6 +29,7 @@ export function resetTeamViewMode(team_id: string): void {
 const readViewMode = (team_id: string): TeamViewMode => {
   try {
     const stored = localStorage.getItem(storageKey(team_id));
+    if (stored === 'active') return 'active';
     if (stored === 'single') return 'single';
     if (stored === 'board' || stored === 'flow') return 'board'; // migrate legacy 'flow'
     return 'parallel';

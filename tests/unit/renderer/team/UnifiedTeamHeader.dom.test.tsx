@@ -153,4 +153,50 @@ describe('UnifiedTeamHeader', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('keeps pinned controls visible across narrow and medium widths while collapsing primary and children', () => {
+    const observers = new Map<Element, () => void>();
+    let currentWidth = 360;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private callback: () => void) {}
+        observe(element: Element) {
+          if (!element.hasAttribute('data-header-row')) return;
+          Object.defineProperty(element, 'clientWidth', { configurable: true, get: () => currentWidth });
+          observers.set(element, this.callback);
+          this.callback();
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    try {
+      render(
+        <UnifiedTeamHeader
+          title={<span>Team</span>}
+          controlsSlot={
+            <HeaderTools
+              pinned={<Button data-testid='pinned-config-btn'>Config</Button>}
+              primary={<span>Primary</span>}
+            >
+              <span>Overflow</span>
+            </HeaderTools>
+          }
+        />
+      );
+      const topRow = screen.getByTestId('unified-team-header-top');
+      expect(within(topRow).getByTestId('pinned-config-btn')).toBeInTheDocument();
+      expect(within(topRow).queryByText('Primary')).toBeNull();
+      expect(within(topRow).queryByText('Overflow')).toBeNull();
+
+      currentWidth = 800;
+      act(() => observers.get(topRow)?.());
+      expect(within(topRow).getByTestId('pinned-config-btn')).toBeInTheDocument();
+      expect(within(topRow).getByText('Primary')).toBeInTheDocument();
+      expect(within(topRow).queryByText('Overflow')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

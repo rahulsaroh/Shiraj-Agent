@@ -5,7 +5,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { Alert, Button, Message, Progress, Tag, Tooltip } from '@arco-design/web-react';
+import { Alert, Button, Empty, Message, Progress, Tag, Tooltip } from '@arco-design/web-react';
 import {
   ApplicationOne,
   Left,
@@ -22,7 +22,7 @@ import { formatCost, getLedgerEntries, useCostLedger } from '@/common/costs';
 import type { OrgConversation, OrgDepartmentNode, OrgProject } from '@/types/organization';
 import { costItems, summarize } from '@renderer/pages/costs/costReport';
 import { useTeamList } from '@renderer/pages/team/hooks/useTeamList';
-import { SANITIZED_GYM_MENTOR_FIXTURE, buildWorkoutSourceEvents, summarizeGymMentorRows } from './gymMentorFixture';
+import { buildWorkoutSourceEvents, summarizeGymMentorRows } from './gymMentorFixture';
 import { buildDefaultConnection, filterCostItemsByRange, getScopedChats, isGymMentorProject } from './homeDataUtils';
 import { AppLauncherAndSyncBar } from '../dashboards/AppLauncherAndSyncBar';
 import { DashboardEditDrawer } from '../dashboards/DashboardEditDrawer';
@@ -88,6 +88,7 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
     embeddedTab,
     setGymSheetLink,
     setImportedGymRows,
+    addHabit,
     toggleHabitCheckIn,
     setProjectOpenMode,
     resolveSyncConflict,
@@ -111,12 +112,15 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
   );
 
   const gymSummary = useMemo(
-    () =>
-      isGym
-        ? summarizeGymMentorRows(importedGymRows.length > 0 ? importedGymRows : SANITIZED_GYM_MENTOR_FIXTURE)
-        : null,
+    () => (isGym && importedGymRows.length > 0 ? summarizeGymMentorRows(importedGymRows) : null),
     [isGym, importedGymRows]
   );
+
+  const effectiveConnectionStatus = isGym
+    ? importedGymRows.length > 0 || gymSheetLink.spreadsheetId
+      ? 'connected'
+      : 'disconnected'
+    : connection.status;
 
   const projectChats = useMemo(() => {
     const raw = getScopedChats(conversations, { departmentId: department.id, projectId: project.id }, 6);
@@ -180,11 +184,11 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
   };
 
   const statusColor =
-    connection.status === 'connected'
+    effectiveConnectionStatus === 'connected'
       ? 'green'
-      : connection.status === 'error'
+      : effectiveConnectionStatus === 'error'
         ? 'red'
-        : connection.status === 'loading'
+        : effectiveConnectionStatus === 'loading'
           ? 'arcoblue'
           : 'gray';
 
@@ -260,13 +264,12 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
               {t('team.organization.home.connectionsTitle', { defaultValue: 'Connections' })}
             </h3>
             <Tag size='small' color={statusColor}>
-              {connection.status}
+              {effectiveConnectionStatus === 'connected'
+                ? t('ecosystem.provenance.live')
+                : effectiveConnectionStatus === 'error'
+                  ? t('ecosystem.provenance.authRequired')
+                  : t('ecosystem.provenance.unconnected')}
             </Tag>
-            {connection.isFixture && (
-              <Tag size='small' color='orange'>
-                {t('team.organization.home.fixtureBadge', { defaultValue: 'Sanitized fixture' })}
-              </Tag>
-            )}
           </div>
           <Button size='mini' type='outline' loading={refreshing} icon={<Refresh size={12} />} onClick={handleRefresh}>
             {t('team.organization.home.refresh', { defaultValue: 'Refresh' })}
@@ -276,19 +279,23 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
         <div className='flex flex-wrap items-center gap-16px text-12px text-t-secondary'>
           <span>
             {t('team.organization.home.sourceLabel', { defaultValue: 'Source' })}:{' '}
-            <strong className='text-t-primary'>{connection.sourceName ?? connection.label}</strong>
+            <strong className='text-t-primary'>
+              {isGym
+                ? gymSheetLink.spreadsheetId || t('ecosystem.provenance.unconnected')
+                : (connection.sourceName ?? connection.label)}
+            </strong>
           </span>
-          {connection.account && (
+          {(gymSheetLink.accountLabel || connection.account) && (
             <span>
               {t('team.organization.home.accountLabel', { defaultValue: 'Account' })}:{' '}
-              <strong className='text-t-primary'>{connection.account}</strong>
+              <strong className='text-t-primary'>{gymSheetLink.accountLabel || connection.account}</strong>
             </span>
           )}
           <span>
             {t('team.organization.home.lastRefreshed', { defaultValue: 'Last refreshed' })}:{' '}
             <strong className='text-t-primary'>
-              {connection.lastRefreshedAt
-                ? new Date(connection.lastRefreshedAt).toLocaleString()
+              {gymSheetLink.lastSyncedAt || connection.lastRefreshedAt
+                ? new Date(gymSheetLink.lastSyncedAt ?? connection.lastRefreshedAt ?? 0).toLocaleString()
                 : t('team.organization.home.neverRefreshed', { defaultValue: 'Not yet refreshed' })}
             </strong>
           </span>
@@ -296,15 +303,6 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
 
         {connection.status === 'error' && connection.errorMessage && (
           <Alert type='error' content={connection.errorMessage} />
-        )}
-        {connection.isFixture && (
-          <Alert
-            type='info'
-            content={t('team.organization.home.gymFixtureNote', {
-              defaultValue:
-                'Showing sanitized SyncSchemaV2 preview data from Gym Mentor. Link your live Google Sheet (Gym Mentor Data) in Phase 2 to stream real phone workouts.',
-            })}
-          />
         )}
         {isGym && (
           <GymSheetConnectorPanel
@@ -331,10 +329,40 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
       )}
 
       {isHabits && !hiddenPanels.has('habits') && (
-        <HabitsDashboardPanel habits={habits} onToggleCheckIn={toggleHabitCheckIn} />
+        <HabitsDashboardPanel habits={habits} onToggleCheckIn={toggleHabitCheckIn} onAddHabit={addHabit} />
       )}
 
-      {/* Gym Mentor workout preview panel */}
+      {/* Gym Mentor workout empty state */}
+      {isGym && !gymSummary && !hiddenPanels.has('workouts') && (
+        <section
+          className={`${styles.card} ${focusPanel === 'workouts' ? styles.focusedPanel : ''}`}
+          data-testid='org-project-gym-empty'
+        >
+          <div className={styles.sectionHeader}>
+            <div className='flex items-center gap-6px'>
+              <Sport size={14} />
+              <h3 className={styles.sectionTitle}>
+                {t('team.organization.home.workoutOverview', { defaultValue: 'Workout overview' })}
+              </h3>
+              <Tag size='small' color='gray'>
+                {t('ecosystem.provenance.unconnected')}
+              </Tag>
+            </div>
+          </div>
+          <Empty
+            description={
+              <div className='flex flex-col items-center gap-6px py-6px'>
+                <span className='text-14px font-semibold text-t-primary'>{t('ecosystem.empty.gym.title')}</span>
+                <span className='text-12px text-t-secondary max-w-440px text-center'>
+                  {t('ecosystem.empty.gym.description')}
+                </span>
+              </div>
+            }
+          />
+        </section>
+      )}
+
+      {/* Gym Mentor workout live panel */}
       {gymSummary && !hiddenPanels.has('workouts') && (
         <section
           className={`${styles.card} ${focusPanel === 'workouts' ? styles.focusedPanel : ''}`}

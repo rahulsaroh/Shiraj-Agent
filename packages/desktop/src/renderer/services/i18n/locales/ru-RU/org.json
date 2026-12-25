@@ -43,5 +43,16 @@
       "access": "Team Access",
       "routing": "Routing"
     }
+  },
+  "recentChats": {
+    "title": "Недавние чаты",
+    "empty": "Недавних чатов пока нет.",
+    "showMore": "Показать ещё ({{count}})",
+    "showLess": "Свернуть",
+    "rootCeo": "Root CEO"
+  },
+  "quickLinks": {
+    "more": "+{{count}} ещё",
+    "less": "Свернуть"
   }
 }

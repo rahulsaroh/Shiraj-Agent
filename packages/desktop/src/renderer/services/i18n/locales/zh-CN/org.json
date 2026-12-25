@@ -43,5 +43,16 @@
       "access": "Team Access",
       "routing": "Routing"
     }
+  },
+  "recentChats": {
+    "title": "最近对话",
+    "empty": "暂无最近对话。",
+    "showMore": "显示更多 ({{count}})",
+    "showLess": "收起",
+    "rootCeo": "总 CEO"
+  },
+  "quickLinks": {
+    "more": "+{{count}} 更多",
+    "less": "收起"
   }
 }

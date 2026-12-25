@@ -1,6 +1,7 @@
 import { reconcileRuntime, reconcileTeamRuntimes } from '../admin/runtimeHealth';
 import { revalidateAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
-import { parseTeamAdmin } from '@/common/team/teamAdmin';
+import { getLastAssistantText } from '@renderer/utils/chat/getLastAssistantText';
+import { isTeamProposal, parseTeamAdmin } from '@/common/team/teamAdmin';
 import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
 import { ipcBridge } from '@/common';
 import { CostOwnerContext } from '@/renderer/components/costs/CostOwnerContext';
@@ -8,6 +9,8 @@ import { getOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgS
 import { KnowledgeChip } from '@/renderer/components/knowledge';
 import {
   buildOrgTeamKnowledge,
+  buildTeamLeaderConfigHint,
+  isTeamConfigPrompt,
   TEAM_LEADER_DELEGATION_RULE,
 } from '@renderer/pages/organization/store/orgTeamKnowledge';
 import type { ChatFileRef } from '@/common/types/chatFile';
@@ -126,6 +129,7 @@ type TeamChatViewProps = {
   modelWarmup?: TeamSendBoxRuntime['modelWarmup'];
   leaderControl?: React.ReactNode;
   teamRunView?: TeamRunViewState;
+  onTeamEditor?: (proposal: string) => void;
   onTeamRunAck?: (ack: ITeamRunAck) => void;
   onRunStateStale?: () => Promise<TeamRunReconcileResult>;
   onTeamSlotPaused?: (slot_id: string) => void;
@@ -150,6 +154,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
   modelWarmup,
   leaderControl,
   teamRunView = EMPTY_TEAM_RUN_VIEW,
+  onTeamEditor,
   onTeamRunAck,
   onRunStateStale,
   onTeamSlotPaused,
@@ -181,6 +186,21 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
       const request = !files?.length && parseTeamAdmin(input);
       if (request) {
         if (!isLeader && !slot_id) throw new Error('Missing team slot');
+        if (isLeader && request.teamEditor && onTeamEditor) {
+          const proposal =
+            request.teamEditor === 'retry'
+              ? await ipcBridge.database.getConversationMessages
+                  .invoke({ conversation_id: conversation.id, limit: 40, content_mode: 'full' })
+                  .then((page) =>
+                    page.items
+                      .map((item) => getLastAssistantText([item], false))
+                      .findLast((text) => text && isTeamProposal(text))
+                  )
+                  .catch((): null => null)
+              : request.proposal;
+          onTeamEditor(proposal ?? '');
+          return;
+        }
         await showAdmin(
           t,
           [team_id],
@@ -209,7 +229,11 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
       const knowledge = organizationTeam ? await buildOrgTeamKnowledge(team_id, isLeader ? undefined : slot_id) : '';
       const leaderRule =
         isLeader && !knowledge.includes(TEAM_LEADER_DELEGATION_RULE) ? TEAM_LEADER_DELEGATION_RULE : '';
-      const context = [knowledge, leaderRule].filter(Boolean).join('\n\n');
+      const leaderConfigHint =
+        isLeader && !knowledge.includes('update_team_config') && isTeamConfigPrompt(input)
+          ? buildTeamLeaderConfigHint(team_id)
+          : '';
+      const context = [knowledge, leaderRule, leaderConfigHint].filter(Boolean).join('\n\n');
       const nativeInput = context ? `${input}\n\n---\n${context}` : input;
       if (isLeader) {
         const ack = await ipcBridge.team.sendMessage.invoke({ team_id, input: nativeInput, files });
@@ -229,6 +253,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
       isLeader,
       organizationTeam,
       onPromptSent,
+      onTeamEditor,
       onTeamRunAck,
       slot_id,
       team_id,
@@ -316,8 +341,10 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
         }
       : undefined;
   const org = organizationTeam && team_id ? getOrgStoreSnapshot() : undefined;
-  const chat = org?.conversations.find((item) => item.backendTeamId === team_id);
-  const project = org?.projects.find((item) => item.id === chat?.projectId || item.backendTeamId === team_id);
+  const orgChats = org?.organizationConversations ?? org?.conversations;
+  const orgProjects = org?.organizationProjects ?? org?.projects;
+  const chat = orgChats?.find((item) => item.backendTeamId === team_id);
+  const project = orgProjects?.find((item) => item.id === chat?.projectId || item.backendTeamId === team_id);
   const owner = team_id
     ? {
         team_id: chat?.teamId ?? team_id,

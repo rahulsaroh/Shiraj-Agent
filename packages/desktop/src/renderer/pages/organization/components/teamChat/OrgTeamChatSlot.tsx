@@ -35,6 +35,7 @@ export interface OrgTeamChatSlotProps {
   isLeader: boolean;
   isHr: boolean;
   isActive?: boolean;
+  onActivateVoice?: () => void;
   isFullscreen: boolean;
   isExecuting: boolean;
   isChangingModel?: boolean;
@@ -57,6 +58,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
   isLeader,
   isHr,
   isActive = true,
+  onActivateVoice,
   isFullscreen,
   isExecuting,
   isChangingModel = false,
@@ -506,6 +508,7 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
               />
               <JarvisVoiceButton
                 active={isActive}
+                onActivateVoice={onActivateVoice}
                 conversationId={conversation?.backendConversationId ?? conversation?.id}
                 latestAssistantMessage={(() => {
                   for (let i = messages.length - 1; i >= 0; i--) {

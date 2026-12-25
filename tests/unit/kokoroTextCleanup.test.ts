@@ -145,3 +145,74 @@ it('keeps Edge mode on the configured Edge voice, retries once, and never falls 
   expect(speak).not.toHaveBeenCalled();
   warn.mockRestore();
 });
+
+it('prioritizes the first unprefetched Edge sentence before starting lookahead prefetch', async () => {
+  const resolvers: Array<() => void> = [];
+  const voiceSynthesizeEdge = vi.fn().mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolvers.push(() => resolve({ success: true, data: { audioBase64: 'AA==' } }));
+      })
+  );
+  const start = vi.fn();
+  const fakeBuffer = {
+    length: 10,
+    duration: 0.1,
+    numberOfChannels: 1,
+    sampleRate: 24000,
+    getChannelData: () => new Float32Array(10),
+  };
+  let triggerEnded: (() => void) | undefined;
+  const fakeSource = {
+    buffer: null,
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    stop: vi.fn(),
+    start,
+    set onended(fn: () => void) {
+      triggerEnded = fn;
+    },
+  };
+  vi.stubGlobal('atob', () => '\x00');
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      resume = vi.fn();
+      decodeAudioData = vi.fn().mockResolvedValue(fakeBuffer);
+      createBufferSource = () => fakeSource;
+    }
+  );
+  vi.stubGlobal('window', {
+    electronAPI: { voiceSynthesizeEdge },
+  });
+
+  kokoroTtsService.enqueue(
+    'First sentence. Second sentence. Third sentence.',
+    'bm_george',
+    'q8',
+    'cpu',
+    'edge',
+    'en-US-AndrewMultilingualNeural'
+  );
+
+  // Only sentence 1 should be requested before it finishes synthesizing.
+  await vi.waitFor(() => expect(voiceSynthesizeEdge).toHaveBeenCalledTimes(1));
+  expect(voiceSynthesizeEdge.mock.calls[0]?.[0]?.text).toBe('First sentence.');
+
+  // Once sentence 1 resolves, it starts playing and triggers lookahead prefetch for 2 and 3.
+  resolvers[0]?.();
+  await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(voiceSynthesizeEdge).toHaveBeenCalledTimes(3));
+  expect(voiceSynthesizeEdge.mock.calls.slice(1).map(([req]) => req.text)).toEqual([
+    'Second sentence.',
+    'Third sentence.',
+  ]);
+
+  // Clean up remaining pending promises so drainQueue exits cleanly.
+  resolvers[1]?.();
+  resolvers[2]?.();
+  triggerEnded?.();
+});

@@ -1641,5 +1641,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "カスタム料金 (USD / 100万トークン)",
+  "customPricingTip": "任意。コスト見積もりの組み込み料金を上書きします。空欄の場合はデフォルト料金を使用します。",
+  "inputPricePerM": "入力料金 ($ / 1M)",
+  "outputPricePerM": "出力料金 ($ / 1M)",
+  "advancedPricingRates": "キャッシュ・推論料金 (任意)",
+  "cacheReadPricePerM": "キャッシュ読込 ($ / 1M)",
+  "cacheWritePricePerM": "キャッシュ書込 ($ / 1M)",
+  "thoughtPricePerM": "推論 / 思考 ($ / 1M)",
+  "resetPricing": "デフォルトに戻す",
+  "customPricingBadge": "カスタム $",
+  "customPricingTooltip": "カスタム料金: 入力 ${{input}} / 出力 ${{output}} (100万トークンあたり)"
 }

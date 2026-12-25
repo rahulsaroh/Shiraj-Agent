@@ -21,6 +21,15 @@ test('persists board selection', () => {
   expect(localStorage.getItem('team-view-mode-t1')).toBe('board');
 });
 
+test('persists and restores active-only view selection', () => {
+  const { result } = renderHook(() => useTeamViewMode('t1'));
+  act(() => result.current[1]('active'));
+  expect(localStorage.getItem('team-view-mode-t1')).toBe('active');
+
+  const { result: reloaded } = renderHook(() => useTeamViewMode('t1'));
+  expect(reloaded.current[0]).toBe('active');
+});
+
 test('reopens only the failed team in parallel mode after a retry', () => {
   localStorage.setItem('team-view-mode-t1', 'single');
   localStorage.setItem('team-view-mode-t2', 'board');

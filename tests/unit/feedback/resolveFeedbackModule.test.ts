@@ -19,6 +19,8 @@ describe('resolveFeedbackModule', () => {
     ['/conversation/abc-123', 'conversation-session'],
     ['/team/team-1', 'agent-team'],
     ['/organization', 'agent-team'],
+    ['/org-health', 'agent-team'],
+    ['/m', 'webui-remote'],
     ['/approvals', 'agent-team'],
     ['/pipeline', 'agent-team'],
     ['/work-projects', 'workspace-preview'],

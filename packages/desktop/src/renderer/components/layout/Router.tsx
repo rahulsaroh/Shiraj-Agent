@@ -38,6 +38,10 @@ const PipelineTimelinePage = React.lazy(routeLoaders.pipeline);
 const CostsPage = React.lazy(routeLoaders.costs);
 const TodayPage = React.lazy(routeLoaders.today);
 const AutomationDashboard = React.lazy(() => import('@renderer/pages/organization/AutomationDashboard'));
+const OrgHealthDashboard = React.lazy(() => import('@renderer/pages/organization/OrgHealthDashboard'));
+const MobileCompanionApp = React.lazy(() =>
+  import('@renderer/pages/organization/ecosystem/mobile').then((m) => ({ default: m.MobileCompanionApp }))
+);
 const RememberedRulesSettings = React.lazy(routeLoaders.settingsRules);
 
 import { Button } from '@arco-design/web-react';
@@ -167,6 +171,8 @@ const PanelRoute: React.FC<{ layout: React.ReactElement }> = ({ layout }) => {
           path='/login'
           element={status === 'authenticated' ? <Navigate to='/guid' replace /> : withRouteFallback(LoginPage)}
         />
+        <Route path='/m' element={withRouteFallback(MobileCompanionApp)} />
+        <Route path='/m/*' element={withRouteFallback(MobileCompanionApp)} />
         <Route element={<ProtectedLayout layout={layout} />}>
           <Route index element={<Navigate to='/guid' replace />} />
           <Route path='/guid' element={withRouteFallback(Guid)} />
@@ -185,6 +191,7 @@ const PanelRoute: React.FC<{ layout: React.ReactElement }> = ({ layout }) => {
           <Route path='/costs' element={withRouteFallback(CostsPage)} />
           <Route path='/today' element={withRouteFallback(TodayPage)} />
           <Route path='/automation' element={withRouteFallback(AutomationDashboard)} />
+          <Route path='/org-health' element={withRouteFallback(OrgHealthDashboard)} />
           <Route path='/settings/rules' element={withRouteFallback(RememberedRulesSettings)} />
           <Route path='/settings/model' element={withRouteFallback(ModeSettings)} />
           <Route path='/settings/gemini' element={<Navigate to='/settings/agent' replace />} />

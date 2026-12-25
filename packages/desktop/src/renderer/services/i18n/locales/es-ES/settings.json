@@ -1639,5 +1639,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "Precios personalizados (USD / 1M tokens)",
+  "customPricingTip": "Opcional. Sobrescribe las tarifas integradas para estimaciones de costos. Déjelo en blanco para usar el valor predeterminado.",
+  "inputPricePerM": "Precio de entrada ($ / 1M)",
+  "outputPricePerM": "Precio de salida ($ / 1M)",
+  "advancedPricingRates": "Tarifas de caché y razonamiento (opcional)",
+  "cacheReadPricePerM": "Lectura de caché ($ / 1M)",
+  "cacheWritePricePerM": "Escritura de caché ($ / 1M)",
+  "thoughtPricePerM": "Razonamiento ($ / 1M)",
+  "resetPricing": "Restablecer",
+  "customPricingBadge": "Person. $",
+  "customPricingTooltip": "Tarifa personalizada: ${{input}} entrada / ${{output}} salida por 1M tokens"
 }

@@ -5,8 +5,8 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { Alert, Button, Input, Message, Progress, Tag } from '@arco-design/web-react';
-import { Calendar, CheckOne, Link, Upload } from '@icon-park/react';
+import { Alert, Button, Empty, Input, Message, Progress, Tag } from '@arco-design/web-react';
+import { Calendar, CheckOne, Link, Plus, Upload } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import type { GymMentorWorkoutRow } from '../home/types';
 import styles from '../home/OrgHome.module.css';
@@ -17,91 +17,150 @@ type HabitsPanelProps = {
   habits: HabitRecord[];
   todayDate?: string;
   onToggleCheckIn: (habitId: string, date: string) => void;
+  onAddHabit?: (name: string) => void;
 };
 
 export const HabitsDashboardPanel: React.FC<HabitsPanelProps> = ({
   habits,
-  todayDate = '2026-12-22',
+  todayDate = new Date().toISOString().slice(0, 10),
   onToggleCheckIn,
+  onAddHabit,
 }) => {
   const { t } = useTranslation();
+  const [newHabitName, setNewHabitName] = useState('');
   const summary = useMemo(() => buildHabitsDashboardSummary(habits, todayDate), [habits, todayDate]);
+  const hasHabits = habits.length > 0;
+
+  const handleAddHabit = () => {
+    const trimmed = newHabitName.trim();
+    if (!trimmed) return;
+    if (onAddHabit) {
+      onAddHabit(trimmed);
+      setNewHabitName('');
+      Message.success(t('ecosystem.habits.addedToast', { name: trimmed }));
+    }
+  };
 
   return (
     <section className={styles.card} data-testid='org-habits-panel'>
       <div className={styles.sectionHeader}>
         <div className='flex items-center gap-6px'>
           <Calendar size={14} />
-          <h3 className={styles.sectionTitle}>
-            {t('team.organization.home.habitsTitle', { defaultValue: 'Habits & Daily OS' })}
-          </h3>
-          <Tag size='small' color='orange'>
-            {t('team.organization.home.fixtureBadge', { defaultValue: 'Sanitized fixture' })}
+          <h3 className={styles.sectionTitle}>{t('ecosystem.habits.title')}</h3>
+          <Tag size='small' color={hasHabits ? 'green' : 'gray'}>
+            {hasHabits ? t('ecosystem.provenance.live') : t('ecosystem.provenance.unconnected')}
           </Tag>
         </div>
-        <span className={styles.muted}>
-          {summary.todayCompleted}/{summary.todayTotal}{' '}
-          {t('team.organization.home.todayUnit', { defaultValue: 'today' })}
-        </span>
+        {hasHabits && (
+          <span className={styles.muted}>
+            {summary.todayCompleted}/{summary.todayTotal} {t('ecosystem.habits.todayUnit')}
+          </span>
+        )}
       </div>
 
-      <div className='flex items-center gap-16px flex-wrap'>
-        <Progress type='circle' percent={summary.todayPercent} width={68} />
-        <div className='flex-1 min-w-180px'>
-          <div className={styles.trendChart} style={{ height: 64 }}>
-            {summary.weeklyTotals.map((day) => (
-              <div key={day.date} className={styles.trendBarWrap}>
-                <div
-                  className={styles.trendBar}
-                  style={{ height: `${Math.max(8, day.percent)}%` }}
-                  title={`${day.date}: ${day.completed}/${day.total}`}
-                />
-                <span className='text-10px text-t-tertiary'>{day.label}</span>
+      {!hasHabits ? (
+        <div data-testid='org-habits-empty-state'>
+          <Empty
+            description={
+              <div className='flex flex-col items-center gap-8px py-8px'>
+                <span className='text-14px font-semibold text-t-primary'>{t('ecosystem.empty.habits.title')}</span>
+                <span className='text-12px text-t-secondary max-w-440px text-center'>
+                  {t('ecosystem.empty.habits.description')}
+                </span>
+                {onAddHabit ? (
+                  <div className='flex items-center gap-8px w-full max-w-360px justify-center'>
+                    <Input
+                      size='small'
+                      placeholder={t('ecosystem.habits.quickAddPlaceholder')}
+                      value={newHabitName}
+                      onChange={setNewHabitName}
+                      onPressEnter={handleAddHabit}
+                    />
+                    <Button
+                      size='small'
+                      type='primary'
+                      icon={<Plus size={12} />}
+                      disabled={!newHabitName.trim()}
+                      onClick={handleAddHabit}
+                    >
+                      {t('ecosystem.habits.addHabit')}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    size='small'
+                    type='primary'
+                    icon={<Plus size={12} />}
+                    onClick={() => Message.info(t('ecosystem.empty.habits.description'))}
+                  >
+                    {t('ecosystem.empty.habits.action')}
+                  </Button>
+                )}
+              </div>
+            }
+          />
+        </div>
+      ) : (
+        <>
+          <div className='flex items-center gap-16px flex-wrap'>
+            <Progress type='circle' percent={summary.todayPercent} width={68} />
+            <div className='flex-1 min-w-180px'>
+              <div className={styles.trendChart} style={{ height: 64 }}>
+                {summary.weeklyTotals.map((day) => (
+                  <div key={day.date} className={styles.trendBarWrap}>
+                    <div
+                      className={styles.trendBar}
+                      style={{ height: `${Math.max(8, day.percent)}%` }}
+                      title={`${day.date}: ${day.completed}/${day.total}`}
+                    />
+                    <span className='text-10px text-t-tertiary'>{day.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className='flex flex-col gap-6px overflow-x-auto'>
+            <div className='grid grid-cols-[minmax(140px,1fr)_repeat(7,34px)_52px] gap-6px items-center text-11px text-t-tertiary px-6px'>
+              <span>{t('ecosystem.habits.habitCol')}</span>
+              {summary.weeklyTotals.map((day) => (
+                <span key={day.date} className='text-center'>
+                  {day.label}
+                </span>
+              ))}
+              <span className='text-right'>{t('ecosystem.habits.streakCol')}</span>
+            </div>
+
+            {summary.rows.map((row) => (
+              <div
+                key={row.habitId}
+                className='grid grid-cols-[minmax(140px,1fr)_repeat(7,34px)_52px] gap-6px items-center px-6px py-4px rounded-6px bg-[var(--color-fill-1)]'
+              >
+                <div className='min-w-0 flex flex-col'>
+                  <span className='text-12px font-medium text-t-primary truncate'>{row.name}</span>
+                  <span className='text-10px text-t-tertiary'>
+                    {row.completedCount}/{row.targetPerWeek} · {row.category}
+                  </span>
+                </div>
+                {row.days.map((day) => (
+                  <Button
+                    key={day.date}
+                    size='mini'
+                    type={day.completed ? 'primary' : 'outline'}
+                    className='!px-0 !w-28px !h-24px mx-auto'
+                    aria-label={`${row.name} ${day.date}`}
+                    aria-pressed={day.completed}
+                    onClick={() => onToggleCheckIn(row.habitId, day.date)}
+                  >
+                    {day.completed ? <CheckOne size={12} /> : '·'}
+                  </Button>
+                ))}
+                <span className='text-11px text-t-secondary text-right tabular-nums'>{row.streakDays}d</span>
               </div>
             ))}
           </div>
-        </div>
-      </div>
-
-      <div className='flex flex-col gap-6px overflow-x-auto'>
-        <div className='grid grid-cols-[minmax(140px,1fr)_repeat(7,34px)_52px] gap-6px items-center text-11px text-t-tertiary px-6px'>
-          <span>{t('team.organization.home.habitCol', { defaultValue: 'Habit' })}</span>
-          {summary.weeklyTotals.map((day) => (
-            <span key={day.date} className='text-center'>
-              {day.label}
-            </span>
-          ))}
-          <span className='text-right'>{t('team.organization.home.streakCol', { defaultValue: 'Streak' })}</span>
-        </div>
-
-        {summary.rows.map((row) => (
-          <div
-            key={row.habitId}
-            className='grid grid-cols-[minmax(140px,1fr)_repeat(7,34px)_52px] gap-6px items-center px-6px py-4px rounded-6px bg-[var(--color-fill-1)]'
-          >
-            <div className='min-w-0 flex flex-col'>
-              <span className='text-12px font-medium text-t-primary truncate'>{row.name}</span>
-              <span className='text-10px text-t-tertiary'>
-                {row.completedCount}/{row.targetPerWeek} · {row.category}
-              </span>
-            </div>
-            {row.days.map((day) => (
-              <Button
-                key={day.date}
-                size='mini'
-                type={day.completed ? 'primary' : 'outline'}
-                className='!px-0 !w-28px !h-24px mx-auto'
-                aria-label={`${row.name} ${day.date}`}
-                aria-pressed={day.completed}
-                onClick={() => onToggleCheckIn(row.habitId, day.date)}
-              >
-                {day.completed ? <CheckOne size={12} /> : '·'}
-              </Button>
-            ))}
-            <span className='text-11px text-t-secondary text-right tabular-nums'>{row.streakDays}d</span>
-          </div>
-        ))}
-      </div>
+        </>
+      )}
     </section>
   );
 };

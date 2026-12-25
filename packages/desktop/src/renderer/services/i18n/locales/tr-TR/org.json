@@ -43,5 +43,16 @@
       "access": "Team Access",
       "routing": "Routing"
     }
+  },
+  "recentChats": {
+    "title": "Son Sohbetler",
+    "empty": "Henüz son sohbet yok.",
+    "showMore": "Daha fazla göster ({{count}})",
+    "showLess": "Daha az göster",
+    "rootCeo": "Root CEO"
+  },
+  "quickLinks": {
+    "more": "+{{count}} Daha fazla",
+    "less": "Daha az göster"
   }
 }

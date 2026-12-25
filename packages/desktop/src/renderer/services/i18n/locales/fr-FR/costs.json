@@ -24,7 +24,11 @@
     "defaultModel": "Default",
     "sessionCost": "Estimated session cost",
     "draftTokens": "Draft input",
-    "ratesPerM": "Rates / 1M tok"
+    "ratesPerM": "Rates / 1M tok",
+    "teammatesCol": "Coéquipiers",
+    "tokensAndCostCol": "Jetons et coût",
+    "teamTotal": "Total équipe",
+    "leadBadge": "Responsable"
   },
   "sessionBadge": {
     "prefix": "Session",

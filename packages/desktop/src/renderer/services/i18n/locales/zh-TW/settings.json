@@ -1641,5 +1641,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "自訂定價（美元 / 100 萬 tokens）",
+  "customPricingTip": "可選。覆蓋內建費率用於費用估算；留空則使用預設定價。",
+  "inputPricePerM": "輸入價格（$ / 1M）",
+  "outputPricePerM": "輸出價格（$ / 1M）",
+  "advancedPricingRates": "快取與推理費率（可選）",
+  "cacheReadPricePerM": "快取讀取（$ / 1M）",
+  "cacheWritePricePerM": "快取寫入（$ / 1M）",
+  "thoughtPricePerM": "推理 / 思考（$ / 1M）",
+  "resetPricing": "重設為預設",
+  "customPricingBadge": "自訂 $",
+  "customPricingTooltip": "自訂費率：輸入 ${{input}} / 輸出 ${{output}}（每 100 萬 tokens）"
 }

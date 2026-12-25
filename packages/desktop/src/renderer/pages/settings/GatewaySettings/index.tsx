@@ -6,8 +6,11 @@
 
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { mutate } from 'swr';
 import { Badge, Tabs, Tag } from '@arco-design/web-react';
 import { CheckOne, Connection, Dashboard, List, Switch as SwitchIcon } from '@icon-park/react';
+import { GATEWAY_SWR_KEY, PROVIDERS_SWR_KEY } from '@/renderer/hooks/agent/useModelProviderList';
+import { clearDefaultModelCache } from '@/renderer/pages/organization/utils/modelConfig';
 import SettingsPageWrapper from '../components/SettingsPageWrapper';
 import { AccountsTab } from './AccountsTab';
 import { CombosTab } from './CombosTab';
@@ -68,9 +71,16 @@ const GatewaySettings: React.FC = () => {
     return undefined;
   }, []);
 
+  const refreshProviderCaches = () => {
+    clearDefaultModelCache();
+    void mutate(PROVIDERS_SWR_KEY);
+    void mutate(GATEWAY_SWR_KEY);
+  };
+
   const handleSaveAccount = async (account: GatewayAccount) => {
     if (window.electronAPI?.gatewaySaveAccount) {
       await window.electronAPI.gatewaySaveAccount(account);
+      refreshProviderCaches();
       loadData();
     }
   };
@@ -78,6 +88,7 @@ const GatewaySettings: React.FC = () => {
   const handleDeleteAccount = async (id: string) => {
     if (window.electronAPI?.gatewayDeleteAccount) {
       await window.electronAPI.gatewayDeleteAccount(id);
+      refreshProviderCaches();
       loadData();
     }
   };
@@ -85,6 +96,7 @@ const GatewaySettings: React.FC = () => {
   const handleSaveCombo = async (combo: GatewayCombo) => {
     if (window.electronAPI?.gatewaySaveCombo) {
       await window.electronAPI.gatewaySaveCombo(combo);
+      refreshProviderCaches();
       loadData();
     }
   };
@@ -92,6 +104,7 @@ const GatewaySettings: React.FC = () => {
   const handleDeleteCombo = async (id: string) => {
     if (window.electronAPI?.gatewayDeleteCombo) {
       await window.electronAPI.gatewayDeleteCombo(id);
+      refreshProviderCaches();
       loadData();
     }
   };

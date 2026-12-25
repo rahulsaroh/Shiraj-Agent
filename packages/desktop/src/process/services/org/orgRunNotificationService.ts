@@ -8,6 +8,7 @@ import { createLogger } from '@/common/utils/logger';
 import { showNotification } from '@process/bridge/notificationBridge';
 import { onOrgEvent, type OrgEvent } from './orgEventBus';
 import { OrgNotificationCenter } from './orgNotificationCenter';
+import { orgTelegramService } from './orgTelegramService';
 
 const logger = createLogger('orgRunNotificationService');
 
@@ -32,6 +33,17 @@ export const orgRunNotificationCenter = new OrgNotificationCenter(
             route,
           });
           return true;
+        },
+      },
+    ],
+    [
+      'telegram',
+      {
+        name: 'telegram',
+        send: async (payload) => {
+          const summaryLine = payload.body ? `${payload.title}\n${payload.body}` : payload.title;
+          const runLine = payload.runId ? `\nRun: ${payload.runId}` : '';
+          return orgTelegramService.sendNotification(`${summaryLine}${runLine}`);
         },
       },
     ],

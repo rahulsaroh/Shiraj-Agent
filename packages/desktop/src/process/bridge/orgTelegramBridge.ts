@@ -68,6 +68,16 @@ export function registerOrgTelegramBridge(): void {
     return orgTelegramService.revokeUser(params?.chatId ?? '');
   });
 
+  ipcMain.handle('org:telegram:sendDigest', async (_event, params: { text: string }) => {
+    const text = typeof params?.text === 'string' ? params.text.trim() : '';
+    if (!text) return { delivered: false, error: 'Digest text is empty.' };
+    const delivered = await orgTelegramService.sendNotification(text);
+    return {
+      delivered,
+      ...(delivered ? {} : { error: 'Telegram bot is disabled, missing token, or has no authorized recipients.' }),
+    };
+  });
+
   ipcMain.on('org:telegram:turnResult', (_event, result: OrgTelegramTurnResult) => {
     if (result?.requestId) {
       orgTelegramService.resolveTurnResult(result);

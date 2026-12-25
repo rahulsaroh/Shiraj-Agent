@@ -136,7 +136,8 @@
     "label": "View",
     "parallel": "Parallel",
     "single": "Single",
-    "board": "Pano"
+    "board": "Pano",
+    "active": "Yalnızca aktif"
   },
   "warmup": {
     "title": "Waking up the teamâ€¦",

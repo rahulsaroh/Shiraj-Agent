@@ -117,9 +117,6 @@ export const fillBlankSplitPane = (pane: {
   const next = panes.slice();
   next[blankIndex] = filled;
   panes = next;
-  if (!hasBlankSplitPane()) {
-    siderScopeOverride = null;
-  }
   notify();
   return true;
 };
@@ -176,9 +173,6 @@ export const closeSplitPane = (idOrConversationId: string): void => {
   const exists = panes.some((pane) => pane.conversationId === idOrConversationId || pane.id === idOrConversationId);
   if (!exists) return;
   panes = panes.filter((pane) => pane.conversationId !== idOrConversationId && pane.id !== idOrConversationId);
-  if (!hasBlankSplitPane()) {
-    siderScopeOverride = null;
-  }
   if (panes.length === 0) {
     pinnedPrimary = null;
   }

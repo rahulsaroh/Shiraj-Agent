@@ -35,6 +35,93 @@ export type StaticServerHandle = {
 
 const DEFAULT_PORT = 25808;
 
+export type CompanionPwaManifest = {
+  name: string;
+  short_name: string;
+  description: string;
+  start_url: string;
+  scope: string;
+  display: 'standalone';
+  orientation: 'portrait';
+  theme_color: string;
+  background_color: string;
+  icons: Array<{ src: string; sizes: string; type: string; purpose: string }>;
+};
+
+/** Build installable Android/Chrome Web App Manifest for the `/m` Mobile Companion PWA. */
+export function buildPwaManifest(): CompanionPwaManifest {
+  return {
+    name: 'AionUi 2027 Companion',
+    short_name: 'AionUi 2027',
+    description: 'Mobile & Smartwatch Companion for AionUi 2027 Life & Business OS',
+    start_url: '/m',
+    scope: '/',
+    display: 'standalone',
+    orientation: 'portrait',
+    theme_color: '#0F172A',
+    background_color: '#090D16',
+    icons: [
+      {
+        src: '/m/icon.svg',
+        sizes: 'any',
+        type: 'image/svg+xml',
+        purpose: 'any maskable',
+      },
+    ],
+  };
+}
+
+/** Build offline app-shell Service Worker for `/m/sw.js` (network-first for `/api/*`, never caches auth). */
+export function buildPwaServiceWorkerScript(): string {
+  return [
+    "const CACHE_NAME = 'aionui-2027-companion-shell-v1';",
+    "const SHELL_ASSETS = ['/m', '/manifest.webmanifest', '/m/icon.svg'];",
+    '',
+    "self.addEventListener('install', (event) => {",
+    '  event.waitUntil(',
+    '    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())',
+    '  );',
+    '});',
+    '',
+    "self.addEventListener('activate', (event) => {",
+    '  event.waitUntil(',
+    '    caches.keys().then((keys) =>',
+    '      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))',
+    '    ).then(() => self.clients.claim())',
+    '  );',
+    '});',
+    '',
+    "self.addEventListener('fetch', (event) => {",
+    '  const req = event.request;',
+    "  if (req.method !== 'GET') return;",
+    '  const url = new URL(req.url);',
+    '  // Never cache API calls, auth endpoints, or requests bearing credentials/tokens.',
+    "  if (url.pathname.startsWith('/api/') || url.pathname === '/login' || url.pathname === '/logout' || req.headers.has('authorization')) {",
+    '    event.respondWith(fetch(req));',
+    '    return;',
+    '  }',
+    '  event.respondWith(',
+    '    fetch(req)',
+    '      .then((res) => {',
+    "        if (res && res.status === 200 && res.type === 'basic') {",
+    '          const copy = res.clone();',
+    '          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => undefined);',
+    '        }',
+    '        return res;',
+    '      })',
+    "      .catch(() => caches.match(req).then((hit) => hit || caches.match('/m')))",
+    '  );',
+    '});',
+    '',
+  ].join('\n');
+}
+
+const PWA_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0F172A"/>
+  <circle cx="256" cy="256" r="154" fill="none" stroke="#38BDF8" stroke-width="28"/>
+  <path d="M180 326 L256 154 L332 326 M206 274 H306" fill="none" stroke="#F8FAFC" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
 // Ranges that are non-internal IPv4 yet never a reachable LAN address, so we
 // must never advertise them as the WebUI access URL even when they are the only
 // non-loopback interface present:
@@ -193,6 +280,37 @@ export async function startStaticServer(opts: StaticServerOptions): Promise<Stat
     try {
       if (!req.url || !req.method) {
         res.writeHead(400).end();
+        return;
+      }
+
+      const urlPath = req.url.split('?')[0];
+
+      // Mobile Companion PWA manifest, Service Worker & vector icon
+      if (req.method === 'GET' && urlPath === '/manifest.webmanifest') {
+        res.writeHead(200, {
+          'content-type': 'application/manifest+json; charset=utf-8',
+          'cache-control': 'no-cache',
+        });
+        res.end(JSON.stringify(buildPwaManifest(), null, 2));
+        return;
+      }
+
+      if (req.method === 'GET' && urlPath === '/m/sw.js') {
+        res.writeHead(200, {
+          'content-type': 'application/javascript; charset=utf-8',
+          'cache-control': 'no-cache',
+          'service-worker-allowed': '/',
+        });
+        res.end(buildPwaServiceWorkerScript());
+        return;
+      }
+
+      if (req.method === 'GET' && urlPath === '/m/icon.svg') {
+        res.writeHead(200, {
+          'content-type': 'image/svg+xml; charset=utf-8',
+          'cache-control': 'public, max-age=86400',
+        });
+        res.end(PWA_ICON_SVG);
         return;
       }
 

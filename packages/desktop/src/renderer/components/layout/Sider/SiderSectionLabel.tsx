@@ -17,7 +17,7 @@ type SiderSectionLabelProps = {
 
 export const SiderSectionLabel: React.FC<SiderSectionLabelProps> = ({ label, count, collapsed, onToggle, action }) => {
   return (
-    <div className='flex items-center justify-between px-12px h-32px select-none'>
+    <div className='flex items-center justify-between px-10px h-28px select-none'>
       <div
         role='button'
         tabIndex={0}

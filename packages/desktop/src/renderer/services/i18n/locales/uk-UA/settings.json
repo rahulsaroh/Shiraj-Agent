@@ -1654,5 +1654,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "Власна ціна (USD / 1M токенів)",
+  "customPricingTip": "Необовʼязково. Перевизначає вбудовані тарифи для оцінки вартості. Залиште порожнім для типових тарифів.",
+  "inputPricePerM": "Ціна входу ($ / 1M)",
+  "outputPricePerM": "Ціна виходу ($ / 1M)",
+  "advancedPricingRates": "Тарифи кешу та міркувань (необовʼязково)",
+  "cacheReadPricePerM": "Читання кешу ($ / 1M)",
+  "cacheWritePricePerM": "Запис кешу ($ / 1M)",
+  "thoughtPricePerM": "Міркування ($ / 1M)",
+  "resetPricing": "Скинути",
+  "customPricingBadge": "Власна $",
+  "customPricingTooltip": "Власний тариф: ${{input}} вхід / ${{output}} вихід за 1M токенів"
 }

@@ -4,14 +4,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
+  DEFAULT_PRICE_TABLE,
   calculateCost,
   estimateUsageCost,
   formatCost,
   formatTokens,
+  getCustomPriceEntry,
+  hasCustomPriceOverride,
+  removeModelPrice,
+  resetPriceTableToDefault,
   resolvePriceEntry,
   resolvePricingModel,
+  setModelPrice,
+  subscribePriceTable,
 } from '@/common/costs/priceTable';
 import {
   clearCostLedgerForTesting,
@@ -193,6 +200,21 @@ describe('Model-Aware Estimation & Turn Deduplication', () => {
       cost: { amount: 0, currency: 'USD' },
     });
     expect(est).toEqual({ amount: 0, currency: 'USD', estimated: false });
+  });
+
+  it('applies explicit non-zero custom pricing on a free-tier model even when provider reports $0', () => {
+    const est = estimateUsageCost(
+      'Kilo Code Account (user@example.com):kilo-auto/free',
+      {
+        total_tokens: 1_000_000,
+        cost: { amount: 0, currency: 'USD' },
+        breakdown: { input_tokens: 500_000, output_tokens: 500_000 },
+      },
+      {
+        'kilo-auto/free': { inputPricePerM: 1.0, outputPricePerM: 2.0 },
+      }
+    );
+    expect(est).toEqual({ amount: 1.5, currency: 'USD', estimated: true });
   });
 
   it.each(['gpt-6.3-astra', 'GPT-6.3 Astra', 'Astra 6.3', 'openai/gpt-6.3-astra', 'codex::gpt-6.3-astra'])(
@@ -411,5 +433,59 @@ describe('Model-Aware Estimation & Turn Deduplication', () => {
     expect(windows.monthly.usedSpend).toBe(10);
     expect(windows.monthly.remaining).toBe(90);
     expect(windows.monthly.remainingPercent).toBe(90);
+  });
+});
+
+describe('Custom Model Price Overrides', () => {
+  const storage = new Map<string, string>();
+
+  beforeEach(() => {
+    storage.clear();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+    });
+    resetPriceTableToDefault();
+  });
+
+  it('sets, overrides, notifies subscribers, and removes custom model prices', () => {
+    const listener = vi.fn();
+    const unsub = subscribePriceTable(listener);
+
+    // Override a built-in model
+    setModelPrice('gpt-4o', { inputPricePerM: 9.0, outputPricePerM: 27.0, cacheReadPricePerM: 1.5 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(hasCustomPriceOverride('gpt-4o')).toBe(true);
+    expect(getCustomPriceEntry('gpt-4o')).toEqual({
+      inputPricePerM: 9.0,
+      outputPricePerM: 27.0,
+      cacheReadPricePerM: 1.5,
+    });
+    expect(calculateCost('gpt-4o', 1_000_000, 1_000_000)).toBe(36.0);
+
+    // Add a custom-only model with negative input sanitized to 0
+    setModelPrice('my-local-model', { inputPricePerM: -2, outputPricePerM: 4.0 });
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(hasCustomPriceOverride('my-local-model')).toBe(true);
+    expect(resolvePriceEntry('my-local-model')).toEqual({ inputPricePerM: 0, outputPricePerM: 4.0 });
+    expect(calculateCost('my-local-model', 500_000, 250_000)).toBe(1.0);
+
+    // Removing built-in override restores default price
+    removeModelPrice('gpt-4o');
+    expect(hasCustomPriceOverride('gpt-4o')).toBe(false);
+    expect(resolvePriceEntry('gpt-4o')).toEqual(DEFAULT_PRICE_TABLE['gpt-4o']);
+
+    // Removing custom-only model deletes it
+    removeModelPrice('my-local-model');
+    expect(hasCustomPriceOverride('my-local-model')).toBe(false);
+    expect(getCustomPriceEntry('my-local-model')).toBeNull();
+
+    unsub();
+    vi.unstubAllGlobals();
   });
 });

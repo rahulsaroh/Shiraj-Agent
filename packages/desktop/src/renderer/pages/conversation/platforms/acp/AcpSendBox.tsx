@@ -61,6 +61,7 @@ import { useTranslation } from 'react-i18next';
 import { classifyConversationBusyError } from '../conversationBusyError';
 import { buildSendFailureError } from './buildSendFailureError';
 import { enforceTaskBreakdownPrompt } from '@/common/chat/slash/antigravityCommands';
+import { applyDesktopControlPrompt } from '../desktopControlPrompt';
 import { useAcpInitialMessage } from './useAcpInitialMessage';
 import type { UseAcpMessageReturn } from './useAcpMessage';
 
@@ -333,7 +334,8 @@ const AcpSendBox: React.FC<{
           workProjectInstructions && !input.startsWith(workProjectInstructions)
             ? `${workProjectInstructions}\n\n${input}`
             : input;
-        const finalInput = enforceTaskBreakdownPrompt(withInstructions);
+        const withDesktopControl = await applyDesktopControlPrompt(withInstructions);
+        const finalInput = enforceTaskBreakdownPrompt(withDesktopControl);
 
         if (teamSendMessage) {
           await teamSendMessage({ input: finalInput, files });

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -101,6 +102,11 @@ beforeAll(async () => {
   // normal app resolves it beside out/main/main.js. Stage the built artifact
   // only when the source-runtime path is absent, and remove only our own copy.
   if (!fs.existsSync(builtinMcpScript)) {
+    if (!fs.existsSync(builtMcpScript)) {
+      execFileSync(process.execPath, [path.resolve(process.cwd(), 'scripts/build-mcp-servers.js')], {
+        stdio: 'inherit',
+      });
+    }
     if (!fs.existsSync(builtMcpScript)) {
       throw new Error('Build the built-in MCP servers before running this integration test.');
     }

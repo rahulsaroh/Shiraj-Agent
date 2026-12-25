@@ -656,6 +656,7 @@ export function registerOrgBridge(): void {
       params?: {
         role?: OrgRole;
         deptId?: string;
+        teamId?: string;
         projectId?: string;
         deptWorkspacePath?: string;
         approvalPolicy?: string;
@@ -687,6 +688,7 @@ export function registerOrgBridge(): void {
               AIONUI_ORG_ROLE: params?.role || 'ceo',
               ...(params?.agentId ? { AIONUI_ORG_AGENT_ID: params.agentId } : {}),
               ...(params?.deptId ? { AIONUI_ORG_DEPT_ID: params.deptId } : {}),
+              ...(params?.teamId ? { AIONUI_ORG_TEAM_ID: params.teamId } : {}),
               ...(params?.projectId ? { AIONUI_ORG_PROJECT_ID: params.projectId } : {}),
               ...(params?.deptWorkspacePath ? { AIONUI_ORG_DEPT_WORKSPACE: params.deptWorkspacePath } : {}),
               ...(projectFolder ? { AIONUI_ORG_PROJECT_FOLDER: projectFolder } : {}),

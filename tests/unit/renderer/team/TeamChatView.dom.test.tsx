@@ -651,6 +651,58 @@ describe('TeamChatView', () => {
     }
   });
 
+  it('routes a retry to the current team editor without starting a leader turn', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'Lead', backend: 'antigravity' } });
+    const proposal = 'Marketing Agent → OpenRouter · minimax/minimax-m3.1-flash';
+    const history = vi.spyOn(ipcBridge.database.getConversationMessages, 'invoke').mockResolvedValue({
+      items: [
+        { type: 'text', position: 'left', content: { content: proposal } },
+        { type: 'text', position: 'left', content: { content: 'Online and standing by.' } },
+      ],
+    } as Awaited<ReturnType<typeof ipcBridge.database.getConversationMessages.invoke>>);
+    const send = vi
+      .spyOn(ipcBridge.team.sendMessage, 'invoke')
+      .mockRejectedValue(new Error('unexpected provider call'));
+    const open = vi.fn();
+    try {
+      render(
+        <TeamChatView
+          team_id='team'
+          slot_id='lead'
+          isLeader
+          organizationTeam
+          onTeamEditor={open}
+          conversation={{
+            id: 'leader-chat',
+            type: 'acp',
+            name: 'Lead',
+            created_at: 1,
+            updated_at: 1,
+            extra: { backend: 'antigravity', workspace: '/tmp' },
+          }}
+        />
+      );
+      await screen.findByTestId('mock-acp-chat');
+      const [props] = acpChatMock.mock.calls.at(-1) as unknown as [
+        { teamSendMessage: (p: { input: string; files: never[] }) => Promise<void> },
+      ];
+      await props.teamSendMessage({ input: 'you try again to change cli and models of our team mates', files: [] });
+      expect(history).toHaveBeenCalledWith(expect.objectContaining({ conversation_id: 'leader-chat' }));
+      expect(open).toHaveBeenCalledWith(proposal);
+      await props.teamSendMessage({
+        input: 'change CLI and model of Marketing Agent to OpenRouter minimax/minimax-m3.1-flash',
+        files: [],
+      });
+      expect(open).toHaveBeenCalledWith(proposal);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(history).toHaveBeenCalledOnce();
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      history.mockRestore();
+      send.mockRestore();
+    }
+  });
+
   it('appends the leader delegation rule for standalone native team leaders', async () => {
     usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'Lead', backend: 'antigravity' } });
     const sendSpy = vi.spyOn(ipcBridge.team.sendMessage, 'invoke').mockResolvedValue({

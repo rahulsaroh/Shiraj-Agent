@@ -172,7 +172,7 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
 
     server.tool(
       'update_team_config',
-      'Updates the CLI/assistant, model, provider, and/or permission mode (e.g. "yolo", "default", "bypassPermissions") for teammates in an active Parallel Team. Accepts model IDs or display names (e.g. "gemini-helium-medium" or "Gemini Helium (Medium)"), CLI names (e.g. "codex", "claude", "antigravity", "gemini", "aionrs"), exact assistantId, or provider names (e.g. "openai", "anthropic", "google"). Supports currentCli to bulk-update every teammate currently on a specific CLI.',
+      'Updates the CLI/assistant, model, provider, and/or permission mode (e.g. "yolo", "default", "bypassPermissions") for teammates in an active Parallel Team, and can remove duplicate or specified non-leader teammate slots directly from the live backend team. Accepts model IDs or display names (e.g. "gemini-helium-medium" or "Gemini Helium (Medium)"), CLI names (e.g. "codex", "claude", "antigravity", "gemini", "aionrs"), exact assistantId, or provider names (e.g. "openai", "anthropic", "google"). Supports currentCli to bulk-update every teammate currently on a specific CLI.',
       {
         teamId: z
           .string()
@@ -219,6 +219,16 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
           .boolean()
           .optional()
           .describe('Whether to also update the team leader when updating all teammates (default: false)'),
+        removeSlotIds: z
+          .array(z.string())
+          .optional()
+          .describe('Exact non-leader slot IDs to remove from the live backend team'),
+        removeDuplicateNames: z
+          .boolean()
+          .optional()
+          .describe(
+            'When true, removes duplicate non-leader teammate slots sharing the same name (keeping the leader or healthiest slot)'
+          ),
       },
       async (args) => {
         const res = await callBridgeTool('update_team_config', args);
@@ -985,6 +995,105 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
       const res = await callBridgeTool('attach_repo_team', args);
       return formatToolResponse(res);
     }
+  );
+
+  server.tool(
+    'get_morning_briefing',
+    'Builds and returns the offline-first Morning or Night Briefing fusing overnight autonomous runs, pending approvals with guardrail checks, SQLite spend vs nightly cap, Today Top-3 vs AI split, and yesterday mobile fitness/habit/mood data.',
+    {
+      dateKey: z.string().optional().describe('Optional YYYY-MM-DD date key (defaults to today)'),
+      kind: z.enum(['morning', 'night']).optional().describe('Briefing kind (default: morning)'),
+      energyPct: z.number().min(0).max(100).optional().describe('Optional 0-100 morning energy percentage'),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('get_morning_briefing', args))
+  );
+
+  server.tool(
+    'get_ecosystem_snapshot',
+    'Returns a unified snapshot of the 2027 Ecosystem across habits, health/steps/workouts, YouTube/Instagram growth, App/Web launch-readiness, Freelance pipeline, ROI, connected Sheets/devices, and overnight job queue.',
+    {
+      dateKey: z.string().optional().describe('Optional YYYY-MM-DD date key'),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('get_ecosystem_snapshot', args))
+  );
+
+  server.tool(
+    'get_today_action_plan',
+    'Returns Today split strictly into Your Top 3 (human), Quick Wins, Later, and AI Autonomous Queue adapted by current Morning Energy.',
+    {
+      dateKey: z.string().optional().describe('Optional YYYY-MM-DD date key'),
+      energyPct: z.number().min(0).max(100).optional().describe('Optional 0-100 energy level'),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('get_today_action_plan', args))
+  );
+
+  server.tool(
+    'approve_ai_daily_plan',
+    'Enqueues approved AI autonomous tasks from Today action plan into the durable SQLite org_job_queue (respects global pauseAll kill switch).',
+    {
+      taskIds: z
+        .array(z.string())
+        .optional()
+        .describe('Specific AI task IDs to enqueue (defaults to all queued AI tasks for today)'),
+      dateKey: z.string().optional().describe('Optional YYYY-MM-DD date key'),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('approve_ai_daily_plan', args))
+  );
+
+  server.tool(
+    'log_life_checkin',
+    'Logs daily Life & Health check-in metrics (mood 1-5, energy 1-5, stress 1-5, sleep hours, water glasses, exercise minutes, steps, journal note, or habit completion) into SQLite.',
+    {
+      dateKey: z.string().optional().describe('Optional YYYY-MM-DD date key (defaults to today)'),
+      moodScore: z.number().min(1).max(5).optional(),
+      energyScore: z.number().min(1).max(5).optional(),
+      stressScore: z.number().min(1).max(5).optional(),
+      sleepHours: z.number().min(0).max(24).optional(),
+      waterGlasses: z.number().min(0).max(30).optional(),
+      exerciseMinutes: z.number().min(0).max(600).optional(),
+      steps: z.number().min(0).max(100000).optional(),
+      emotionTags: z.array(z.string()).optional(),
+      journalNote: z.string().optional(),
+      habitId: z.string().optional().describe('Optional habit ID or name to mark completed'),
+      habitCompleted: z.boolean().optional(),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('log_life_checkin', args))
+  );
+
+  server.tool(
+    'draft_freelance_proposal',
+    'Drafts a tailored freelance proposal strictly in Green-Zone draft status (never auto-submits to Upwork/Freelancer).',
+    {
+      leadId: z.string().describe('Target freelance lead ID'),
+      bidAmount: z.number().optional().describe('Optional proposed bid amount'),
+      currency: z.string().optional().describe('Currency code (default: USD)'),
+      highlights: z.array(z.string()).optional().describe('Key experience bullet points'),
+      customPitch: z.string().optional().describe('Optional full custom cover letter markdown'),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('draft_freelance_proposal', args))
+  );
+
+  server.tool(
+    'record_app_launch_check',
+    'Records or updates a weighted App/Website Launch-Readiness rubric item and returns the recalculated 0-100 score and single bottleneck callout.',
+    {
+      productId: z.string().describe('Target app/web product ID'),
+      category: z.enum(['features', 'qa', 'store', 'analytics', 'marketing', 'infra']),
+      label: z.string().describe('Checklist item label'),
+      completed: z.boolean().describe('Whether this launch gate is satisfied'),
+      weight: z.number().min(1).max(10).optional().describe('Optional item weight within its category'),
+      evidenceUrl: z.string().optional().describe('Optional link to test report, store listing, or artifact'),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('record_app_launch_check', args))
+  );
+
+  server.tool(
+    'generate_weekly_mentor_letter',
+    'Generates the Sunday Reset weekly rollup, Polar Balance Wheel, and structured AI Weekly Mentor Letter markdown.',
+    {
+      referenceDateKey: z.string().optional().describe('Optional YYYY-MM-DD date inside the target week'),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('generate_weekly_mentor_letter', args))
   );
 
   return server;

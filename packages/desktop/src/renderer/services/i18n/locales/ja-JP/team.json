@@ -136,7 +136,8 @@
     "label": "View",
     "parallel": "Parallel",
     "single": "Single",
-    "board": "ãƒœãƒ¼ãƒ‰"
+    "board": "ãƒœãƒ¼ãƒ‰",
+    "active": "アクティブのみ"
   },
   "warmup": {
     "title": "Waking up the teamâ€¦",

@@ -14,6 +14,19 @@ import { getAssignmentSlots, getOrgStoreSnapshot } from './useOrgStore';
 export const TEAM_LEADER_DELEGATION_RULE =
   "Delegation rule: You are the team coordinator. Always delegate actionable work—including codebase search, file exploration, analysis, implementation, bug fixes, UI/UX, architecture, QA, and reliability tasks—to the most relevant teammate using `team_task_create` with `owner` set to that teammate's `slot_id` (check `team_members` first if needed). Do NOT explore repository files, run searches, edit code, or execute those tasks directly yourself. Handle only team coordination, task assignment, status tracking, and final synthesis directly (or answer simple greetings and meta questions about the team).";
 
+const TEAM_CONFIG_PROMPT_PATTERN =
+  /\b(duplicate|duplicates|stuck|errored|remove\s+(?:a\s+|the\s+)?teammate|cli|clis|model|models|provider|providers|yolo|permission|capacity|optimize)\b/i;
+
+/** Returns true when a leader prompt asks about roster cleanup, duplicates, CLIs, models, or permissions. */
+export function isTeamConfigPrompt(input: string): boolean {
+  return TEAM_CONFIG_PROMPT_PATTERN.test(input);
+}
+
+/** Builds team-management tool guidance injected on team leader turns across both org and parallel teams. */
+export function buildTeamLeaderConfigHint(teamId: string): string {
+  return `When the user asks to inspect teammates, check who can use a lower-cost model, remove duplicate or stuck/errored teammates, or change teammates' CLI, assistant, model, provider, or permission modes (e.g. YOLO), do NOT fall back to the Team CLI (\`team_shutdown_agent\` is cooperative only and Team CLI has no model-override flag for existing slots). Instead, use the \`aionui-org\` MCP tools: \`optimize_team_models\` for a model preview or explicit CLI-filtered model update, or FIRST call \`get_team_capacity\` to get the exact roster, duplicate names, and recommended capacity tiers in one call (do NOT scan repository files), then call \`update_team_config\` with \`teamId: "${teamId}"\`, \`currentCli\` or \`memberNames\` or \`slotIds\` (or omit for all teammates), and any of \`cli\`, \`assistantId\`, \`model\`, \`provider\`, \`permissionMode\`, \`removeSlotIds\`, or \`removeDuplicateNames\`. If \`aionui-org\` MCP tools are not available in this session's toolset, tell the user that \`aionui-org\` needs to be attached/restarted for this runtime.`;
+}
+
 /** Resolve current Organization assignments before a native team turn, including delegated specialist context. */
 export async function buildOrgTeamKnowledge(teamId: string, slotId?: string): Promise<string> {
   const { team, project, member } = await findOrgMemberBySlot(teamId, slotId);
@@ -80,7 +93,7 @@ export async function buildOrgTeamKnowledge(teamId: string, slotId?: string): Pr
   const leaderTargetName = team?.name || project?.name;
   const teamContext =
     leaderTargetName && !slotId
-      ? `# Organization team assignment\nYou lead ${leaderTargetName} (teamId: ${teamId}). This chat is one assignment for the Organization team.\n\n${TEAM_LEADER_DELEGATION_RULE}\n\nWhen the user asks to inspect teammates, check who can use a lower-cost model, or change teammates' CLI, assistant, model, provider, or permission modes (e.g. YOLO), use the scoped \`optimize_team_models\` tool for a model preview or explicit CLI-filtered model update. For other changes FIRST call \`get_team_capacity\` (from \`aionui-org\`) to get the exact roster and recommended capacity tiers in one call (do NOT scan repository files), then call \`update_team_config\` with \`teamId: "${teamId}"\`, \`currentCli\` or \`memberNames\` (or omit for all teammates), and any of \`cli\`, \`assistantId\`, \`model\`, \`provider\`, or \`permissionMode\`. When the user asks to add a permanent teammate, distinguish their role, assistant profile and model from the tools or repositories they will use. A new role can use a general-purpose assistant. Report a hire as complete only after the team membership tool confirms it.`
+      ? `# Organization team assignment\nYou lead ${leaderTargetName} (teamId: ${teamId}). This chat is one assignment for the Organization team.\n\n${TEAM_LEADER_DELEGATION_RULE}\n\n${buildTeamLeaderConfigHint(teamId)} When the user asks to add a permanent teammate, distinguish their role, assistant profile and model from the tools or repositories they will use. A new role can use a general-purpose assistant. Report a hire as complete only after the team membership tool confirms it.`
       : '';
   const repositoryContext =
     sections.length > 0

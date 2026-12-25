@@ -35,15 +35,12 @@ import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 import {
   canOpenSplitPane,
   clearSplitPanes,
-  hasBlankSplitPane,
   openBlankSplitPane,
-  setPinnedPrimaryPane,
   setSplitSiderScopeOverride,
   useHasBlankSplitPane,
   useSplitPanes,
   useSplitSiderScopeOverride,
 } from '@/renderer/pages/conversation/splitViewStore';
-import { getSnapshotConversation } from '@/renderer/pages/conversation/GroupedHistory/hooks/useConversationListSync';
 import { getStaticRouteMode, getWorkplaceReturnRoute, preloadRouteForPath } from '@/renderer/utils/navigation';
 import MigrationInviteCapsule from './MigrationInviteCapsule';
 import './titlebar.css';
@@ -181,48 +178,14 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
         });
         return;
       }
-      if (hasBlankSplitPane()) {
-        // When a blank split canvas is waiting for a chat selection, keep the
-        // user's current chat visible on the left while switching the sidebar
-        // to the chosen board so they can click any chat into the blank pane.
-        if (scope === 'organization') {
-          if (location.pathname.startsWith('/conversation/')) {
-            const match = location.pathname.match(/^\/conversation\/([^/]+)/);
-            const currentId = match?.[1];
-            if (currentId) {
-              const snapshot = getSnapshotConversation(currentId);
-              setPinnedPrimaryPane({
-                scope: 'workplace',
-                conversationId: currentId,
-                name: snapshot?.name,
-              });
-            }
-            setSplitSiderScopeOverride(null);
-            void navigate('/organization', { state: { requestedMode: 'organization' } });
-            return;
-          }
-          setSplitSiderScopeOverride(null);
-          if (!location.pathname.startsWith('/organization')) {
-            void navigate('/organization', { state: { requestedMode: 'organization' } });
-          }
-          return;
-        }
-        // Switching to Workplace while a blank pane is open: if we're currently
-        // on /organization, swap only the sidebar to Workplace so the active
-        // Organization chat stays mounted on the left.
-        if (location.pathname.startsWith('/organization')) {
-          setSplitSiderScopeOverride('workplace');
-          return;
-        }
-        setSplitSiderScopeOverride(null);
-        return;
-      }
 
-      const target = scope === 'organization' ? '/organization' : getWorkplaceReturnRoute();
-      const current = `${location.pathname}${location.search}${location.hash}`;
-      if (target !== current) void navigate(target, { state: { requestedMode: scope } });
+      // Switching between Workplace and Organization swaps only the left
+      // sidebar so the active main chat area (and any open side-by-side panes)
+      // stays mounted and unchanged.
+      const effectiveRouteScope = getStaticRouteMode(location.pathname) ?? activeScope;
+      setSplitSiderScopeOverride(scope === effectiveRouteScope ? null : scope);
     },
-    [location.pathname, location.search, location.hash, navigate]
+    [activeScope, location.pathname, navigate]
   );
 
   const handleToggleSplitView = useCallback(() => {

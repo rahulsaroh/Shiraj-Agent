@@ -13,7 +13,7 @@ import SiderFooter from './SiderFooter';
 import TeamSiderSection from './TeamSiderSection';
 import OrganizationSiderContent from './OrganizationSiderContent';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
-import { useSplitSiderScopeOverride } from '@/renderer/pages/conversation/splitViewStore';
+import { setSplitSiderScopeOverride, useSplitSiderScopeOverride } from '@/renderer/pages/conversation/splitViewStore';
 import siderStyles from './Sider.module.css';
 
 const WorkspaceGroupedHistory = React.lazy(() => import('@renderer/pages/conversation/GroupedHistory'));
@@ -48,6 +48,15 @@ const Sider: React.FC<SiderProps> = ({ onSessionClick, collapsed = false }) => {
     if (routeScope) setActiveScope(routeScope);
     if (routeScope === 'workplace') rememberWorkplaceRoute(pathname);
   }, [pathname, routeScope, setActiveScope]);
+
+  // Clear a temporary sidebar override once navigation brings the actual route
+  // onto the same scope so the override never lingers stale on future routes.
+  useLayoutEffect(() => {
+    const effectiveRouteScope = routeScope ?? activeScope;
+    if (splitSiderScopeOverride && splitSiderScopeOverride === effectiveRouteScope) {
+      setSplitSiderScopeOverride(null);
+    }
+  }, [routeScope, activeScope, splitSiderScopeOverride]);
 
   useEffect(() => {
     if (!pathname.startsWith('/settings')) {

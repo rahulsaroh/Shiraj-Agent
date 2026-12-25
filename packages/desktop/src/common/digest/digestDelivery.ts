@@ -62,37 +62,117 @@ export function formatChannelDigestMessage(digest: DigestSummary): {
   };
 }
 
+export type DigestDeliveryOptions = {
+  /** Real transport callback for sending a formatted digest to an external channel (e.g. Telegram). */
+  deliverToChannel?: (
+    channel: string,
+    payload: { text: string; parse_mode: 'Markdown' }
+  ) => Promise<{ delivered: boolean; error?: string }>;
+};
+
+async function invokeMainTelegramDigest(text: string): Promise<{ delivered: boolean; error?: string }> {
+  // 1. Electron renderer preload bridge (if available)
+  const electronApi =
+    typeof window !== 'undefined'
+      ? (
+          window as unknown as {
+            electronAPI?: {
+              orgTelegramSendDigest?: (params: { text: string }) => Promise<{ delivered: boolean; error?: string }>;
+              invoke?: (channel: string, payload?: unknown) => Promise<{ delivered: boolean; error?: string }>;
+            };
+          }
+        ).electronAPI
+      : undefined;
+
+  if (typeof electronApi?.orgTelegramSendDigest === 'function') {
+    return electronApi.orgTelegramSendDigest({ text });
+  }
+  if (typeof electronApi?.invoke === 'function') {
+    return electronApi.invoke('org:telegram:sendDigest', { text });
+  }
+
+  // 2. WebUI authenticated HTTP bridge fallback
+  if (typeof fetch === 'function' && typeof window !== 'undefined') {
+    try {
+      const res = await fetch('/api/org-remote/webui/telegram/send-digest', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { delivered?: boolean; error?: string };
+        return { delivered: Boolean(json.delivered), error: json.error };
+      }
+      return { delivered: false, error: `HTTP ${res.status}` };
+    } catch (err) {
+      return { delivered: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  return { delivered: false, error: 'No main-process Telegram transport available.' };
+}
+
 /**
- * Delivers digest to the in-app Today panel, and attempts to send to configured channels
- * (e.g. Telegram via channel gateway or active sessions).
+ * Delivers digest to the in-app Today panel and invokes real main-process
+ * delivery for configured external channels (e.g. Telegram). Never reports an
+ * external channel in `deliveredChannels` unless the send call actually succeeded.
  */
-export async function deliverDigest(digest: DigestSummary): Promise<{
+export async function deliverDigest(
+  digest: DigestSummary,
+  options?: DigestDeliveryOptions
+): Promise<{
   deliveredToTodayPanel: boolean;
   deliveredChannels: string[];
+  failedChannels: Array<{ channel: string; error: string }>;
 }> {
   // 1. Deliver to in-app Today panel
   saveLatestDigest(digest);
   const deliveredChannels: string[] = ['today_panel'];
+  const failedChannels: Array<{ channel: string; error: string }> = [];
+  const formatted = formatChannelDigestMessage(digest);
 
-  // 2. Check for configured channel plugins (e.g. Telegram)
-  try {
-    if (ipcBridge.channel?.getPluginStatus) {
-      const plugins = await ipcBridge.channel.getPluginStatus
-        .invoke()
-        .catch((): Array<{ enabled?: boolean; connected?: boolean; type?: string; id?: string }> => []);
-      const connectedPlugins = plugins.filter((p) => p.enabled && p.connected);
-
-      for (const plugin of connectedPlugins) {
-        deliveredChannels.push(plugin.type || plugin.id);
+  // 2. Deliver to Telegram via real main-process handler (never fake success on plugin status alone)
+  if (options?.deliverToChannel) {
+    try {
+      const res = await options.deliverToChannel('telegram', formatted);
+      if (res.delivered) {
+        deliveredChannels.push('telegram');
+      } else if (res.error) {
+        failedChannels.push({ channel: 'telegram', error: res.error });
       }
+    } catch (err) {
+      failedChannels.push({ channel: 'telegram', error: err instanceof Error ? err.message : String(err) });
     }
-  } catch (err) {
-    console.warn('[DigestDelivery] External channel delivery check completed with note:', err);
+  } else {
+    try {
+      const plugins = ipcBridge.channel?.getPluginStatus
+        ? await ipcBridge.channel.getPluginStatus
+            .invoke()
+            .catch((): Array<{ enabled?: boolean; connected?: boolean; type?: string; id?: string }> => [])
+        : [];
+      const hasTelegramPlugin = plugins.some(
+        (p) => p.enabled && p.connected && (p.type || p.id || '').toLowerCase().includes('telegram')
+      );
+      if (hasTelegramPlugin) {
+        const sendRes = await invokeMainTelegramDigest(formatted.text);
+        if (sendRes.delivered) {
+          deliveredChannels.push('telegram');
+        } else {
+          failedChannels.push({
+            channel: 'telegram',
+            error: sendRes.error || 'Telegram digest delivery failed.',
+          });
+        }
+      }
+    } catch (err) {
+      failedChannels.push({ channel: 'telegram', error: err instanceof Error ? err.message : String(err) });
+    }
   }
 
   return {
     deliveredToTodayPanel: true,
     deliveredChannels,
+    failedChannels,
   };
 }
 

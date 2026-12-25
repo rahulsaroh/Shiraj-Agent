@@ -6,7 +6,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Button, Empty, Message, Radio, Tag } from '@arco-design/web-react';
-import { CheckOne, CloseSmall, Mail, Refresh } from '@icon-park/react';
+import { CheckOne, CloseSmall, Link, Mail, Refresh } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import styles from '../home/OrgHome.module.css';
 import type { FreelanceMessageItem, InboxFilter } from './types';
@@ -16,6 +16,7 @@ type FreelanceInboxViewProps = {
   onMarkRead: (id: string, read: boolean) => void;
   onDismiss: (id: string) => void;
   onReprocess: () => number;
+  onConnectSource?: () => void;
 };
 
 export const FreelanceInboxView: React.FC<FreelanceInboxViewProps> = ({
@@ -23,9 +24,12 @@ export const FreelanceInboxView: React.FC<FreelanceInboxViewProps> = ({
   onMarkRead,
   onDismiss,
   onReprocess,
+  onConnectSource,
 }) => {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<InboxFilter>('all');
+
+  const hasAnyMessages = messages.some((msg) => !msg.dismissed);
 
   const threads = useMemo(() => {
     const visible = messages.filter((msg) => {
@@ -50,11 +54,19 @@ export const FreelanceInboxView: React.FC<FreelanceInboxViewProps> = ({
     }));
   }, [messages, filter]);
 
-  const handleReprocess = () => {
+  const handleRefresh = () => {
     const added = onReprocess();
     Message.info(
-      added > 0 ? `Ingested ${added} new inbox item(s).` : 'Reprocessed inbox — 0 duplicate notifications created.'
+      added > 0 ? t('ecosystem.companion.inboxRefreshed', { count: added }) : t('ecosystem.companion.inboxNoChanges')
     );
+  };
+
+  const handleConnect = () => {
+    if (onConnectSource) {
+      onConnectSource();
+      return;
+    }
+    Message.info(t('ecosystem.empty.freelance.description'));
   };
 
   return (
@@ -62,30 +74,46 @@ export const FreelanceInboxView: React.FC<FreelanceInboxViewProps> = ({
       <div className={styles.sectionHeader}>
         <div className='flex items-center gap-6px'>
           <Mail size={15} />
-          <h2 className={styles.sectionTitle}>
-            {t('team.organization.home.inboxTitle', { defaultValue: 'Freelancing inbox' })}
-          </h2>
-          <Tag size='small' color='orange'>
-            Sanitized fixture
+          <h2 className={styles.sectionTitle}>{t('ecosystem.freelance.title')}</h2>
+          <Tag size='small' color={hasAnyMessages ? 'green' : 'gray'}>
+            {hasAnyMessages ? t('ecosystem.provenance.live') : t('ecosystem.provenance.unconnected')}
           </Tag>
         </div>
 
         <div className='flex items-center gap-8px flex-wrap'>
-          <Radio.Group type='button' size='mini' value={filter} onChange={(v) => setFilter(v as InboxFilter)}>
-            <Radio value='all'>All</Radio>
-            <Radio value='unread'>Unread</Radio>
-            <Radio value='inquiry'>Inquiries</Radio>
-            <Radio value='reply'>Replies</Radio>
-          </Radio.Group>
-          <Button size='mini' type='outline' icon={<Refresh size={12} />} onClick={handleReprocess}>
-            Test reprocess
+          {hasAnyMessages && (
+            <Radio.Group type='button' size='mini' value={filter} onChange={(v) => setFilter(v as InboxFilter)}>
+              <Radio value='all'>{t('ecosystem.freelance.all')}</Radio>
+              <Radio value='unread'>{t('ecosystem.freelance.unread')}</Radio>
+              <Radio value='inquiry'>{t('ecosystem.freelance.inquiries')}</Radio>
+              <Radio value='reply'>{t('ecosystem.freelance.replies')}</Radio>
+            </Radio.Group>
+          )}
+          <Button size='mini' type='outline' icon={<Refresh size={12} />} onClick={handleRefresh}>
+            {t('ecosystem.freelance.syncInbox')}
           </Button>
         </div>
       </div>
 
-      {threads.length === 0 ? (
+      {!hasAnyMessages ? (
+        <div className={styles.card} data-testid='org-freelance-empty-state'>
+          <Empty
+            description={
+              <div className='flex flex-col items-center gap-8px py-8px'>
+                <span className='text-14px font-semibold text-t-primary'>{t('ecosystem.empty.freelance.title')}</span>
+                <span className='text-12px text-t-secondary max-w-440px text-center'>
+                  {t('ecosystem.empty.freelance.description')}
+                </span>
+                <Button type='primary' size='small' icon={<Link size={13} />} onClick={handleConnect}>
+                  {t('ecosystem.empty.freelance.action')}
+                </Button>
+              </div>
+            }
+          />
+        </div>
+      ) : threads.length === 0 ? (
         <div className={styles.card}>
-          <Empty description='No marketplace messages match this filter.' />
+          <Empty description={t('ecosystem.empty.freelance.filteredEmpty')} />
         </div>
       ) : (
         <div className='flex flex-col gap-10px'>
@@ -104,7 +132,7 @@ export const FreelanceInboxView: React.FC<FreelanceInboxViewProps> = ({
                     <span className='text-13px font-semibold text-t-primary truncate'>{latest.subject}</span>
                     {!latest.read && (
                       <Tag size='small' color='red'>
-                        Unread
+                        {t('ecosystem.freelance.unreadTag')}
                       </Tag>
                     )}
                   </div>
@@ -115,7 +143,7 @@ export const FreelanceInboxView: React.FC<FreelanceInboxViewProps> = ({
                       icon={<CheckOne size={12} />}
                       onClick={() => onMarkRead(latest.id, !latest.read)}
                     >
-                      {latest.read ? 'Mark unread' : 'Mark read'}
+                      {latest.read ? t('ecosystem.freelance.markUnread') : t('ecosystem.freelance.markRead')}
                     </Button>
                     <Button
                       size='mini'
@@ -123,12 +151,13 @@ export const FreelanceInboxView: React.FC<FreelanceInboxViewProps> = ({
                       icon={<CloseSmall size={12} />}
                       onClick={() => onDismiss(latest.id)}
                     >
-                      Dismiss
+                      {t('ecosystem.freelance.dismiss')}
                     </Button>
                   </div>
                 </div>
                 <span className='text-12px text-t-secondary'>
-                  {latest.senderName} ({latest.accountLabel}) · {items.length} message(s) in thread
+                  {latest.senderName} ({latest.accountLabel}) ·{' '}
+                  {t('ecosystem.freelance.threadCount', { count: items.length })}
                 </span>
                 <span className='text-12px text-t-primary'>{latest.snippet}</span>
               </div>

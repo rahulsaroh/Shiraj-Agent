@@ -68,7 +68,8 @@ describe('splitViewStore', () => {
 
     expect(fillBlankSplitPane({ scope: 'organization', conversationId: 'org-1', name: 'Engineering' })).toBe(true);
     expect(hasBlankSplitPane()).toBe(false);
-    expect(getSplitSiderScopeOverride()).toBeNull();
+    // Filling a blank pane keeps the chosen sidebar scope intact so only the sidebar mode changes.
+    expect(getSplitSiderScopeOverride()).toBe('organization');
     expect(getSplitPanes()[0]).toMatchObject({
       status: 'filled',
       scope: 'organization',
@@ -80,6 +81,27 @@ describe('splitViewStore', () => {
     expect(openBlankSplitPane()).toBe(true);
     expect(canOpenSplitPane()).toBe(false);
     expect(openBlankSplitPane()).toBe(false);
+  });
+
+  it('keeps sidebar mode override when closing a pane and supports mixed Workplace + Organization panes', () => {
+    setSplitSiderScopeOverride('organization');
+    expect(openSplitPane({ scope: 'workplace', conversationId: 'wp-1', name: 'Workplace Chat' })).toBe(true);
+    expect(openSplitPane({ scope: 'organization', conversationId: 'org-1', name: 'Org Chat' })).toBe(true);
+    expect(getSplitPanes().map((p) => `${p.scope}:${p.conversationId}`)).toEqual([
+      'workplace:wp-1',
+      'organization:org-1',
+    ]);
+
+    closeSplitPane('wp-1');
+    expect(getSplitSiderScopeOverride()).toBe('organization');
+    expect(getSplitPanes().map((p) => `${p.scope}:${p.conversationId}`)).toEqual(['organization:org-1']);
+
+    // Can replace the closed pane with another chat from either mode
+    expect(openSplitPane({ scope: 'workplace', conversationId: 'wp-2', name: 'Another Workplace Chat' })).toBe(true);
+    expect(getSplitPanes().map((p) => `${p.scope}:${p.conversationId}`)).toEqual([
+      'organization:org-1',
+      'workplace:wp-2',
+    ]);
   });
 
   it('prevents duplicating a pinned primary pane and clears pin when all side panes close', () => {

@@ -1639,5 +1639,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "Özel fiyatlandırma (USD / 1M token)",
+  "customPricingTip": "İsteğe bağlı. Maliyet tahminleri için yerleşik oranları geçersiz kılar. Varsayılanı kullanmak için boş bırakın.",
+  "inputPricePerM": "Girdi fiyatı ($ / 1M)",
+  "outputPricePerM": "Çıktı fiyatı ($ / 1M)",
+  "advancedPricingRates": "Önbellek ve akıl yürütme oranları (isteğe bağlı)",
+  "cacheReadPricePerM": "Önbellek okuma ($ / 1M)",
+  "cacheWritePricePerM": "Önbellek yazma ($ / 1M)",
+  "thoughtPricePerM": "Akıl yürütme ($ / 1M)",
+  "resetPricing": "Varsayılana sıfırla",
+  "customPricingBadge": "Özel $",
+  "customPricingTooltip": "Özel oran: ${{input}} girdi / ${{output}} çıktı (1M token başına)"
 }

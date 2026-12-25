@@ -173,6 +173,16 @@ export type HandyModelCatalogEntry = {
   localPath?: string;
 };
 
+export type HandyModelDownloadProgress = {
+  modelId: string;
+  status: 'downloading' | 'completed' | 'cancelled' | 'error';
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  localPath?: string;
+  error?: string;
+};
+
 export type HandyStatus = {
   installed: boolean;
   running: boolean;

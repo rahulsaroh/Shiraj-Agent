@@ -43,5 +43,16 @@
       "access": "Team Access",
       "routing": "Routing"
     }
+  },
+  "recentChats": {
+    "title": "Conversas Recentes",
+    "empty": "Nenhuma conversa recente ainda.",
+    "showMore": "Mostrar mais ({{count}})",
+    "showLess": "Mostrar menos",
+    "rootCeo": "Root CEO"
+  },
+  "quickLinks": {
+    "more": "+{{count}} Mais",
+    "less": "Mostrar menos"
   }
 }

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { draftTeamProposal } from '@/renderer/components/TeamConfigModal/teamConfigUtils';
 import { describe, expect, it } from 'vitest';
 import {
   ALL_CLIS_SCOPE,
@@ -215,9 +216,9 @@ describe('applyMemberConfigToSameCli', () => {
     const { nextDrafts, updatedCount } = applyMemberConfigToSameCli(members, drafts, 'slot-1');
 
     expect(updatedCount).toBe(1);
-    expect(nextDrafts['slot-2']).toEqual({ model: 'claude-opus-4', mode: 'yolo' });
-    expect(nextDrafts['slot-3']).toEqual({ model: 'gpt-5-codex', mode: 'default' });
-    expect(nextDrafts['slot-4']).toEqual({ model: 'claude-sonnet-4-5', mode: 'default' });
+    expect(nextDrafts['slot-2']).toEqual({ cli: 'claude', model: 'claude-opus-4', mode: 'yolo' });
+    expect(nextDrafts['slot-3']).toEqual({ cli: 'codex', model: 'gpt-5-codex', mode: 'default' });
+    expect(nextDrafts['slot-4']).toEqual({ cli: 'claude', model: 'claude-sonnet-4-5', mode: 'default' });
   });
 
   it('returns zero updates when source member does not exist', () => {
@@ -258,4 +259,77 @@ describe('computeTeamConfigChanges', () => {
     const drafts = buildInitialDrafts(members);
     expect(computeTeamConfigChanges(members, drafts)).toEqual([]);
   });
+
+  it('tracks CLI switches with nextCli, previousBackendKey, and resolved model/mode', () => {
+    const members = createMembers();
+    members[1].cliOptions = [
+      {
+        value: 'claude',
+        label: 'Claude Code',
+        assistantId: 'asst-claude',
+        models: members[1].models,
+        modes: members[1].modes,
+      },
+      {
+        value: 'codex',
+        label: 'Codex',
+        assistantId: 'asst-codex',
+        models: [{ value: 'gpt-5-codex', modelId: 'gpt-5-codex', label: 'GPT-5 Codex' }],
+        modes: [{ value: 'yolo', label: 'YOLO' }],
+      },
+    ];
+    const drafts = buildInitialDrafts(members);
+    drafts['slot-2'] = { cli: 'codex', model: 'gpt-5-codex', mode: 'yolo' };
+
+    const changes = computeTeamConfigChanges(members, drafts);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({
+      id: 'slot-2',
+      backendKey: 'codex',
+      previousBackendKey: 'claude',
+      cliChanged: true,
+      modelChanged: true,
+      modeChanged: true,
+      rawModelValue: 'gpt-5-codex',
+      mode: 'yolo',
+      nextCli: { value: 'codex', label: 'Codex', assistantId: 'asst-codex' },
+    });
+  });
+});
+
+it('stages only unique matching teammate assignments without changing permissions or deleting slots', () => {
+  const lead = createMembers()[0];
+  const worker = {
+    ...lead,
+    id: 'worker',
+    name: 'Marketing Agent',
+    isLeader: false,
+    cliOptions: [
+      {
+        value: 'aionrs',
+        label: 'AionRS',
+        assistantId: 'bare:rs',
+        modes: [],
+        models: [{ value: 'or::mini', modelId: 'mini', label: 'Mini', group: 'OpenRouter', providerId: 'or' }],
+      },
+    ],
+  };
+  const members = [lead, worker];
+  const line = '- **`Marketing Agent`** → OpenRouter · `mini`';
+  const { drafts } = draftTeamProposal(
+    members,
+    [line, 'Lead Claude → OpenRouter · mini', 'Remove an errored duplicate'].join('\n')
+  );
+  expect(computeTeamConfigChanges(members, drafts)).toEqual([
+    expect.objectContaining({
+      id: 'worker',
+      cliChanged: true,
+      modeChanged: false,
+      model: expect.objectContaining({ providerId: 'or', modelId: 'mini' }),
+    }),
+  ]);
+  for (const input of [line + '\n' + line, line.replace('mini', 'missing'), line.replace('OpenRouter', 'other')]) {
+    expect(computeTeamConfigChanges(members, draftTeamProposal(members, input).drafts)).toEqual([]);
+  }
+  expect(draftTeamProposal([...members, { ...worker, id: 'other' }], line).unresolved).toHaveLength(1);
 });

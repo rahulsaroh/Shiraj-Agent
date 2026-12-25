@@ -10,9 +10,29 @@ import type { OrgProject, OrgStorageBundle } from '@/types/organization';
 import { OrgStorageService } from './orgStorageService';
 import { assertWithinScope } from './pathGuard';
 
-export type OrgHumanRole = 'viewer' | 'contributor' | 'lead' | 'owner';
+export type OrgHumanRole = 'viewer' | 'contributor' | 'lead' | 'owner' | 'companion';
 
-export type OrgAccessAction = 'read' | 'write' | 'shell' | 'create_project' | 'manage_access';
+export type OrgAccessAction =
+  | 'read'
+  | 'write'
+  | 'shell'
+  | 'create_project'
+  | 'manage_access'
+  | 'telemetry:write'
+  | 'habits:read_write'
+  | 'tasks:read_write'
+  | 'briefing:read'
+  | 'jarvis:prompt';
+
+export const COMPANION_ALLOWED_ACTIONS: readonly OrgAccessAction[] = [
+  'telemetry:write',
+  'habits:read_write',
+  'tasks:read_write',
+  'briefing:read',
+  'jarvis:prompt',
+] as const;
+
+export const COMPANION_PAIRING_TTL_MS = 5 * 60 * 1000; // 5-minute single-use QR pairing code
 
 export type OrgAccessGrant = {
   id: string;
@@ -160,7 +180,7 @@ export async function createAccessGrant(input: CreateAccessGrantInput): Promise<
   if (!name || name.length > 128) {
     throw new Error('Member name must be between 1 and 128 characters.');
   }
-  if (!['viewer', 'contributor', 'lead', 'owner'].includes(input.role)) {
+  if (!['viewer', 'contributor', 'lead', 'owner', 'companion'].includes(input.role)) {
     throw new Error(`Invalid role: ${String(input.role)}`);
   }
   const dailyTokenLimit =
@@ -200,7 +220,7 @@ export async function updateAccessGrant(
   if (!nextName || nextName.length > 128) {
     throw new Error('Member name must be between 1 and 128 characters.');
   }
-  if (patch.role !== undefined && !['viewer', 'contributor', 'lead', 'owner'].includes(patch.role)) {
+  if (patch.role !== undefined && !['viewer', 'contributor', 'lead', 'owner', 'companion'].includes(patch.role)) {
     throw new Error(`Invalid role: ${String(patch.role)}`);
   }
 
@@ -344,6 +364,14 @@ export async function revokeSessionsForGrant(grantId: string): Promise<void> {
   }
 }
 
+/** Generate a 5-minute single-use QR pairing code for a companion device grant. */
+export async function createCompanionPairingCode(
+  grantId: string,
+  ttlMs = COMPANION_PAIRING_TTL_MS
+): Promise<{ code: string; expiresAt: number }> {
+  return createPairingCode(grantId, Math.min(ttlMs, COMPANION_PAIRING_TTL_MS));
+}
+
 /** Check whether a role permits the requested action category. */
 export function canGrantPerformAction(grant: OrgAccessGrant, action: OrgAccessAction): boolean {
   if (grant.revokedAt) return false;
@@ -356,6 +384,10 @@ export function canGrantPerformAction(grant: OrgAccessGrant, action: OrgAccessAc
       return action === 'read' || action === 'write';
     case 'viewer':
       return action === 'read';
+    case 'companion':
+      // Least-privilege mobile/watch companion: strictly telemetry, habits, tasks, briefing, jarvis.
+      // Hard-blocked on fs read/write, shell, create_project, manage_access, and publish approvals.
+      return COMPANION_ALLOWED_ACTIONS.includes(action);
     default:
       return false;
   }

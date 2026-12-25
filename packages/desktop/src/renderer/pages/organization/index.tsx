@@ -5,7 +5,8 @@
  */
 
 import { PaneActions, PaneHeaderProvider, PaneTitle } from '@renderer/pages/team/components/UnifiedTeamHeader';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
 import { Button, Message, Tooltip } from '@arco-design/web-react';
 import { CloseSmall, Github, Plus, Robot } from '@icon-park/react';
@@ -38,8 +39,16 @@ import { ORG_THEME_PALETTE } from './utils/orgTheme';
 import { flattenTeams } from './utils/orgCoherence';
 
 export const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ conversationId }) => {
-  const { hierarchy, conversations, openTeamChat, openProjectTeamChat, openDepartmentTeamChat, recordTeamChatPrompt } =
-    useOrgStore();
+  const {
+    hierarchy,
+    conversations: scopedConversations,
+    organizationConversations,
+    openTeamChat,
+    openProjectTeamChat,
+    openDepartmentTeamChat,
+    recordTeamChatPrompt,
+  } = useOrgStore();
+  const conversations = organizationConversations ?? scopedConversations;
   const { t } = useTranslation();
   const chat = conversations.find((item) => item.id === conversationId);
   const orgTeam = hierarchy.departments
@@ -88,6 +97,29 @@ export const OrgSideBySideChatPane: React.FC<{ conversationId: string }> = ({ co
                   }
                 : undefined
         }
+        onNewChatSideBySide={
+          chat?.projectId
+            ? () => {
+                void openProjectTeamChat(chat.projectId!, true, undefined, undefined, true).catch((error: unknown) => {
+                  Message.error(t('team.organization.openChatFailed', { error: String(error) }));
+                });
+              }
+            : orgTeam
+              ? () => {
+                  void openTeamChat(orgTeam.id, true, undefined, true).catch((error: unknown) => {
+                    Message.error(t('team.organization.openChatFailed', { error: String(error) }));
+                  });
+                }
+              : chat?.departmentId && !chat.teamId
+                ? () => {
+                    void openDepartmentTeamChat(chat.departmentId!, true, undefined, undefined, true).catch(
+                      (error: unknown) => {
+                        Message.error(t('team.organization.openChatFailed', { error: String(error) }));
+                      }
+                    );
+                  }
+                : undefined
+        }
         onChatPromptSent={chat ? (input) => recordTeamChatPrompt(chat.id, input) : undefined}
       />
     );
@@ -108,8 +140,11 @@ export const OrganizationPage: React.FC = () => {
   React.useEffect(() => {
     initTelemetryBridge();
   }, []);
+  const location = useLocation();
+  const navigate = useNavigate();
   const {
     orgViewMode,
+    setOrgViewMode,
     hierarchy,
     projects,
     members,
@@ -178,6 +213,54 @@ export const OrganizationPage: React.FC = () => {
       setHasMountedCanvas(true);
     }
   }, [orgViewMode, hasMountedCanvas]);
+
+  // Deep-linking to `/organization?tab=<ecosystemTab>` opens Organization Home -> 2027 OS
+  // only when `?tab=` genuinely changes on navigation (never fighting explicit view-mode switches).
+  const lastHandledTabSearchRef = useRef<string | null>(null);
+  const prevOrgViewModeRef = useRef(orgViewMode);
+
+  React.useEffect(() => {
+    const tabParam = new URLSearchParams(location.search).get('tab');
+    const isValidEcosystemTab = Boolean(
+      tabParam && ['briefing', 'planner', 'growth', 'apps', 'freelance', 'life', 'sync'].includes(tabParam)
+    );
+    if (isValidEcosystemTab && lastHandledTabSearchRef.current !== location.search) {
+      lastHandledTabSearchRef.current = location.search;
+      setOrgViewMode('home');
+    } else if (!isValidEcosystemTab) {
+      lastHandledTabSearchRef.current = null;
+    }
+  }, [location.search, setOrgViewMode]);
+
+  // When the user explicitly leaves Organization Home (e.g., clicks "Org chart" -> canvas),
+  // strip `?tab=` from the URL so the route stays cleanly on the chosen view and future `?tab=` clicks re-trigger.
+  React.useEffect(() => {
+    const prevMode = prevOrgViewModeRef.current;
+    prevOrgViewModeRef.current = orgViewMode;
+    if (prevMode === orgViewMode || orgViewMode === 'home') return;
+
+    const params = new URLSearchParams(location.search);
+    const hasSearchTab = params.has('tab');
+    const hash = typeof window !== 'undefined' ? window.location.hash : '';
+    const hasHashTab = /[?&]tab=/.test(hash);
+    if (!hasSearchTab && !hasHashTab) return;
+
+    lastHandledTabSearchRef.current = null;
+    if (hasSearchTab) {
+      params.delete('tab');
+      const nextSearch = params.toString();
+      void navigate({ pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' }, { replace: true });
+    } else if (typeof window !== 'undefined') {
+      const qIdx = hash.indexOf('?');
+      if (qIdx >= 0) {
+        const hashParams = new URLSearchParams(hash.slice(qIdx + 1));
+        hashParams.delete('tab');
+        const nextHashQuery = hashParams.toString();
+        const nextHash = nextHashQuery ? `${hash.slice(0, qIdx)}?${nextHashQuery}` : hash.slice(0, qIdx);
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+      }
+    }
+  }, [orgViewMode, location.pathname, location.search, navigate]);
 
   // Automation (cron + recurring tasks) runs in the main process; nothing to start here.
 
@@ -419,6 +502,18 @@ export const OrganizationPage: React.FC = () => {
                             const pending = activeProject
                               ? openProjectTeamChat(activeProject.id, true)
                               : openDepartmentTeamChat(orgDepartment!.id, true);
+                            void pending.catch((error: unknown) => {
+                              Message.error(t('team.organization.openChatFailed', { error: String(error) }));
+                            });
+                          }
+                        : undefined
+                    }
+                    onNewChatSideBySide={
+                      activeProject || orgDepartment
+                        ? () => {
+                            const pending = activeProject
+                              ? openProjectTeamChat(activeProject.id, true, undefined, undefined, true)
+                              : openDepartmentTeamChat(orgDepartment!.id, true, undefined, undefined, true);
                             void pending.catch((error: unknown) => {
                               Message.error(t('team.organization.openChatFailed', { error: String(error) }));
                             });

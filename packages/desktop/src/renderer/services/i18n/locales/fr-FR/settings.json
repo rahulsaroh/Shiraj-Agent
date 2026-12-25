@@ -1639,5 +1639,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "Tarification personnalisée (USD / 1M jetons)",
+  "customPricingTip": "Optionnel. Remplace les tarifs intégrés pour les estimations de coût. Laissez vide pour utiliser les tarifs par défaut.",
+  "inputPricePerM": "Prix d’entrée ($ / 1M)",
+  "outputPricePerM": "Prix de sortie ($ / 1M)",
+  "advancedPricingRates": "Tarifs cache et raisonnement (optionnel)",
+  "cacheReadPricePerM": "Lecture cache ($ / 1M)",
+  "cacheWritePricePerM": "Écriture cache ($ / 1M)",
+  "thoughtPricePerM": "Raisonnement ($ / 1M)",
+  "resetPricing": "Réinitialiser",
+  "customPricingBadge": "Perso $",
+  "customPricingTooltip": "Tarif personnalisé : ${{input}} entrée / ${{output}} sortie pour 1M jetons"
 }

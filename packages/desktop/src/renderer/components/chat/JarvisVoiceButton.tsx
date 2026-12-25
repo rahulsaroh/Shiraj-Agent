@@ -23,6 +23,8 @@ import { useTranslation } from 'react-i18next';
 type JarvisVoiceButtonProps = {
   /** Only active/focused conversations may capture mic input or play TTS replies. */
   active?: boolean;
+  /** Called before enabling voice so parent views (e.g. parallel team slots) focus this chat. */
+  onActivateVoice?: () => void;
   sessionEnabled?: boolean;
   onSessionEnabledChange?: (enabled: boolean) => void;
   rawTranscript?: boolean;
@@ -56,6 +58,7 @@ export const JarvisVoiceCaptureBlockedContext = createContext(false);
 
 const JarvisVoiceControls: React.FC<JarvisVoiceButtonProps> = ({
   active = true,
+  onActivateVoice,
   conversationId,
   latestAssistantMessage,
   onSendPrompt,
@@ -519,9 +522,16 @@ const JarvisVoiceControls: React.FC<JarvisVoiceButtonProps> = ({
             size='small'
             shape='circle'
             className={!settings.enabled ? '!size-28px !p-0 text-t-secondary hover:text-t-primary' : '!size-28px !p-0'}
-            onClick={() =>
-              onSessionEnabledChange ? onSessionEnabledChange(!settings.enabled) : void toggleVoiceMode()
-            }
+            onClick={() => {
+              if (!settings.enabled) {
+                onActivateVoice?.();
+              }
+              if (onSessionEnabledChange) {
+                onSessionEnabledChange(!settings.enabled);
+              } else {
+                void toggleVoiceMode();
+              }
+            }}
             icon={isSpeaking ? <VolumeNotice size={15} /> : <Voice size={15} />}
             aria-label={t('conversation.chat.jarvis.title', { defaultValue: 'Jarvis Local Voice' })}
             data-testid='jarvis-voice-toggle'

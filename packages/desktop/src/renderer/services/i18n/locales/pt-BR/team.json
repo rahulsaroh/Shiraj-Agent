@@ -136,7 +136,8 @@
     "label": "View",
     "parallel": "Parallel",
     "single": "Single",
-    "board": "Quadro"
+    "board": "Quadro",
+    "active": "Somente ativos"
   },
   "warmup": {
     "title": "Waking up the teamâ€¦",

@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.3.1](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.2.2...v2.3.1) (2026-12-25)
+
+### Desktop
+
+#### Features
+
+- **ecosystem:** add 2027 Ecosystem hub (Morning Briefing, Planner 2027, Social Growth, App Dev, Freelance CRM, Life & Health dashboards, Connectors Hub, and Mobile Companion PWA `/m`) with SQLite migrations v50–v51
+- **organization:** add Organization Health Dashboard (`/org-health`), Focus Mind Map 2027 canvas, and job queue / audit log reliability services
+- **voice:** add `TranscribeCppStreamingAdapter`, Handy model setup modal, Kokoro TTS cleanup, and VAD improvements
+- **desktop-control:** add screenshot grid overlay and prompt improvements
+- **layout:** swap Workplace/Organization sidebar scope in-place from Titlebar without unmounting active chats
+
+#### Bug Fixes
+
+- **feedback:** map `/org-health` and `/m` routes to feedback modules
+- **tests:** auto-build built-in MCP servers in `phase2-department-team-folder` integration test when absent
+- **hooks:** remove machine-specific Python path from `.husky` Graphify hooks
+
+---
+
 ## [2.2.3-beta.1](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.2.2...v2.2.3-beta.1) (2026-12-11)
 
 ### Desktop

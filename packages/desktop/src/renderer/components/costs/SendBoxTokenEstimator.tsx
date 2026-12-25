@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { estimateTokenCount, extractTokenMetrics, isContextOnlyUsage } from '@/common/chat/tokenUsage';
+import { estimateTokenCount, extractTokenMetrics, isContextOnlyUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
 import { conversation } from '@/common/adapter/ipcBridge';
 import type { TokenUsageData } from '@/common/config/storage';
 import {
@@ -18,12 +18,26 @@ import {
   useCostLedger,
 } from '@/common/costs';
 import { formatCostAmount, formatTokenCount } from '@/renderer/components/agent/ContextUsageIndicator';
+import { useOptionalTeamTabs } from '@/renderer/pages/team/hooks/TeamTabsContext';
 import { formatNumber } from '@/renderer/services/i18n/format';
 import { Button, Popover } from '@arco-design/web-react';
 import { Finance } from '@icon-park/react';
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+
+export type SendBoxTeammateUsageInput = {
+  id: string;
+  name: string;
+  isLeader?: boolean;
+  conversationId?: string;
+  conversationIds?: string[];
+  modelId?: string;
+  modelName?: string;
+  color?: string;
+  /** Optional pre-aggregated token usage fallback (e.g., from Org store conversations). */
+  tokenUsage?: TokenUsageData | null;
+};
 
 export type SendBoxTokenEstimatorProps = {
   /** Conversation whose active provider account supplies the quota. */
@@ -47,6 +61,33 @@ export type SendBoxTokenEstimatorProps = {
   turnsUsage?: Record<string, TokenUsageData>;
   /** Optional context window limit */
   contextLimit?: number;
+  /** Optional team roster for displaying per-teammate token usage & cost columns on the right. */
+  teammates?: SendBoxTeammateUsageInput[];
+};
+
+type HydratedConversationUsage = {
+  usage: TokenUsageData | null;
+  model?: string;
+};
+
+type ConversationUsageExtra = {
+  turns_token_usage?: Record<string, TokenUsageData>;
+  cumulativeTokenUsage?: TokenUsageData;
+  cumulative_token_usage?: TokenUsageData;
+  lastTokenUsage?: TokenUsageData;
+  last_token_usage?: TokenUsageData;
+  current_model_id?: string;
+  currentModelId?: string;
+};
+
+const EMPTY_SPEND = {
+  totalSpend: 0,
+  hasUnknown: false,
+  entryCount: 0,
+  totalInputTokens: 0,
+  totalOutputTokens: 0,
+  totalCachedTokens: 0,
+  totalThoughtTokens: 0,
 };
 
 const PROVIDER_QUOTA_WINDOWS = [
@@ -72,12 +113,14 @@ export const SendBoxTokenEstimator: React.FC<SendBoxTokenEstimatorProps> = ({
   cumulativeUsage,
   turnsUsage,
   contextLimit = 0,
+  teammates,
 }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const locale = i18n?.language ?? 'en-US';
   const priceTable = useSyncExternalStore(subscribePriceTable, loadPriceTable, loadPriceTable);
-  const { getSpendForRun } = useCostLedger();
+  const { getSpendForRun, getSpendForRuns } = useCostLedger();
+  const teamTabs = useOptionalTeamTabs();
   const ledgerConversationId = costConversationId ?? conversationId;
   const ledgerSpend = ledgerConversationId ? getSpendForRun(ledgerConversationId) : undefined;
   const resolvedModel = useMemo(
@@ -86,8 +129,24 @@ export const SendBoxTokenEstimator: React.FC<SendBoxTokenEstimatorProps> = ({
   );
   const [quotaPopoverVisible, setQuotaPopoverVisible] = useState(false);
   const [quotaSnapshot, setQuotaSnapshot] = useState<{ key: string; windows: ProviderQuota }>();
+  const [hydratedTeammateUsage, setHydratedTeammateUsage] = useState<Record<string, HydratedConversationUsage>>({});
   const quotaKey = JSON.stringify([conversationId, modelKey]);
   const quota = quotaSnapshot?.key === quotaKey ? quotaSnapshot.windows : undefined;
+
+  const teammateRoster = useMemo<SendBoxTeammateUsageInput[]>(() => {
+    if (teammates && teammates.length > 0) return teammates;
+    if (teamTabs && teamTabs.assistants.length > 0) {
+      return teamTabs.assistants.map((assistant) => ({
+        id: assistant.slot_id,
+        name: assistant.assistant_name,
+        isLeader: assistant.role === 'leader',
+        conversationId: assistant.conversation_id,
+        modelName: assistant.model,
+        color: teamTabs.colorOf(assistant.slot_id),
+      }));
+    }
+    return [];
+  }, [teammates, teamTabs]);
 
   useEffect(() => {
     if (!quotaPopoverVisible || !conversationId) return;
@@ -160,12 +219,168 @@ export const SendBoxTokenEstimator: React.FC<SendBoxTokenEstimatorProps> = ({
     return `${tokenPart}${draftSuffix} · ${formattedSessionCost}`;
   }, [activeUsage?.estimated, metrics.total, draftTokens, formattedSessionCost, locale]);
 
+  useEffect(() => {
+    if (!quotaPopoverVisible || teammateRoster.length === 0) return;
+    const missingConvIds = teammateRoster
+      .map((member) => member.conversationId)
+      .filter((convId): convId is string => {
+        if (!convId) return false;
+        if (convId === conversationId || convId === ledgerConversationId) return false;
+        if (hydratedTeammateUsage[convId] !== undefined) return false;
+        return getSpendForRun(convId).entryCount === 0;
+      });
+    if (missingConvIds.length === 0) return;
+
+    let active = true;
+    void Promise.all(
+      missingConvIds.map(async (convId): Promise<readonly [string, HydratedConversationUsage]> => {
+        const conv = await conversation.get.invoke({ id: convId }).catch((): null => null);
+        if (!conv) return [convId, { usage: null }];
+        const extra = conv.extra as ConversationUsageExtra | undefined;
+        const turnsMap = extra?.turns_token_usage ?? {};
+        const validTurns = Object.fromEntries(
+          Object.entries(turnsMap).filter(([, turn]) => turn && !isContextOnlyUsage(turn))
+        );
+        const usage =
+          Object.keys(validTurns).length > 0
+            ? sumTokenUsages(validTurns)
+            : (extra?.cumulativeTokenUsage ??
+              extra?.cumulative_token_usage ??
+              extra?.lastTokenUsage ??
+              extra?.last_token_usage ??
+              null);
+        const model =
+          extra?.current_model_id ??
+          extra?.currentModelId ??
+          ((conv as { model?: { use_model?: string } }).model?.use_model || undefined);
+        return [convId, { usage, model }] as const;
+      })
+    ).then((entries) => {
+      if (!active) return;
+      setHydratedTeammateUsage((prev) => {
+        const next = { ...prev };
+        for (const [convId, snapshot] of entries) {
+          next[convId] = snapshot;
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    quotaPopoverVisible,
+    teammateRoster,
+    conversationId,
+    ledgerConversationId,
+    hydratedTeammateUsage,
+    getSpendForRun,
+  ]);
+
   const contextTokens = tokenUsage?.context_tokens ?? cumulativeUsage?.context_tokens;
   const contextPercent =
     typeof contextTokens === 'number' && contextLimit > 0 ? Math.min(100, (contextTokens / contextLimit) * 100) : null;
 
-  const popoverContent = (
-    <div className='p-8px min-w-260px text-12px flex flex-col gap-6px'>
+  const teammateRows = useMemo(() => {
+    if (teammateRoster.length === 0) return [];
+    return teammateRoster.map((member) => {
+      const runIds = Array.from(
+        new Set([member.conversationId, ...(member.conversationIds ?? [])].filter((id): id is string => Boolean(id)))
+      );
+      const spend =
+        runIds.length > 1 ? getSpendForRuns(runIds) : runIds.length === 1 ? getSpendForRun(runIds[0]) : EMPTY_SPEND;
+      const ledgerTokens =
+        spend.totalInputTokens + spend.totalOutputTokens + spend.totalCachedTokens + spend.totalThoughtTokens;
+
+      const isCurrentTab = Boolean(
+        (member.conversationId &&
+          (member.conversationId === conversationId || member.conversationId === ledgerConversationId)) ||
+        (member.conversationIds &&
+          ((conversationId && member.conversationIds.includes(conversationId)) ||
+            (ledgerConversationId && member.conversationIds.includes(ledgerConversationId))))
+      );
+
+      let tokens = ledgerTokens;
+      let costAmount: number | null =
+        spend.entryCount > 0
+          ? spend.hasUnknown && spend.totalSpend === 0 && ledgerTokens > 0
+            ? null
+            : spend.totalSpend
+          : 0;
+      let estimated = spend.entryCount > 0 && spend.totalSpend > 0;
+
+      if (isCurrentTab && (metrics.total > tokens || (metrics.total === tokens && sessionCost))) {
+        tokens = metrics.total;
+        costAmount = sessionCost ? sessionCost.amount : tokens > 0 ? null : 0;
+        estimated = Boolean(sessionCost?.estimated);
+      } else if (spend.entryCount === 0) {
+        const hydrated = member.conversationId ? hydratedTeammateUsage[member.conversationId] : undefined;
+        const fallbackUsage = hydrated?.usage ?? member.tokenUsage ?? null;
+        if (fallbackUsage) {
+          const fallbackMetrics = extractTokenMetrics(fallbackUsage);
+          tokens = fallbackMetrics.total;
+          const memberModel = resolvePricingModel(
+            [member.modelId, hydrated?.model, member.modelName, modelId, modelName],
+            priceTable
+          );
+          const fallbackCost = estimateUsageCost(memberModel, fallbackUsage, priceTable);
+          costAmount = fallbackCost ? fallbackCost.amount : tokens > 0 ? null : 0;
+          estimated = Boolean(fallbackCost?.estimated);
+        }
+      }
+
+      const formattedCost =
+        costAmount === null
+          ? '—'
+          : tokens === 0 && costAmount === 0
+            ? formatCost(0, { locale })
+            : `${estimated ? '~' : ''}${formatCostAmount({ amount: costAmount, currency: 'USD' }, locale)}`;
+
+      return {
+        id: member.id,
+        name: member.name,
+        isLeader: Boolean(member.isLeader),
+        color: member.color,
+        isCurrentTab,
+        tokens,
+        costAmount,
+        estimated,
+        formattedTokens: tokens > 0 ? formatTokenCount(tokens, locale) : '0',
+        formattedCost,
+      };
+    });
+  }, [
+    teammateRoster,
+    getSpendForRun,
+    getSpendForRuns,
+    conversationId,
+    ledgerConversationId,
+    metrics.total,
+    sessionCost,
+    hydratedTeammateUsage,
+    modelId,
+    modelName,
+    priceTable,
+    locale,
+  ]);
+
+  const hasTeammates = teammateRows.length > 0;
+  const teamTotalTokens = useMemo(() => teammateRows.reduce((sum, row) => sum + row.tokens, 0), [teammateRows]);
+  const teamTotalCostAmount = useMemo(
+    () => teammateRows.reduce((sum, row) => sum + (row.costAmount ?? 0), 0),
+    [teammateRows]
+  );
+  const teamTotalFormattedCost = useMemo(() => {
+    const allUnpriced = teamTotalTokens > 0 && teammateRows.every((row) => row.tokens === 0 || row.costAmount === null);
+    if (allUnpriced) return '—';
+    if (teamTotalTokens === 0 && teamTotalCostAmount === 0) return formatCost(0, { locale });
+    const anyEstimated = teammateRows.some((row) => row.estimated && (row.costAmount ?? 0) > 0);
+    return `${anyEstimated ? '~' : ''}${formatCostAmount({ amount: teamTotalCostAmount, currency: 'USD' }, locale)}`;
+  }, [teammateRows, teamTotalTokens, teamTotalCostAmount, locale]);
+
+  const leftBreakdownColumn = (
+    <div className={hasTeammates ? 'w-260px shrink-0 flex flex-col gap-6px' : 'flex flex-col gap-6px'}>
       <div className='flex items-center justify-between gap-8px pb-4px border-b border-b-solid border-b-base'>
         <span className='font-semibold text-t-primary'>
           {t('costs.sendBoxEstimator.title', { defaultValue: 'Session Token & Cost Estimate' })}
@@ -275,14 +490,86 @@ export const SendBoxTokenEstimator: React.FC<SendBoxTokenEstimatorProps> = ({
     </div>
   );
 
+  const popoverContent = hasTeammates ? (
+    <div className='p-8px text-12px flex items-stretch gap-12px'>
+      {leftBreakdownColumn}
+      <div
+        data-testid='sendbox-teammates-panel'
+        className='border-l border-l-solid border-b-base pl-12px min-w-260px max-w-320px flex flex-col justify-between gap-6px'
+      >
+        <div className='flex flex-col gap-6px min-h-0'>
+          <div className='flex items-center justify-between gap-12px pb-4px border-b border-b-solid border-b-base'>
+            <span className='font-semibold text-t-primary'>
+              {t('costs.sendBoxEstimator.teammatesCol', { defaultValue: 'Teammates' })}
+            </span>
+            <span className='font-medium text-t-secondary whitespace-nowrap'>
+              {t('costs.sendBoxEstimator.tokensAndCostCol', { defaultValue: 'Tokens & Cost' })}
+            </span>
+          </div>
+          <div className='max-h-[220px] overflow-y-auto flex flex-col gap-4px pr-2px'>
+            {teammateRows.map((row) => (
+              <div
+                key={row.id}
+                data-testid={`sendbox-teammate-row-${row.id}`}
+                className='flex items-center justify-between gap-12px text-12px'
+              >
+                <div className='flex items-center gap-6px min-w-0'>
+                  <span
+                    aria-hidden
+                    className='size-6px rounded-full shrink-0 bg-t-tertiary'
+                    style={row.color ? { backgroundColor: row.color } : undefined}
+                  />
+                  <span
+                    className={
+                      row.isCurrentTab || row.isLeader
+                        ? 'font-medium text-t-primary truncate'
+                        : 'text-t-secondary truncate'
+                    }
+                    title={row.name}
+                  >
+                    {row.name}
+                  </span>
+                  {row.isLeader && (
+                    <span className='text-10px px-4px py-0.5px rounded bg-fill-2 text-t-secondary shrink-0 leading-tight'>
+                      {t('costs.sendBoxEstimator.leadBadge', { defaultValue: 'Lead' })}
+                    </span>
+                  )}
+                </div>
+                <span className='tabular-nums whitespace-nowrap shrink-0 text-t-primary'>
+                  {row.formattedTokens} · {row.formattedCost}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div
+          data-testid='sendbox-teammates-total'
+          className='pt-4px border-t border-t-solid border-b-base flex items-center justify-between gap-12px font-medium text-t-primary'
+        >
+          <span>{t('costs.sendBoxEstimator.teamTotal', { defaultValue: 'Team Total' })}</span>
+          <span className='tabular-nums whitespace-nowrap'>
+            {teamTotalTokens > 0 ? formatTokenCount(teamTotalTokens, locale) : '0'} · {teamTotalFormattedCost}
+          </span>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div className='p-8px min-w-260px text-12px'>{leftBreakdownColumn}</div>
+  );
+
   return (
     <Popover
       content={popoverContent}
       position={position}
       trigger='hover'
+      style={hasTeammates ? { maxWidth: 'min(640px, 92vw)' } : undefined}
       popupVisible={quotaPopoverVisible}
       onVisibleChange={(visible) => {
-        if (!visible) setQuotaSnapshot(undefined);
+        if (!visible) {
+          setQuotaSnapshot(undefined);
+          setHydratedTeammateUsage({});
+        }
         setQuotaPopoverVisible(visible);
       }}
     >

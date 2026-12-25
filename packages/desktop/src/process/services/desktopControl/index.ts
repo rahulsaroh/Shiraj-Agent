@@ -5,4 +5,5 @@
  */
 
 export * from './DesktopControlService';
+export * from './screenshotGrid';
 export * from './windowsDriver';

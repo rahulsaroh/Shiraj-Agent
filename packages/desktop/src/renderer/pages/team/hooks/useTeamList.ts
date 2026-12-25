@@ -9,8 +9,9 @@ import { removeTeamWithCronCleanup } from '../utils/removeTeamAssistantWithCronC
 import { pruneOrphanTeamStorage, normalizeTeamsHierarchy, deleteTeamCascade } from '../utils/teamStorage';
 import { getOrganizationBackendTeamIds, useOrgStore } from '../../organization/store/useOrgStore';
 
-export function useTeamList() {
+export function useTeamList(scopeOverride?: 'workplace' | 'organization') {
   const { activeScope } = useOrgStore();
+  const effectiveScope = scopeOverride ?? activeScope;
   let user: { id?: string } | undefined;
   try {
     const auth = useAuth();
@@ -31,7 +32,7 @@ export function useTeamList() {
   const organizationTeamIds = getOrganizationBackendTeamIds();
   const teams = normalizeTeamsHierarchy(data ?? []).filter((team) => {
     const organizationTeam = team.mode === 'organization' || organizationTeamIds.has(team.id);
-    return activeScope === 'organization' ? organizationTeam : !organizationTeam;
+    return effectiveScope === 'organization' ? organizationTeam : !organizationTeam;
   });
 
   // Refresh list when backend creates/removes a team (e.g. via MCP)

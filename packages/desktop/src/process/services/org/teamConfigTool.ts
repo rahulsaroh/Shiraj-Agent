@@ -5,6 +5,7 @@
  */
 
 import { orgBackendFetch, orgBackendJson } from './orgBackendClient';
+import { toBackendAssistant } from '@/common/adapter/teamMapper';
 import { recommendModelCapacity, type ModelCapacityTier } from '@/common/team/modelCapacity';
 
 type BackendTeamAssistant = {
@@ -25,7 +26,14 @@ type BackendAssistantRecord = {
   name?: string;
   backend?: string;
   agent_id?: string;
+  agent?: {
+    type?: string;
+    acp_backend?: string;
+    source?: string;
+  };
   source?: string;
+  enabled?: boolean;
+  team_selectable?: boolean;
 };
 
 type BackendProviderRecord = {
@@ -72,6 +80,10 @@ export type UpdateTeamConfigArgs = {
   slotIds?: string[];
   memberNames?: string[];
   includeLeader?: boolean;
+  /** Exact non-leader slot IDs to remove from the live backend team. */
+  removeSlotIds?: string[];
+  /** When true, removes duplicate non-leader teammate slots sharing the same display name. */
+  removeDuplicateNames?: boolean;
 };
 
 export type GetTeamCapacityArgs = {
@@ -106,8 +118,10 @@ export type GetTeamCapacityResult = {
       teamName: string;
       sessionMode?: string;
       members: TeamCapacityMemberSummary[];
+      duplicateNames?: string[];
     }>;
     totalMembers: number;
+    duplicateCount?: number;
     tierCounts: Record<ModelCapacityTier, number>;
   };
   error?: string;
@@ -139,6 +153,12 @@ export type UpdateTeamConfigResult = {
       assistantId?: string;
       provider?: string;
     }>;
+    removedCount?: number;
+    removedMembers?: Array<{
+      slotId: string;
+      name: string;
+      role: string;
+    }>;
     warnings?: string[];
   };
   error?: string;
@@ -150,6 +170,48 @@ function normalizeLookupText(value: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+}
+
+function getRemovalPriority(status?: string): number {
+  const norm = (status || '').toLowerCase();
+  if (norm === 'working' || norm === 'active' || norm === 'thinking' || norm === 'tool_use') return 4;
+  if (norm === 'idle' || norm === 'completed' || norm === 'pending') return 3;
+  if (norm === 'dormant') return 2;
+  if (norm === 'error' || norm === 'failed') return 0;
+  return 1;
+}
+
+function findDuplicateSlotIds(assistants: BackendTeamAssistant[]): {
+  duplicateNames: string[];
+  slotIdsToRemove: string[];
+} {
+  const groups = new Map<string, BackendTeamAssistant[]>();
+  for (const member of assistants) {
+    const key = normalizeLookupText(member.assistant_name || '');
+    if (!key) continue;
+    const list = groups.get(key) ?? [];
+    list.push(member);
+    groups.set(key, list);
+  }
+
+  const duplicateNames: string[] = [];
+  const slotIdsToRemove: string[] = [];
+  for (const group of groups.values()) {
+    if (group.length <= 1) continue;
+    duplicateNames.push(group[0].assistant_name);
+    const sorted = [...group].sort((a, b) => {
+      if (a.role === 'leader' && b.role !== 'leader') return -1;
+      if (b.role === 'leader' && a.role !== 'leader') return 1;
+      return getRemovalPriority(b.status) - getRemovalPriority(a.status);
+    });
+    for (const duplicate of sorted.slice(1)) {
+      if (duplicate.role !== 'leader') {
+        slotIdsToRemove.push(duplicate.slot_id);
+      }
+    }
+  }
+
+  return { duplicateNames, slotIdsToRemove };
 }
 
 function getTeamAssistants(team: BackendTeamRecord): BackendTeamAssistant[] {
@@ -266,7 +328,7 @@ async function fetchAssistants(): Promise<BackendAssistantRecord[]> {
 async function fetchProviders(): Promise<BackendProviderRecord[]> {
   try {
     const res = await orgBackendJson<BackendProviderRecord[] | { providers?: BackendProviderRecord[] }>(
-      '/api/mode/providers'
+      '/api/providers'
     );
     if (Array.isArray(res)) return res;
     if (Array.isArray(res?.providers)) return res.providers;
@@ -274,6 +336,16 @@ async function fetchProviders(): Promise<BackendProviderRecord[]> {
   } catch {
     return [];
   }
+}
+
+function assistantMatchesCli(assistant: BackendAssistantRecord, norm: string): boolean {
+  return (
+    normalizeLookupText(assistant.agent?.acp_backend || '') === norm ||
+    normalizeLookupText(assistant.agent?.type || '') === norm ||
+    normalizeLookupText(assistant.backend || '') === norm ||
+    normalizeLookupText(assistant.agent_id || '') === norm ||
+    normalizeLookupText(assistant.name || '') === norm
+  );
 }
 
 function resolveAssistant(
@@ -290,16 +362,13 @@ function resolveAssistant(
   const target = cli?.trim();
   if (!target) return undefined;
   const norm = normalizeLookupText(target);
-  const directBare = assistants.find((a) => normalizeLookupText(a.id) === normalizeLookupText(`bare:${target}`));
+  const selectable = assistants.filter((a) => a.enabled !== false && a.team_selectable !== false);
+  const pool = selectable.length > 0 ? selectable : assistants;
+  const directBare = pool.find((a) => normalizeLookupText(a.id) === normalizeLookupText(`bare:${target}`));
   if (directBare) return directBare;
-  const byBackend = assistants.find(
-    (a) =>
-      normalizeLookupText(a.backend || '') === norm ||
-      normalizeLookupText(a.agent_id || '') === norm ||
-      normalizeLookupText(a.name || '') === norm
-  );
-  if (byBackend) return byBackend;
-  return undefined;
+  const bareByBackend = pool.find((a) => a.id.startsWith('bare:') && assistantMatchesCli(a, norm));
+  if (bareByBackend) return bareByBackend;
+  return pool.find((a) => assistantMatchesCli(a, norm));
 }
 
 function resolveProvider(
@@ -346,20 +415,91 @@ export async function executeUpdateTeamConfig(
   const requestedCli = args.cli?.trim();
   const requestedAssistantId = args.assistantId?.trim();
   const requestedProvider = args.provider?.trim();
-  if (!requestedModel && !requestedPermission && !requestedCli && !requestedAssistantId && !requestedProvider) {
+  const explicitRemoveIds = (args.removeSlotIds ?? []).map((id) => id.trim()).filter(Boolean);
+  const hasRemoveRequest = explicitRemoveIds.length > 0 || Boolean(args.removeDuplicateNames);
+  const hasUpdateRequest = Boolean(
+    requestedModel || requestedPermission || requestedCli || requestedAssistantId || requestedProvider
+  );
+  if (!hasUpdateRequest && !hasRemoveRequest) {
     return {
       success: false,
       error:
-        'update_team_config requires at least one of "model", "permissionMode", "cli", "assistantId", or "provider".',
+        'update_team_config requires at least one of "model", "permissionMode", "cli", "assistantId", "provider", "removeSlotIds", or "removeDuplicateNames".',
     };
   }
 
   const team = await resolveTargetTeam(args, context);
-  const assistants = getTeamAssistants(team);
-  if (assistants.length === 0) {
+  const rawAssistants = getTeamAssistants(team);
+  if (rawAssistants.length === 0) {
     return {
       success: false,
       error: `Team "${team.name}" (${team.id}) has no assistants.`,
+    };
+  }
+
+  const warnings: string[] = [];
+  const removedMembers: NonNullable<UpdateTeamConfigResult['data']>['removedMembers'] = [];
+  const removedSlotIdSet = new Set<string>();
+
+  if (hasRemoveRequest) {
+    const toRemoveSet = new Set<string>(explicitRemoveIds);
+    if (args.removeDuplicateNames) {
+      for (const dupId of findDuplicateSlotIds(rawAssistants).slotIdsToRemove) {
+        toRemoveSet.add(dupId);
+      }
+    }
+    for (const slotId of toRemoveSet) {
+      const target = rawAssistants.find((m) => m.slot_id === slotId);
+      if (!target) {
+        warnings.push(`Slot "${slotId}" was not found on team "${team.name}".`);
+        continue;
+      }
+      if (target.role === 'leader') {
+        warnings.push(`Cannot remove leader slot "${target.assistant_name}" (${target.slot_id}).`);
+        continue;
+      }
+      const delRes = await orgBackendFetch(
+        `/api/teams/${encodeURIComponent(team.id)}/agents/${encodeURIComponent(target.slot_id)}`,
+        { method: 'DELETE' }
+      ).catch((): Response | null => null);
+      if (!delRes?.ok) {
+        const body = delRes ? await delRes.text().catch(() => '') : 'network error';
+        warnings.push(
+          `Failed to remove ${target.assistant_name} (${target.slot_id}): ${delRes?.status ?? 'ERR'} ${body}`
+        );
+        continue;
+      }
+      removedSlotIdSet.add(target.slot_id);
+      removedMembers.push({
+        slotId: target.slot_id,
+        name: target.assistant_name,
+        role: target.role,
+      });
+    }
+
+    if (!hasUpdateRequest) {
+      const success = warnings.length === 0;
+      return {
+        success,
+        ...(!success ? { error: warnings.join(' ') } : {}),
+        data: {
+          teamId: team.id,
+          teamName: team.name,
+          updatedCount: 0,
+          updatedMembers: [],
+          removedCount: removedMembers.length,
+          removedMembers,
+          ...(warnings.length > 0 ? { warnings } : {}),
+        },
+      };
+    }
+  }
+
+  const assistants = rawAssistants.filter((member) => !removedSlotIdSet.has(member.slot_id));
+  if (assistants.length === 0) {
+    return {
+      success: false,
+      error: `Team "${team.name}" (${team.id}) has no remaining assistants to update.`,
     };
   }
 
@@ -417,7 +557,6 @@ export async function executeUpdateTeamConfig(
   if ((requestedAssistantId || requestedCli) && !targetAssistant)
     return { success: false, error: 'Unknown assistant or CLI' };
   if (requestedProvider && !targetProvider) return { success: false, error: 'Unknown provider' };
-  const warnings: string[] = [];
 
   // Persist team-wide session mode when updating permissions for the team so dormant teammates inherit it on wake.
   let teamSessionModeUpdated = false;
@@ -487,27 +626,33 @@ export async function executeUpdateTeamConfig(
           warnings.push(`Failed to remove old slot for ${member.assistant_name}: ${delRes?.status ?? 'ERR'} ${body}`);
           cliUpdated = false;
         } else {
+          const nextModel = requestedModel
+            ? (resolvedModel?.value ?? requestedModel)
+            : (targetProvider?.model ?? 'default');
           const addRes = await orgBackendFetch(`/api/teams/${encodeURIComponent(team.id)}/agents`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              assistant: {
-                role: member.role,
+              assistant: toBackendAssistant({
+                role: member.role === 'leader' ? 'leader' : 'teammate',
                 assistant_id: targetAssistant.id,
                 assistant_name: member.assistant_name,
-                model: resolvedModel?.value ?? requestedModel ?? targetProvider?.model ?? member.model,
-                ...(member.knowledgeRepoIds ? { knowledgeRepoIds: member.knowledgeRepoIds } : {}),
-                ...(member.whenToUseHint ? { whenToUseHint: member.whenToUseHint } : {}),
-              },
+                model: nextModel,
+              }),
             }),
           }).catch((): Response | null => null);
           if (addRes?.ok) {
             cliUpdated = true;
             activeAssistantId = targetAssistant.id;
-            const created = (await addRes.json().catch((): null => null)) as {
+            const rawCreated = (await addRes.json().catch((): null => null)) as {
               slot_id?: string;
               conversation_id?: string;
+              data?: {
+                slot_id?: string;
+                conversation_id?: string;
+              };
             } | null;
+            const created = rawCreated?.data ?? rawCreated;
             if (created?.slot_id) {
               newSlotId = created.slot_id;
               activeSlotId = created.slot_id;
@@ -653,6 +798,7 @@ export async function executeUpdateTeamConfig(
         : {}),
       updatedCount: succeeded.length,
       updatedMembers,
+      ...(hasRemoveRequest ? { removedCount: removedMembers.length, removedMembers } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
     },
   };
@@ -681,16 +827,20 @@ export async function executeGetTeamCapacity(
 
   const tierCounts: Record<ModelCapacityTier, number> = { low: 0, medium: 0, high: 0 };
   let totalMembers = 0;
+  let duplicateCount = 0;
 
   const teamsData: Array<{
     teamId: string;
     teamName: string;
     sessionMode?: string;
     members: TeamCapacityMemberSummary[];
+    duplicateNames?: string[];
   }> = [];
 
   for (const team of targetTeams) {
     const rawAssistants = getTeamAssistants(team);
+    const { duplicateNames, slotIdsToRemove } = findDuplicateSlotIds(rawAssistants);
+    duplicateCount += slotIdsToRemove.length;
     const members: TeamCapacityMemberSummary[] = [];
     for (const member of rawAssistants) {
       const cli = (member.assistant_backend || member.assistant_id || '').trim();
@@ -737,6 +887,7 @@ export async function executeGetTeamCapacity(
         teamName: team.name,
         sessionMode: team.session_mode,
         members,
+        ...(duplicateNames.length > 0 ? { duplicateNames } : {}),
       });
     }
   }
@@ -746,6 +897,7 @@ export async function executeGetTeamCapacity(
     data: {
       teams: teamsData,
       totalMembers,
+      ...(duplicateCount > 0 ? { duplicateCount } : {}),
       tierCounts,
     },
   };

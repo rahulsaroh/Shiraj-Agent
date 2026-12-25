@@ -434,4 +434,52 @@ describe('useOrgStore.openChat', () => {
     expect(result.current.hierarchy.departments).toHaveLength(1);
     expect(result.current.hierarchy.departments[0]?.name).toBe('Engineering');
   });
+
+  it('keeps organizationProjects and organizationConversations visible while activeScope is workplace', async () => {
+    localStorage.setItem('aionui:active-scope', 'organization');
+    localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify([{ ...makeProject(), mode: 'organization' }]));
+    localStorage.setItem(
+      STORAGE_KEYS.CONVERSATIONS,
+      JSON.stringify([{ ...makeConversation(), id: 'org-chat-1', mode: 'organization' }])
+    );
+
+    const { result } = await mountStore();
+    const initialOrgProjectIds = result.current.projects.map((p) => p.id);
+    expect(initialOrgProjectIds).toContain('proj-1');
+    expect(result.current.conversations).toHaveLength(1);
+
+    act(() => {
+      result.current.setActiveScope('workplace');
+    });
+
+    expect(result.current.activeScope).toBe('workplace');
+    expect(result.current.projects).toHaveLength(0);
+    expect(result.current.conversations).toHaveLength(0);
+    expect(result.current.organizationProjects.map((p) => p.id)).toEqual(initialOrgProjectIds);
+    expect(result.current.organizationConversations.map((c) => c.id)).toEqual(['org-chat-1']);
+
+    // Organization actions (rename, cross-scope openChat for blank split pane, delete) keep working in workplace scope
+    act(() => {
+      result.current.renameOrgConversation('org-chat-1', 'Renamed Org Chat');
+    });
+    expect(result.current.organizationConversations.find((c) => c.id === 'org-chat-1')?.title).toBe('Renamed Org Chat');
+
+    let splitOutcome: { ok: boolean; conversationId?: string; error?: string } | undefined;
+    act(() => {
+      splitOutcome = result.current.openChat(
+        { type: 'department_head', id: 'dept-1' },
+        { scope: 'organization', select: false }
+      );
+    });
+    expect(splitOutcome?.ok).toBe(true);
+    expect(splitOutcome?.conversationId).toBeTruthy();
+    expect(result.current.activeScope).toBe('workplace');
+    expect(result.current.conversations).toHaveLength(0);
+    expect(result.current.organizationConversations.some((c) => c.id === splitOutcome?.conversationId)).toBe(true);
+
+    act(() => {
+      result.current.deleteOrgConversation('org-chat-1');
+    });
+    expect(result.current.organizationConversations.some((c) => c.id === 'org-chat-1')).toBe(false);
+  });
 });

@@ -11,6 +11,7 @@ import type {
   ModelSettings,
   ModelType,
 } from '@/common/config/storage';
+import type { PriceEntry } from '@/common/costs/types';
 
 /**
  * Capability matching regex patterns
@@ -76,12 +77,14 @@ export const updateModelSettings = (
   current: Record<string, ModelSettings> | undefined,
   modelIds: string[],
   imageInput: ModelImageInputChoice,
-  openAiApiMode: ModelOpenAiApiModeChoice
+  openAiApiMode: ModelOpenAiApiModeChoice,
+  pricing?: PriceEntry | null
 ): Record<string, ModelSettings> => {
   const next = { ...current };
 
   for (const modelId of modelIds) {
-    if (imageInput === 'auto' && openAiApiMode === 'auto') {
+    const nextPricing = pricing === undefined ? current?.[modelId]?.pricing : pricing === null ? undefined : pricing;
+    if (imageInput === 'auto' && openAiApiMode === 'auto' && nextPricing === undefined) {
       delete next[modelId];
       continue;
     }
@@ -89,6 +92,7 @@ export const updateModelSettings = (
     const settings: ModelSettings = {};
     if (imageInput !== 'auto') settings.image_input = imageInput;
     if (openAiApiMode !== 'auto') settings.openai_api_mode = openAiApiMode;
+    if (nextPricing !== undefined) settings.pricing = nextPricing;
     next[modelId] = settings;
   }
 

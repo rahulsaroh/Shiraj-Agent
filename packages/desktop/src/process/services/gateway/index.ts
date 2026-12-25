@@ -135,9 +135,17 @@ class GatewayServiceManager {
         return;
       }
 
-      const result = (await listRes.json()) as { data?: Array<{ id: string }> } | Array<{ id: string }>;
+      type BackendProviderSummary = {
+        id: string;
+        enabled?: boolean;
+        model_enabled?: Record<string, boolean>;
+      };
+      const result = (await listRes.json()) as { data?: BackendProviderSummary[] } | BackendProviderSummary[];
       const providers = Array.isArray(result) ? result : result.data;
-      const exists = Array.isArray(providers) && providers.some((p) => p.id === 'aionui-native-gateway');
+      const existingProvider = Array.isArray(providers)
+        ? providers.find((p) => p.id === 'aionui-native-gateway')
+        : undefined;
+      const exists = Boolean(existingProvider);
 
       if (models.length === 0) {
         if (exists) {
@@ -148,6 +156,18 @@ class GatewayServiceManager {
         return;
       }
 
+      let modelEnabled: Record<string, boolean> | undefined;
+      if (existingProvider?.model_enabled) {
+        const activeModels = new Set(models);
+        const preserved: Record<string, boolean> = {};
+        for (const [modelKey, isEnabled] of Object.entries(existingProvider.model_enabled)) {
+          if (activeModels.has(modelKey)) {
+            preserved[modelKey] = isEnabled;
+          }
+        }
+        modelEnabled = preserved;
+      }
+
       const providerPayload = {
         id: 'aionui-native-gateway',
         name: 'Model Provider Hub (Gateway)',
@@ -155,7 +175,8 @@ class GatewayServiceManager {
         base_url: `http://127.0.0.1:${this.server.getPort()}/v1`,
         api_key: 'sk-aionui-gateway',
         models,
-        enabled: true,
+        enabled: existingProvider ? existingProvider.enabled !== false : true,
+        ...(modelEnabled ? { model_enabled: modelEnabled } : {}),
         capabilities: [{ type: 'text' }, { type: 'vision' }, { type: 'function_calling' }],
       };
 

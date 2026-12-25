@@ -122,7 +122,7 @@ export class WebAudioVad {
       speechThreshold: options.speechThreshold ?? 0.012,
       silenceTimeoutMs: options.silenceTimeoutMs ?? 1100,
       minSpeechMs: options.minSpeechMs ?? 350,
-      maxSpeechMs: options.maxSpeechMs ?? 15_000,
+      maxSpeechMs: options.maxSpeechMs ?? 120_000,
     };
   }
 

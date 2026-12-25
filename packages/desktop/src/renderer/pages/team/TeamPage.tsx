@@ -1,5 +1,6 @@
 import { Button, Dropdown, Menu, Message, Modal, Spin, Tag, Tooltip } from '@arco-design/web-react';
 import {
+  Down,
   FullScreen,
   Left,
   MoreOne,
@@ -87,6 +88,7 @@ const MoveToOrgModal = React.lazy(() => import('@/renderer/pages/organization/mo
 type Props = {
   team: TTeam;
   onNewChat?: () => void;
+  onNewChatSideBySide?: () => void;
   onChatPromptSent?: (input: string) => void;
   headerExtra?: React.ReactNode;
 };
@@ -101,6 +103,7 @@ function isAcpLikeBackend(backend: string | undefined): boolean {
 type TeamPageContentProps = {
   team: TTeam;
   onNewChat?: () => void;
+  onNewChatSideBySide?: () => void;
   onChatPromptSent?: (input: string) => void;
   headerExtra?: React.ReactNode;
   onRenameTeam: (new_name: string) => Promise<boolean>;
@@ -448,6 +451,7 @@ const AssistantChatSlot: React.FC<{
   color: string;
   onToggleFullscreen?: () => void;
   teamRunView: TeamRunViewState;
+  onTeamEditor: (proposal: string) => void;
   onTeamRunAck: ReturnType<typeof useTeamRunView>['applyAck'];
   onTeamSlotPaused: ReturnType<typeof useTeamRunView>['applyLocalPause'];
   onRunStateStale: ReturnType<typeof useTeamRunView>['reconcile'];
@@ -470,6 +474,7 @@ const AssistantChatSlot: React.FC<{
     color,
     onToggleFullscreen,
     teamRunView,
+    onTeamEditor,
     onTeamRunAck,
     onTeamSlotPaused,
     onRunStateStale,
@@ -555,6 +560,7 @@ const AssistantChatSlot: React.FC<{
               agent_icon={assistant.icon}
               isLeader={isLeader}
               teamRunView={teamRunView}
+              onTeamEditor={onTeamEditor}
               onTeamRunAck={onTeamRunAck}
               onTeamSlotPaused={onTeamSlotPaused}
               onRunStateStale={handleSlotRunStateStale}
@@ -571,10 +577,47 @@ const AssistantChatSlot: React.FC<{
   }
 );
 
+/** Top header "+ New chat" control with dropdown for current window vs side-by-side mode. */
+export const TeamNewChatButton: React.FC<{
+  onNewChat: () => void;
+  onNewChatSideBySide?: () => void;
+}> = ({ onNewChat, onNewChatSideBySide }) => {
+  const { t } = useTranslation();
+  if (!onNewChatSideBySide) {
+    return (
+      <Button type='text' size='small' icon={<Plus />} onClick={onNewChat} data-testid='team-header-new-chat-btn'>
+        {t('team.organization.newChat')}
+      </Button>
+    );
+  }
+  return (
+    <Dropdown
+      trigger='click'
+      position='br'
+      droplist={
+        <Menu>
+          <Menu.Item key='current' onClick={onNewChat} data-testid='team-new-chat-current-window'>
+            {t('team.organization.newChatCurrentWindow')}
+          </Menu.Item>
+          <Menu.Item key='split' onClick={onNewChatSideBySide} data-testid='team-new-chat-side-by-side'>
+            {t('team.organization.newChatSideBySide')}
+          </Menu.Item>
+        </Menu>
+      }
+    >
+      <Button type='text' size='small' icon={<Plus />} data-testid='team-header-new-chat-btn'>
+        {t('team.organization.newChat')}
+        <Down theme='outline' size='12' className='ml-4px' />
+      </Button>
+    </Dropdown>
+  );
+};
+
 /** Inner component that reads active tab from context and renders the chat layout */
 const TeamPageContent: React.FC<TeamPageContentProps> = ({
   team,
   onNewChat,
+  onNewChatSideBySide,
   onChatPromptSent,
   headerExtra,
   onRenameTeam,
@@ -598,7 +641,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     setSelectedConversationId: setOrgSelectedConversationId,
   } = useOrgStore();
   const [isMoveToOrgVisible, setIsMoveToOrgVisible] = useState(false);
-  const [isTeamConfigVisible, setIsTeamConfigVisible] = useState(false);
+  const [teamProposal, setTeamProposal] = useState<string>();
   const isWorkplaceTeam = useMemo(() => {
     if (team.mode) return team.mode === 'workplace';
     if (orgActiveScope === 'organization') return false;
@@ -696,9 +739,10 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     [addOrgConversation, backupLeader, navigate, setOrgSelectedConversationId, team]
   );
 
-  // 视图模式（并行/单聊），按团队记忆。单聊 = 全屏当前选中成员。
+  // 视图模式（并行/活跃/单聊/看板），按团队记忆。单聊 = 全屏当前选中成员。
   const [viewMode, setViewMode] = useTeamViewMode(team.id);
   const isSingleView = viewMode === 'single';
+  const isActiveOnlyView = viewMode === 'active';
   const [taskEpoch, setTaskEpoch] = useState(0);
 
   const activeAssistant = assistants.find((assistant) => assistant.slot_id === activeSlotId);
@@ -855,6 +899,34 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     setShowRightArrow(hasOverflow && container.scrollLeft + container.clientWidth < container.scrollWidth - 10);
   }, []);
 
+  const visibleActiveSlotIds = useMemo(() => {
+    if (!isActiveOnlyView) return null;
+    const ids = new Set<string>();
+    for (const assistant of assistants) {
+      if (assistant.slot_id === leadAssistant?.slot_id || assistant.slot_id === activeSlotId) {
+        ids.add(assistant.slot_id);
+        continue;
+      }
+      const status = statusMap.get(assistant.slot_id)?.status;
+      const work = teamRun.state.slotWorkBySlot?.[assistant.slot_id];
+      if (status === 'active' || work?.state === 'starting' || work?.state === 'running') {
+        ids.add(assistant.slot_id);
+      }
+    }
+    return ids;
+  }, [assistants, isActiveOnlyView, leadAssistant?.slot_id, activeSlotId, statusMap, teamRun.state.slotWorkBySlot]);
+
+  const visiblePaneCount = visibleActiveSlotIds ? visibleActiveSlotIds.size : assistants.length;
+  const lastVisibleSlotId = useMemo(() => {
+    if (!visibleActiveSlotIds) return assistants[assistants.length - 1]?.slot_id;
+    for (let i = assistants.length - 1; i >= 0; i--) {
+      if (visibleActiveSlotIds.has(assistants[i].slot_id)) {
+        return assistants[i].slot_id;
+      }
+    }
+    return undefined;
+  }, [assistants, visibleActiveSlotIds]);
+
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (isSingleView || !container) {
@@ -874,11 +946,15 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     };
     // The board replaces the chat viewport. Adding or removing slots can
     // change scroll width without resizing it.
-  }, [updateScrollArrows, isSingleView, viewMode, assistants.length, team.id]);
+  }, [updateScrollArrows, isSingleView, viewMode, assistants.length, visiblePaneCount, team.id]);
 
   const handleTabClick = useCallback(
     (slot_id: string) => {
       switchTab(slot_id);
+      if (viewMode === 'board') {
+        setViewMode('single');
+        return;
+      }
       // 单聊视图只显示选中成员，无需滚动定位/闪动；并行视图滚动到对应列并闪一下。
       if (isSingleView) return;
       requestAnimationFrame(() => {
@@ -900,7 +976,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
         }
       });
     },
-    [switchTab, isSingleView]
+    [switchTab, viewMode, setViewMode, isSingleView]
   );
 
   const scrollToPrev = useCallback(() => {
@@ -1083,6 +1159,27 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                 </div>
               )}
               <HeaderTools
+                pinned={
+                  assistants.length > 0 ? (
+                    <Tooltip
+                      content={t('team.configModal.openButtonTooltip', {
+                        defaultValue: 'Configure models & permissions for all teammates',
+                      })}
+                      position='bottom'
+                    >
+                      <Button
+                        size='small'
+                        type='secondary'
+                        icon={<SettingConfig theme='outline' size='14' />}
+                        aria-label={t('team.configModal.openButtonTooltip', {
+                          defaultValue: 'Configure models & permissions for all teammates',
+                        })}
+                        onClick={() => setTeamProposal('')}
+                        data-testid='team-header-config-modal-btn'
+                      />
+                    </Tooltip>
+                  ) : undefined
+                }
                 primary={
                   <>
                     {' '}
@@ -1119,25 +1216,6 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                     isMonitoring={watchdog.isMonitoring}
                     isRecovering={watchdog.isRecovering}
                   />
-                )}
-                {assistants.length > 0 && (
-                  <Tooltip
-                    content={t('team.configModal.openButtonTooltip', {
-                      defaultValue: 'Configure models & permissions for all teammates',
-                    })}
-                    position='bottom'
-                  >
-                    <Button
-                      size='small'
-                      type='secondary'
-                      icon={<SettingConfig theme='outline' size='14' />}
-                      aria-label={t('team.configModal.openButtonTooltip', {
-                        defaultValue: 'Configure models & permissions for all teammates',
-                      })}
-                      onClick={() => setIsTeamConfigVisible(true)}
-                      data-testid='team-header-config-modal-btn'
-                    />
-                  </Tooltip>
                 )}
                 <TeamLeaderControl
                   team={team}
@@ -1197,9 +1275,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                   </Tooltip>
                 )}
                 {onNewChat ? (
-                  <Button type='text' size='small' icon={<Plus />} onClick={onNewChat}>
-                    {t('team.organization.newChat')}
-                  </Button>
+                  <TeamNewChatButton onNewChat={onNewChat} onNewChatSideBySide={onNewChatSideBySide} />
                 ) : null}
               </HeaderTools>
             </>
@@ -1286,16 +1362,19 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                         />
                       </div>
                     ) : null}
-                    {assistants.map((assistant, index) => {
-                      const isSingleCol = assistants.length <= 2;
+                    {assistants.map((assistant) => {
+                      const isVisibleInActive = !visibleActiveSlotIds || visibleActiveSlotIds.has(assistant.slot_id);
+                      const isSingleCol = visiblePaneCount <= 2;
                       const isLeaderSlot = assistant.slot_id === leadAssistant?.slot_id;
-                      const isLastColumn = index === assistants.length - 1;
+                      const isLastColumn = assistant.slot_id === lastVisibleSlotId;
                       return (
                         <ResizableChatPane
                           key={`${assistant.slot_id}-${taskEpoch}`}
                           initialWidth={400}
-                          minWidth={isSingleView ? 0 : isSingleCol ? 240 : 400}
-                          resizable={!isSingleView && !isLastColumn}
+                          minWidth={
+                            isSingleView || (isActiveOnlyView && visiblePaneCount === 1) ? 0 : isSingleCol ? 240 : 400
+                          }
+                          resizable={!isSingleView && !isLastColumn && isVisibleInActive}
                           paneRef={(el) => {
                             assistantRefs.current[assistant.slot_id] = el;
                           }}
@@ -1314,7 +1393,13 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                                   display: assistant.slot_id === currentAssistant?.slot_id ? 'flex' : 'none',
                                   flex: '1 1 0',
                                 }
-                              : { scrollSnapAlign: 'start' }
+                              : isActiveOnlyView
+                                ? isVisibleInActive
+                                  ? visiblePaneCount === 1
+                                    ? { flex: '1 1 0' }
+                                    : { scrollSnapAlign: 'start' }
+                                  : { display: 'none' }
+                                : { scrollSnapAlign: 'start' }
                           }
                         >
                           <AssistantChatSlot
@@ -1344,6 +1429,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                               setViewMode('single');
                             }}
                             teamRunView={teamRun.state}
+                            onTeamEditor={setTeamProposal}
                             onTeamRunAck={teamRun.applyAck}
                             onTeamSlotPaused={teamRun.applyLocalPause}
                             onRunStateStale={teamRun.reconcile}
@@ -1413,13 +1499,15 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
             </div>
           </div>
         </ChatLayout>
-        {isTeamConfigVisible && (
+        {teamProposal !== undefined && (
           <TeamPageConfigModal
-            visible={isTeamConfigVisible}
+            visible
+            proposal={teamProposal}
             team={team}
             assistants={assistants}
             warmupRuntimeStatus={warmupRuntimeStatus}
-            onClose={() => setIsTeamConfigVisible(false)}
+            onSwitchLeader={(nextLeader) => handleSwitchLeader(nextLeader)}
+            onClose={() => setTeamProposal(undefined)}
           />
         )}
         {isMoveToOrgVisible && (
@@ -1438,7 +1526,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     </TeamPermissionProvider>
   );
 };
-const TeamPage: React.FC<Props> = ({ team, onNewChat, onChatPromptSent, headerExtra }) => {
+const TeamPage: React.FC<Props> = ({ team, onNewChat, onNewChatSideBySide, onChatPromptSent, headerExtra }) => {
   const { t } = useTranslation();
   const { phase: warmupPhase, runtimeStatus: warmupRuntimeStatus, retry: retryWarmup } = useTeamWarmup(team.id);
   const { statusMap, membershipMutationBusy, addAssistant, renameAssistant, removeAssistant, mutateTeam } =
@@ -1508,6 +1596,7 @@ const TeamPage: React.FC<Props> = ({ team, onNewChat, onChatPromptSent, headerEx
       <TeamPageContent
         team={team}
         onNewChat={onNewChat}
+        onNewChatSideBySide={onNewChatSideBySide}
         onChatPromptSent={onChatPromptSent}
         headerExtra={headerExtra}
         onRenameTeam={handleRenameTeam}

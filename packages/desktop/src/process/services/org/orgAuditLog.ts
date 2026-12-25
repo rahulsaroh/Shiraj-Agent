@@ -46,7 +46,8 @@ export interface OrgAuditEntry {
   meta?: Record<string, unknown>;
 }
 
-const MAX_LOG_BYTES = 32 * 1024 * 1024; // 32 MB rotation cap per project
+export const MAX_AUDIT_LOG_BYTES = 32 * 1024 * 1024; // 32 MB rotation cap per project
+export const MAX_AUDIT_GENERATIONS = 3; // Keep <projectId>.1.jsonl, .2.jsonl, .3.jsonl
 
 function auditDir(masterRoot: string): string {
   return path.join(masterRoot, '.aionui', 'audit');
@@ -55,6 +56,44 @@ function auditDir(masterRoot: string): string {
 function logFile(masterRoot: string, projectId: string): string {
   const safeId = projectId.replace(/[^a-zA-Z0-9_-]/g, '_') || 'unknown';
   return path.join(auditDir(masterRoot), `${safeId}.jsonl`);
+}
+
+function rotatedLogFile(baseFile: string, generation: number): string {
+  return baseFile.replace(/\.jsonl$/i, `.${generation}.jsonl`);
+}
+
+/** Return the ordered rotated audit file paths (.1.jsonl .. .3.jsonl) for a project. */
+export function getRotatedAuditLogPaths(masterRoot: string, projectId: string): string[] {
+  const base = logFile(masterRoot, projectId);
+  return Array.from({ length: MAX_AUDIT_GENERATIONS }, (_, idx) => rotatedLogFile(base, idx + 1));
+}
+
+/**
+ * Rotate `<projectId>.jsonl` into 3 generations (`.1.jsonl` -> `.2.jsonl` -> `.3.jsonl`)
+ * when its size reaches or exceeds `maxLogBytes`, instead of truncating history to empty.
+ */
+export function rotateAuditLogIfNeeded(file: string, maxLogBytes = MAX_AUDIT_LOG_BYTES): boolean {
+  try {
+    if (!fs.existsSync(file)) return false;
+    const stat = fs.statSync(file);
+    if (stat.size < maxLogBytes) return false;
+
+    const oldest = rotatedLogFile(file, MAX_AUDIT_GENERATIONS);
+    if (fs.existsSync(oldest)) {
+      fs.rmSync(oldest, { force: true });
+    }
+    for (let gen = MAX_AUDIT_GENERATIONS - 1; gen >= 1; gen--) {
+      const src = rotatedLogFile(file, gen);
+      const dst = rotatedLogFile(file, gen + 1);
+      if (fs.existsSync(src)) {
+        fs.renameSync(src, dst);
+      }
+    }
+    fs.renameSync(file, rotatedLogFile(file, 1));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Defensive secret redaction for any string that may be persisted. */
@@ -86,7 +125,11 @@ export function sanitizeAuditEntry(entry: OrgAuditEntry): OrgAuditEntry {
  * Fails closed silently if the master root is unavailable (audit must never break execution,
  * but callers can check the returned boolean).
  */
-export function appendAuditEntry(masterRoot: string | null, entry: OrgAuditEntry): boolean {
+export function appendAuditEntry(
+  masterRoot: string | null,
+  entry: OrgAuditEntry,
+  options?: { maxLogBytes?: number }
+): boolean {
   if (!masterRoot) return false;
   try {
     const dir = auditDir(masterRoot);
@@ -97,15 +140,8 @@ export function appendAuditEntry(masterRoot: string | null, entry: OrgAuditEntry
       id: entry.id || crypto.randomUUID(),
       timestamp: entry.timestamp || Date.now(),
     });
-    // Rotate if oversized: keep the file bounded.
-    try {
-      const stat = fs.statSync(file);
-      if (stat.size > MAX_LOG_BYTES) {
-        fs.writeFileSync(file, '');
-      }
-    } catch {
-      // file may not exist yet
-    }
+    // Rotate into 3 generational archives (.1.jsonl, .2.jsonl, .3.jsonl) if oversized.
+    rotateAuditLogIfNeeded(file, options?.maxLogBytes ?? MAX_AUDIT_LOG_BYTES);
     fs.appendFileSync(file, JSON.stringify(full) + '\n', 'utf8');
     return true;
   } catch (err) {

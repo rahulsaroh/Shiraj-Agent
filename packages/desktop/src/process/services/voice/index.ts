@@ -18,6 +18,7 @@ export { SidecarSttService } from './SidecarSttService';
 export { probeSidecarWsReachable, resolveSidecarWsEndpoint, SidecarWsAdapter } from './SidecarWsAdapter';
 export type { StreamingAsrAdapter, StreamingAsrStartOptions, VoiceStreamEventEmitter } from './StreamingAsrAdapter';
 export { extractMemoriesFromText, VoiceMemoryService } from './VoiceMemoryService';
+export { TranscribeCppStreamingAdapter } from './TranscribeCppStreamingAdapter';
 export { VoiceStreamSessionManager } from './VoiceStreamSessionManager';
 
 let sharedEdgeTts: EdgeTtsService | null = null;
@@ -56,8 +57,16 @@ export function getVoiceMemoryService(): VoiceMemoryService {
 
 export function getVoiceStreamSessionManager(): VoiceStreamSessionManager {
   if (!sharedStreamManager) {
-    sharedStreamManager = new VoiceStreamSessionManager(getLocalWhisperService(), () =>
-      getVoiceMemoryService().getSettings()
+    sharedStreamManager = new VoiceStreamSessionManager(
+      getLocalWhisperService(),
+      () => getVoiceMemoryService().getSettings(),
+      {
+        resolveHandyModelPath: () => {
+          const models = getHandyBridgeService().getSuggestedModels();
+          const installed = models.find((m) => m.engine === 'handy' && m.localPath?.toLowerCase().endsWith('.gguf'));
+          return installed?.localPath ?? null;
+        },
+      }
     );
   }
   return sharedStreamManager;

@@ -81,10 +81,14 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     deleteMember,
     deleteOrgProject,
     hierarchy,
-    projects,
-    conversations,
+    projects: scopedProjects,
+    organizationProjects,
+    conversations: scopedConversations,
+    organizationConversations,
     cronJobs,
   } = useOrgStore();
+  const projects = organizationProjects ?? scopedProjects;
+  const conversations = organizationConversations ?? scopedConversations;
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');

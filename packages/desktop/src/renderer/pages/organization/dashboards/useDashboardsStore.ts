@@ -8,14 +8,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { ipcBridge } from '@/common';
 import type { GymMentorWorkoutRow } from '../home/types';
 import { applyDashboardCommand, createDefaultDashboardLayout, reconcileDashboardLayout } from './dashboardEditEngine';
-import { ingestFreelanceMessages, reconcileSyncRecords } from './phaseAdapters';
-import {
-  SANITIZED_FREELANCE_FIXTURE,
-  SANITIZED_HABITS_FIXTURE,
-  SANITIZED_SOCIAL_FIXTURE,
-  SANITIZED_SYNC_LOCAL_FIXTURE,
-  SANITIZED_SYNC_REMOTE_FIXTURE,
-} from './phaseFixtures';
+import { ingestFreelanceMessages } from './phaseAdapters';
 import type {
   DashboardEditCommand,
   DashboardEditHistoryEntry,
@@ -51,8 +44,25 @@ type DashboardsState = {
   hydrated: boolean;
 };
 
+type EcosystemBridgeLike = {
+  ecosystem?: {
+    getHabits?: () => Promise<HabitRecord[] | { data?: HabitRecord[] } | null>;
+    getSocialSnapshots?: () => Promise<SocialChannelSnapshot[] | { data?: SocialChannelSnapshot[] } | null>;
+    getFreelanceMessages?: () => Promise<FreelanceMessageItem[] | { data?: FreelanceMessageItem[] } | null>;
+    getGymRows?: () => Promise<GymMentorWorkoutRow[] | { data?: GymMentorWorkoutRow[] } | null>;
+    upsertHabit?: (habit: HabitRecord) => Promise<unknown>;
+    toggleHabitCheckIn?: (payload: { habitId: string; date: string }) => Promise<unknown>;
+    syncFreelanceInbox?: () => Promise<{ items?: FreelanceMessageItem[]; addedCount?: number } | null>;
+  };
+};
+
+function unwrapBridgeList<T>(res: T[] | { data?: T[] } | null | undefined): T[] | null {
+  if (Array.isArray(res)) return res;
+  if (res && typeof res === 'object' && Array.isArray(res.data)) return res.data;
+  return null;
+}
+
 function createInitialState(): DashboardsState {
-  const initialSync = reconcileSyncRecords(SANITIZED_SYNC_LOCAL_FIXTURE, SANITIZED_SYNC_REMOTE_FIXTURE);
   return {
     gymSheetLink: {
       spreadsheetId: '',
@@ -61,12 +71,12 @@ function createInitialState(): DashboardsState {
       isOffline: false,
     },
     importedGymRows: [],
-    habits: SANITIZED_HABITS_FIXTURE,
-    socialSnapshots: SANITIZED_SOCIAL_FIXTURE,
-    freelanceMessages: SANITIZED_FREELANCE_FIXTURE,
+    habits: [],
+    socialSnapshots: [],
+    freelanceMessages: [],
     openModesByProject: {},
-    syncMerged: initialSync.merged,
-    syncConflicts: initialSync.conflicts,
+    syncMerged: [],
+    syncConflicts: [],
     personalLayouts: {},
     sharedLayouts: {},
     draftSharedLayouts: {},
@@ -80,6 +90,12 @@ function createInitialState(): DashboardsState {
 let state: DashboardsState = createInitialState();
 let hydrationStarted = false;
 const listeners = new Set<() => void>();
+
+export function resetDashboardsStoreForTest(): void {
+  state = createInitialState();
+  hydrationStarted = false;
+  notify();
+}
 
 function notify(): void {
   for (const l of listeners) l();
@@ -106,6 +122,47 @@ function persist(): void {
   void ipcBridge.org?.saveData?.(KEY_STATE, serialized)?.catch(() => {});
 }
 
+async function syncFromEcosystemBridge(): Promise<void> {
+  const eco = (ipcBridge as unknown as EcosystemBridgeLike).ecosystem;
+  if (!eco) return;
+  try {
+    const [habitsRes, socialRes, freelanceRes, gymRes] = await Promise.all([
+      eco.getHabits ? eco.getHabits().catch((): null => null) : Promise.resolve(null),
+      eco.getSocialSnapshots ? eco.getSocialSnapshots().catch((): null => null) : Promise.resolve(null),
+      eco.getFreelanceMessages ? eco.getFreelanceMessages().catch((): null => null) : Promise.resolve(null),
+      eco.getGymRows ? eco.getGymRows().catch((): null => null) : Promise.resolve(null),
+    ]);
+    const nextHabits = unwrapBridgeList<HabitRecord>(habitsRes);
+    const nextSocial = unwrapBridgeList<SocialChannelSnapshot>(socialRes);
+    const nextFreelance = unwrapBridgeList<FreelanceMessageItem>(freelanceRes);
+    const nextGym = unwrapBridgeList<GymMentorWorkoutRow>(gymRes);
+    let changed = false;
+    const nextState: DashboardsState = { ...state };
+    if (nextHabits) {
+      nextState.habits = nextHabits;
+      changed = true;
+    }
+    if (nextSocial) {
+      nextState.socialSnapshots = nextSocial;
+      changed = true;
+    }
+    if (nextFreelance) {
+      nextState.freelanceMessages = nextFreelance;
+      changed = true;
+    }
+    if (nextGym) {
+      nextState.importedGymRows = nextGym;
+      changed = true;
+    }
+    if (changed) {
+      state = nextState;
+      notify();
+    }
+  } catch {
+    // Non-fatal: bridge may not be wired yet
+  }
+}
+
 async function hydrate(): Promise<void> {
   if (hydrationStarted) return;
   hydrationStarted = true;
@@ -119,11 +176,9 @@ async function hydrate(): Promise<void> {
         ...state,
         gymSheetLink: parsed.gymSheetLink ?? state.gymSheetLink,
         importedGymRows: Array.isArray(parsed.importedGymRows) ? parsed.importedGymRows : state.importedGymRows,
-        habits: Array.isArray(parsed.habits) && parsed.habits.length ? parsed.habits : state.habits,
-        freelanceMessages:
-          Array.isArray(parsed.freelanceMessages) && parsed.freelanceMessages.length
-            ? parsed.freelanceMessages
-            : state.freelanceMessages,
+        habits: Array.isArray(parsed.habits) ? parsed.habits : state.habits,
+        socialSnapshots: Array.isArray(parsed.socialSnapshots) ? parsed.socialSnapshots : state.socialSnapshots,
+        freelanceMessages: Array.isArray(parsed.freelanceMessages) ? parsed.freelanceMessages : state.freelanceMessages,
         openModesByProject: parsed.openModesByProject ?? state.openModesByProject,
         personalLayouts: parsed.personalLayouts ?? state.personalLayouts,
         sharedLayouts: parsed.sharedLayouts ?? state.sharedLayouts,
@@ -134,6 +189,7 @@ async function hydrate(): Promise<void> {
       state = { ...state, hydrated: true };
     }
     notify();
+    await syncFromEcosystemBridge();
   } catch {
     state = { ...state, hydrated: true };
     notify();
@@ -172,6 +228,24 @@ export function useDashboardsStore() {
     notify();
   }, []);
 
+  const addHabit = useCallback((name: string, category: HabitRecord['category'] = 'fitness') => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const nowIso = new Date().toISOString();
+    const record: HabitRecord = {
+      habitId: `habit-${Date.now()}`,
+      name: trimmed,
+      category,
+      targetPerWeek: 7,
+      completedDates: [],
+      updatedAt: nowIso,
+    };
+    state = { ...state, habits: [...state.habits, record] };
+    persist();
+    notify();
+    void (ipcBridge as unknown as EcosystemBridgeLike).ecosystem?.upsertHabit?.(record)?.catch(() => {});
+  }, []);
+
   const toggleHabitCheckIn = useCallback((habitId: string, date: string) => {
     const nextHabits = state.habits.map((h) => {
       if (h.habitId !== habitId) return h;
@@ -183,6 +257,9 @@ export function useDashboardsStore() {
     state = { ...state, habits: nextHabits };
     persist();
     notify();
+    void (ipcBridge as unknown as EcosystemBridgeLike).ecosystem
+      ?.toggleHabitCheckIn?.({ habitId, date })
+      ?.catch(() => {});
   }, []);
 
   const setProjectOpenMode = useCallback((projectId: string, mode: ProjectOpenMode) => {
@@ -218,12 +295,29 @@ export function useDashboardsStore() {
     notify();
   }, []);
 
-  const reprocessFreelanceFixture = useCallback(() => {
-    const res = ingestFreelanceMessages(state.freelanceMessages, SANITIZED_FREELANCE_FIXTURE);
+  const refreshFreelanceInbox = useCallback(() => {
+    const res = ingestFreelanceMessages([], state.freelanceMessages);
     state = { ...state, freelanceMessages: res.items };
     persist();
     notify();
-    return res.addedCount;
+    void (ipcBridge as unknown as EcosystemBridgeLike).ecosystem
+      ?.syncFreelanceInbox?.()
+      ?.then((syncRes) => {
+        if (syncRes?.items && Array.isArray(syncRes.items)) {
+          const merged = ingestFreelanceMessages(state.freelanceMessages, syncRes.items);
+          state = { ...state, freelanceMessages: merged.items };
+          persist();
+          notify();
+        }
+      })
+      ?.catch(() => {});
+    return 0;
+  }, []);
+
+  const reprocessFreelanceFixture = refreshFreelanceInbox;
+
+  const refreshFromEcosystem = useCallback(async () => {
+    await syncFromEcosystemBridge();
   }, []);
 
   const getPersonalLayout = useCallback(
@@ -311,12 +405,15 @@ export function useDashboardsStore() {
     ...snap,
     setGymSheetLink,
     setImportedGymRows,
+    addHabit,
     toggleHabitCheckIn,
     setProjectOpenMode,
     resolveSyncConflict,
     markMessageRead,
     dismissMessage,
+    refreshFreelanceInbox,
     reprocessFreelanceFixture,
+    refreshFromEcosystem,
     getPersonalLayout,
     editPersonalDashboard,
     undoPersonalDashboard,

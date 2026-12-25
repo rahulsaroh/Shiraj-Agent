@@ -198,4 +198,220 @@ describe('executeUpdateTeamConfig', () => {
     expect(response.success).toBe(false);
     expect(response.data?.updatedCount).toBe(0);
   });
+
+  it('switches CLI using agent.acp_backend and sends strict toBackendAssistant payload without unknown fields', async () => {
+    let addedBody: Record<string, unknown> | undefined;
+    const deletedUrls: string[] = [];
+
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && url.endsWith('/api/teams/team-1')) {
+        return Response.json({
+          success: true,
+          data: {
+            id: 'team-1',
+            name: 'Shiraj Agent',
+            assistants: [
+              {
+                slot_id: 'slot-lead',
+                role: 'lead',
+                assistant_id: 'bare:agy',
+                assistant_name: 'Shiraj Agent',
+                assistant_backend: 'antigravity',
+                conversation_id: 'conv-lead',
+                model: 'gemini-helium-low',
+              },
+              {
+                slot_id: 'slot-qa',
+                role: 'teammate',
+                assistant_id: 'bare:agy',
+                assistant_name: 'QA Engineer',
+                assistant_backend: 'antigravity',
+                conversation_id: 'conv-qa',
+                model: 'gemini-helium-medium',
+                knowledgeRepoIds: ['repo-1'],
+                whenToUseHint: 'Run tests',
+              },
+            ],
+          },
+        });
+      }
+      if (method === 'GET' && url.endsWith('/api/assistants')) {
+        return Response.json({
+          success: true,
+          data: [
+            {
+              id: 'user:claude-custom',
+              name: 'Custom Claude',
+              enabled: true,
+              team_selectable: true,
+              agent: { type: 'acp', acp_backend: 'claude', source: 'builtin' },
+            },
+            {
+              id: 'bare:632f31d2',
+              name: 'Claude',
+              enabled: true,
+              team_selectable: true,
+              agent: { type: 'acp', acp_backend: 'claude', source: 'builtin' },
+            },
+          ],
+        });
+      }
+      if (method === 'DELETE' && url.endsWith('/api/teams/team-1/agents/slot-qa')) {
+        deletedUrls.push(url);
+        return Response.json({ success: true });
+      }
+      if (method === 'POST' && url.endsWith('/api/teams/team-1/agents')) {
+        addedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return Response.json({
+          success: true,
+          data: { slot_id: 'slot-qa-new', conversation_id: 'conv-qa-new' },
+        });
+      }
+      return Response.json({ success: true, data: { config_options: [] } });
+    });
+
+    const result = await executeUpdateTeamConfig({
+      teamId: 'team-1',
+      memberNames: ['QA Engineer'],
+      cli: 'claude',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.updatedCount).toBe(1);
+    expect(result.data?.updatedMembers[0]?.assistantId).toBe('bare:632f31d2');
+    expect(result.data?.updatedMembers[0]?.newSlotId).toBe('slot-qa-new');
+    expect(deletedUrls).toEqual(['http://127.0.0.1:13400/api/teams/team-1/agents/slot-qa']);
+    // Must send strict TeamAgentInputCompat shape with no old CLI model leak or unknown metadata fields.
+    expect(addedBody).toEqual({
+      assistant: {
+        name: 'QA Engineer',
+        role: 'teammate',
+        model: 'default',
+        assistant_id: 'bare:632f31d2',
+      },
+    });
+  });
+
+  it('fetches providers from /api/providers when switching provider', async () => {
+    const requestedUrls: string[] = [];
+    let patchedConvBody: Record<string, unknown> | undefined;
+
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      requestedUrls.push(url);
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && url.endsWith('/api/teams/team-1')) {
+        return Response.json({
+          success: true,
+          data: {
+            id: 'team-1',
+            name: 'Shiraj Agent',
+            assistants: [
+              {
+                slot_id: 'slot-1',
+                role: 'teammate',
+                assistant_id: 'bare:aionrs',
+                assistant_name: 'Builder',
+                conversation_id: 'conv-1',
+                model: 'old-model',
+              },
+            ],
+          },
+        });
+      }
+      if (method === 'GET' && url.endsWith('/api/providers')) {
+        return Response.json({
+          success: true,
+          data: [
+            {
+              id: 'prov-openai',
+              name: 'OpenAI',
+              platform: 'openai',
+              enabled: true,
+              models: ['gpt-4o'],
+            },
+          ],
+        });
+      }
+      if (method === 'PATCH' && url.endsWith('/api/conversations/conv-1')) {
+        patchedConvBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return Response.json({ success: true });
+      }
+      return Response.json({ success: true, data: { config_options: [] } });
+    });
+
+    const result = await executeUpdateTeamConfig({
+      teamId: 'team-1',
+      memberNames: ['Builder'],
+      provider: 'openai',
+    });
+
+    expect(result.success).toBe(true);
+    expect(requestedUrls).toContain('http://127.0.0.1:13400/api/providers');
+    expect(requestedUrls).not.toContain('http://127.0.0.1:13400/api/mode/providers');
+    expect(patchedConvBody).toMatchObject({
+      model: { id: 'prov-openai', name: 'OpenAI', use_model: 'gpt-4o' },
+    });
+  });
+
+  it('detects and removes duplicate non-leader teammates while protecting the leader and healthiest slot', async () => {
+    const deletedUrls: string[] = [];
+
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && url.endsWith('/api/teams/team-1')) {
+        return Response.json({
+          success: true,
+          data: {
+            id: 'team-1',
+            name: 'Shiraj Agent',
+            assistants: [
+              {
+                slot_id: 'slot-lead',
+                role: 'lead',
+                assistant_id: 'bare:agy',
+                assistant_name: 'Shiraj Agent',
+                conversation_id: 'conv-lead',
+                status: 'idle',
+              },
+              {
+                slot_id: 'slot-qa-err',
+                role: 'teammate',
+                assistant_id: 'bare:claude',
+                assistant_name: 'QA Engineer',
+                conversation_id: 'conv-qa-1',
+                status: 'error',
+              },
+              {
+                slot_id: 'slot-qa-ok',
+                role: 'teammate',
+                assistant_id: 'bare:claude',
+                assistant_name: 'QA Engineer',
+                conversation_id: 'conv-qa-2',
+                status: 'idle',
+              },
+            ],
+          },
+        });
+      }
+      if (method === 'DELETE') {
+        deletedUrls.push(url);
+        return Response.json({ success: true });
+      }
+      return Response.json({ success: true, data: { config_options: [] } });
+    });
+
+    const capacity = await executeGetTeamCapacity({ teamId: 'team-1' });
+    expect(capacity.data?.duplicateCount).toBe(1);
+    expect(capacity.data?.teams[0].duplicateNames).toEqual(['QA Engineer']);
+
+    const removed = await executeUpdateTeamConfig({
+      teamId: 'team-1',
+      removeDuplicateNames: true,
+    });
+    expect(removed.success).toBe(true);
+    expect(removed.data?.removedCount).toBe(1);
+    expect(removed.data?.removedMembers).toEqual([{ slotId: 'slot-qa-err', name: 'QA Engineer', role: 'teammate' }]);
+    expect(deletedUrls).toEqual(['http://127.0.0.1:13400/api/teams/team-1/agents/slot-qa-err']);
+  });
 });

@@ -197,3 +197,6 @@ export const useTeamTabs = (): TeamTabsContextValue => {
   }
   return context;
 };
+
+/** Safe variant for shared components (e.g. SendBoxTokenEstimator) that may render outside a team view. */
+export const useOptionalTeamTabs = (): TeamTabsContextValue | null => useContext(TeamTabsContext);

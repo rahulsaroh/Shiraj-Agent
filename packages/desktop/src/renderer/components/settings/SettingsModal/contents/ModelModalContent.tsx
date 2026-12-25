@@ -7,6 +7,7 @@
 import { ipcBridge } from '@/common';
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import type { IProvider } from '@/common/config/storage';
+import { getCustomPriceEntry, loadPriceTable, subscribePriceTable } from '@/common/costs/priceTable';
 import type { GatewayAccount } from '@/common/types/gateway/gatewayTypes';
 import { supportsOpenAiApiMode } from '@/common/utils/modelCapabilities';
 import { Button, Divider, Message, Popconfirm, Collapse, Tag, Switch, Tooltip } from '@arco-design/web-react';
@@ -21,7 +22,7 @@ import {
   SettingTwo,
   Write,
 } from '@icon-park/react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDateTime } from '@/renderer/services/i18n/format';
 import AddModelModal from '@/renderer/pages/settings/components/AddModelModal';
@@ -112,6 +113,7 @@ const ModelModalContent: React.FC = () => {
   const [healthCheckLoading, setHealthCheckLoading] = useState<Record<string, boolean>>({});
   const { data, mutate } = useProvidersQuery();
   const [message, messageContext] = Message.useMessage();
+  useSyncExternalStore(subscribePriceTable, loadPriceTable);
 
   /**
    * Create when the provider id is new, update otherwise.
@@ -537,6 +539,7 @@ const ModelModalContent: React.FC = () => {
                       const modelSettings = platform.model_settings?.[model];
                       const imageInput = modelSettings?.image_input ?? 'auto';
                       const showOpenAiApiMode = supportsOpenAiApiMode(platform.platform, modelProtocol);
+                      const customPricing = getCustomPriceEntry(model) ?? modelSettings?.pricing ?? null;
                       const model_health = platform.model_health?.[model];
                       const healthStatus = model_health?.status || 'unknown';
 
@@ -626,6 +629,19 @@ const ModelModalContent: React.FC = () => {
                                       ? t('settings.openAiApiModeChatCompletions')
                                       : t('settings.openAiApiModeAuto')}
                                 </Tag>
+                              )}
+
+                              {customPricing && (
+                                <Tooltip
+                                  content={t('settings.customPricingTooltip', {
+                                    input: customPricing.inputPricePerM,
+                                    output: customPricing.outputPricePerM,
+                                  })}
+                                >
+                                  <Tag size='small' color='arcoblue' className='hidden shrink-0 md:inline-flex'>
+                                    {t('settings.customPricingBadge')}
+                                  </Tag>
+                                </Tooltip>
                               )}
 
                               {/* 模型启用开关 / Model enable switch */}

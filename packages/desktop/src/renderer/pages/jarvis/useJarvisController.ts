@@ -1,6 +1,8 @@
+import { enforceDesktopControlPrompt } from '@/common/desktopControl';
 import { parseTeamAdmin } from '@/common/team/teamAdmin';
 import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
 import { ipcBridge } from '@/common';
+import { stripSpokenBrackets } from '@/common/ecosystem';
 import { parseCronExpression } from '@/common/org/orgCronRules';
 import {
   flushPendingConversations,
@@ -37,6 +39,12 @@ export type JarvisPendingApproval =
   | JarvisPendingConfirmation
   | {
       source: 'organization';
+      requestId: string;
+      title: string;
+      detail?: string;
+    }
+  | {
+      source: 'desktopControl';
       requestId: string;
       title: string;
       detail?: string;
@@ -198,6 +206,12 @@ export function useJarvisController() {
     title: string;
     detail?: string;
   } | null>(null);
+  const [pendingDesktopApproval, setPendingDesktopApproval] = useState<{
+    source: 'desktopControl';
+    requestId: string;
+    title: string;
+    detail?: string;
+  } | null>(null);
   const mounted = useRef(true);
   const [initialTarget] = useState(readTarget);
   const target = useRef<WorkTarget | null>(initialTarget);
@@ -230,6 +244,27 @@ export function useJarvisController() {
         detail: request.command || request.filePath || request.cwd,
       });
     });
+  }, []);
+
+  // Track Desktop Control approval requests & emergency stops for hands-free voice approval.
+  useEffect(() => {
+    const unsubApproval = window.electronAPI?.onDesktopControlApprovalRequested?.((request) => {
+      if (!mounted.current) return;
+      setPendingDesktopApproval({
+        source: 'desktopControl',
+        requestId: request.id,
+        title: request.summary,
+        detail: request.details,
+      });
+    });
+    const unsubStop = window.electronAPI?.onDesktopControlEmergencyStopped?.(() => {
+      if (!mounted.current) return;
+      setPendingDesktopApproval(null);
+    });
+    return () => {
+      unsubApproval?.();
+      unsubStop?.();
+    };
   }, []);
 
   const append = useCallback((entry: JarvisEntry) => {
@@ -278,12 +313,21 @@ export function useJarvisController() {
   }, [reply]);
 
   const pendingApproval: JarvisPendingApproval | null = useMemo(
-    () => agent.pendingConfirmation ?? pendingOrgApproval,
-    [agent.pendingConfirmation, pendingOrgApproval]
+    () => pendingDesktopApproval ?? agent.pendingConfirmation ?? pendingOrgApproval,
+    [pendingDesktopApproval, agent.pendingConfirmation, pendingOrgApproval]
   );
 
   const approvePending = useCallback(
     async (always = false): Promise<boolean> => {
+      if (pendingDesktopApproval) {
+        const res = await window.electronAPI?.desktopControlRespondApproval?.({
+          id: pendingDesktopApproval.requestId,
+          approved: true,
+          alwaysAllow: always,
+        });
+        setPendingDesktopApproval(null);
+        return Boolean(res?.success ? res.data : true);
+      }
       if (agent.pendingConfirmation) {
         return await agent.respondConfirmation(true, always);
       }
@@ -297,10 +341,18 @@ export function useJarvisController() {
       }
       return false;
     },
-    [agent, pendingOrgApproval]
+    [pendingDesktopApproval, agent, pendingOrgApproval]
   );
 
   const denyPending = useCallback(async (): Promise<boolean> => {
+    if (pendingDesktopApproval) {
+      await window.electronAPI?.desktopControlRespondApproval?.({
+        id: pendingDesktopApproval.requestId,
+        approved: false,
+      });
+      setPendingDesktopApproval(null);
+      return true;
+    }
     if (agent.pendingConfirmation) {
       return await agent.respondConfirmation(false);
     }
@@ -313,10 +365,21 @@ export function useJarvisController() {
       return true;
     }
     return false;
-  }, [agent, pendingOrgApproval]);
+  }, [pendingDesktopApproval, agent, pendingOrgApproval]);
 
   const stopAll = useCallback(async () => {
     kokoroTtsService.stop();
+    setPendingDesktopApproval(null);
+    if (window.electronAPI?.desktopControlGetStatus && window.electronAPI?.desktopControlEmergencyStop) {
+      try {
+        const statusRes = await window.electronAPI.desktopControlGetStatus();
+        if (statusRes?.success && statusRes.data?.enabled && !statusRes.data.emergencyAborted) {
+          await window.electronAPI.desktopControlEmergencyStop();
+        }
+      } catch {
+        // Ignore bridge errors when stopping
+      }
+    }
     await agent.cancelTurn();
     setActivity('');
   }, [agent]);
@@ -549,6 +612,37 @@ export function useJarvisController() {
         if (!mounted.current) return;
 
         if (!command) {
+          // 2027 Ecosystem voice/text quick intents (Pause/Resume automations + Quick Life Check-in)
+          const lowerText = text.trim().toLowerCase();
+          if (/^(pause|stop)\s+(all\s+)?automations?$/i.test(lowerText)) {
+            const res = await ipcBridge.ecosystem.setPauseAll(true);
+            reply(res.success ? 'All scheduled automations are now paused.' : 'Could not pause automations right now.');
+            return;
+          }
+          if (/^resume\s+(all\s+)?automations?$/i.test(lowerText)) {
+            const res = await ipcBridge.ecosystem.setPauseAll(false);
+            reply(res.success ? 'All scheduled automations have resumed.' : 'Could not resume automations right now.');
+            return;
+          }
+          const quickLifeMatch = /^log\s+(mood|workout|steps)\s+(\d+(?:\.\d+)?)(?:\s+(.+))?$/i.exec(text.trim());
+          if (quickLifeMatch) {
+            const metricKind = quickLifeMatch[1].toLowerCase();
+            const numVal = Number(quickLifeMatch[2]);
+            const extraNote = quickLifeMatch[3]?.trim();
+            const checkinPayload: Record<string, unknown> = { source: 'jarvis_voice' };
+            if (metricKind === 'mood') checkinPayload.moodScore = Math.max(1, Math.min(5, Math.round(numVal)));
+            else if (metricKind === 'workout') checkinPayload.exerciseMinutes = Math.max(0, Math.round(numVal));
+            else if (metricKind === 'steps') checkinPayload.steps = Math.max(0, Math.round(numVal));
+            if (extraNote) checkinPayload.journalNote = extraNote;
+            const res = await ipcBridge.ecosystem.recordDailyCheckin(checkinPayload);
+            reply(
+              res.success
+                ? `Logged ${metricKind} ${Math.round(numVal)} into your daily health log.`
+                : 'Could not save your life check-in right now.'
+            );
+            return;
+          }
+
           if (mode === 'agent') {
             setActivity(t('conversation.chat.jarvis.state.thinking'));
             const responseText = await agent.runPrompt(text, {
@@ -601,6 +695,141 @@ export function useJarvisController() {
                 : t('conversation.chat.jarvis.modeOrganization', { defaultValue: 'Organization mode active.' })
             );
             break;
+          case 'desktopControl': {
+            const api = window.electronAPI;
+            if (!api?.desktopControlGetStatus) {
+              reply(
+                t('conversation.chat.jarvis.desktopControlUnavailable', {
+                  defaultValue: 'Desktop Control is not available in this environment.',
+                })
+              );
+              break;
+            }
+            if (command.action === 'enable') {
+              const res = await api.desktopControlUpdateConfig?.({ enabled: true });
+              reply(
+                res?.success
+                  ? t('conversation.chat.jarvis.desktopControlEnabled', {
+                      defaultValue: 'Desktop Control is now enabled. Tell me what to click, type, or open.',
+                    })
+                  : t('conversation.chat.jarvis.desktopControlFailed', {
+                      defaultValue: 'Could not update Desktop Control settings.',
+                    })
+              );
+              break;
+            }
+            if (command.action === 'disable') {
+              const res = await api.desktopControlUpdateConfig?.({ enabled: false });
+              reply(
+                res?.success
+                  ? t('conversation.chat.jarvis.desktopControlDisabled', {
+                      defaultValue: 'Desktop Control is now disabled.',
+                    })
+                  : t('conversation.chat.jarvis.desktopControlFailed', {
+                      defaultValue: 'Could not update Desktop Control settings.',
+                    })
+              );
+              break;
+            }
+            if (command.action === 'stop') {
+              await api.desktopControlEmergencyStop?.();
+              reply(
+                t('conversation.chat.jarvis.desktopControlPaused', {
+                  defaultValue: 'Desktop Control paused by Emergency Stop.',
+                })
+              );
+              break;
+            }
+            if (command.action === 'resume') {
+              await api.desktopControlResume?.();
+              reply(
+                t('conversation.chat.jarvis.desktopControlResumed', {
+                  defaultValue: 'Desktop Control resumed.',
+                })
+              );
+              break;
+            }
+            if (command.action === 'use') {
+              const statusRes = await api.desktopControlGetStatus();
+              const status = statusRes?.data;
+              if (status && !status.supported) {
+                reply(
+                  t('conversation.chat.jarvis.desktopControlUnavailable', {
+                    defaultValue: 'Desktop Control is not available in this environment.',
+                  })
+                );
+                break;
+              }
+              if (status && !status.enabled && api.desktopControlUpdateConfig) {
+                await api.desktopControlUpdateConfig({ enabled: true });
+              }
+              if (status?.emergencyAborted && api.desktopControlResume) {
+                await api.desktopControlResume();
+              }
+              const taskText =
+                command.directive?.trim() ||
+                'Use my desktop: start by taking a screenshot and listing open windows so you can see what is on screen.';
+              const desktopPrompt = enforceDesktopControlPrompt(taskText, { enabled: true, force: true });
+              setActivity(t('conversation.chat.jarvis.state.thinking'));
+              if (mode === 'agent') {
+                const responseText = await agent.runPrompt(desktopPrompt, {
+                  route: location.pathname,
+                  memoryContext,
+                });
+                if (!mounted.current) return;
+                setActivity('');
+                if (responseText) {
+                  reply(responseText);
+                }
+              } else {
+                const root = getOrgStoreSnapshot().hierarchy.rootCeo.ceoAgent;
+                let destination = target.current;
+                if (!destination) {
+                  const opened = openChat({ type: 'ceo', id: 'root-ceo' });
+                  if (!opened.ok) throw new Error(opened.error);
+                  const snapshot = getOrgStoreSnapshot();
+                  const chat = snapshot.conversations.find(
+                    (item) => item.id === snapshot.selectedConversationId && item.targetAgentId === root.id
+                  );
+                  destination = {
+                    name: root.name,
+                    agentId: root.id,
+                    targetType: 'ceo',
+                    chatId: chat?.id,
+                    conversationId: chat?.backendConversationId,
+                  };
+                }
+                target.current = destination;
+                saveTarget(destination);
+                await work(destination, desktopPrompt, memoryContext);
+              }
+              break;
+            }
+            const statusRes = await api.desktopControlGetStatus();
+            if (!statusRes?.success || !statusRes.data) {
+              reply(
+                t('conversation.chat.jarvis.desktopControlFailed', {
+                  defaultValue: 'Could not read Desktop Control status.',
+                })
+              );
+              break;
+            }
+            const st = statusRes.data;
+            reply(
+              st.enabled
+                ? st.emergencyAborted
+                  ? t('conversation.chat.jarvis.desktopControlStatusPaused', {
+                      defaultValue: 'Desktop Control is enabled but paused by Emergency Stop.',
+                    })
+                  : t('conversation.chat.jarvis.desktopControlStatusOn', {
+                      defaultValue: 'Desktop Control is active and ready.',
+                    })
+                : t('conversation.chat.jarvis.desktopControlStatusOff', {
+                    defaultValue: 'Desktop Control is currently disabled.',
+                  })
+            );
+            break;
+          }
           case 'pickWorkspace': {
             if (command.path) {
               agent.setWorkspacePath(command.path);
@@ -1074,25 +1303,43 @@ export function useJarvisController() {
             break;
           }
           case 'goodMorningRoutine': {
+            const ecoRes = await ipcBridge.ecosystem.refreshMorningBriefing({ kind: 'morning' });
+            if (ecoRes.success) {
+              setActiveScope('organization');
+              await navigate('/today');
+              reply(stripSpokenBrackets(ecoRes.data.spokenSummary || ecoRes.data.verdictHeadline));
+              break;
+            }
             const api = window.electronAPI?.lifeOsGetMorningBriefing;
             if (!api) {
-              reply('LifeOS morning briefing bridge is not available in this environment.');
+              reply('Morning briefing bridge is not available in this environment.');
               break;
             }
             const res = await api();
             if (res.success === false) throw new Error(res.error);
-            reply(res.data.spokenSummary);
+            reply(stripSpokenBrackets(res.data.spokenSummary));
             break;
           }
           case 'goodNightRoutine': {
+            const closeRes = await ipcBridge.ecosystem.closeTheDay({});
+            if (closeRes.success) {
+              const closed = closeRes.data as { nightBriefing?: { spokenSummary?: string } };
+              reply(
+                stripSpokenBrackets(
+                  closed.nightBriefing?.spokenSummary ??
+                    'Day closed. Your overnight autonomous queue is armed within your nightly budget cap.'
+                )
+              );
+              break;
+            }
             const api = window.electronAPI?.lifeOsGetGoodNightRoutine;
             if (!api) {
-              reply('LifeOS good night routine bridge is not available in this environment.');
+              reply('Good night routine bridge is not available in this environment.');
               break;
             }
             const res = await api();
             if (res.success === false) throw new Error(res.error);
-            reply(res.data.briefing.spokenSummary);
+            reply(stripSpokenBrackets(res.data.briefing.spokenSummary));
             break;
           }
           case 'logHabit': {

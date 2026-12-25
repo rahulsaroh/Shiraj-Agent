@@ -7,9 +7,11 @@
 import React from 'react';
 import { Button, Tooltip } from '@arco-design/web-react';
 import classNames from 'classnames';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
+import { setSplitSiderScopeOverride, useSplitSiderScopeOverride } from '@/renderer/pages/conversation/splitViewStore';
+import { getStaticRouteMode } from '@/renderer/utils/navigation';
 import { Briefcase, NetworkTree } from '@icon-park/react';
 
 interface SiderModeToggleProps {
@@ -19,22 +21,16 @@ interface SiderModeToggleProps {
 }
 
 export const SiderModeToggle: React.FC<SiderModeToggleProps> = ({ collapsed, siderTooltipProps, onSessionClick }) => {
-  const { activeScope, setActiveScope } = useOrgStore();
-  const navigate = useNavigate();
+  const { activeScope } = useOrgStore();
+  const splitSiderScopeOverride = useSplitSiderScopeOverride();
   const location = useLocation();
+  const effectiveRouteScope = getStaticRouteMode(location.pathname) ?? activeScope;
+  const displayedScope = splitSiderScopeOverride ?? effectiveRouteScope;
 
   const handleSelectScope = (scope: 'workplace' | 'organization') => {
-    if (activeScope === scope) return;
-    setActiveScope(scope);
+    if (displayedScope === scope) return;
+    setSplitSiderScopeOverride(scope === effectiveRouteScope ? null : scope);
     onSessionClick?.();
-
-    if (scope === 'organization') {
-      void navigate('/organization');
-    } else {
-      if (location.pathname === '/organization') {
-        void navigate('/guid');
-      }
-    }
   };
 
   const tabs = [
@@ -52,7 +48,7 @@ export const SiderModeToggle: React.FC<SiderModeToggleProps> = ({ collapsed, sid
               size='small'
               className={classNames(
                 '!w-full !h-32px !p-0 flex items-center justify-center rounded-8px border-none transition-all',
-                activeScope === tab.id
+                displayedScope === tab.id
                   ? '!bg-[var(--color-bg-2)] !text-primary shadow-sm !font-bold'
                   : '!bg-transparent !text-t-secondary hover:!bg-fill-2 hover:!text-t-primary'
               )}
@@ -69,7 +65,7 @@ export const SiderModeToggle: React.FC<SiderModeToggleProps> = ({ collapsed, sid
   return (
     <div className='mx-8px mt-4px mb-6px p-2px h-32px rounded-8px bg-fill-2 border border-[var(--color-border-2)] flex items-stretch select-none shrink-0'>
       {tabs.map((tab) => {
-        const isActive = activeScope === tab.id;
+        const isActive = displayedScope === tab.id;
         return (
           <Tooltip key={tab.id} {...siderTooltipProps} content={tab.label} position='top'>
             <Button

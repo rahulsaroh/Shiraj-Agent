@@ -168,25 +168,27 @@ export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
       }
       controlsSlot={
         <HeaderTools
-          primary={
-            <div className={styles.actions}>
-              {onOpenConfigModal && (
-                <Tooltip
-                  content={t('team.configModal.openButtonTooltip', {
+          pinned={
+            onOpenConfigModal ? (
+              <Tooltip
+                content={t('team.configModal.openButtonTooltip', {
+                  defaultValue: 'Configure models & permissions for all teammates',
+                })}
+              >
+                <Button
+                  size='small'
+                  icon={<SettingConfig size={14} />}
+                  onClick={onOpenConfigModal}
+                  aria-label={t('team.configModal.openButtonTooltip', {
                     defaultValue: 'Configure models & permissions for all teammates',
                   })}
-                >
-                  <Button
-                    size='small'
-                    icon={<SettingConfig size={14} />}
-                    onClick={onOpenConfigModal}
-                    aria-label={t('team.configModal.openButtonTooltip', {
-                      defaultValue: 'Configure models & permissions for all teammates',
-                    })}
-                    data-testid='org-team-header-config-modal-btn'
-                  />
-                </Tooltip>
-              )}
+                  data-testid='org-team-header-config-modal-btn'
+                />
+              </Tooltip>
+            ) : undefined
+          }
+          primary={
+            <div className={styles.actions}>
               {onOpenCanvas && (
                 <Tooltip content={t('team.organization.canvas', { defaultValue: 'View on Canvas' })}>
                   <Button

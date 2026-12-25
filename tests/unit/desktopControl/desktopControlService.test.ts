@@ -9,8 +9,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DesktopControlService } from '@process/services/desktopControl/DesktopControlService';
-import type { IDesktopOsDriver } from '@process/services/desktopControl/windowsDriver';
-import type { DesktopScreenshotResult } from '@/common/desktopControl';
+import {
+  buildPersistentDaemonScript,
+  WindowsDesktopDriver,
+  type IDesktopOsDriver,
+} from '@process/services/desktopControl/windowsDriver';
+import { overlayCoordinateGrid } from '@process/services/desktopControl/screenshotGrid';
+import {
+  DESKTOP_CONTROL_PROMPT_MARKER,
+  enforceDesktopControlPrompt,
+  isExplicitDesktopControlRequest,
+  shouldInjectDesktopControlPrompt,
+  type DesktopScreenshotResult,
+} from '@/common/desktopControl';
 
 function createTempConfigPath(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aionui-dc-test-'));
@@ -21,6 +32,7 @@ function createMockDriver(): IDesktopOsDriver {
   return {
     click: vi.fn(async () => ({ clicked: true })),
     move: vi.fn(async () => ({ moved: true })),
+    drag: vi.fn(async () => ({ dragged: true })),
     scroll: vi.fn(async () => ({ scrolled: true })),
     typeText: vi.fn(async () => ({ typed: true })),
     hotkey: vi.fn(async () => ({ pressed: true })),
@@ -34,6 +46,7 @@ function createMockDriver(): IDesktopOsDriver {
       bounds: { x: 0, y: 0, width: 100, height: 100 },
       center: { x: 50, y: 50 },
     })),
+    dispose: vi.fn(),
   };
 }
 
@@ -186,5 +199,148 @@ describe('DesktopControlService', () => {
     });
     expect(reloaded.getStatus().enabled).toBe(true);
     expect(reloaded.getStatus().emergencyHotkey).toBe('CommandOrControl+Alt+K');
+  });
+
+  it('executes desktop_drag with confirmation and disposes driver on cleanup', async () => {
+    const { service, driver } = makeService();
+    service.updateConfig({ enabled: true, requireConfirmation: true });
+    service.setApprovalBroker(async () => true);
+
+    const res = await service.executeTool('desktop_drag', {
+      fromX: 10,
+      fromY: 20,
+      toX: 300,
+      toY: 400,
+      button: 'left',
+      steps: 10,
+      durationMs: 150,
+    });
+    expect(res.success).toBe(true);
+    expect(driver?.drag).toHaveBeenCalledWith({
+      fromX: 10,
+      fromY: 20,
+      toX: 300,
+      toY: 400,
+      button: 'left',
+      steps: 10,
+      durationMs: 150,
+    });
+
+    service.disposeDriver();
+    expect(driver?.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards gridOverlay and gridSpacing options to desktop_screenshot capturer', async () => {
+    const configPath = createTempConfigPath();
+    tempDirs.push(path.dirname(configPath));
+    const captureScreen = vi.fn(async () => ({
+      ...mockScreenshot,
+      gridOverlay: true,
+      gridSpacing: 80,
+    }));
+    const service = new DesktopControlService({
+      configPath,
+      platform: 'win32',
+      driver: createMockDriver(),
+      captureScreen,
+    });
+    service.updateConfig({ enabled: true });
+
+    const res = await service.executeTool('desktop_screenshot', {
+      displayIndex: 1,
+      gridOverlay: true,
+      gridSpacing: 80,
+    });
+    expect(res.success).toBe(true);
+    expect(captureScreen).toHaveBeenCalledWith(1, { gridOverlay: true, gridSpacing: 80 });
+  });
+});
+
+describe('overlayCoordinateGrid', () => {
+  it('draws grid lines and labels onto a copy without mutating source buffer', () => {
+    const width = 200;
+    const height = 160;
+    const src = Buffer.alloc(width * height * 4, 0);
+    // Set opaque dark background
+    for (let i = 3; i < src.length; i += 4) {
+      src[i] = 255;
+    }
+
+    const { buffer, spacing } = overlayCoordinateGrid(src, width, height, { spacing: 80, channelOrder: 'bgra' });
+    expect(spacing).toBe(80);
+    expect(src[0]).toBe(0);
+    expect(buffer.equals(src)).toBe(false);
+  });
+
+  it('clamps grid spacing and validates dimensions', () => {
+    const src = Buffer.alloc(100 * 100 * 4, 255);
+    expect(overlayCoordinateGrid(src, 100, 100, { spacing: 5 }).spacing).toBe(40);
+    expect(overlayCoordinateGrid(src, 100, 100, { spacing: 999 }).spacing).toBe(400);
+    expect(() => overlayCoordinateGrid(Buffer.alloc(10), 100, 100)).toThrow(/Invalid bitmap buffer/i);
+  });
+});
+
+describe('WindowsDesktopDriver', () => {
+  it('clamps drag parameters and supports fallback PowerShell runner', async () => {
+    const runPs = vi.fn(async () => JSON.stringify({ dragged: true }));
+    const driver = new WindowsDesktopDriver(runPs);
+    const res = await driver.drag({
+      fromX: 1.6,
+      fromY: 2.2,
+      toX: 100.4,
+      toY: 200.8,
+      steps: 1,
+      durationMs: 9999,
+    });
+    expect(res).toEqual({ dragged: true });
+    expect(runPs).toHaveBeenCalledTimes(1);
+    const payload = runPs.mock.calls[0]?.[1];
+    expect(payload).toEqual({
+      fromX: 2,
+      fromY: 2,
+      toX: 100,
+      toY: 201,
+      button: 'left',
+      steps: 2,
+      durationMs: 3000,
+    });
+  });
+
+  it('builds a persistent daemon script containing all core actions', () => {
+    const script = buildPersistentDaemonScript();
+    expect(script).toContain('__AIONUI_DC_RESP__:');
+    expect(script).toContain("'drag'");
+    expect(script).toContain("'getUiTree'");
+    expect(script).toContain('UIAutomationClient');
+  });
+});
+
+describe('enforceDesktopControlPrompt', () => {
+  it('detects explicit desktop MCP and capability prompts', () => {
+    expect(isExplicitDesktopControlRequest('call the desktop mcp and use my desktop')).toBe(true);
+    expect(isExplicitDesktopControlRequest('use my desktop to open Chrome')).toBe(true);
+    expect(isExplicitDesktopControlRequest('take a screenshot')).toBe(true);
+    expect(isExplicitDesktopControlRequest('what can you do on my pc?')).toBe(false);
+    expect(shouldInjectDesktopControlPrompt('what can you do on my pc?')).toBe(true);
+    expect(shouldInjectDesktopControlPrompt('summarize this README file')).toBe(false);
+  });
+
+  it('injects guidance once when relevant and respects enabled=false', () => {
+    const raw = 'call the desktop mcp and use my desktop';
+    const injected = enforceDesktopControlPrompt(raw, { enabled: true });
+    expect(injected).toContain(DESKTOP_CONTROL_PROMPT_MARKER);
+    expect(injected).toContain('aionui-desktop-control');
+    expect(injected).toContain('Immediately invoke `desktop_screenshot`');
+    expect(injected).toContain(raw);
+    expect(enforceDesktopControlPrompt(injected, { enabled: true })).toBe(injected);
+    expect(enforceDesktopControlPrompt(raw, { enabled: false })).toBe(raw);
+    expect(enforceDesktopControlPrompt('explain recursion', { enabled: true })).toBe('explain recursion');
+  });
+
+  it('injects passive capability block for generic capability questions', () => {
+    const raw = 'what can you do on my pc?';
+    const injected = enforceDesktopControlPrompt(raw, { enabled: true });
+    expect(injected).toContain(DESKTOP_CONTROL_PROMPT_MARKER);
+    expect(injected).not.toContain('Immediately invoke `desktop_screenshot`');
   });
 });

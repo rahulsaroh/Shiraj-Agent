@@ -1640,5 +1640,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "自定义定价（美元 / 100 万 tokens）",
+  "customPricingTip": "可选。覆盖内置费率用于费用估算；留空则使用默认定价。",
+  "inputPricePerM": "输入价格（$ / 1M）",
+  "outputPricePerM": "输出价格（$ / 1M）",
+  "advancedPricingRates": "缓存与推理费率（可选）",
+  "cacheReadPricePerM": "缓存读取（$ / 1M）",
+  "cacheWritePricePerM": "缓存写入（$ / 1M）",
+  "thoughtPricePerM": "推理 / 思考（$ / 1M）",
+  "resetPricing": "恢复默认",
+  "customPricingBadge": "自定义 $",
+  "customPricingTooltip": "自定义费率：输入 ${{input}} / 输出 ${{output}}（每 100 万 tokens）"
 }

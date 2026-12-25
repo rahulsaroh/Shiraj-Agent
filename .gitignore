@@ -243,6 +243,7 @@ graphify-out/
 
 # Local scratch/analysis (wireframes, candidate mockups)
 .analysis/
+planner-2027/
 temp/
 .playwright-mcp/
 .kilo/

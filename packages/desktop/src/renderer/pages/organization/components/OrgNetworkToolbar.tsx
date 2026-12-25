@@ -9,13 +9,15 @@ import { Button, Input, Radio } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
 import type { NetworkKindFilter } from '../utils/orgNetworkGraph';
 
+export type OrgCanvasMode = 'tree' | 'network' | 'focus_2027';
+
 type Props = {
-  mode: 'tree' | 'network';
+  mode: OrgCanvasMode;
   kind: NetworkKindFilter;
   query: string;
   showReporting: boolean;
   collapsed: boolean;
-  onModeChange: (mode: 'tree' | 'network') => void;
+  onModeChange: (mode: OrgCanvasMode) => void;
   onKindChange: (kind: NetworkKindFilter) => void;
   onQueryChange: (query: string) => void;
   onShowReportingChange: (show: boolean) => void;
@@ -42,6 +44,7 @@ export const OrgNetworkToolbar: React.FC<Props> = ({
       <Radio.Group type='button' value={mode} onChange={onModeChange} size='small'>
         <Radio value='tree'>{t('common.orgStates.treeMode', { defaultValue: 'Tree' })}</Radio>
         <Radio value='network'>{t('common.orgStates.networkMode', { defaultValue: 'Network' })}</Radio>
+        <Radio value='focus_2027'>{t('ecosystem.canvas.focusMapToggle', { defaultValue: '2027 Focus Map' })}</Radio>
       </Radio.Group>
       {mode === 'network' && (
         <>

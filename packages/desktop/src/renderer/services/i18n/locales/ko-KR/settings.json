@@ -1641,5 +1641,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "사용자 지정 가격 (USD / 100만 토큰)",
+  "customPricingTip": "선택 사항. 비용 추정에 사용되는 기본 요금을 덮어씁니다. 비워 두면 기본 가격을 사용합니다.",
+  "inputPricePerM": "입력 가격 ($ / 1M)",
+  "outputPricePerM": "출력 가격 ($ / 1M)",
+  "advancedPricingRates": "캐시 및 추론 요금 (선택 사항)",
+  "cacheReadPricePerM": "캐시 읽기 ($ / 1M)",
+  "cacheWritePricePerM": "캐시 쓰기 ($ / 1M)",
+  "thoughtPricePerM": "추론 / 사고 ($ / 1M)",
+  "resetPricing": "기본값으로 재설정",
+  "customPricingBadge": "사용자 지정 $",
+  "customPricingTooltip": "사용자 지정 요금: 입력 ${{input}} / 출력 ${{output}} (100만 토큰당)"
 }

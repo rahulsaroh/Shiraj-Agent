@@ -11,6 +11,9 @@
  * Forwards tool execution to the Electron main process bridge via authenticated localhost HTTP.
  */
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -28,38 +31,121 @@ type BridgeResponse = {
   durationMs?: number;
 };
 
+function readDesktopControlDiscovery(): { port: string; token: string } | null {
+  const candidates: string[] = [];
+  const override = process.env.AIONUI_DESKTOP_CONTROL_DISCOVERY_FILE?.trim();
+  if (override) {
+    candidates.push(override);
+  }
+  candidates.push(path.join(os.tmpdir(), 'aionui-desktop-control-bridge.json'));
+  candidates.push(path.join(os.homedir(), '.aionui', 'desktop-control-bridge.json'));
+  if (process.env.APPDATA) {
+    for (const dir of ['AionUi-Dev', 'AionUi', 'shiraj agent']) {
+      candidates.push(path.join(process.env.APPDATA, dir, 'desktop-control-bridge.json'));
+    }
+  }
+
+  for (const filePath of candidates) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as {
+        port?: number | string;
+        token?: string;
+      };
+      if (parsed && parsed.port && typeof parsed.token === 'string' && parsed.token.length > 0) {
+        return { port: String(parsed.port), token: parsed.token };
+      }
+    } catch {
+      // Ignore malformed or unreadable discovery file
+    }
+  }
+  return null;
+}
+
+async function postDesktopBridge(
+  port: string,
+  token: string,
+  tool: string,
+  args: Record<string, unknown>
+): Promise<{ status: number; response?: BridgeResponse; errorText?: string }> {
+  const res = await fetch(`http://127.0.0.1:${port}/api/desktop-tool`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ tool, args }),
+  });
+
+  if (!res.ok) {
+    return { status: res.status, errorText: await res.text() };
+  }
+
+  return { status: res.status, response: (await res.json()) as BridgeResponse };
+}
+
 async function callDesktopBridge(tool: string, args: Record<string, unknown> = {}): Promise<BridgeResponse> {
-  const port = process.env.AIONUI_DESKTOP_CONTROL_PORT;
-  const token = process.env.AIONUI_DESKTOP_CONTROL_TOKEN;
+  let port = process.env.AIONUI_DESKTOP_CONTROL_PORT?.trim();
+  let token = process.env.AIONUI_DESKTOP_CONTROL_TOKEN?.trim();
+
+  if (!port || !token) {
+    const discovered = readDesktopControlDiscovery();
+    if (discovered) {
+      port = discovered.port;
+      token = discovered.token;
+      process.env.AIONUI_DESKTOP_CONTROL_PORT = port;
+      process.env.AIONUI_DESKTOP_CONTROL_TOKEN = token;
+    }
+  }
 
   if (!port || !token) {
     return {
       success: false,
       error:
-        'Desktop Control bridge is unavailable (missing AIONUI_DESKTOP_CONTROL_PORT or TOKEN). Restart Shiraj Agent if this persists.',
+        'Desktop Control bridge is unavailable (missing AIONUI_DESKTOP_CONTROL_PORT or TOKEN and no discovery file found). Restart Shiraj Agent if this persists.',
     };
   }
 
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/desktop-tool`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ tool, args }),
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      return {
-        success: false,
-        error: `Desktop Control bridge HTTP ${res.status}: ${text}`,
-      };
+    const first = await postDesktopBridge(port, token, tool, args);
+    if (first.response) {
+      return first.response;
     }
 
-    return (await res.json()) as BridgeResponse;
+    if (first.status === 403) {
+      const discovered = readDesktopControlDiscovery();
+      if (discovered && (discovered.port !== port || discovered.token !== token)) {
+        process.env.AIONUI_DESKTOP_CONTROL_PORT = discovered.port;
+        process.env.AIONUI_DESKTOP_CONTROL_TOKEN = discovered.token;
+        const retry = await postDesktopBridge(discovered.port, discovered.token, tool, args);
+        if (retry.response) {
+          return retry.response;
+        }
+        return {
+          success: false,
+          error: `Desktop Control bridge HTTP ${retry.status}: ${retry.errorText ?? ''}`,
+        };
+      }
+    }
+
+    return {
+      success: false,
+      error: `Desktop Control bridge HTTP ${first.status}: ${first.errorText ?? ''}`,
+    };
   } catch (err) {
+    const discovered = readDesktopControlDiscovery();
+    if (discovered && (discovered.port !== port || discovered.token !== token)) {
+      try {
+        process.env.AIONUI_DESKTOP_CONTROL_PORT = discovered.port;
+        process.env.AIONUI_DESKTOP_CONTROL_TOKEN = discovered.token;
+        const retry = await postDesktopBridge(discovered.port, discovered.token, tool, args);
+        if (retry.response) {
+          return retry.response;
+        }
+      } catch {
+        // Fall through to original error
+      }
+    }
     return {
       success: false,
       error: `Desktop Control bridge communication failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -103,7 +189,7 @@ async function main() {
 
   server.tool(
     'desktop_screenshot',
-    'Capture a screenshot of the user PC screen (physical pixel coordinates) along with display bounds and scale factors.',
+    'Capture a screenshot of the user PC screen (physical pixel coordinates) along with display bounds and scale factors. Optionally overlay a labeled pixel coordinate grid for accurate target measurement.',
     {
       displayIndex: z
         .number()
@@ -111,6 +197,17 @@ async function main() {
         .min(0)
         .optional()
         .describe('0-based display index to capture (default 0, primary/first display).'),
+      gridOverlay: z
+        .boolean()
+        .optional()
+        .describe('Set true to draw a semi-transparent labeled pixel coordinate grid over the screenshot.'),
+      gridSpacing: z
+        .number()
+        .int()
+        .min(40)
+        .max(400)
+        .optional()
+        .describe('Pixel interval between grid lines when gridOverlay=true (default 100).'),
     },
     async (args) => {
       const res = await callDesktopBridge('desktop_screenshot', args);
@@ -127,6 +224,8 @@ async function main() {
         displayId: number;
         displayIndex: number;
         displays: unknown[];
+        gridOverlay?: boolean;
+        gridSpacing?: number;
       };
 
       const metadata = {
@@ -136,6 +235,7 @@ async function main() {
         displayId: shot.displayId,
         displayIndex: shot.displayIndex,
         displays: shot.displays,
+        ...(shot.gridOverlay ? { gridOverlay: true, gridSpacing: shot.gridSpacing } : {}),
       };
 
       return {
@@ -226,6 +326,30 @@ async function main() {
     },
     async (args) => {
       const res = await callDesktopBridge('desktop_move', args);
+      return formatTextResponse(res);
+    }
+  );
+
+  server.tool(
+    'desktop_drag',
+    'Smoothly drag the mouse from (fromX, fromY) to (toX, toY) with interpolated steps for reliable drag-and-drop, slider adjustment, or text selection.',
+    {
+      fromX: z.number().describe('Starting physical screen X coordinate.'),
+      fromY: z.number().describe('Starting physical screen Y coordinate.'),
+      toX: z.number().describe('Destination physical screen X coordinate.'),
+      toY: z.number().describe('Destination physical screen Y coordinate.'),
+      button: z.enum(['left', 'right', 'middle']).optional().describe('Mouse button to hold (default "left").'),
+      steps: z.number().int().min(2).max(60).optional().describe('Interpolation steps (default 12).'),
+      durationMs: z
+        .number()
+        .int()
+        .min(0)
+        .max(3000)
+        .optional()
+        .describe('Total drag duration in milliseconds (default 200).'),
+    },
+    async (args) => {
+      const res = await callDesktopBridge('desktop_drag', args);
       return formatTextResponse(res);
     }
   );

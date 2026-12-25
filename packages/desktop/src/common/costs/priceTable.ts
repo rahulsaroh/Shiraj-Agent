@@ -349,6 +349,102 @@ export function resetPriceTableToDefault(): PriceTable {
   return cachedPriceTable;
 }
 
+function readRawStoredPriceTable(): PriceTable | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const stored = localStorage.getItem(PRICE_TABLE_STORAGE_KEY);
+    if (!stored) return null;
+    const parsed: unknown = JSON.parse(stored);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as PriceTable) : null;
+  } catch {
+    return null;
+  }
+}
+
+function priceEntriesEqual(a: PriceEntry, b: PriceEntry): boolean {
+  return (
+    a.inputPricePerM === b.inputPricePerM &&
+    a.outputPricePerM === b.outputPricePerM &&
+    a.cacheReadPricePerM === b.cacheReadPricePerM &&
+    a.cacheWritePricePerM === b.cacheWritePricePerM &&
+    a.thoughtPricePerM === b.thoughtPricePerM
+  );
+}
+
+function normalizePriceEntry(entry: PriceEntry): PriceEntry {
+  const nonNegative = (value: number): number => (Number.isFinite(value) && value >= 0 ? value : 0);
+  const optionalNonNegative = (value: number | undefined): number | undefined =>
+    value !== undefined && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+  const cacheReadPricePerM = optionalNonNegative(entry.cacheReadPricePerM);
+  const cacheWritePricePerM = optionalNonNegative(entry.cacheWritePricePerM);
+  const thoughtPricePerM = optionalNonNegative(entry.thoughtPricePerM);
+
+  return {
+    inputPricePerM: nonNegative(entry.inputPricePerM),
+    outputPricePerM: nonNegative(entry.outputPricePerM),
+    ...(cacheReadPricePerM !== undefined ? { cacheReadPricePerM } : {}),
+    ...(cacheWritePricePerM !== undefined ? { cacheWritePricePerM } : {}),
+    ...(thoughtPricePerM !== undefined ? { thoughtPricePerM } : {}),
+  };
+}
+
+/**
+ * Returns the explicit user-defined price override for `model`, or `null` if
+ * the model is using the built-in default table (or has no override).
+ */
+export function getCustomPriceEntry(model: string): PriceEntry | null {
+  const key = model.trim();
+  if (!key) return null;
+  const stored = readRawStoredPriceTable();
+  if (!stored || !Object.prototype.hasOwnProperty.call(stored, key)) return null;
+  const entry = stored[key];
+  if (!entry) return null;
+  const defaultEntry = Object.prototype.hasOwnProperty.call(DEFAULT_PRICE_TABLE, key)
+    ? DEFAULT_PRICE_TABLE[key]
+    : undefined;
+  if (defaultEntry && priceEntriesEqual(entry, defaultEntry)) return null;
+  return entry;
+}
+
+/** Returns whether `model` currently has a user-defined price override. */
+export function hasCustomPriceOverride(model: string): boolean {
+  return getCustomPriceEntry(model) !== null;
+}
+
+/**
+ * Add or update pricing for a single model in the shared price table.
+ * Persists to `PRICE_TABLE_STORAGE_KEY` and notifies all subscribers immediately.
+ */
+export function setModelPrice(model: string, entry: PriceEntry): PriceTable {
+  const key = model.trim();
+  if (!key) return loadPriceTable();
+  const next: PriceTable = {
+    ...loadPriceTable(),
+    [key]: normalizePriceEntry(entry),
+  };
+  savePriceTable(next);
+  return cachedPriceTable ?? next;
+}
+
+/**
+ * Remove a custom price override for a single model.
+ * Restores the built-in default rate when the model exists in `DEFAULT_PRICE_TABLE`,
+ * or deletes custom-only model keys.
+ */
+export function removeModelPrice(model: string): PriceTable {
+  const key = model.trim();
+  if (!key) return loadPriceTable();
+  const next: PriceTable = { ...loadPriceTable() };
+  if (Object.prototype.hasOwnProperty.call(DEFAULT_PRICE_TABLE, key)) {
+    next[key] = DEFAULT_PRICE_TABLE[key];
+  } else {
+    delete next[key];
+  }
+  savePriceTable(next);
+  return cachedPriceTable ?? next;
+}
+
 function normalizeModelKey(model: string): string {
   return model.toLowerCase().trim().replace(/\s+/g, '-').replace(/[()_]/g, '-').replace(/-+/g, '-');
 }
@@ -357,18 +453,58 @@ function normalizeDotToDash(model: string): string {
   return normalizeModelKey(model).replace(/\./g, '-');
 }
 
-function findDirectPriceEntry(priceTable: PriceTable, candidateKey: string): PriceEntry | null {
+function findDirectPriceEntryWithKey(
+  priceTable: PriceTable,
+  candidateKey: string
+): { key: string; entry: PriceEntry } | null {
   if (!candidateKey || candidateKey === 'default') return null;
-  if (priceTable[candidateKey]) return priceTable[candidateKey];
+  if (priceTable[candidateKey]) return { key: candidateKey, entry: priceTable[candidateKey] };
   const normalizedTarget = normalizeModelKey(candidateKey);
   if (!normalizedTarget || normalizedTarget === 'default') return null;
   for (const [key, entry] of Object.entries(priceTable)) {
     if (key.toLowerCase() === 'default') continue;
     if (key.toLowerCase() === candidateKey || normalizeModelKey(key) === normalizedTarget) {
-      return entry;
+      return { key, entry };
     }
   }
   return null;
+}
+
+function findDirectPriceEntry(priceTable: PriceTable, candidateKey: string): PriceEntry | null {
+  return findDirectPriceEntryWithKey(priceTable, candidateKey)?.entry ?? null;
+}
+
+function hasExplicitNonZeroOverride(model: string, priceTable: PriceTable): boolean {
+  const rawLower = model.toLowerCase().trim();
+  if (!rawLower || rawLower === 'default') return false;
+  const stripped = stripGatewayAccountPrefix(model);
+  const lowerModel = stripped.toLowerCase().trim();
+  if (!lowerModel || lowerModel === 'default') return false;
+  const slashIdx = lowerModel.lastIndexOf('/');
+  const bareModel = slashIdx >= 0 ? lowerModel.slice(slashIdx + 1) : lowerModel;
+  const candidates = [
+    rawLower,
+    lowerModel,
+    normalizeModelKey(stripped),
+    normalizeDotToDash(stripped),
+    bareModel,
+    normalizeModelKey(bareModel),
+    normalizeDotToDash(bareModel),
+  ];
+  for (const candidate of candidates) {
+    const match = findDirectPriceEntryWithKey(priceTable, candidate);
+    if (!match) continue;
+    const { entry } = match;
+    const hasNonZeroRate = entry.inputPricePerM > 0 || entry.outputPricePerM > 0;
+    if (!hasNonZeroRate) return false;
+    if (isFreeTierModel(stripped)) return true;
+    const defaultMatch = findDirectPriceEntry(DEFAULT_PRICE_TABLE, candidate);
+    if (!defaultMatch) return true;
+    return (
+      defaultMatch.inputPricePerM !== entry.inputPricePerM || defaultMatch.outputPricePerM !== entry.outputPricePerM
+    );
+  }
+  return false;
 }
 
 function matchPriceEntry(model: string, priceTable: PriceTable): PriceEntry | null {
@@ -539,7 +675,11 @@ export function estimateUsageCost(
 ): { amount: number; currency: string; estimated: boolean } | null {
   if (!usage) return null;
 
-  if (usage.cost && Number.isFinite(usage.cost.amount) && usage.cost.amount >= 0) {
+  const resolvedModel = model?.trim() || 'default';
+  const effectiveTable = customTable ?? loadPriceTable();
+  const hasUserNonZeroOverride = usage.cost?.amount === 0 && hasExplicitNonZeroOverride(resolvedModel, effectiveTable);
+
+  if (usage.cost && Number.isFinite(usage.cost.amount) && usage.cost.amount >= 0 && !hasUserNonZeroOverride) {
     return {
       amount: usage.cost.amount,
       currency: usage.cost.currency || 'USD',
@@ -549,8 +689,7 @@ export function estimateUsageCost(
 
   if (isContextOnlyUsage(usage)) return null;
 
-  const resolvedModel = model?.trim() || 'default';
-  const entry = resolvePriceEntry(resolvedModel, customTable);
+  const entry = resolvePriceEntry(resolvedModel, effectiveTable);
   const isZeroRateModel = entry.inputPricePerM === 0 && entry.outputPricePerM === 0;
   const b = usage.breakdown;
   if (b) {

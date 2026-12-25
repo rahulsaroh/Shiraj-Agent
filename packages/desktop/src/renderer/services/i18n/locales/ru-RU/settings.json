@@ -1653,5 +1653,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "Своя цена (USD / 1M токенов)",
+  "customPricingTip": "Необязательно. Переопределяет встроенные тарифы для оценки стоимости. Оставьте пустым для тарифов по умолчанию.",
+  "inputPricePerM": "Цена входа ($ / 1M)",
+  "outputPricePerM": "Цена выхода ($ / 1M)",
+  "advancedPricingRates": "Тарифы кэша и рассуждений (необязательно)",
+  "cacheReadPricePerM": "Чтение кэша ($ / 1M)",
+  "cacheWritePricePerM": "Запись кэша ($ / 1M)",
+  "thoughtPricePerM": "Рассуждения ($ / 1M)",
+  "resetPricing": "Сбросить",
+  "customPricingBadge": "Своя $",
+  "customPricingTooltip": "Свой тариф: ${{input}} вход / ${{output}} выход за 1M токенов"
 }

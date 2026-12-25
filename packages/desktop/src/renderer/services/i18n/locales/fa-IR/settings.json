@@ -1639,5 +1639,16 @@
   "extensionPermissionChanges": "Permission changes since last refresh",
   "extensionPermissionGranted": "granted",
   "extensionPermissionRevoked": "revoked",
-  "extensionPermissionRemoved": "removed"
+  "extensionPermissionRemoved": "removed",
+  "customPricing": "قیمت‌گذاری سفارشی (USD / 1M توکن)",
+  "customPricingTip": "اختیاری. نرخ‌های پیش‌فرض را برای برآورد هزینه بازنویسی می‌کند. برای استفاده از نرخ پیش‌فرض خالی بگذارید.",
+  "inputPricePerM": "قیمت ورودی ($ / 1M)",
+  "outputPricePerM": "قیمت خروجی ($ / 1M)",
+  "advancedPricingRates": "نرخ‌های کش و استدلال (اختیاری)",
+  "cacheReadPricePerM": "خواندن کش ($ / 1M)",
+  "cacheWritePricePerM": "نوشتن کش ($ / 1M)",
+  "thoughtPricePerM": "استدلال ($ / 1M)",
+  "resetPricing": "بازنشانی به پیش‌فرض",
+  "customPricingBadge": "سفارشی $",
+  "customPricingTooltip": "نرخ سفارشی: ${{input}} ورودی / ${{output}} خروجی به ازای هر 1M توکن"
 }

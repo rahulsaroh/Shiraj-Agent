@@ -386,4 +386,161 @@ describe('useAutoScroll', () => {
       inline: 'nearest',
     });
   });
+
+  it('does not disable auto-follow on downward wheel events when content grows afterwards', () => {
+    const scroller = createScroller({ scrollTop: 600 });
+    const content = createContent();
+    const { result } = renderHook(() =>
+      useAutoScroll({
+        messages: [createLeftMessage('hello')],
+        itemCount: 1,
+      })
+    );
+
+    attachElements(result, scroller, content);
+    act(() => {
+      vi.runAllTimers();
+    });
+    vi.mocked(scroller.scrollTo).mockClear();
+
+    // User scrolls downward while already near/at the bottom
+    act(() => {
+      result.current.handleWheel({
+        deltaX: 0,
+        deltaY: 120,
+      } as React.WheelEvent<HTMLDivElement>);
+    });
+
+    // Content grows slightly (e.g., streaming chunk or copy row appearing)
+    scroller.scrollHeight = 1120;
+    act(() => {
+      resizeObserverCallback?.([], {} as ResizeObserver);
+      vi.runAllTimers();
+    });
+
+    expect(scroller.scrollTo).toHaveBeenCalledWith({
+      top: 720,
+      behavior: 'auto',
+    });
+    expect(result.current.showScrollButton).toBe(false);
+  });
+
+  it('auto-follows to the bottom when isProcessing transitions from true to false', () => {
+    const initialMessages = [createLeftMessage('final reply')] as TMessage[];
+    const scroller = createScroller({ scrollTop: 600 });
+    const content = createContent();
+    const { result, rerender } = renderHook(
+      ({ isProcessing }) =>
+        useAutoScroll({
+          messages: initialMessages,
+          itemCount: initialMessages.length,
+          isProcessing,
+        }),
+      {
+        initialProps: { isProcessing: true },
+      }
+    );
+
+    attachElements(result, scroller, content);
+    act(() => {
+      vi.runAllTimers();
+    });
+    vi.mocked(scroller.scrollTo).mockClear();
+
+    // Simulate footer/copy row growth when the reply finishes without changing messages ref
+    scroller.scrollHeight = 1048;
+    act(() => {
+      rerender({ isProcessing: false });
+    });
+    act(() => {
+      vi.runAllTimers();
+    });
+
+    expect(scroller.scrollTo).toHaveBeenCalledWith({
+      top: 648,
+      behavior: 'auto',
+    });
+    expect(result.current.showScrollButton).toBe(false);
+  });
+
+  it('does not yank user to bottom when isProcessing finishes if they scrolled up', () => {
+    const initialMessages = [createLeftMessage('final reply')] as TMessage[];
+    const scroller = createScroller({ scrollTop: 600 });
+    const content = createContent();
+    const { result, rerender } = renderHook(
+      ({ isProcessing }) =>
+        useAutoScroll({
+          messages: initialMessages,
+          itemCount: initialMessages.length,
+          isProcessing,
+        }),
+      {
+        initialProps: { isProcessing: true },
+      }
+    );
+
+    attachElements(result, scroller, content);
+    act(() => {
+      vi.runAllTimers();
+    });
+    vi.mocked(scroller.scrollTo).mockClear();
+
+    fireScroll(result.current.handleScroll, scroller, 600);
+    vi.setSystemTime(new Date('2026-05-26T12:00:00.250Z'));
+    fireScroll(result.current.handleScroll, scroller, 420);
+
+    scroller.scrollHeight = 1048;
+    act(() => {
+      rerender({ isProcessing: false });
+    });
+    act(() => {
+      vi.runAllTimers();
+    });
+
+    expect(scroller.scrollTo).not.toHaveBeenCalled();
+    expect(result.current.showScrollButton).toBe(true);
+  });
+
+  it('keeps auto-follow active during a smooth scroll even after the programmatic guard expires', () => {
+    const scroller = createScroller({ scrollTop: 400, scrollHeight: 1000, clientHeight: 400 });
+    const content = createContent();
+    const { result } = renderHook(() =>
+      useAutoScroll({
+        messages: [createLeftMessage('hello')],
+        itemCount: 1,
+      })
+    );
+
+    attachElements(result, scroller, content);
+    act(() => {
+      vi.runAllTimers();
+    });
+    vi.mocked(scroller.scrollTo).mockClear();
+
+    // User scrolled up to 400px first
+    fireScroll(result.current.handleScroll, scroller, 600);
+    vi.setSystemTime(new Date('2026-05-26T12:00:00.250Z'));
+    fireScroll(result.current.handleScroll, scroller, 400);
+
+    // Start smooth scroll without immediately jumping scrollTop (simulates real browser animation)
+    scroller.scrollTo = vi.fn();
+    act(() => {
+      result.current.scrollToBottom('smooth');
+    });
+
+    vi.setSystemTime(new Date('2026-05-26T12:00:00.650Z'));
+    // Downward progress toward bottom (late smooth-scroll animation tick after 150ms guard)
+    fireScroll(result.current.handleScroll, scroller, 520);
+
+    scroller.scrollHeight = 1080;
+    act(() => {
+      resizeObserverCallback?.([], {} as ResizeObserver);
+      vi.runAllTimers();
+    });
+
+    expect(scroller.scrollTo).toHaveBeenCalledWith({
+      top: 680,
+      behavior: 'auto',
+    });
+  });
 });

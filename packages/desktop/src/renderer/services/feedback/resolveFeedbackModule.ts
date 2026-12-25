@@ -20,6 +20,8 @@ const ROUTE_MODULE_MAP: ReadonlyArray<readonly [prefix: string, tag: FeedbackMod
   ['/conversation', 'conversation-session'],
   ['/team', 'agent-team'],
   ['/organization', 'agent-team'],
+  ['/org-health', 'agent-team'],
+  ['/m', 'webui-remote'],
   ['/approvals', 'agent-team'],
   ['/pipeline', 'agent-team'],
   ['/work-projects', 'workspace-preview'],

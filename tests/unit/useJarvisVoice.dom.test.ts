@@ -8,7 +8,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VOICE_SETTINGS } from '@/common/voice/types';
 import type { WebAudioVadOptions } from '@/renderer/services/voice/WebAudioVad';
-import { useJarvisVoice } from '@/renderer/hooks/system/useJarvisVoice';
+import { resetJarvisVoiceOwnerForTesting, useJarvisVoice } from '@/renderer/hooks/system/useJarvisVoice';
 
 const stream = vi.hoisted(() => ({ handler: undefined as ((msg: Record<string, unknown>) => void) | undefined }));
 const tts = vi.hoisted(() => ({ enqueue: vi.fn(), stop: vi.fn() }));
@@ -41,6 +41,7 @@ vi.mock('@/renderer/services/voice/WebAudioVad', () => ({
 
 describe('Jarvis voice turn submission', () => {
   afterEach(() => {
+    resetJarvisVoiceOwnerForTesting();
     vad.options = undefined;
     stream.handler = undefined;
     tts.enqueue.mockClear();
@@ -693,5 +694,190 @@ describe('Jarvis voice turn submission', () => {
 
     await waitFor(() => expect(voiceTranscribe).toHaveBeenCalledTimes(1));
     expect(onLiveTranscript).toHaveBeenCalledWith('Fallback transcript.');
+  });
+
+  it('grants exclusive listening and speaking to one chat and auto-stops the previous chat on switch', async () => {
+    const saved = {
+      ...DEFAULT_VOICE_SETTINGS,
+      enabled: true,
+      autoSpeak: true,
+      adaptiveMemoryEnabled: false,
+    };
+    vi.stubGlobal('electronAPI', {
+      voiceGetSettings: async () => ({ success: true, data: saved }),
+      voiceUpdateSettings: async (patch: Partial<typeof saved>) => ({
+        success: true,
+        data: { ...saved, ...patch },
+      }),
+      voiceTranscribe: vi.fn(),
+    });
+
+    const chatA = renderHook(
+      ({ active }) => useJarvisVoice({ active, conversationId: 'chat-a', onSendPrompt: vi.fn() }),
+      {
+        initialProps: { active: true },
+      }
+    );
+    await waitFor(() => expect(chatA.result.current.voiceState).toBe('listening'));
+    expect(chatA.result.current.settings.enabled).toBe(true);
+
+    // Second mounted chat (e.g. another team member in parallel view) must stay OFF
+    const chatB = renderHook(
+      ({ active }) => useJarvisVoice({ active, conversationId: 'chat-b', onSendPrompt: vi.fn() }),
+      {
+        initialProps: { active: true },
+      }
+    );
+    await act(async () => {});
+    expect(chatB.result.current.settings.enabled).toBe(false);
+    expect(chatB.result.current.voiceState).toBe('idle');
+
+    // Inactive teammate must also stay OFF
+    const chatC = renderHook(() => useJarvisVoice({ active: false, conversationId: 'chat-c', onSendPrompt: vi.fn() }));
+    await act(async () => {});
+    expect(chatC.result.current.settings.enabled).toBe(false);
+    expect(chatC.result.current.voiceState).toBe('idle');
+
+    // Switching voice to chat B immediately stops chat A's listening and TTS
+    tts.stop.mockClear();
+    await act(async () => {
+      await chatB.result.current.toggleVoiceMode();
+    });
+
+    await waitFor(() => expect(chatB.result.current.voiceState).toBe('listening'));
+    expect(chatB.result.current.settings.enabled).toBe(true);
+    expect(chatA.result.current.settings.enabled).toBe(false);
+    expect(chatA.result.current.voiceState).toBe('idle');
+    expect(chatC.result.current.settings.enabled).toBe(false);
+    expect(chatC.result.current.voiceState).toBe('idle');
+    expect(tts.stop).toHaveBeenCalled();
+
+    // Streaming TTS from chat A is now ignored while chat B speaks
+    tts.enqueue.mockClear();
+    act(() => {
+      stream.handler?.({
+        conversation_id: 'chat-a',
+        msg_id: 'a-late',
+        type: 'content',
+        position: 'left',
+        data: 'Old chat reply should not speak. ',
+      });
+    });
+    expect(tts.enqueue).not.toHaveBeenCalled();
+
+    act(() => {
+      stream.handler?.({
+        conversation_id: 'chat-b',
+        msg_id: 'b-reply',
+        type: 'content',
+        position: 'left',
+        data: 'New chat reply speaks now. ',
+      });
+    });
+    expect(tts.enqueue).toHaveBeenCalledTimes(1);
+    expect(tts.enqueue.mock.calls[0]?.[0]).toContain('New chat reply speaks now.');
+
+    chatA.unmount();
+    chatB.unmount();
+    chatC.unmount();
+  });
+
+  it('auto-stops the previous chat when a controlled sessionEnabled voice chat turns on', async () => {
+    const saved = {
+      ...DEFAULT_VOICE_SETTINGS,
+      enabled: true,
+      autoSpeak: true,
+      adaptiveMemoryEnabled: false,
+    };
+    vi.stubGlobal('electronAPI', {
+      voiceGetSettings: async () => ({ success: true, data: saved }),
+      voiceTranscribe: vi.fn(),
+    });
+
+    const normalChat = renderHook(() =>
+      useJarvisVoice({ active: true, conversationId: 'normal-chat', onSendPrompt: vi.fn() })
+    );
+    await waitFor(() => expect(normalChat.result.current.voiceState).toBe('listening'));
+    expect(normalChat.result.current.settings.enabled).toBe(true);
+
+    const jarvisChat = renderHook(
+      ({ sessionEnabled }) =>
+        useJarvisVoice({ active: true, sessionEnabled, conversationId: 'jarvis-chat', onSendPrompt: vi.fn() }),
+      { initialProps: { sessionEnabled: false } }
+    );
+    await act(async () => {});
+    expect(jarvisChat.result.current.settings.enabled).toBe(false);
+    expect(normalChat.result.current.settings.enabled).toBe(true);
+
+    tts.stop.mockClear();
+    jarvisChat.rerender({ sessionEnabled: true });
+
+    await waitFor(() => expect(jarvisChat.result.current.voiceState).toBe('listening'));
+    expect(jarvisChat.result.current.settings.enabled).toBe(true);
+    expect(normalChat.result.current.settings.enabled).toBe(false);
+    expect(normalChat.result.current.voiceState).toBe('idle');
+    expect(tts.stop).toHaveBeenCalled();
+
+    normalChat.unmount();
+    jarvisChat.unmount();
+  });
+
+  it('stops TTS and enters listening mode on standalone wake word without sending a prompt', async () => {
+    const voiceTranscribe = vi.fn().mockResolvedValueOnce({ success: true, data: { text: 'Hey Jarvis!' } });
+    const onSendPrompt = vi.fn();
+    vi.stubGlobal('electronAPI', {
+      voiceGetSettings: async () => ({
+        success: true,
+        data: { ...DEFAULT_VOICE_SETTINGS, enabled: true, bargeIn: true, wakeWordEnabled: true },
+      }),
+      voiceTranscribe,
+    });
+    const { result } = renderHook(() => useJarvisVoice({ conversationId: 'wake-barge-in', onSendPrompt }));
+    await waitFor(() => expect(result.current.voiceState).toBe('listening'));
+
+    tts.stop.mockClear();
+    await act(async () => hearSpeech());
+    expect(tts.stop).toHaveBeenCalled();
+    expect(result.current.listenHint).toBe('Listening...');
+    expect(result.current.voiceState).toBe('listening');
+    expect(onSendPrompt).not.toHaveBeenCalled();
+  });
+
+  it('stops TTS immediately when a streaming partial contains the wake word', async () => {
+    let emitStreamEvent: ((event: { sessionId: string; type: string; text?: string }) => void) | undefined;
+    const onSendPrompt = vi.fn();
+    vi.stubGlobal('electronAPI', {
+      voiceGetSettings: async () => ({
+        success: true,
+        data: { ...DEFAULT_VOICE_SETTINGS, enabled: true, bargeIn: true, adaptiveMemoryEnabled: false },
+      }),
+      voiceStreamStart: vi.fn().mockResolvedValue({ success: true, data: { sessionId: 's-wake' } }),
+      voiceStreamChunk: vi.fn().mockResolvedValue({ success: true, data: true }),
+      voiceStreamStop: vi.fn().mockResolvedValue({ success: true, data: true }),
+      voiceStreamAbort: vi.fn().mockResolvedValue({ success: true, data: true }),
+      onVoiceStreamEvent: (cb: (event: { sessionId: string; type: string; text?: string }) => void) => {
+        emitStreamEvent = cb;
+        return () => {
+          emitStreamEvent = undefined;
+        };
+      },
+      voiceTranscribe: vi.fn(),
+    });
+    const { result } = renderHook(() =>
+      useJarvisVoice({
+        conversationId: 'partial-wake-barge-in',
+        onSendPrompt,
+        onLiveTranscript: vi.fn(),
+      })
+    );
+    await waitFor(() => expect(result.current.voiceState).toBe('listening'));
+
+    act(() => vad.options?.onSpeechStart());
+    await waitFor(() => expect(emitStreamEvent).toBeDefined());
+    await act(async () => {});
+
+    tts.stop.mockClear();
+    act(() => emitStreamEvent?.({ sessionId: 's-wake', type: 'partial', text: 'Jarvis stop talking' }));
+    expect(tts.stop).toHaveBeenCalled();
   });
 });

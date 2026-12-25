@@ -6,11 +6,11 @@
 
 import { Button, Tooltip } from '@arco-design/web-react';
 import { Down, Up } from '@icon-park/react';
-import React, { useId, useMemo, useState } from 'react';
+import React, { useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TokenUsageCost, TokenUsageData } from '@/common/config/storage';
 import { extractTokenMetrics, isContextOnlyUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
-import { estimateUsageCost } from '@/common/costs';
+import { estimateUsageCost, loadPriceTable, subscribePriceTable } from '@/common/costs';
 import { formatCurrency, formatNumber } from '@/renderer/services/i18n/format';
 import { useConfig } from '@/renderer/hooks/config/useConfig';
 
@@ -45,6 +45,7 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const [showChatTokenUsage] = useConfig('ui.showChatTokenUsage');
+  const priceTable = useSyncExternalStore(subscribePriceTable, loadPriceTable, loadPriceTable);
   const locale = i18n?.language ?? 'en-US';
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
@@ -87,7 +88,7 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
   // Session cost: prefer latest provider-reported snapshot (including explicit $0.00); otherwise estimate from model pricing.
   const reportedCost = tokenUsage?.cost ?? usage.cost;
   const hasReportedCost = Boolean(reportedCost && validCount(reportedCost.amount));
-  const estimatedCost = hasReportedCost ? null : estimateUsageCost(modelName, usage);
+  const estimatedCost = hasReportedCost ? null : estimateUsageCost(modelName, usage, priceTable);
   const cost = hasReportedCost
     ? reportedCost
     : estimatedCost

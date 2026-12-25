@@ -406,8 +406,10 @@ type OrgStoreState = {
   activeScope: OrgScope;
   hierarchy: OrgHierarchy;
   projects: OrgProject[];
+  organizationProjects: OrgProject[];
   members: OrgAgentMember[];
   conversations: OrgConversation[];
+  organizationConversations: OrgConversation[];
   cronJobs: OrgCronJob[];
   approvedLineups: ApprovedLineupRecord[];
   autoApprovePermissions: AutoApprovePermissionsMode;
@@ -708,8 +710,10 @@ function createInitialState(): OrgStoreState {
     activeScope: initialScope,
     hierarchy: sanitizeHierarchyTransientStatuses(memberReconciled.hierarchy),
     projects: currentScopeProjects,
+    organizationProjects: projectsByScope.organization,
     members: memberReconciled.members,
     conversations: currentScopeConversations,
+    organizationConversations: conversationsByScope.organization,
     cronJobs: loadStored(STORAGE_KEYS.CRON_JOBS, createDefaultOrgCronJobs),
     approvedLineups: loadStored<ApprovedLineupRecord[]>(STORAGE_KEYS.APPROVED_LINEUPS, () => []),
     orgAgentTimeoutSeconds: (() => {
@@ -867,7 +871,11 @@ function pruneExpiredOrgChats(): void {
 }
 
 function notify() {
-  globalState = { ...globalState };
+  globalState = {
+    ...globalState,
+    organizationProjects: projectsByScope.organization,
+    organizationConversations: conversationsByScope.organization,
+  };
   listeners.forEach((listener) => listener());
 }
 
@@ -1868,13 +1876,17 @@ async function syncFromPersistentStore(): Promise<void> {
       }
     }
     const mode = globalState.activeScope;
-    const [hierRaw, projRaw, convRaw] = await Promise.all([
+    const [hierRaw, projRaw, orgProjRaw, convRaw] = await Promise.all([
       ipcBridge.org.loadData(STORAGE_KEYS.HIERARCHY),
       ipcBridge.org.getProjects({ mode }),
+      mode !== 'organization'
+        ? ipcBridge.org.getProjects({ mode: 'organization' }).catch((): null => null)
+        : Promise.resolve(null),
       ipcBridge.org.loadData(STORAGE_KEYS.CONVERSATIONS),
     ]);
     let hierarchyChanged = false;
     let scopeChanged = false;
+    let otherProjectsChanged = false;
     let otherConversationsChanged = false;
     let layoutChanged = false;
     const otherScope = mode === 'workplace' ? 'organization' : 'workplace';
@@ -1905,6 +1917,16 @@ async function syncFromPersistentStore(): Promise<void> {
       if (hasChanges) {
         nextProjects = merged;
         scopeChanged = true;
+      }
+    }
+    if (mode !== 'organization' && orgProjRaw && Array.isArray(orgProjRaw)) {
+      const backendOrgProjects = (orgProjRaw as OrgProject[]).filter((project) =>
+        belongsToScope(project, 'organization')
+      );
+      const { merged, hasChanges } = mergeProjects(projectsByScope.organization, backendOrgProjects);
+      if (hasChanges) {
+        projectsByScope.organization = merged;
+        otherProjectsChanged = true;
       }
     }
     if (convRaw) {
@@ -1979,6 +2001,9 @@ async function syncFromPersistentStore(): Promise<void> {
     if (otherConversationsChanged && globalState.activeScope === otherScope) {
       globalState = { ...globalState, conversations: conversationsByScope[otherScope] };
     }
+    if (otherProjectsChanged && globalState.activeScope === 'organization') {
+      globalState = { ...globalState, projects: projectsByScope.organization };
+    }
     // Validate the active scope's saved pane layout now that its conversations
     // are loaded; the restore keeps ids verbatim until this point so async
     // hydration cannot discard a layout before the conversations arrive.
@@ -2013,24 +2038,8 @@ async function syncFromPersistentStore(): Promise<void> {
         }
       }
     }
-    if (hierarchyChanged || scopeChanged || otherConversationsChanged || layoutChanged) notify();
-
-    if (mode !== 'organization') {
-      try {
-        const orgProjRaw = await ipcBridge.org.getProjects({ mode: 'organization' });
-        if (orgProjRaw && Array.isArray(orgProjRaw)) {
-          const backendOrgProjects = (orgProjRaw as OrgProject[]).filter((project) =>
-            belongsToScope(project, 'organization')
-          );
-          const { merged, hasChanges } = mergeProjects(projectsByScope.organization, backendOrgProjects);
-          if (hasChanges) {
-            projectsByScope.organization = merged;
-            notify();
-          }
-        }
-      } catch {
-        // Non-fatal: organization project hydration in workplace mode is best-effort
-      }
+    if (hierarchyChanged || scopeChanged || otherProjectsChanged || otherConversationsChanged || layoutChanged) {
+      notify();
     }
     await applyPersistedSettings();
   } catch (err) {
@@ -2350,34 +2359,71 @@ export function useOrgStore() {
   }, []);
 
   const deleteOrgConversation = useCallback((conversationId: string) => {
-    const nextConversations = globalState.conversations.filter((c) => c.id !== conversationId);
-    const nextOpen = globalState.openConversationIds.filter((id) => id !== conversationId);
+    const inActiveScope = globalState.conversations.some((c) => c.id === conversationId);
+    const targetScope: OrgScope =
+      inActiveScope || globalState.activeScope === 'organization'
+        ? globalState.activeScope
+        : conversationsByScope.organization.some((c) => c.id === conversationId)
+          ? 'organization'
+          : globalState.activeScope;
+    const sourceConversations =
+      targetScope === globalState.activeScope ? globalState.conversations : conversationsByScope[targetScope];
+    const nextConversations = sourceConversations.filter((c) => c.id !== conversationId);
     const nextWorking = globalState.workingConversationIds.filter((id) => id !== conversationId);
-    const nextSelected =
-      globalState.selectedConversationId === conversationId
-        ? (nextOpen[nextOpen.length - 1] ?? nextConversations[0]?.id ?? null)
-        : globalState.selectedConversationId;
-    globalState = {
-      ...globalState,
-      conversations: nextConversations,
-      openConversationIds: nextOpen,
-      workingConversationIds: nextWorking,
-      selectedConversationId: nextSelected,
-    };
-    saveScopedConversations(nextConversations, globalState.activeScope);
-    saveSelectedConversation(nextSelected);
-    saveOpenConversations(globalState.activeScope, nextOpen);
+
+    if (targetScope === globalState.activeScope) {
+      const nextOpen = globalState.openConversationIds.filter((id) => id !== conversationId);
+      const nextSelected =
+        globalState.selectedConversationId === conversationId
+          ? (nextOpen[nextOpen.length - 1] ?? nextConversations[0]?.id ?? null)
+          : globalState.selectedConversationId;
+      globalState = {
+        ...globalState,
+        conversations: nextConversations,
+        openConversationIds: nextOpen,
+        workingConversationIds: nextWorking,
+        selectedConversationId: nextSelected,
+      };
+      saveScopedConversations(nextConversations, targetScope);
+      saveSelectedConversation(nextSelected);
+      saveOpenConversations(targetScope, nextOpen);
+    } else {
+      conversationsByScope[targetScope] = nextConversations;
+      if (lastActiveConversationByScope[targetScope] === conversationId) {
+        lastActiveConversationByScope[targetScope] = nextConversations[0]?.id ?? null;
+      }
+      globalState = { ...globalState, workingConversationIds: nextWorking };
+      saveScopedConversations(nextConversations, targetScope);
+      const storedOpen = readStoredOpenConversations(targetScope);
+      if (storedOpen?.includes(conversationId)) {
+        saveOpenConversations(
+          targetScope,
+          storedOpen.filter((id) => id !== conversationId)
+        );
+      }
+    }
     notify();
   }, []);
 
   const renameOrgConversation = useCallback((conversationId: string, title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
-    const nextConversations = globalState.conversations.map((c) =>
-      c.id === conversationId ? { ...c, title: trimmed } : c
-    );
-    globalState = { ...globalState, conversations: nextConversations };
-    saveScopedConversations(nextConversations, globalState.activeScope);
+    const inActiveScope = globalState.conversations.some((c) => c.id === conversationId);
+    const targetScope: OrgScope =
+      inActiveScope || globalState.activeScope === 'organization'
+        ? globalState.activeScope
+        : conversationsByScope.organization.some((c) => c.id === conversationId)
+          ? 'organization'
+          : globalState.activeScope;
+    const sourceConversations =
+      targetScope === globalState.activeScope ? globalState.conversations : conversationsByScope[targetScope];
+    const nextConversations = sourceConversations.map((c) => (c.id === conversationId ? { ...c, title: trimmed } : c));
+    if (targetScope === globalState.activeScope) {
+      globalState = { ...globalState, conversations: nextConversations };
+    } else {
+      conversationsByScope[targetScope] = nextConversations;
+    }
+    saveScopedConversations(nextConversations, targetScope);
     notify();
   }, []);
 
@@ -2893,12 +2939,27 @@ export function useOrgStore() {
   }, []);
 
   const openTeamChat = useCallback(
-    (teamId: string, createNew = false, paneConversationId?: string): Promise<void> => {
+    (
+      teamId: string,
+      createNew = false,
+      paneConversationId?: string,
+      openInSplit = false
+    ): Promise<string | undefined> => {
       const pendingKey = paneConversationId ?? teamId;
       const pending = pendingTeamChats.get(pendingKey);
-      if (pending) return pending;
+      if (pending) {
+        return pending.then(() => {
+          const chats =
+            globalState.activeScope === 'organization'
+              ? globalState.conversations
+              : conversationsByScope.organization || [];
+          return chats
+            .filter((item) => item.teamId === teamId && !item.projectId && item.backendTeamId)
+            .toSorted((a, b) => b.timestamp - a.timestamp)[0]?.id;
+        });
+      }
+      let resolvedChatId: string | undefined;
       const operation = enqueueOrgMutation(async () => {
-        if (globalState.activeScope !== 'organization') return;
         const found = findTeamInHierarchy(globalState.hierarchy, teamId);
         const department = found?.department;
         const team = found?.team;
@@ -2971,7 +3032,26 @@ export function useOrgStore() {
             saveStored(STORAGE_KEYS.HIERARCHY, globalState.hierarchy);
           }
         }
-        if (globalState.activeScope === 'organization' && paneConversationId) {
+        if (globalState.activeScope === 'organization' && openInSplit) {
+          const valid = globalState.openConversationIds.filter((id) =>
+            globalState.conversations.some((item) => item.id === id)
+          );
+          const selected = globalState.selectedConversationId;
+          const base = selected && !valid.includes(selected) ? [selected] : valid;
+          const nextOpen = base.includes(chat.id)
+            ? base
+            : base.length >= 3
+              ? [...base.slice(0, 2), chat.id]
+              : [...base, chat.id];
+          globalState = {
+            ...globalState,
+            selectedConversationId: chat.id,
+            openConversationIds: nextOpen,
+            orgViewMode: 'chat',
+          };
+          saveSelectedConversation(chat.id);
+          saveOpenConversations('organization', nextOpen);
+        } else if (globalState.activeScope === 'organization' && paneConversationId) {
           setSelectedConversationId(chat.id, paneConversationId);
         } else if (globalState.activeScope === 'organization') {
           globalState = {
@@ -2987,11 +3067,12 @@ export function useOrgStore() {
           saveSelectedConversation(chat.id);
           saveOpenConversations('organization', [chat.id]);
         }
+        resolvedChatId = chat.id;
         notify();
       });
       pendingTeamChats.set(pendingKey, operation);
       void operation.finally(() => pendingTeamChats.delete(pendingKey)).catch(() => {});
-      return operation;
+      return operation.then(() => resolvedChatId);
     },
     [setSelectedConversationId]
   );
@@ -3033,18 +3114,23 @@ export function useOrgStore() {
       projectId: string,
       createNew = false,
       cliOverrides?: OrgTeamCliOverrides,
-      paneConversationId?: string
+      paneConversationId?: string,
+      openInSplit = false
     ): Promise<string> => {
       const pendingKey = `project:${projectId}:${createNew ? 'new' : 'open'}`;
       const existingPending = pendingTeamChats.get(pendingKey);
       if (existingPending) {
         await existingPending;
-        const proj = globalState.projects.find((item) => item.id === projectId);
+        const orgProjects =
+          globalState.activeScope === 'organization' ? globalState.projects : projectsByScope.organization || [];
+        const proj = orgProjects.find((item) => item.id === projectId);
         return proj?.backendTeamId ?? '';
       }
       let resolvedBackendTeamId = '';
       const operation = enqueueOrgMutation(async () => {
-        const project = globalState.projects.find((item) => item.id === projectId);
+        const orgProjects =
+          globalState.activeScope === 'organization' ? globalState.projects : projectsByScope.organization || [];
+        const project = orgProjects.find((item) => item.id === projectId);
         if (!project) throw new Error('Project is unavailable.');
         const localSettings: OrgTeamCliOverrides | undefined =
           cliOverrides ??
@@ -3193,20 +3279,41 @@ export function useOrgStore() {
           (cliOverrides ||
             (backendTeamId !== activeExistingChat?.backendTeamId && project.backendTeamId !== backendTeamId))
         ) {
-          const nextProjects = globalState.projects.map((item) =>
+          const currentOrgProjects =
+            globalState.activeScope === 'organization' ? globalState.projects : projectsByScope.organization || [];
+          const nextProjects = currentOrgProjects.map((item) =>
             item.id === projectId ? { ...item, backendTeamId, cliDefaults: settings } : item
           );
           projectsByScope.organization = nextProjects;
           if (globalState.activeScope === 'organization') {
             globalState = { ...globalState, projects: nextProjects };
           }
-          saveStored(STORAGE_KEYS.PROJECTS, nextProjects);
+          saveStored(STORAGE_KEYS.PROJECTS, [...nextProjects, ...projectsByScope.workplace]);
           const saved = await ipcBridge.org.saveProjects({ projects: nextProjects, mode: 'organization' });
           if (saved === false) throw new Error(i18next.t('common.saveFailed'));
         }
         if (cliOverrides) await rememberPreset(cliOverrides, project, department);
         resolvedBackendTeamId = chat.backendTeamId || project.backendTeamId || '';
-        if (globalState.activeScope === 'organization' && paneConversationId) {
+        if (globalState.activeScope === 'organization' && openInSplit) {
+          const valid = globalState.openConversationIds.filter((id) =>
+            globalState.conversations.some((item) => item.id === id)
+          );
+          const selected = globalState.selectedConversationId;
+          const base = selected && !valid.includes(selected) ? [selected] : valid;
+          const nextOpen = base.includes(chat.id)
+            ? base
+            : base.length >= 3
+              ? [...base.slice(0, 2), chat.id]
+              : [...base, chat.id];
+          globalState = {
+            ...globalState,
+            selectedConversationId: chat.id,
+            openConversationIds: nextOpen,
+            orgViewMode: 'chat',
+          };
+          saveSelectedConversation(chat.id);
+          saveOpenConversations('organization', nextOpen);
+        } else if (globalState.activeScope === 'organization' && paneConversationId) {
           setSelectedConversationId(chat.id, paneConversationId);
         } else if (globalState.activeScope === 'organization') {
           globalState = {
@@ -3236,7 +3343,8 @@ export function useOrgStore() {
       departmentId: string,
       createNew = false,
       cliOverrides?: OrgTeamCliOverrides,
-      paneConversationId?: string
+      paneConversationId?: string,
+      openInSplit = false
     ): Promise<string> => {
       const pendingKey = `department:${departmentId}:${createNew ? 'new' : 'open'}`;
       const existingPending = pendingTeamChats.get(pendingKey);
@@ -3359,7 +3467,26 @@ export function useOrgStore() {
         }
         if (cliOverrides) await rememberPreset(cliOverrides, undefined, department);
         resolvedBackendTeamId = chat.backendTeamId || department.backendTeamId || '';
-        if (globalState.activeScope === 'organization' && paneConversationId) {
+        if (globalState.activeScope === 'organization' && openInSplit) {
+          const valid = globalState.openConversationIds.filter((id) =>
+            globalState.conversations.some((item) => item.id === id)
+          );
+          const selected = globalState.selectedConversationId;
+          const base = selected && !valid.includes(selected) ? [selected] : valid;
+          const nextOpen = base.includes(chat.id)
+            ? base
+            : base.length >= 3
+              ? [...base.slice(0, 2), chat.id]
+              : [...base, chat.id];
+          globalState = {
+            ...globalState,
+            selectedConversationId: chat.id,
+            openConversationIds: nextOpen,
+            orgViewMode: 'chat',
+          };
+          saveSelectedConversation(chat.id);
+          saveOpenConversations('organization', nextOpen);
+        } else if (globalState.activeScope === 'organization' && paneConversationId) {
           setSelectedConversationId(chat.id, paneConversationId);
         } else if (globalState.activeScope === 'organization') {
           globalState = {
@@ -3424,12 +3551,16 @@ export function useOrgStore() {
 
   const upsertOrgProject = useCallback(async (project: OrgProject) => {
     return enqueueOrgMutation(async () => {
-      const activeScope = globalState.activeScope;
-      const previousProject = globalState.projects.find((item) => item.id === project.id);
+      const targetScope: OrgScope = project.mode ?? globalState.activeScope;
+      const sourceProjects =
+        targetScope === globalState.activeScope ? globalState.projects : projectsByScope[targetScope] || [];
+      const sourceConversations =
+        targetScope === globalState.activeScope ? globalState.conversations : conversationsByScope[targetScope] || [];
+      const previousProject = sourceProjects.find((item) => item.id === project.id);
       const now = Date.now();
       let finalProj: OrgProject = {
         ...project,
-        mode: project.mode ?? activeScope,
+        mode: targetScope,
         createdAt: project.createdAt ?? previousProject?.createdAt ?? now,
         updatedAt: now,
       };
@@ -3488,21 +3619,28 @@ export function useOrgStore() {
           }
         }
       }
-      const next = applyProjectMutation(globalState.hierarchy, globalState.projects, normalizeOrgProject(finalProj));
+      const next = applyProjectMutation(globalState.hierarchy, sourceProjects, normalizeOrgProject(finalProj));
       const pathsChanged =
         previousProject !== undefined &&
         JSON.stringify(
           previousProject.workspacePaths ?? (previousProject.workspacePath ? [previousProject.workspacePath] : [])
         ) !== JSON.stringify(finalProj.workspacePaths ?? (finalProj.workspacePath ? [finalProj.workspacePath] : []));
       const nextConversations = pathsChanged
-        ? globalState.conversations.map((conversation) =>
+        ? sourceConversations.map((conversation) =>
             conversation.projectId === project.id ? { ...conversation, backendConversationId: undefined } : conversation
           )
-        : globalState.conversations;
-      projectsByScope[activeScope] = next.projects;
-      globalState = { ...globalState, ...next, conversations: nextConversations };
-      persistHierarchyAndProjects(next, activeScope);
-      if (pathsChanged) saveScopedConversations(nextConversations);
+        : sourceConversations;
+      projectsByScope[targetScope] = next.projects;
+      if (pathsChanged) conversationsByScope[targetScope] = nextConversations;
+      globalState = {
+        ...globalState,
+        hierarchy: next.hierarchy,
+        ...(targetScope === globalState.activeScope
+          ? { projects: next.projects, conversations: nextConversations }
+          : {}),
+      };
+      persistHierarchyAndProjects(next, targetScope);
+      if (pathsChanged) saveScopedConversations(nextConversations, targetScope);
       notify();
     });
   }, []);
@@ -3517,23 +3655,29 @@ export function useOrgStore() {
   const deleteOrgProject = useCallback(
     (projectId: string) =>
       enqueueOrgMutation(async () => {
-        const activeScope = globalState.activeScope;
+        const inActiveScope = globalState.projects.some((p) => p.id === projectId);
+        const targetScope: OrgScope =
+          inActiveScope || globalState.activeScope === 'organization'
+            ? globalState.activeScope
+            : projectsByScope.organization.some((p) => p.id === projectId)
+              ? 'organization'
+              : globalState.activeScope;
         try {
-          if (!(await ipcBridge.org.saveProjects({ projects: [], mode: activeScope, deletedProjectId: projectId })))
+          if (!(await ipcBridge.org.saveProjects({ projects: [], mode: targetScope, deletedProjectId: projectId })))
             return false;
         } catch (error) {
           console.warn('[useOrgStore] Failed to delete project:', error);
           return false;
         }
-        if (globalState.activeScope !== activeScope) {
-          const next = applyProjectRemoval(globalState.hierarchy, projectsByScope[activeScope], projectId);
+        if (globalState.activeScope !== targetScope) {
+          const next = applyProjectRemoval(globalState.hierarchy, projectsByScope[targetScope], projectId);
           deletedProjectIds.add(projectId);
           globalState = { ...globalState, hierarchy: next.hierarchy };
           saveStored(STORAGE_KEYS.HIERARCHY, next.hierarchy);
-          saveScopedProjects(next.projects, activeScope);
+          saveScopedProjects(next.projects, targetScope);
           saveScopedConversations(
-            conversationsByScope[activeScope].filter((chat) => chat.projectId !== projectId),
-            activeScope
+            conversationsByScope[targetScope].filter((chat) => chat.projectId !== projectId),
+            targetScope
           );
           notify();
           return true;
@@ -3548,8 +3692,8 @@ export function useOrgStore() {
         )
           ? globalState.selectedConversationId
           : (nextConversations[0]?.id ?? null);
-        projectsByScope[activeScope] = next.projects;
-        conversationsByScope[activeScope] = nextConversations;
+        projectsByScope[targetScope] = next.projects;
+        conversationsByScope[targetScope] = nextConversations;
         globalState = {
           ...globalState,
           ...next,
@@ -3557,8 +3701,8 @@ export function useOrgStore() {
           selectedConversationId: nextSelection,
           selectedProjectId: globalState.selectedProjectId === projectId ? null : globalState.selectedProjectId,
         };
-        persistHierarchyAndProjects(next, activeScope);
-        saveScopedConversations(nextConversations);
+        persistHierarchyAndProjects(next, targetScope);
+        saveScopedConversations(nextConversations, targetScope);
         saveSelectedConversation(nextSelection);
         notify();
         return true;
@@ -3615,8 +3759,16 @@ export function useOrgStore() {
 
   const reorderProjects = useCallback((sourceProjectId: string, targetProjectId: string) => {
     if (sourceProjectId === targetProjectId) return;
-    const activeScope = globalState.activeScope;
-    const currentProjects = [...globalState.projects];
+    const inActiveScope = globalState.projects.some((p) => p.id === sourceProjectId);
+    const targetScope: OrgScope =
+      inActiveScope || globalState.activeScope === 'organization'
+        ? globalState.activeScope
+        : projectsByScope.organization.some((p) => p.id === sourceProjectId)
+          ? 'organization'
+          : globalState.activeScope;
+    const currentProjects = [
+      ...(targetScope === globalState.activeScope ? globalState.projects : projectsByScope[targetScope] || []),
+    ];
     const sourceIdx = currentProjects.findIndex((p) => p.id === sourceProjectId);
     const targetIdx = currentProjects.findIndex((p) => p.id === targetProjectId);
     if (sourceIdx < 0 || targetIdx < 0) return;
@@ -3630,9 +3782,13 @@ export function useOrgStore() {
     currentProjects.splice(insertIdx >= 0 ? insertIdx : targetIdx, 0, moved);
 
     const nextHierarchy = syncHierarchyProjectReferences(globalState.hierarchy, currentProjects);
-    projectsByScope[activeScope] = currentProjects;
-    globalState = { ...globalState, hierarchy: nextHierarchy, projects: currentProjects };
-    persistHierarchyAndProjects({ hierarchy: nextHierarchy, projects: currentProjects }, activeScope);
+    projectsByScope[targetScope] = currentProjects;
+    globalState = {
+      ...globalState,
+      hierarchy: nextHierarchy,
+      ...(targetScope === globalState.activeScope ? { projects: currentProjects } : {}),
+    };
+    persistHierarchyAndProjects({ hierarchy: nextHierarchy, projects: currentProjects }, targetScope);
     notify();
   }, []);
 
@@ -3767,49 +3923,59 @@ export function useOrgStore() {
   }, []);
 
   const openChat = useCallback(
-    function openChat(target: OrgChatTarget): { ok: boolean; error?: string } {
+    function openChat(
+      target: OrgChatTarget,
+      options?: { scope?: OrgScope; select?: boolean }
+    ): { ok: boolean; conversationId?: string; error?: string } {
       const t = (key: string, opts?: Record<string, unknown>) =>
         (opts?.defaultValue as string) ||
         (i18next.isInitialized ? (i18next.t(key, opts as Record<string, string>) as string) : key) ||
         key;
 
-      if (target.type === 'project_head' && globalState.activeScope === 'organization') {
-        const project = globalState.projects.find((item) => item.id === target.id);
+      const targetScope: OrgScope = options?.scope ?? globalState.activeScope;
+      const shouldSelect = options?.select ?? true;
+      const isTargetActive = targetScope === globalState.activeScope;
+      const scopedProjects = isTargetActive ? globalState.projects : projectsByScope[targetScope] || [];
+      const scopedConversations = isTargetActive ? globalState.conversations : conversationsByScope[targetScope] || [];
+
+      if (target.type === 'project_head' && targetScope === 'organization') {
+        const project = scopedProjects.find((item) => item.id === target.id);
         if (project) {
           void openProjectTeamChat(project.id, Boolean(target.createNew)).catch((error: unknown) => {
-            reportOrganizationError(String(error), () => openChat(target));
+            reportOrganizationError(String(error), () => openChat(target, options));
           });
-          return { ok: true };
+          const existingProjectChat = scopedConversations
+            .filter((item) => item.projectId === project.id)
+            .toSorted((a, b) => b.timestamp - a.timestamp)[0];
+          return options ? { ok: true, conversationId: existingProjectChat?.id } : { ok: true };
         }
       }
       const result = resolveOrgChatTarget(
         target,
         globalState.hierarchy,
-        globalState.projects,
-        globalState.conversations,
-        globalState.activeScope,
+        scopedProjects,
+        scopedConversations,
+        targetScope,
         t,
         globalState.members
       );
       if ('error' in result) {
-        const scope = globalState.activeScope;
         reportOrganizationError(result.error, () => {
-          if (globalState.activeScope === scope) openChat(target);
+          if (globalState.activeScope === targetScope) openChat(target, options);
         });
         globalState = {
           ...globalState,
           openChatError: result.error,
-          selectedConversationId: null,
-          orgViewMode: 'chat',
+          ...(isTargetActive && shouldSelect ? { selectedConversationId: null, orgViewMode: 'chat' as const } : {}),
         };
         notify();
         return { ok: false, error: result.error };
       }
 
       let nextHierarchy = result.mutatedHierarchy
-        ? syncHierarchyProjectReferences(result.mutatedHierarchy, globalState.projects)
+        ? syncHierarchyProjectReferences(result.mutatedHierarchy, scopedProjects)
         : globalState.hierarchy;
-      let nextProjects = globalState.projects;
+      let nextProjects = scopedProjects;
 
       if (result.updatedProject) {
         const exists = nextProjects.some((p) => p.id === result.updatedProject!.id);
@@ -3821,15 +3987,15 @@ export function useOrgStore() {
 
       const resolvedConv: OrgConversation = {
         ...result.conversation,
-        mode: result.conversation.mode ?? globalState.activeScope,
+        mode: result.conversation.mode ?? targetScope,
         ...(result.conversation.createdAt !== undefined ? { createdAt: result.conversation.createdAt } : {}),
         ...(result.conversation.updatedAt !== undefined ? { updatedAt: result.conversation.updatedAt } : {}),
       };
 
-      const existingIdx = globalState.conversations.findIndex((c) => c.id === resolvedConv.id);
+      const existingIdx = scopedConversations.findIndex((c) => c.id === resolvedConv.id);
       let nextConversations: OrgConversation[];
       if (existingIdx >= 0) {
-        nextConversations = [...globalState.conversations];
+        nextConversations = [...scopedConversations];
         nextConversations[existingIdx] = {
           ...nextConversations[existingIdx],
           ...resolvedConv,
@@ -3839,59 +4005,65 @@ export function useOrgStore() {
         const [item] = nextConversations.splice(existingIdx, 1);
         nextConversations.unshift(item);
       } else {
-        nextConversations = [resolvedConv, ...globalState.conversations];
+        nextConversations = [resolvedConv, ...scopedConversations];
       }
 
       const nextState: Partial<OrgStoreState> = {
         hierarchy: nextHierarchy,
-        projects: nextProjects,
-        conversations: nextConversations,
-        selectedConversationId: resolvedConv.id,
-        orgViewMode: 'chat',
-        commandCenterTab: 'tasks',
         openChatError: null,
       };
 
-      if (target.type === 'department_head') {
-        nextState.selectedDepartmentId = result.departmentId || target.id;
-        nextState.selectedTeamId = null;
-        nextState.selectedProjectId = null;
-        nextState.focusedNodeId = result.departmentId || target.id;
-      } else if (target.type === 'project_head') {
-        nextState.selectedDepartmentId = result.departmentId || globalState.selectedDepartmentId;
-        nextState.selectedTeamId = result.teamId || null;
-        nextState.selectedProjectId = result.projectId || target.id;
-        nextState.focusedNodeId = `project-${result.projectId || target.id}`;
-      } else if (target.type === 'member') {
-        nextState.selectedDepartmentId = result.departmentId || globalState.selectedDepartmentId;
-        nextState.selectedTeamId = result.teamId || null;
-        if (result.projectId) {
-          nextState.selectedProjectId = result.projectId;
-        }
-        nextState.focusedNodeId = target.id;
-      } else {
-        nextState.selectedDepartmentId = null;
-        nextState.selectedTeamId = null;
-        nextState.selectedProjectId = null;
-        nextState.focusedNodeId = 'root-ceo';
+      if (isTargetActive) {
+        nextState.projects = nextProjects;
+        nextState.conversations = nextConversations;
       }
 
-      // Normal chat selection focuses the chosen conversation as the single active pane;
-      // explicit side-by-side split uses openDirectReportPane / openConversationSideBySide.
-      const nextOpen = [resolvedConv.id];
-      nextState.openConversationIds = nextOpen;
+      if (isTargetActive && shouldSelect) {
+        nextState.selectedConversationId = resolvedConv.id;
+        nextState.orgViewMode = 'chat';
+        nextState.commandCenterTab = 'tasks';
 
-      projectsByScope[globalState.activeScope] = nextProjects;
-      conversationsByScope[globalState.activeScope] = nextConversations;
-      lastActiveConversationByScope[globalState.activeScope] = resolvedConv.id;
+        if (target.type === 'department_head') {
+          nextState.selectedDepartmentId = result.departmentId || target.id;
+          nextState.selectedTeamId = null;
+          nextState.selectedProjectId = null;
+          nextState.focusedNodeId = result.departmentId || target.id;
+        } else if (target.type === 'project_head') {
+          nextState.selectedDepartmentId = result.departmentId || globalState.selectedDepartmentId;
+          nextState.selectedTeamId = result.teamId || null;
+          nextState.selectedProjectId = result.projectId || target.id;
+          nextState.focusedNodeId = `project-${result.projectId || target.id}`;
+        } else if (target.type === 'member') {
+          nextState.selectedDepartmentId = result.departmentId || globalState.selectedDepartmentId;
+          nextState.selectedTeamId = result.teamId || null;
+          if (result.projectId) {
+            nextState.selectedProjectId = result.projectId;
+          }
+          nextState.focusedNodeId = target.id;
+        } else {
+          nextState.selectedDepartmentId = null;
+          nextState.selectedTeamId = null;
+          nextState.selectedProjectId = null;
+          nextState.focusedNodeId = 'root-ceo';
+        }
+
+        // Normal chat selection focuses the chosen conversation as the single active pane;
+        // explicit side-by-side split uses openDirectReportPane / openConversationSideBySide.
+        const nextOpen = [resolvedConv.id];
+        nextState.openConversationIds = nextOpen;
+        lastActiveConversationByScope[targetScope] = resolvedConv.id;
+        saveSelectedConversation(resolvedConv.id);
+        saveOpenConversations(targetScope, nextOpen);
+      }
+
+      projectsByScope[targetScope] = nextProjects;
+      conversationsByScope[targetScope] = nextConversations;
 
       globalState = { ...globalState, ...(nextState as OrgStoreState) };
-      saveSelectedConversation(resolvedConv.id);
-      saveOpenConversations(globalState.activeScope, nextOpen);
-      persistHierarchyAndProjects({ hierarchy: nextHierarchy, projects: nextProjects }, globalState.activeScope);
-      saveScopedConversations(nextConversations);
+      persistHierarchyAndProjects({ hierarchy: nextHierarchy, projects: nextProjects }, targetScope);
+      saveScopedConversations(nextConversations, targetScope);
       notify();
-      return { ok: true };
+      return options ? { ok: true, conversationId: resolvedConv.id } : { ok: true };
     },
     [openProjectTeamChat]
   );

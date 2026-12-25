@@ -59,6 +59,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import { classifyConversationBusyError } from '../conversationBusyError';
 import { enforceTaskBreakdownPrompt } from '@/common/chat/slash/antigravityCommands';
+import { applyDesktopControlPrompt } from '../desktopControlPrompt';
 import { useAionrsMessage, type UseAionrsMessageReturn } from './useAionrsMessage';
 import type { AionrsModelSelection } from './useAionrsModelSelection';
 import AionrsModelSelector from './AionrsModelSelector';
@@ -314,7 +315,8 @@ const AionrsSendBoxInner: React.FC<AionrsSendBoxProps & { messageState: UseAionr
           !input.startsWith(workProjectInstructions)
             ? `${workProjectInstructions}\n\n${input}`
             : input;
-        const finalInput = enforceTaskBreakdownPrompt(withInstructions);
+        const withDesktopControl = await applyDesktopControlPrompt(withInstructions);
+        const finalInput = enforceTaskBreakdownPrompt(withDesktopControl);
 
         if (teamSendMessage) {
           await teamSendMessage({ input: finalInput, files });

@@ -29,6 +29,7 @@ import org from './org.json';
 import pipeline from './pipeline.json';
 import titlebar from './titlebar.json';
 import today from './today.json';
+import ecosystem from './ecosystem.json';
 
 export default {
   common,
@@ -57,4 +58,5 @@ export default {
   pipeline,
   titlebar,
   today,
+  ecosystem,
 };

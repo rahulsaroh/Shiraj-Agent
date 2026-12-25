@@ -54,7 +54,7 @@ function encodePcm16WavBase64(samples: Float32Array, sampleRate = 16000): string
 
 type AsrPipeline = (
   audio: Float32Array,
-  options?: { language?: string; task?: string }
+  options?: { language?: string; task?: string; chunk_length_s?: number; stride_length_s?: number }
 ) => Promise<{ text?: string } | Array<{ text?: string }>>;
 
 /**
@@ -324,11 +324,12 @@ export class LocalWhisperService {
           : rawLang && rawLang !== 'auto'
             ? rawLang
             : undefined;
+    const chunkOptions = { chunk_length_s: 30, stride_length_s: 5 };
     const options = isEnglishOnly
-      ? undefined
+      ? chunkOptions
       : mappedLang
-        ? { language: mappedLang, task: 'transcribe' }
-        : { task: 'transcribe' };
+        ? { ...chunkOptions, language: mappedLang, task: 'transcribe' }
+        : { ...chunkOptions, task: 'transcribe' };
 
     let rawText: string;
     if (this.transcriber) {

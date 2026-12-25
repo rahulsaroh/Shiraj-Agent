@@ -7,16 +7,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ipcBridge } from '@/common';
+import { assistantRuntimeKey } from '@/common/types/agent/assistantTypes';
 import type { AcpConfigOptionDto } from '@/common/types/platform/acpTypes';
 import type { OrgAgentMember, OrgAgentModelConfig, OrgConversation, OrgTeamNode } from '@/types/organization';
 import { deriveSelectOption, revalidateAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import { useManagedAgentRuntimeCatalog } from '@/renderer/hooks/agent/useManagedAgents';
 import { useModelProviderList } from '@/renderer/hooks/agent/useModelProviderList';
+import { useConversationAssistants } from '@/renderer/pages/conversation/hooks/useConversationAssistants';
 import { buildAgentRuntimeModeState, buildAgentRuntimeModelInfo } from '@/renderer/utils/model/agentRuntimeCatalog';
+import { resolveAssistantName } from '@/renderer/utils/model/assistantDisplay';
 import { TeamConfigModal } from './TeamConfigModal';
 import { formatBackendLabel } from './teamConfigUtils';
 import type {
   TeamConfigApplyResult,
+  TeamConfigCliOption,
   TeamConfigMemberChange,
   TeamConfigMemberEntry,
   TeamConfigModeOption,
@@ -25,6 +29,7 @@ import type {
 
 type OrgTeamConfigModalProps = {
   visible: boolean;
+  proposal?: string;
   team: OrgTeamNode;
   members: OrgAgentMember[];
   getMemberConversation: (member: OrgAgentMember) => OrgConversation | undefined;
@@ -38,6 +43,11 @@ type OrgTeamConfigModalProps = {
     conversation: OrgConversation | undefined,
     mode: string,
     modeOptionId?: string
+  ) => Promise<void>;
+  onApplyCli?: (
+    member: OrgAgentMember,
+    conversation: OrgConversation | undefined,
+    nextCli: { backendKey: string; label: string; assistantId?: string; model?: OrgAgentModelConfig; mode?: string }
   ) => Promise<void>;
   onClose: () => void;
 };
@@ -62,14 +72,17 @@ function resolveOrgMemberBackendKey(member: OrgAgentMember): string {
  */
 export const OrgTeamConfigModal: React.FC<OrgTeamConfigModalProps> = ({
   visible,
+  proposal,
   team,
   members,
   getMemberConversation,
   onApplyModel,
   onApplySessionMode,
+  onApplyCli,
   onClose,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { presetAssistants } = useConversationAssistants();
   const runtimeCatalog = useManagedAgentRuntimeCatalog();
   const { providers, getAvailableModels, formatModelLabel } = useModelProviderList();
   const [loading, setLoading] = useState(false);
@@ -130,6 +143,45 @@ export const OrgTeamConfigModal: React.FC<OrgTeamConfigModalProps> = ({
       cancelled = true;
     };
   }, [visible, members, team.backendTeamId, getMemberConversation]);
+
+  const baseCliOptions = useMemo<TeamConfigCliOption[]>(() => {
+    const cliOnly = presetAssistants.filter((a) => a.source === 'generated');
+    const source = cliOnly.length > 0 ? cliOnly : presetAssistants;
+    const byKey = new Map<string, TeamConfigCliOption>();
+    for (const a of source) {
+      const backendKey = assistantRuntimeKey(a).trim().toLowerCase();
+      if (!backendKey || byKey.has(backendKey)) continue;
+      const runtime = runtimeCatalog.find(
+        (agent) => (a.agent_id && agent.id === a.agent_id) || agent.backend === backendKey || agent.id === backendKey
+      );
+      const runtimeModelInfo = buildAgentRuntimeModelInfo(runtime);
+      const runtimeModeState = buildAgentRuntimeModeState(runtime);
+      const isProviderBacked = backendKey === 'settings' || backendKey === 'aionrs';
+      const models: TeamConfigModelOption[] = isProviderBacked
+        ? providerModelOptions
+        : (runtimeModelInfo?.available_models?.map((m) => ({
+            value: m.id,
+            modelId: m.id,
+            label: m.label || m.id,
+          })) ?? (a.models ?? []).map((id) => ({ value: id, modelId: id, label: id })));
+      const modes: TeamConfigModeOption[] =
+        !isProviderBacked && runtimeModeState.options.length > 0
+          ? runtimeModeState.options.map((opt) => ({
+              value: opt.value,
+              label: opt.label,
+              description: opt.description,
+            }))
+          : FALLBACK_PERMISSION_MODES;
+      byKey.set(backendKey, {
+        value: backendKey,
+        label: resolveAssistantName(a, i18n.language) || formatBackendLabel(backendKey),
+        assistantId: a.id,
+        models,
+        modes,
+      });
+    }
+    return Array.from(byKey.values());
+  }, [presetAssistants, runtimeCatalog, providerModelOptions, i18n.language]);
 
   const memberEntries = useMemo<TeamConfigMemberEntry[]>(() => {
     return members.map((member) => {
@@ -234,6 +286,18 @@ export const OrgTeamConfigModal: React.FC<OrgTeamConfigModalProps> = ({
         modes = [{ value: currentMode, label: currentMode }, ...modes];
       }
 
+      const cliOptions: TeamConfigCliOption[] = baseCliOptions.some((opt) => opt.value === backendKey)
+        ? baseCliOptions
+        : [
+            {
+              value: backendKey,
+              label: formatBackendLabel(backendKey),
+              models,
+              modes,
+            },
+            ...baseCliOptions,
+          ];
+
       return {
         id: member.id,
         name: member.name,
@@ -241,6 +305,7 @@ export const OrgTeamConfigModal: React.FC<OrgTeamConfigModalProps> = ({
         isLeader,
         backendKey,
         backendLabel: formatBackendLabel(backendKey),
+        cliOptions,
         models,
         currentModel,
         modelOptionId,
@@ -255,6 +320,7 @@ export const OrgTeamConfigModal: React.FC<OrgTeamConfigModalProps> = ({
     team.hrCoordinatorAgent?.id,
     runtimeCatalog,
     providerModelOptions,
+    baseCliOptions,
     liveConfigByMemberId,
   ]);
 
@@ -268,6 +334,31 @@ export const OrgTeamConfigModal: React.FC<OrgTeamConfigModalProps> = ({
         const conv = getMemberConversation(member);
 
         try {
+          if (change.cliChanged && change.nextCli) {
+            if (!onApplyCli) {
+              throw new Error(t('agent.config.failed', { defaultValue: 'CLI switching is unavailable' }));
+            }
+            const nextModel: OrgAgentModelConfig | undefined =
+              change.modelChanged && (change.model?.modelId || change.rawModelValue)
+                ? {
+                    providerId: change.model?.providerId,
+                    modelId: change.model?.modelId || change.rawModelValue || '',
+                    modelName: change.model?.label || change.model?.modelId || change.rawModelValue,
+                  }
+                : undefined;
+            await onApplyCli(member, conv, {
+              backendKey: change.nextCli.value,
+              label: change.nextCli.label,
+              assistantId: change.nextCli.assistantId,
+              model: nextModel,
+              mode: change.modeChanged ? change.mode : undefined,
+            });
+            if (conv?.backendConversationId) {
+              await revalidateAcpConfigOptions(conv.backendConversationId);
+            }
+            continue;
+          }
+
           if (change.modelChanged) {
             const nextModel: OrgAgentModelConfig = {
               providerId: change.model?.providerId,
@@ -298,12 +389,13 @@ export const OrgTeamConfigModal: React.FC<OrgTeamConfigModalProps> = ({
 
       return { errors };
     },
-    [members, getMemberConversation, onApplyModel, onApplySessionMode, t]
+    [members, getMemberConversation, onApplyModel, onApplySessionMode, onApplyCli, t]
   );
 
   return (
     <TeamConfigModal
       visible={visible}
+      proposal={proposal}
       teamName={team.name}
       members={memberEntries}
       loading={loading}

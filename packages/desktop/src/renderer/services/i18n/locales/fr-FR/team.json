@@ -169,7 +169,8 @@
     "label": "Vue",
     "parallel": "ParallÃ¨le",
     "single": "Simple",
-    "board": "Tableau"
+    "board": "Tableau",
+    "active": "Actifs uniquement"
   },
   "warmup": {
     "title": "RÃ©veil de l'Ã©quipeâ€¦",

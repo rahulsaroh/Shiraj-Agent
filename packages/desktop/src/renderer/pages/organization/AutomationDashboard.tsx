@@ -4,17 +4,33 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Card, DatePicker, Empty, Input, Select, Table, Tag, Tabs, Tooltip } from '@arco-design/web-react';
-import { Attention, Calendar, PlayOne, Refresh, ArrowRight, Lock } from '@icon-park/react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  DatePicker,
+  Empty,
+  Input,
+  Message,
+  Popconfirm,
+  Select,
+  Table,
+  Tag,
+  Tabs,
+  Tooltip,
+} from '@arco-design/web-react';
+import { Attention, Calendar, PauseOne, PlayOne, Refresh, ArrowRight, Lock } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
+import { ipcBridge } from '@/common';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 import { useOrgTasksStore } from '@/renderer/pages/organization/store/useOrgTasksStore';
 import { OrgCronJobManager } from '@/renderer/pages/organization/components/OrgCronJobManager';
 import { OrgEmptyState } from '@/renderer/components/org-states';
 import { computeNextCronRunAt, isCronJobDue } from '@/common/org/orgCronRules';
 import { findDueRecurringTasks } from '@/common/org/orgTaskRules';
+import type { OrgJobQueueItem } from '@/common/ecosystem/types';
 import type { OrgCronJob, OrgTeamNode } from '@/types/organization';
 import type { OrgTask } from '@/types/orgTasks';
 import styles from './AutomationDashboard.module.css';
@@ -79,6 +95,7 @@ interface TimelineOccurrence {
   linkId?: string;
   sourceType: 'cron' | 'recurring-task';
   sourceId: string;
+  queueJobId?: string;
 }
 
 interface ScheduleSummary {
@@ -126,13 +143,83 @@ function getStatusLabel(status: string): string {
   return STATUS_LABELS[status] || status;
 }
 
+const PAUSE_ALL_STORAGE_KEY = 'aionui:org-automation-paused-v1';
+
+type AutomationEcosystemBridge = {
+  ecosystem?: {
+    getPauseAll?: () => Promise<boolean | { paused?: boolean; success?: boolean; data?: boolean } | null>;
+    setPauseAll?: (paused: boolean) => Promise<unknown>;
+    listJobQueue?: (params?: {
+      status?: string;
+      limit?: number;
+    }) => Promise<OrgJobQueueItem[] | { success: boolean; data?: OrgJobQueueItem[] } | null>;
+    runJobNow?: (
+      params:
+        | string
+        | {
+            jobId?: string;
+            sourceId?: string;
+            name: string;
+            directive: string;
+            departmentId?: string | null;
+            projectId?: string | null;
+            teamId?: string | null;
+          }
+    ) => Promise<unknown>;
+  };
+};
+
+function parsePausedFlag(value: unknown): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') return value === 'true';
+  if (value && typeof value === 'object') {
+    if ('data' in value && typeof (value as { data?: unknown }).data === 'boolean') {
+      return Boolean((value as { data?: boolean }).data);
+    }
+    if ('paused' in value) {
+      return Boolean((value as { paused?: boolean }).paused);
+    }
+  }
+  return false;
+}
+
+function mapQueueStatusToOccurrenceStatus(status: OrgJobQueueItem['status']): OccurrenceStatus {
+  switch (status) {
+    case 'completed':
+      return 'completed';
+    case 'running':
+      return 'running';
+    case 'queued':
+    case 'retry_wait':
+      return 'queued';
+    case 'dead_letter':
+    case 'failed':
+      return 'failed';
+    case 'cancelled':
+      return 'cancelled';
+    default:
+      return 'upcoming';
+  }
+}
+
 export const AutomationDashboard: React.FC = () => {
   const { t } = useTranslation();
-  const { hierarchy, cronJobs } = useOrgStore();
+  const { hierarchy, cronJobs, runOrgCronJob } = useOrgStore();
   const { allTasks } = useOrgTasksStore();
 
   const [activeTab, setActiveTab] = useState<'today' | 'upcoming' | 'history' | 'schedules'>('today');
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [automationsPaused, setAutomationsPaused] = useState<boolean>(() => {
+    if (typeof localStorage === 'undefined') return false;
+    try {
+      return localStorage.getItem(PAUSE_ALL_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [togglingPause, setTogglingPause] = useState(false);
+  const [runningJobId, setRunningJobId] = useState<string | null>(null);
+  const [queueJobs, setQueueJobs] = useState<OrgJobQueueItem[]>([]);
   const [filters, setFilters] = useState({
     departmentId: '',
     teamId: '',
@@ -193,16 +280,79 @@ export const AutomationDashboard: React.FC = () => {
     return paths;
   }, [hierarchy.departments]);
 
-  // Compute occurrences for selected date
+  const refreshQueueJobs = useCallback(async () => {
+    try {
+      const eco = (ipcBridge as unknown as AutomationEcosystemBridge).ecosystem;
+      const res = await eco?.listJobQueue?.({ limit: 200 });
+      if (Array.isArray(res)) {
+        setQueueJobs(res);
+      } else if (res && typeof res === 'object' && 'success' in res && res.success && Array.isArray(res.data)) {
+        setQueueJobs(res.data);
+      }
+    } catch {
+      // Non-fatal fallback when ecosystem bridge is unavailable
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshQueueJobs();
+  }, [refreshQueueJobs]);
+
+  // Compute occurrences for selected date (merging live SQLite org_job_queue + cronJobs + recurring tasks)
   const occurrences = useMemo(() => {
     const date = new Date(selectedDate);
     const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
     const dayEnd = dayStart + 24 * 60 * 60 * 1000 - 1;
     const now = Date.now();
+    const isTodaySelected = now >= dayStart && now <= dayEnd;
 
     const results: TimelineOccurrence[] = [];
+    const seenIds = new Set<string>();
 
-    // Process cron jobs
+    // 1. Live SQLite org_job_queue entries (overnight completed, queued, running, retry_wait, dead_letter)
+    queueJobs.forEach((job) => {
+      const scheduledAt = job.scheduledAt || job.createdAt || now;
+      const inSelectedDay = scheduledAt >= dayStart && scheduledAt <= dayEnd;
+      const isRecentOvernightOrActive =
+        isTodaySelected &&
+        (scheduledAt >= dayStart - 6 * 60 * 60 * 1000 ||
+          job.status === 'queued' ||
+          job.status === 'running' ||
+          job.status === 'retry_wait' ||
+          job.status === 'dead_letter' ||
+          job.status === 'failed');
+
+      if (!inSelectedDay && !isRecentOvernightOrActive) return;
+
+      const occId = `queue-${job.id}`;
+      if (seenIds.has(occId)) return;
+      seenIds.add(occId);
+
+      const resolvedTarget =
+        targetPaths.get(job.departmentId || job.teamId || job.projectId || '') ||
+        job.departmentId ||
+        job.teamId ||
+        job.projectId ||
+        'Organization';
+
+      results.push({
+        id: occId,
+        name: job.name,
+        targetPath: resolvedTarget,
+        status: mapQueueStatusToOccurrenceStatus(job.status),
+        scheduledAt,
+        startedAt: job.startedAt ?? undefined,
+        finishedAt: job.finishedAt ?? undefined,
+        error: job.lastError ?? undefined,
+        sourceType: job.sourceType === 'recurring_task' ? 'recurring-task' : 'cron',
+        sourceId: job.sourceId || job.id,
+        queueJobId: job.id,
+        linkType: job.runId ? 'run' : undefined,
+        linkId: job.runId ?? undefined,
+      });
+    });
+
+    // 2. Process scheduled cron jobs
     cronJobs.forEach((job) => {
       if (!job.enabled) return;
 
@@ -283,7 +433,7 @@ export const AutomationDashboard: React.FC = () => {
     });
 
     return results.toSorted((a, b) => a.scheduledAt - b.scheduledAt);
-  }, [selectedDate, cronJobs, allTasks, targetPaths]);
+  }, [selectedDate, queueJobs, cronJobs, allTasks, targetPaths]);
 
   // Apply filters
   const filteredOccurrences = useMemo(() => {
@@ -296,16 +446,10 @@ export const AutomationDashboard: React.FC = () => {
     });
   }, [occurrences, filters, targetPaths]);
 
-  // Compute summary
+  // Compute summary across all occurrences resolved for the selected date (including overnight SQLite jobs)
   useEffect(() => {
-    const date = new Date(selectedDate);
-    const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-    const dayEnd = dayStart + 24 * 60 * 60 * 1000 - 1;
-
-    const todayOccurrences = occurrences.filter((o) => o.scheduledAt >= dayStart && o.scheduledAt <= dayEnd);
-
     const s: ScheduleSummary = {
-      total: todayOccurrences.length,
+      total: occurrences.length,
       completed: 0,
       running: 0,
       upcoming: 0,
@@ -325,7 +469,7 @@ export const AutomationDashboard: React.FC = () => {
       skipped: 0,
     };
 
-    todayOccurrences.forEach((occ) => {
+    occurrences.forEach((occ) => {
       switch (occ.status) {
         case 'completed':
           s.completed++;
@@ -399,10 +543,94 @@ export const AutomationDashboard: React.FC = () => {
     setFilters({ departmentId: '', teamId: '', projectId: '', status: '' });
   };
 
-  const handleRunNow = async (_jobId: string) => {
-    // Trigger manual run via OrgCronJobManager or IPC
-    // This would call the existing run now action
-  };
+  useEffect(() => {
+    let cancelled = false;
+    const loadPausedState = async () => {
+      try {
+        const eco = (ipcBridge as unknown as AutomationEcosystemBridge).ecosystem;
+        const fromBridge = await eco?.getPauseAll?.();
+        if (!cancelled && fromBridge !== undefined && fromBridge !== null) {
+          setAutomationsPaused(parsePausedFlag(fromBridge));
+          return;
+        }
+        const saved = await ipcBridge.org?.loadData?.(PAUSE_ALL_STORAGE_KEY);
+        if (!cancelled && saved !== undefined && saved !== null) {
+          setAutomationsPaused(parsePausedFlag(saved));
+        }
+      } catch {
+        // Non-fatal fallback to local state
+      }
+    };
+    void loadPausedState();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleTogglePauseAll = useCallback(async () => {
+    const nextPaused = !automationsPaused;
+    setTogglingPause(true);
+    try {
+      const eco = (ipcBridge as unknown as AutomationEcosystemBridge).ecosystem;
+      await eco?.setPauseAll?.(nextPaused);
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(PAUSE_ALL_STORAGE_KEY, String(nextPaused));
+        } catch {
+          // Non-fatal
+        }
+      }
+      await ipcBridge.org?.saveData?.(PAUSE_ALL_STORAGE_KEY, String(nextPaused))?.catch(() => {});
+      setAutomationsPaused(nextPaused);
+      if (nextPaused) {
+        Message.warning(t('ecosystem.automation.pausedToast'));
+      } else {
+        Message.success(t('ecosystem.automation.resumedToast'));
+      }
+    } finally {
+      setTogglingPause(false);
+    }
+  }, [automationsPaused, t]);
+
+  const handleRunNow = useCallback(
+    async (jobId: string) => {
+      if (automationsPaused) {
+        Message.warning(t('ecosystem.automation.pausedCannotRun'));
+        return;
+      }
+      const cronJob = cronJobs.find((c) => c.id === jobId);
+      const queueJob = queueJobs.find((q) => q.id === jobId || q.sourceId === jobId);
+      if (!cronJob && !queueJob) {
+        Message.warning(t('ecosystem.automation.runNowMissingJob'));
+        return;
+      }
+      const displayName = cronJob?.name ?? queueJob?.name ?? jobId;
+      setRunningJobId(jobId);
+      try {
+        const eco = (ipcBridge as unknown as AutomationEcosystemBridge).ecosystem;
+        if (eco?.runJobNow) {
+          await eco.runJobNow({
+            jobId: queueJob?.id,
+            sourceId: cronJob?.id ?? queueJob?.sourceId ?? jobId,
+            name: displayName,
+            directive: cronJob?.taskDirective ?? queueJob?.directive ?? displayName,
+            departmentId: cronJob?.departmentId ?? queueJob?.departmentId ?? null,
+            projectId: cronJob?.projectId ?? queueJob?.projectId ?? null,
+            teamId: cronJob?.teamId ?? queueJob?.teamId ?? null,
+          });
+          await refreshQueueJobs();
+        } else if (cronJob) {
+          await runOrgCronJob(cronJob.id);
+        }
+        Message.success(t('ecosystem.automation.runNowSuccess', { name: displayName }));
+      } catch {
+        Message.error(t('ecosystem.automation.runNowError', { name: displayName }));
+      } finally {
+        setRunningJobId(null);
+      }
+    },
+    [automationsPaused, cronJobs, queueJobs, refreshQueueJobs, runOrgCronJob, t]
+  );
 
   // Summary Cards
   const summaryCards = [
@@ -449,7 +677,9 @@ export const AutomationDashboard: React.FC = () => {
       {/* Header */}
       <div className={styles.header}>
         <div className={styles.headerLeft}>
-          <h1 className={styles.title}>{t('automation.title', { defaultValue: 'Automation Dashboard' })}</h1>
+          <h1 className={classNames(styles.title, 'text-t-primary')}>
+            {t('automation.title', { defaultValue: 'Automation Dashboard' })}
+          </h1>
           <div className={styles.breadcrumb}>
             <span>{t('automation.organization', { defaultValue: 'Organization' })}</span>
             <ArrowRight size={14} fill='var(--color-text-3)' />
@@ -457,6 +687,32 @@ export const AutomationDashboard: React.FC = () => {
           </div>
         </div>
         <div className={styles.headerRight}>
+          <Tag size='medium' color={automationsPaused ? 'red' : 'green'} data-testid='automation-global-status-badge'>
+            {automationsPaused ? t('ecosystem.automation.pausedBadge') : t('ecosystem.automation.activeBadge')}
+          </Tag>
+          <Popconfirm
+            title={
+              automationsPaused
+                ? t('ecosystem.automation.resumeConfirmTitle')
+                : t('ecosystem.automation.pauseConfirmTitle')
+            }
+            content={
+              automationsPaused
+                ? t('ecosystem.automation.resumeConfirmContent')
+                : t('ecosystem.automation.pauseConfirmContent')
+            }
+            onOk={handleTogglePauseAll}
+          >
+            <Button
+              type={automationsPaused ? 'primary' : 'outline'}
+              status={automationsPaused ? 'success' : 'danger'}
+              loading={togglingPause}
+              icon={automationsPaused ? <PlayOne size={14} /> : <PauseOne size={14} />}
+              data-testid='automation-pause-all-btn'
+            >
+              {automationsPaused ? t('ecosystem.automation.resumeAll') : t('ecosystem.automation.pauseAll')}
+            </Button>
+          </Popconfirm>
           <DatePicker
             value={selectedDate}
             onChange={handleDateChange}
@@ -470,6 +726,15 @@ export const AutomationDashboard: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {automationsPaused && (
+        <Alert
+          type='warning'
+          banner
+          data-testid='automation-paused-banner'
+          content={t('ecosystem.automation.pausedBanner')}
+        />
+      )}
 
       {/* Summary Cards */}
       <div
@@ -585,6 +850,7 @@ export const AutomationDashboard: React.FC = () => {
             selectedDate={selectedDate}
             targetPaths={targetPaths}
             onRunNow={handleRunNow}
+            runningJobId={runningJobId}
             isToday={activeTab === 'today'}
           />
         </Tabs.TabPane>
@@ -595,6 +861,8 @@ export const AutomationDashboard: React.FC = () => {
             filters={filters}
             onFilterChange={handleFilterChange}
             onClearFilters={handleClearFilters}
+            onRunNow={handleRunNow}
+            runningJobId={runningJobId}
             onCreateAutomation={() => setShowScheduleManager(true)}
             mode='upcoming'
           />
@@ -606,6 +874,8 @@ export const AutomationDashboard: React.FC = () => {
             filters={filters}
             onFilterChange={handleFilterChange}
             onClearFilters={handleClearFilters}
+            onRunNow={handleRunNow}
+            runningJobId={runningJobId}
             onCreateAutomation={() => setShowScheduleManager(true)}
             mode='history'
           />
@@ -616,6 +886,7 @@ export const AutomationDashboard: React.FC = () => {
             tasks={allTasks}
             targetPaths={targetPaths}
             onRunNow={handleRunNow}
+            runningJobId={runningJobId}
             onEdit={() => setShowScheduleManager(true)}
           />
         </Tabs.TabPane>
@@ -633,14 +904,17 @@ const TimelineView: React.FC<{
   selectedDate: Date;
   targetPaths: Map<string, string>;
   onRunNow: (jobId: string) => void;
+  runningJobId: string | null;
   isToday: boolean;
-}> = ({ occurrences, selectedDate, onRunNow, isToday }) => {
+}> = ({ occurrences, selectedDate, onRunNow, runningJobId, isToday }) => {
   const { t } = useTranslation();
   const now = Date.now();
   const dayStart = new Date(selectedDate).setHours(0, 0, 0, 0);
   const dayEnd = dayStart + 24 * 60 * 60 * 1000 - 1;
 
-  const dayOccurrences = occurrences.filter((o) => o.scheduledAt >= dayStart && o.scheduledAt <= dayEnd);
+  const dayOccurrences = occurrences.filter(
+    (o) => (o.scheduledAt >= dayStart && o.scheduledAt <= dayEnd) || Boolean(o.queueJobId)
+  );
 
   if (dayOccurrences.length === 0) {
     return (
@@ -722,8 +996,16 @@ const TimelineView: React.FC<{
                 </Button>
               )}
               {occ.sourceType === 'cron' && (
-                <Button type='text' size='small' className={styles.timelineLink} onClick={() => onRunNow(occ.sourceId)}>
-                  {t('automation.runNow', { defaultValue: 'Run Now' })}
+                <Button
+                  type='text'
+                  size='small'
+                  loading={runningJobId === occ.sourceId}
+                  className={styles.timelineLink}
+                  onClick={() => onRunNow(occ.sourceId)}
+                >
+                  {runningJobId === occ.sourceId
+                    ? t('ecosystem.automation.runningNow')
+                    : t('ecosystem.automation.runNow')}
                 </Button>
               )}
             </div>
@@ -741,9 +1023,21 @@ const UpcomingHistoryView: React.FC<{
   filters: Record<string, string>;
   onFilterChange: (key: string, value: string) => void;
   onClearFilters: () => void;
+  onRunNow: (jobId: string) => void;
+  runningJobId: string | null;
   onCreateAutomation?: () => void;
   mode: 'upcoming' | 'history';
-}> = ({ occurrences, targetPaths, filters, onFilterChange, onClearFilters, onCreateAutomation, mode }) => {
+}> = ({
+  occurrences,
+  targetPaths,
+  filters,
+  onFilterChange,
+  onClearFilters,
+  onRunNow,
+  runningJobId,
+  onCreateAutomation,
+  mode,
+}) => {
   const { t } = useTranslation();
   const now = Date.now();
 
@@ -830,8 +1124,15 @@ const UpcomingHistoryView: React.FC<{
             </Button>
           )}
           {record.sourceType === 'cron' && (
-            <Button type='text' size='small' onClick={() => {}}>
-              {t('automation.runNow', { defaultValue: 'Run Now' })}
+            <Button
+              type='text'
+              size='small'
+              loading={runningJobId === record.sourceId}
+              onClick={() => onRunNow(record.sourceId)}
+            >
+              {runningJobId === record.sourceId
+                ? t('ecosystem.automation.runningNow')
+                : t('ecosystem.automation.runNow')}
             </Button>
           )}
         </div>
@@ -933,8 +1234,9 @@ const SchedulesView: React.FC<{
   tasks: OrgTask[];
   targetPaths: Map<string, string>;
   onRunNow: (jobId: string) => void;
+  runningJobId: string | null;
   onEdit: (job: OrgCronJob) => void;
-}> = ({ cronJobs, tasks, targetPaths, onRunNow, onEdit }) => {
+}> = ({ cronJobs, tasks, targetPaths, onRunNow, runningJobId, onEdit }) => {
   const { t } = useTranslation();
 
   const recurringTasks = tasks.filter((t) => t.recurrence && t.recurrence.type !== 'none');
@@ -1001,8 +1303,8 @@ const SchedulesView: React.FC<{
       width: 200,
       render: (_: unknown, record: OrgCronJob) => (
         <div className={styles.tableActions}>
-          <Button type='text' size='small' onClick={() => onRunNow(record.id)}>
-            {t('automation.runNow', { defaultValue: 'Run Now' })}
+          <Button type='text' size='small' loading={runningJobId === record.id} onClick={() => onRunNow(record.id)}>
+            {runningJobId === record.id ? t('ecosystem.automation.runningNow') : t('ecosystem.automation.runNow')}
           </Button>
           <Button type='text' size='small' onClick={() => onEdit(record)}>
             {t('automation.edit', { defaultValue: 'Edit' })}

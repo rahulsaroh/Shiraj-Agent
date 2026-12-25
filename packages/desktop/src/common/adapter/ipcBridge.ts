@@ -4530,3 +4530,726 @@ export const memberHandbook = {
     return null;
   },
 };
+
+const ECO_UNAVAILABLE = { success: false as const, error: 'Ecosystem IPC bridge unavailable' };
+
+export const ecosystem = {
+  getOverview: async (
+    dateKey?: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoOverviewSnapshot>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetOverview) {
+      return window.electronAPI.ecosystemGetOverview(dateKey);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listHabits: async (
+    includeInactive?: boolean
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoHabit[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListHabits) {
+      return window.electronAPI.ecosystemListHabits(includeInactive);
+    }
+    return { success: true, data: [] };
+  },
+  upsertHabit: async (
+    input: Omit<import('../ecosystem/types').EcoHabit, 'createdAt' | 'updatedAt'> & {
+      createdAt?: number;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoHabit>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertHabit) {
+      return window.electronAPI.ecosystemUpsertHabit(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  deleteHabit: async (id: string): Promise<import('../ecosystem/types').EcoIpcResult<boolean>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemDeleteHabit) {
+      return window.electronAPI.ecosystemDeleteHabit(id);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listHabitLogs: async (filter?: {
+    habitId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoHabitLog[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListHabitLogs) {
+      return window.electronAPI.ecosystemListHabitLogs(filter);
+    }
+    return { success: true, data: [] };
+  },
+  upsertHabitLog: async (
+    input: Omit<import('../ecosystem/types').EcoHabitLog, 'id' | 'syncId' | 'updatedAt'> & {
+      id?: string;
+      syncId?: string;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoHabitLog>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertHabitLog) {
+      return window.electronAPI.ecosystemUpsertHabitLog(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getHealthDailyLog: async (
+    dateKey: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoHealthDailyLog | null>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetHealthDailyLog) {
+      return window.electronAPI.ecosystemGetHealthDailyLog(dateKey);
+    }
+    return { success: true, data: null };
+  },
+  listHealthDailyLogs: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoHealthDailyLog[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListHealthDailyLogs) {
+      return window.electronAPI.ecosystemListHealthDailyLogs(params);
+    }
+    return { success: true, data: [] };
+  },
+  upsertHealthDailyLog: async (
+    input: Partial<import('../ecosystem/types').EcoHealthDailyLog> & { dateKey: string }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoHealthDailyLog>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertHealthDailyLog) {
+      return window.electronAPI.ecosystemUpsertHealthDailyLog(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listWorkouts: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    limit?: number;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoWorkout[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListWorkouts) {
+      return window.electronAPI.ecosystemListWorkouts(params);
+    }
+    return { success: true, data: [] };
+  },
+  upsertWorkout: async (
+    input: Omit<import('../ecosystem/types').EcoWorkout, 'id' | 'updatedAt'> & { id?: string; updatedAt?: number }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoWorkout>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertWorkout) {
+      return window.electronAPI.ecosystemUpsertWorkout(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getStepsDaily: async (
+    dateKey: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoStepsDaily | null>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetStepsDaily) {
+      return window.electronAPI.ecosystemGetStepsDaily(dateKey);
+    }
+    return { success: true, data: null };
+  },
+  listStepsDaily: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoStepsDaily[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListStepsDaily) {
+      return window.electronAPI.ecosystemListStepsDaily(params);
+    }
+    return { success: true, data: [] };
+  },
+  upsertStepsDaily: async (
+    input: Omit<import('../ecosystem/types').EcoStepsDaily, 'syncId' | 'updatedAt'> & {
+      syncId?: string;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoStepsDaily>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertStepsDaily) {
+      return window.electronAPI.ecosystemUpsertStepsDaily(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listSocialChannels: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoSocialChannel[]>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListSocialChannels) {
+      return window.electronAPI.ecosystemListSocialChannels();
+    }
+    return { success: true, data: [] };
+  },
+  upsertSocialChannel: async (
+    input: Omit<import('../ecosystem/types').EcoSocialChannel, 'createdAt' | 'updatedAt'> & {
+      createdAt?: number;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoSocialChannel>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertSocialChannel) {
+      return window.electronAPI.ecosystemUpsertSocialChannel(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listSocialMetrics: async (params?: {
+    channelId?: string;
+    windowDays?: number;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoSocialMetricSnapshot[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListSocialMetrics) {
+      return window.electronAPI.ecosystemListSocialMetrics(params);
+    }
+    return { success: true, data: [] };
+  },
+  upsertSocialMetric: async (
+    input: Omit<import('../ecosystem/types').EcoSocialMetricSnapshot, 'id' | 'recordedAt'> & {
+      id?: string;
+      recordedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoSocialMetricSnapshot>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertSocialMetric) {
+      return window.electronAPI.ecosystemUpsertSocialMetric(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listContentItems: async (
+    stage?: import('../ecosystem/types').EcoContentStage
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoContentItem[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListContentItems) {
+      return window.electronAPI.ecosystemListContentItems(stage);
+    }
+    return { success: true, data: [] };
+  },
+  upsertContentItem: async (
+    input: Omit<import('../ecosystem/types').EcoContentItem, 'updatedAt'> & { updatedAt?: number }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoContentItem>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertContentItem) {
+      return window.electronAPI.ecosystemUpsertContentItem(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listAppProducts: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoAppProduct[]>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListAppProducts) {
+      return window.electronAPI.ecosystemListAppProducts();
+    }
+    return { success: true, data: [] };
+  },
+  upsertAppProduct: async (
+    input: Omit<import('../ecosystem/types').EcoAppProduct, 'id' | 'updatedAt'> & { id?: string; updatedAt?: number }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoAppProduct>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertAppProduct) {
+      return window.electronAPI.ecosystemUpsertAppProduct(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  deleteAppProduct: async (appIdOrId: string): Promise<import('../ecosystem/types').EcoIpcResult<boolean>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemDeleteAppProduct) {
+      return window.electronAPI.ecosystemDeleteAppProduct(appIdOrId);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listAppMetrics: async (
+    productId: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoAppMetricSnapshot[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListAppMetrics) {
+      return window.electronAPI.ecosystemListAppMetrics(productId);
+    }
+    return { success: true, data: [] };
+  },
+  upsertAppMetric: async (
+    input: Omit<import('../ecosystem/types').EcoAppMetricSnapshot, 'id' | 'recordedAt'> & {
+      id?: string;
+      recordedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoAppMetricSnapshot>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertAppMetric) {
+      return window.electronAPI.ecosystemUpsertAppMetric(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listAppLaunchChecks: async (
+    productId: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoAppLaunchCheck[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListAppLaunchChecks) {
+      return window.electronAPI.ecosystemListAppLaunchChecks(productId);
+    }
+    return { success: true, data: [] };
+  },
+  upsertAppLaunchCheck: async (
+    input: Omit<import('../ecosystem/types').EcoAppLaunchCheck, 'id' | 'updatedAt'> & {
+      id?: string;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoAppLaunchCheck>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertAppLaunchCheck) {
+      return window.electronAPI.ecosystemUpsertAppLaunchCheck(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listFreelanceContacts: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoFreelanceContact[]>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListFreelanceContacts) {
+      return window.electronAPI.ecosystemListFreelanceContacts();
+    }
+    return { success: true, data: [] };
+  },
+  upsertFreelanceContact: async (
+    input: Omit<import('../ecosystem/types').EcoFreelanceContact, 'id' | 'createdAt' | 'updatedAt'> & {
+      id?: string;
+      createdAt?: number;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoFreelanceContact>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertFreelanceContact) {
+      return window.electronAPI.ecosystemUpsertFreelanceContact(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listFreelanceLeads: async (
+    stage?: import('../ecosystem/types').EcoFreelanceLeadStage
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoFreelanceLead[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListFreelanceLeads) {
+      return window.electronAPI.ecosystemListFreelanceLeads(stage);
+    }
+    return { success: true, data: [] };
+  },
+  upsertFreelanceLead: async (
+    input: Omit<import('../ecosystem/types').EcoFreelanceLead, 'id' | 'updatedAt'> & {
+      id?: string;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoFreelanceLead>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertFreelanceLead) {
+      return window.electronAPI.ecosystemUpsertFreelanceLead(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listFreelanceProposals: async (
+    leadId?: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoFreelanceProposal[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListFreelanceProposals) {
+      return window.electronAPI.ecosystemListFreelanceProposals(leadId);
+    }
+    return { success: true, data: [] };
+  },
+  upsertFreelanceProposal: async (
+    input: Omit<import('../ecosystem/types').EcoFreelanceProposal, 'id' | 'updatedAt'> & {
+      id?: string;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoFreelanceProposal>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertFreelanceProposal) {
+      return window.electronAPI.ecosystemUpsertFreelanceProposal(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listRoiEntries: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoRoiEntry[]>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListRoiEntries) {
+      return window.electronAPI.ecosystemListRoiEntries();
+    }
+    return { success: true, data: [] };
+  },
+  addRoiEntry: async (
+    input: Omit<import('../ecosystem/types').EcoRoiEntry, 'id' | 'createdAt'> & { id?: string; createdAt?: number }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoRoiEntry>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemAddRoiEntry) {
+      return window.electronAPI.ecosystemAddRoiEntry(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getBudgets: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').OrgCostBudget[]>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetBudgets) {
+      return window.electronAPI.ecosystemGetBudgets();
+    }
+    return { success: true, data: [] };
+  },
+  upsertBudget: async (
+    input: Omit<import('../ecosystem/types').OrgCostBudget, 'id' | 'createdAt' | 'updatedAt'> & {
+      id?: string;
+      createdAt?: number;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').OrgCostBudget>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertBudget) {
+      return window.electronAPI.ecosystemUpsertBudget(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getDailySpendUsd: async (): Promise<import('../ecosystem/types').EcoIpcResult<number>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetDailySpendUsd) {
+      return window.electronAPI.ecosystemGetDailySpendUsd();
+    }
+    return { success: true, data: 0 };
+  },
+  listSheetBindings: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoSheetSyncBinding[]>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListSheetBindings) {
+      return window.electronAPI.ecosystemListSheetBindings();
+    }
+    return { success: true, data: [] };
+  },
+  upsertSheetBinding: async (
+    input: Omit<import('../ecosystem/types').EcoSheetSyncBinding, 'id' | 'createdAt' | 'updatedAt'> & {
+      id?: string;
+      createdAt?: number;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoSheetSyncBinding>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertSheetBinding) {
+      return window.electronAPI.ecosystemUpsertSheetBinding(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  deleteSheetBinding: async (id: string): Promise<import('../ecosystem/types').EcoIpcResult<boolean>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemDeleteSheetBinding) {
+      return window.electronAPI.ecosystemDeleteSheetBinding(id);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listCompanionDevices: async (
+    includeRevoked?: boolean
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoCompanionDevice[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListCompanionDevices) {
+      return window.electronAPI.ecosystemListCompanionDevices(includeRevoked);
+    }
+    return { success: true, data: [] };
+  },
+  upsertCompanionDevice: async (
+    input: Omit<import('../ecosystem/types').EcoCompanionDevice, 'id' | 'createdAt' | 'updatedAt'> & {
+      id?: string;
+      createdAt?: number;
+      updatedAt?: number;
+    }
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoCompanionDevice>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemUpsertCompanionDevice) {
+      return window.electronAPI.ecosystemUpsertCompanionDevice(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  revokeCompanionDevice: async (deviceId: string): Promise<import('../ecosystem/types').EcoIpcResult<boolean>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemRevokeCompanionDevice) {
+      return window.electronAPI.ecosystemRevokeCompanionDevice(deviceId);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listCompanionEvents: async (
+    limit?: number
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoCompanionEvent[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListCompanionEvents) {
+      return window.electronAPI.ecosystemListCompanionEvents(limit);
+    }
+    return { success: true, data: [] };
+  },
+  listConnectorStates: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').ConnectorStatusSummary[]>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListConnectorStates) {
+      return window.electronAPI.ecosystemListConnectorStates();
+    }
+    return { success: true, data: [] };
+  },
+  listJobQueue: async (params?: {
+    status?: import('../ecosystem/types').OrgJobQueueStatus;
+    limit?: number;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').OrgJobQueueItem[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListJobQueue) {
+      return window.electronAPI.ecosystemListJobQueue(params);
+    }
+    return { success: true, data: [] };
+  },
+  runJobNow: async (params: {
+    jobId?: string;
+    sourceId?: string;
+    name: string;
+    directive: string;
+    departmentId?: string | null;
+    projectId?: string | null;
+    teamId?: string | null;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').OrgJobQueueItem>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemRunJobNow) {
+      return window.electronAPI.ecosystemRunJobNow(params);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getPauseAll: async (): Promise<import('../ecosystem/types').EcoIpcResult<boolean>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetPauseAll) {
+      return window.electronAPI.ecosystemGetPauseAll();
+    }
+    return { success: true, data: false };
+  },
+  setPauseAll: async (paused: boolean): Promise<import('../ecosystem/types').EcoIpcResult<boolean>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemSetPauseAll) {
+      return window.electronAPI.ecosystemSetPauseAll(paused);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getMorningBriefing: async (params?: {
+    dateKey?: string;
+    kind?: 'morning' | 'night';
+  }): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').MorningBriefingSnapshot | null>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetMorningBriefing) {
+      return window.electronAPI.ecosystemGetMorningBriefing(params);
+    }
+    return { success: true, data: null };
+  },
+  refreshMorningBriefing: async (params?: {
+    dateKey?: string;
+    kind?: 'morning' | 'night';
+    energyPct?: number | null;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').MorningBriefingSnapshot>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemRefreshMorningBriefing) {
+      return window.electronAPI.ecosystemRefreshMorningBriefing(params);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  buildMorningBriefing: async (params?: {
+    dateKey?: string;
+    kind?: 'morning' | 'night';
+    energyPct?: number | null;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemBuildMorningBriefing) {
+      return window.electronAPI.ecosystemBuildMorningBriefing(params);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  setMorningEnergy: async (params: {
+    energyPercent: number;
+    dateKey?: string;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemSetMorningEnergy) {
+      return window.electronAPI.ecosystemSetMorningEnergy(params);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  closeTheDay: async (
+    input?: Record<string, unknown>
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemCloseTheDay) {
+      return window.electronAPI.ecosystemCloseTheDay(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listMountainHabits: async (
+    referenceDateKey?: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem').MountainClimbHabitStatus[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListMountainHabits) {
+      return window.electronAPI.ecosystemListMountainHabits(referenceDateKey);
+    }
+    return { success: true, data: [] };
+  },
+  logHabitCompletion: async (
+    input: Record<string, unknown>
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemLogHabitCompletion) {
+      return window.electronAPI.ecosystemLogHabitCompletion(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  recordDailyCheckin: async (
+    input: Record<string, unknown>
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemRecordDailyCheckin) {
+      return window.electronAPI.ecosystemRecordDailyCheckin(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getLifeHealthDashboard: async (
+    referenceDateKey?: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetLifeHealthDashboard) {
+      return window.electronAPI.ecosystemGetLifeHealthDashboard(referenceDateKey);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getWeeklyMentorLetter: async (
+    referenceDateKey?: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetWeeklyMentorLetter) {
+      return window.electronAPI.ecosystemGetWeeklyMentorLetter(referenceDateKey);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getSocialGrowthSummary: async (
+    params?: Record<string, unknown>
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetSocialGrowthSummary) {
+      return window.electronAPI.ecosystemGetSocialGrowthSummary(params);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  setChannelAutonomyPolicy: async (params: {
+    channelId: string;
+    policy: import('../ecosystem/types').AutonomyPolicy;
+    verifiedAccount?: boolean;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/types').EcoSocialChannel>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemSetChannelAutonomyPolicy) {
+      return window.electronAPI.ecosystemSetChannelAutonomyPolicy(params);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getAppDevSummaries: async (
+    productId?: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetAppDevSummaries) {
+      return window.electronAPI.ecosystemGetAppDevSummaries(productId);
+    }
+    return { success: true, data: [] };
+  },
+  recordLaunchCheck: async (
+    input: Record<string, unknown>
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemRecordLaunchCheck) {
+      return window.electronAPI.ecosystemRecordLaunchCheck(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  readLocalGitRepoSummary: async (params: {
+    repoPath: string;
+    limit?: number;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemReadLocalGitRepoSummary) {
+      return window.electronAPI.ecosystemReadLocalGitRepoSummary(params);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getRoiAnalytics: async (
+    params?: Record<string, unknown>
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetRoiAnalytics) {
+      return window.electronAPI.ecosystemGetRoiAnalytics(params);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getFreelancePipelineSummary: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetFreelancePipelineSummary) {
+      return window.electronAPI.ecosystemGetFreelancePipelineSummary();
+    }
+    return ECO_UNAVAILABLE;
+  },
+  draftFreelanceProposal: async (
+    input: Record<string, unknown>
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemDraftFreelanceProposal) {
+      return window.electronAPI.ecosystemDraftFreelanceProposal(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  markProposalCopied: async (
+    proposalId: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemMarkProposalCopied) {
+      return window.electronAPI.ecosystemMarkProposalCopied(proposalId);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  markProposalSubmittedByHuman: async (params: {
+    proposalId: string;
+    confirmedByHuman: boolean;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemMarkProposalSubmittedByHuman) {
+      return window.electronAPI.ecosystemMarkProposalSubmittedByHuman(params);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listConnectorStatuses: async (): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListConnectorStatuses) {
+      return window.electronAPI.ecosystemListConnectorStatuses();
+    }
+    return ECO_UNAVAILABLE;
+  },
+  syncGoogleSheetBinding: async (
+    bindingId: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemSyncGoogleSheetBinding) {
+      return window.electronAPI.ecosystemSyncGoogleSheetBinding(bindingId);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  previewSheetRows: async (
+    spreadsheetId: string,
+    range?: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemPreviewSheetRows) {
+      return window.electronAPI.ecosystemPreviewSheetRows({ spreadsheetId, range });
+    }
+    return ECO_UNAVAILABLE;
+  },
+  createSheetTemplate: async (
+    templateKind: 'workouts_v2' | 'habits_v1' | 'daily_activity_v1' | 'mobile_tasks_v1',
+    folderId?: string | null
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemCreateSheetTemplate) {
+      return window.electronAPI.ecosystemCreateSheetTemplate({ templateKind, folderId });
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getTailscaleHttpsStatus: async (): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetTailscaleHttpsStatus) {
+      return window.electronAPI.ecosystemGetTailscaleHttpsStatus();
+    }
+    return ECO_UNAVAILABLE;
+  },
+  enableTailscaleHttps: async (
+    localPort?: number
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemEnableTailscaleHttps) {
+      return window.electronAPI.ecosystemEnableTailscaleHttps(localPort);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  disableTailscaleHttps: async (): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemDisableTailscaleHttps) {
+      return window.electronAPI.ecosystemDisableTailscaleHttps();
+    }
+    return ECO_UNAVAILABLE;
+  },
+  createQrPairingCode: async (
+    scopes?: string[]
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemCreateQrPairingCode) {
+      return window.electronAPI.ecosystemCreateQrPairingCode({ scopes });
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getLiveSubsystemHealth: async (): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetLiveSubsystemHealth) {
+      return window.electronAPI.ecosystemGetLiveSubsystemHealth();
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listCostLedgerEntries: async (
+    limit?: number
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Array<Record<string, unknown>>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListCostLedgerEntries) {
+      return window.electronAPI.ecosystemListCostLedgerEntries(limit);
+    }
+    return { success: true, data: [] };
+  },
+  listCostRuns: async (
+    limit?: number
+  ): Promise<import('../ecosystem/types').EcoIpcResult<Array<Record<string, unknown>>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListCostRuns) {
+      return window.electronAPI.ecosystemListCostRuns(limit);
+    }
+    return { success: true, data: [] };
+  },
+  listOrgTasks: async (params?: {
+    horizon?: 'today' | 'week' | 'month' | 'year_2027' | 'all';
+    limit?: number;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<Array<Record<string, unknown>>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListOrgTasks) {
+      return window.electronAPI.ecosystemListOrgTasks(params);
+    }
+    return { success: true, data: [] };
+  },
+  getEntityNameMaps: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<{
+      departments: Record<string, string>;
+      goals: Record<string, string>;
+    }>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetEntityNameMaps) {
+      return window.electronAPI.ecosystemGetEntityNameMaps();
+    }
+    return { success: true, data: { departments: {}, goals: {} } };
+  },
+};

@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
-import { Button, Drawer, Empty, Input, Radio, Table, Tooltip } from '@arco-design/web-react';
+import { Button, Drawer, Empty, Input, Progress, Radio, Table, Tooltip } from '@arco-design/web-react';
 import { FolderOpen, MessageOne, Peoples, BuildingOne, Right, Search } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { formatCost, formatTokens } from '@/common/costs';
+import type { AutomationRoiWaterfall, ProfitCostMonthPoint } from '@/common/ecosystem';
+import { MetricCardShell } from '@renderer/pages/organization/ecosystem/charts/MetricCardShell';
+import { ProfitCostWaterfall } from '@renderer/pages/organization/ecosystem/charts/ProfitCostWaterfall';
+import { useRoiAnalytics } from '@renderer/pages/organization/ecosystem/store';
 import { breakdown, dimensions, summarize, type CostItem, type Dimension } from './costReport';
 import styles from './CostDashboard.module.css';
 
@@ -17,6 +21,19 @@ export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id:
   const [day, setDay] = useState<number>();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string>();
+  const [roiMonths, setRoiMonths] = useState<3 | 6 | 12>(6);
+  const roiState = useRoiAnalytics({ windowDays: 30, months: roiMonths });
+  const roiPayload = (roiState.data ?? {}) as {
+    waterfall?: AutomationRoiWaterfall;
+    monthlySeries?: ProfitCostMonthPoint[];
+    dailySpendUsd?: number;
+    nightlyBudgetUsd?: number;
+  };
+  const monthlyBudgetCapUsd = Math.max(1, (roiPayload.nightlyBudgetUsd ?? 5) * 30);
+  const monthlyWearPct = Math.min(
+    100,
+    Math.round(((roiPayload.waterfall?.totalAiCostUsd ?? 0) / monthlyBudgetCapUsd) * 100)
+  );
   const locale = i18n.language;
   const labels = {
     project: t('common.orgStates.networkFilters.project'),
@@ -240,6 +257,40 @@ export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id:
         {total.unknown > 0 && (
           <div className={styles.muted}>* {t('costs.dashboard.missing', { count: total.unknown })}</div>
         )}
+      </div>
+
+      {/* 2027 Ecosystem Automation ROI Waterfall & Solid Profit vs. Hatched Cost */}
+      <div className='grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4'>
+        <MetricCardShell
+          title={t('ecosystem.costs.roiWaterfallTitle', { defaultValue: '30-Day Automation Impact ROI Waterfall' })}
+          verdict={
+            roiPayload.waterfall
+              ? `Net 30d impact: $${roiPayload.waterfall.netImpactUsd.toFixed(2)} (AI spend $${roiPayload.waterfall.totalAiCostUsd.toFixed(2)})`
+              : undefined
+          }
+          provenance={{ sourceLabel: 'SQLite ROI & Usage Ledger', status: roiState.error ? 'degraded' : 'live' }}
+        >
+          <ProfitCostWaterfall mode='waterfall' waterfall={roiPayload.waterfall} height={220} />
+        </MetricCardShell>
+
+        <MetricCardShell
+          title={t('ecosystem.costs.profitVsCostTitle', { defaultValue: 'Solid Profit vs. Hatched AI Cost' })}
+          verdict={t('ecosystem.costs.monthlyCapVerdict', {
+            defaultValue: `Monthly AI cap wear: ${monthlyWearPct}% of $${monthlyBudgetCapUsd.toFixed(0)}`,
+          })}
+          provenance={{ sourceLabel: `${roiMonths}m stacked ledger`, status: roiState.error ? 'degraded' : 'live' }}
+        >
+          <div className='mb-2'>
+            <Progress percent={monthlyWearPct} status={monthlyWearPct >= 85 ? 'error' : 'normal'} size='small' />
+          </div>
+          <ProfitCostWaterfall
+            mode='profit_cost'
+            monthlySeries={roiPayload.monthlySeries ?? []}
+            monthsWindow={roiMonths}
+            onMonthsWindowChange={setRoiMonths}
+            height={200}
+          />
+        </MetricCardShell>
       </div>
       <Drawer
         width='min(540px, 95vw)'

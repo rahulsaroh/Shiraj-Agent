@@ -80,7 +80,7 @@ describe('HandyBridgeService', () => {
     const nemotron = status.suggestedModels.find((m) => m.id === HANDY_NEMOTRON_MODEL_ID);
     expect(nemotron?.installed).toBe(true);
     expect(nemotron?.recommended).toBe(true);
-    expect(nemotron?.localPath).toBeTruthy();
+    expect(nemotron?.localPath).toBe(path.join(snapshotDir, HANDY_NEMOTRON_GGUF_FILE));
 
     const parakeet = status.suggestedModels.find((m) => m.id === 'nvidia/parakeet-tdt-0.6b-v3');
     expect(parakeet?.installed).toBe(false);
@@ -172,5 +172,51 @@ describe('HandyBridgeService', () => {
     const latestRows = bridge.readTranscriptsSince(1);
     expect(latestRows).toHaveLength(1);
     expect(latestRows[0].id).toBe(2);
+  });
+
+  it('downloads an allowlisted model into managedModelsDir with progress and marks it installed', async () => {
+    const root = createTempDir();
+    const managedModelsDir = path.join(root, 'voice-models');
+    const chunks = [new Uint8Array([1, 2, 3, 4]), new Uint8Array([5, 6, 7, 8])];
+    const mockFetch = vi.fn(async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) {
+            controller.enqueue(chunk);
+          }
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'content-length': '8' },
+      });
+    }) as unknown as typeof fetch;
+
+    const bridge = new HandyBridgeService({
+      executablePath: path.join(root, 'missing.exe'),
+      dataDir: path.join(root, 'empty-data'),
+      hfCacheDir: path.join(root, 'empty-hf'),
+      managedModelsDir,
+      fetchImpl: mockFetch,
+    });
+
+    const events: Array<{ status: string; percent: number }> = [];
+    const result = await bridge.downloadModel(HANDY_NEMOTRON_MODEL_ID, (p) => {
+      events.push({ status: p.status, percent: p.percent });
+    });
+
+    expect(result.status).toBe('completed');
+    expect(result.percent).toBe(100);
+    expect(result.localPath).toBe(path.join(managedModelsDir, HANDY_NEMOTRON_GGUF_FILE));
+    expect(fs.existsSync(result.localPath!)).toBe(true);
+    expect(fs.existsSync(`${result.localPath!}.part`)).toBe(false);
+    expect(events.some((e) => e.status === 'completed')).toBe(true);
+
+    const nemotron = bridge.getSuggestedModels().find((m) => m.id === HANDY_NEMOTRON_MODEL_ID);
+    expect(nemotron?.installed).toBe(true);
+    expect(nemotron?.languages).toContain('Hindi');
+
+    await expect(bridge.downloadModel('unknown/model')).rejects.toThrow(/Unknown voice model/i);
   });
 });

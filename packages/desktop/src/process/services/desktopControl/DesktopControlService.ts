@@ -8,7 +8,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { app, desktopCapturer, globalShortcut, screen } from 'electron';
+import { app, desktopCapturer, globalShortcut, nativeImage, screen } from 'electron';
 import {
   DEFAULT_DESKTOP_EMERGENCY_HOTKEY,
   DESKTOP_APPROVAL_TIMEOUT_MS,
@@ -24,6 +24,7 @@ import {
   type DesktopToolName,
 } from '@/common/desktopControl';
 import { WindowsDesktopDriver, type IDesktopOsDriver } from './windowsDriver';
+import { overlayCoordinateGrid } from './screenshotGrid';
 
 const CONFIG_FILE_NAME = 'desktop-control.config.json';
 
@@ -31,6 +32,7 @@ const STATE_CHANGING_TOOLS = new Set<DesktopToolName>([
   'desktop_focus_window',
   'desktop_click',
   'desktop_move',
+  'desktop_drag',
   'desktop_type',
   'desktop_hotkey',
   'desktop_scroll',
@@ -38,7 +40,16 @@ const STATE_CHANGING_TOOLS = new Set<DesktopToolName>([
 
 export type DesktopApprovalBroker = (req: DesktopApprovalRequest) => Promise<boolean>;
 
-export type DesktopScreenCaptureProvider = (displayIndex?: number) => Promise<DesktopScreenshotResult>;
+export type DesktopScreenCaptureOptions = {
+  displayIndex?: number;
+  gridOverlay?: boolean;
+  gridSpacing?: number;
+};
+
+export type DesktopScreenCaptureProvider = (
+  displayIndex?: number,
+  options?: Pick<DesktopScreenCaptureOptions, 'gridOverlay' | 'gridSpacing'>
+) => Promise<DesktopScreenshotResult>;
 
 export type DesktopHotkeyRegistrar = {
   register: (accelerator: string, callback: () => void) => boolean;
@@ -57,7 +68,7 @@ const defaultConfig = (): DesktopControlConfig => ({
 });
 
 function createElectronScreenCapturer(): DesktopScreenCaptureProvider {
-  return async (displayIndex = 0) => {
+  return async (displayIndex = 0, options = {}) => {
     const displays = screen.getAllDisplays();
     const primary = screen.getPrimaryDisplay();
     const displayInfos: DesktopDisplayInfo[] = displays.map((d, idx) => {
@@ -101,7 +112,26 @@ function createElectronScreenCapturer(): DesktopScreenCaptureProvider {
     }
 
     const size = matchedSource.thumbnail.getSize();
-    const pngBuffer = matchedSource.thumbnail.toPNG();
+    let pngBuffer: Buffer;
+    let appliedSpacing: number | undefined;
+    if (options.gridOverlay) {
+      const bitmap = matchedSource.thumbnail.toBitmap();
+      const { buffer: gridded, spacing } = overlayCoordinateGrid(bitmap, size.width, size.height, {
+        spacing: options.gridSpacing,
+        channelOrder: 'bgra',
+      });
+      appliedSpacing = spacing;
+      pngBuffer = nativeImage
+        .createFromBitmap(gridded, {
+          width: size.width,
+          height: size.height,
+          scaleFactor: targetDisplay.scaleFactor,
+        })
+        .toPNG();
+    } else {
+      pngBuffer = matchedSource.thumbnail.toPNG();
+    }
+
     return {
       base64: pngBuffer.toString('base64'),
       mimeType: 'image/png',
@@ -111,6 +141,7 @@ function createElectronScreenCapturer(): DesktopScreenCaptureProvider {
       displayId: targetDisplay.id,
       displayIndex: targetDisplay.index,
       displays: displayInfos,
+      ...(options.gridOverlay ? { gridOverlay: true, gridSpacing: appliedSpacing } : {}),
     };
   };
 }
@@ -267,6 +298,10 @@ export class DesktopControlService extends EventEmitter {
     }
   }
 
+  public disposeDriver(): void {
+    this.driver?.dispose?.();
+  }
+
   public updateConfig(patch: Partial<DesktopControlConfig>): DesktopControlStatus {
     const next: DesktopControlConfig = {
       enabled: typeof patch.enabled === 'boolean' ? patch.enabled : this.config.enabled,
@@ -358,6 +393,11 @@ export class DesktopControlService extends EventEmitter {
           summary: args.drag
             ? `Drag from (${String(args.x)}, ${String(args.y)}) to (${String(args.toX)}, ${String(args.toY)})`
             : `Move cursor to (${String(args.x)}, ${String(args.y)})`,
+          details: JSON.stringify(args),
+        };
+      case 'desktop_drag':
+        return {
+          summary: `Drag (${String(args.button || 'left')}) from (${String(args.fromX)}, ${String(args.fromY)}) to (${String(args.toX)}, ${String(args.toY)})`,
           details: JSON.stringify(args),
         };
       case 'desktop_type': {
@@ -479,7 +519,10 @@ export class DesktopControlService extends EventEmitter {
       let data: unknown;
       switch (tool) {
         case 'desktop_screenshot':
-          data = await this.captureScreen(typeof args.displayIndex === 'number' ? args.displayIndex : 0);
+          data = await this.captureScreen(typeof args.displayIndex === 'number' ? args.displayIndex : 0, {
+            gridOverlay: Boolean(args.gridOverlay),
+            gridSpacing: typeof args.gridSpacing === 'number' ? args.gridSpacing : undefined,
+          });
           break;
         case 'desktop_list_windows':
           data = await this.driver.listWindows();
@@ -514,6 +557,17 @@ export class DesktopControlService extends EventEmitter {
             drag: Boolean(args.drag),
             toX: args.toX !== undefined ? Number(args.toX) : undefined,
             toY: args.toY !== undefined ? Number(args.toY) : undefined,
+          });
+          break;
+        case 'desktop_drag':
+          data = await this.driver.drag({
+            fromX: Number(args.fromX),
+            fromY: Number(args.fromY),
+            toX: Number(args.toX),
+            toY: Number(args.toY),
+            button: (args.button as DesktopMouseButton) || 'left',
+            steps: typeof args.steps === 'number' ? args.steps : undefined,
+            durationMs: typeof args.durationMs === 'number' ? args.durationMs : undefined,
           });
           break;
         case 'desktop_type':

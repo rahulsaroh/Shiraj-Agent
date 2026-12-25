@@ -935,7 +935,8 @@
     "label": "视图",
     "parallel": "并行",
     "single": "单聊",
-    "board": "看板"
+    "board": "看板",
+    "active": "仅显示活跃"
   },
   "warmup": {
     "title": "正在唤醒团队…",

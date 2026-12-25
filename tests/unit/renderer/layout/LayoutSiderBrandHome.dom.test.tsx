@@ -89,6 +89,7 @@ vi.mock('@renderer/pages/conversation/Preview/context/PreviewContext', () => ({
 }));
 
 import Layout from '@renderer/components/layout/Layout';
+import { getSplitSiderScopeOverride, resetSplitPanesForTest } from '@renderer/pages/conversation/splitViewStore';
 
 const renderLayout = () => render(<Layout sider={<div>sider</div>} />);
 
@@ -115,6 +116,7 @@ describe('Layout and Titlebar brand navigation', () => {
     shortcutMocks.params = undefined;
     featureMocks.teamModeEnabled = false;
     sessionStorage.clear();
+    resetSplitPanesForTest();
     currentPathname = '/guid';
   });
 
@@ -136,7 +138,9 @@ describe('Layout and Titlebar brand navigation', () => {
     const organization = screen.getByRole('button', { name: 'team.navigation.organization', pressed: false });
     expect(organization).toHaveTextContent(/^$/);
     fireEvent.click(organization);
-    expect(navigate).toHaveBeenCalledWith('/organization', { state: { requestedMode: 'organization' } });
+    expect(getSplitSiderScopeOverride()).toBe('organization');
+    expect(organization).toHaveAttribute('aria-pressed', 'true');
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('shows mobile back-to-chat button on settings routes and navigates to recorded last non-settings path', () => {

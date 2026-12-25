@@ -6,7 +6,17 @@
 
 import { randomUUID } from 'crypto';
 import type { LifeOsSyncConflict, LifeOsSyncRecord, LifeOsSyncResult, LifeOsSyncState } from '@/common/lifeos/types';
+import { connectorCredentialVault, type ConnectorCredentialVault } from '../connectors/connectorCredentialVault';
 import type { LifeOsStore } from './lifeOsStore';
+
+const DRIVE_VAULT_ID = 'google_drive:lifeos';
+
+export type GoogleDriveOAuthTokens = {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt?: number;
+  accountLabel?: string;
+};
 
 export type ReconcileOutcome = {
   merged: LifeOsSyncRecord[];
@@ -78,14 +88,84 @@ export function reconcileSyncRecords(
  */
 export class GoogleDriveSyncService {
   private readonly store: LifeOsStore;
+  private readonly vault: ConnectorCredentialVault;
   private accessToken?: string;
+  private refreshToken?: string;
+  private tokenExpiresAt?: number;
+  private tokensLoaded = false;
 
-  constructor(store: LifeOsStore) {
+  constructor(store: LifeOsStore, vault: ConnectorCredentialVault = connectorCredentialVault) {
     this.store = store;
+    this.vault = vault;
   }
 
-  setAccessToken(token: string | undefined): void {
+  /** Hydrate persisted OAuth tokens from ConnectorCredentialVault so credentials survive restarts. */
+  async loadStoredTokens(): Promise<GoogleDriveOAuthTokens | null> {
+    this.tokensLoaded = true;
+    try {
+      const stored = await this.vault.getJsonSecret<GoogleDriveOAuthTokens>(DRIVE_VAULT_ID);
+      if (stored?.accessToken) {
+        this.accessToken = stored.accessToken;
+        this.refreshToken = stored.refreshToken;
+        this.tokenExpiresAt = stored.expiresAt;
+        return stored;
+      }
+    } catch {
+      // Vault unavailable in headless test environment
+    }
+    return null;
+  }
+
+  /** Save access & refresh tokens into ConnectorCredentialVault (encrypted via safeStorage). */
+  async setOAuthTokens(tokens: GoogleDriveOAuthTokens | undefined): Promise<void> {
+    this.tokensLoaded = true;
+    if (!tokens || !tokens.accessToken) {
+      this.accessToken = undefined;
+      this.refreshToken = undefined;
+      this.tokenExpiresAt = undefined;
+      await this.vault.deleteCredential(DRIVE_VAULT_ID).catch(() => false);
+      return;
+    }
+    this.accessToken = tokens.accessToken;
+    this.refreshToken = tokens.refreshToken ?? this.refreshToken;
+    this.tokenExpiresAt = tokens.expiresAt;
+    await this.vault
+      .setJsonSecret({
+        id: DRIVE_VAULT_ID,
+        connectorType: 'google_drive',
+        accountLabel: tokens.accountLabel ?? 'lifeos',
+        scopes: ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/spreadsheets'],
+        expiresAt: tokens.expiresAt ?? null,
+        payload: {
+          accessToken: this.accessToken,
+          ...(this.refreshToken ? { refreshToken: this.refreshToken } : {}),
+          ...(this.tokenExpiresAt ? { expiresAt: this.tokenExpiresAt } : {}),
+          ...(tokens.accountLabel ? { accountLabel: tokens.accountLabel } : {}),
+        },
+      })
+      .catch((): null => null);
+  }
+
+  setAccessToken(token: string | undefined, refreshToken?: string, expiresAt?: number): void {
+    this.tokensLoaded = true;
     this.accessToken = token;
+    if (refreshToken !== undefined) this.refreshToken = refreshToken;
+    if (expiresAt !== undefined) this.tokenExpiresAt = expiresAt;
+    if (token) {
+      void this.setOAuthTokens({
+        accessToken: token,
+        refreshToken: this.refreshToken,
+        expiresAt: this.tokenExpiresAt,
+      });
+    } else {
+      this.refreshToken = undefined;
+      this.tokenExpiresAt = undefined;
+      void this.vault.deleteCredential(DRIVE_VAULT_ID).catch(() => false);
+    }
+  }
+
+  getRefreshToken(): string | undefined {
+    return this.refreshToken;
   }
 
   setDriveFolderId(folderId: string): void {
@@ -173,6 +253,9 @@ export class GoogleDriveSyncService {
    * Uses `drive.file` scope with a canonical `aionui-lifeos-sync.json` manifest inside the hub folder.
    */
   async syncWithDrive(fetchImpl: typeof fetch = fetch): Promise<LifeOsSyncResult> {
+    if (!this.tokensLoaded && !this.accessToken) {
+      await this.loadStoredTokens();
+    }
     if (!this.accessToken) {
       throw new Error('Google Drive sync requires an active Google OAuth access token.');
     }

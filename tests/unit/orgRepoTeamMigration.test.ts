@@ -129,11 +129,11 @@ describe('migration v47 (Phase 7 repo columns)', () => {
  * Regression guard for the Phase 7 review finding: CURRENT_DB_VERSION was 45 while
  * ALL_MIGRATIONS tops out at 47, so runLegacyDatabaseMigrations() never ran v46/v47.
  */
-describe('database version contract (production upgrade reaches v49)', () => {
+describe('database version contract (production upgrade reaches latest migration)', () => {
   it('CURRENT_DB_VERSION equals the highest registered migration', () => {
     const highest = Math.max(...ALL_MIGRATIONS.map((m) => m.version));
     expect(CURRENT_DB_VERSION).toBe(highest);
-    expect(CURRENT_DB_VERSION).toBe(49);
+    expect(CURRENT_DB_VERSION).toBeGreaterThanOrEqual(51);
   });
 
   it('the production selection (40 -> CURRENT_DB_VERSION) includes v46, v47, v48 and v49', () => {

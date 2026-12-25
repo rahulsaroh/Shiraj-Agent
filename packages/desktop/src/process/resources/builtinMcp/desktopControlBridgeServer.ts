@@ -4,10 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import type { DesktopToolExecutionResult, DesktopToolName } from '@/common/desktopControl';
 import { getDesktopControlService } from '@process/services/desktopControl';
+import { getDataPath } from '@process/utils';
 
 type DesktopBridgeRequest = {
   tool: DesktopToolName;
@@ -17,6 +21,47 @@ type DesktopBridgeRequest = {
 let bridgeServer: http.Server | null = null;
 let bridgePort: number | null = null;
 let bridgeToken: string | null = null;
+
+function getDesktopControlDiscoveryPaths(): string[] {
+  const paths: string[] = [];
+  const override = process.env.AIONUI_DESKTOP_CONTROL_DISCOVERY_FILE?.trim();
+  if (override) {
+    paths.push(override);
+  }
+  try {
+    paths.push(path.join(getDataPath(), 'desktop-control-bridge.json'));
+  } catch {
+    // Ignore when Electron/data path is unavailable
+  }
+  paths.push(path.join(os.tmpdir(), 'aionui-desktop-control-bridge.json'));
+  return Array.from(new Set(paths));
+}
+
+function writeDesktopControlDiscovery(port: number, token: string): void {
+  const payload = JSON.stringify({ port, token, pid: process.pid });
+  for (const filePath of getDesktopControlDiscoveryPaths()) {
+    try {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, payload, { mode: 0o600 });
+    } catch {
+      // Non-fatal: env vars remain the primary discovery mechanism
+    }
+  }
+}
+
+function removeDesktopControlDiscovery(): void {
+  for (const filePath of getDesktopControlDiscoveryPaths()) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as { pid?: number };
+      if (raw.pid === process.pid) {
+        fs.unlinkSync(filePath);
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+}
 
 /**
  * Starts the local authenticated HTTP bridge server for Desktop Control MCP.
@@ -94,6 +139,7 @@ export async function startDesktopControlBridgeServer(): Promise<{ port: number;
 
   bridgeServer = server;
   bridgePort = port;
+  writeDesktopControlDiscovery(port, token);
   getDesktopControlService().setBridgePort(port);
   return { port, token };
 }
@@ -106,7 +152,10 @@ export function getDesktopControlBridgeInfo(): { port: number; token: string } |
 }
 
 export async function stopDesktopControlBridgeServer(): Promise<void> {
-  getDesktopControlService().setBridgePort(null);
+  const service = getDesktopControlService();
+  service.setBridgePort(null);
+  service.disposeDriver();
+  removeDesktopControlDiscovery();
   if (bridgeServer) {
     await new Promise<void>((resolve) => {
       bridgeServer?.close(() => resolve());

@@ -43,5 +43,16 @@
       "access": "Team Access",
       "routing": "Routing"
     }
+  },
+  "recentChats": {
+    "title": "최근 채팅",
+    "empty": "최근 채팅이 아직 없습니다.",
+    "showMore": "더 보기 ({{count}})",
+    "showLess": "간단히 보기",
+    "rootCeo": "Root CEO"
+  },
+  "quickLinks": {
+    "more": "+{{count}} 더 보기",
+    "less": "간단히 보기"
   }
 }

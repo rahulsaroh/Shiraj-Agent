@@ -29,6 +29,7 @@ import { registerPipelineBridge } from './pipelineBridge';
 import { registerHandbookBridge } from './handbookBridge';
 import { registerVoiceBridge } from './voiceBridge';
 import { registerLifeOsBridge } from './lifeOsBridge';
+import { registerEcosystemBridge } from './ecosystemBridge';
 import { getGatewayService } from '../services/gateway';
 
 export type BridgeDependencies = Record<string, never>;
@@ -59,6 +60,7 @@ export function initAllBridges(_deps: BridgeDependencies = {}): void {
   registerHandbookBridge();
   registerVoiceBridge();
   registerLifeOsBridge();
+  registerEcosystemBridge();
   void getGatewayService()
     .start()
     .catch((err) => {

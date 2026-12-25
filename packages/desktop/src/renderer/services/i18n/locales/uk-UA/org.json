@@ -43,5 +43,16 @@
       "access": "Team Access",
       "routing": "Routing"
     }
+  },
+  "recentChats": {
+    "title": "Нещодавні чати",
+    "empty": "Нещодавніх чатів ще немає.",
+    "showMore": "Показати ще ({{count}})",
+    "showLess": "Згорнути",
+    "rootCeo": "Root CEO"
+  },
+  "quickLinks": {
+    "more": "+{{count}} ще",
+    "less": "Згорнути"
   }
 }

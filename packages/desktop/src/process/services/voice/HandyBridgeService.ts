@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type {
   HandyModelCatalogEntry,
+  HandyModelDownloadProgress,
   HandyStatus,
   HandyTranscriptEntry,
   VoiceSettings,
@@ -27,14 +28,15 @@ export const CURATED_VOICE_MODEL_CATALOG: ReadonlyArray<CatalogTemplate> = [
   {
     id: HANDY_NEMOTRON_MODEL_ID,
     name: 'Nemotron 3.5 ASR Streaming 0.6B (Q8_0)',
-    description: 'Primary recommended fast local streaming model (matches Handy).',
+    description:
+      'Primary recommended fast local streaming model (matches Handy). Supports real-time English, Hindi, and code-switched speech.',
     engine: 'handy',
     repoId: HANDY_NEMOTRON_MODEL_ID,
     fileName: HANDY_NEMOTRON_GGUF_FILE,
-    sizeLabel: '~650 MB',
+    sizeLabel: '~751 MB',
     downloadUrl: 'https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf',
     recommended: true,
-    languages: 'English (Fast Streaming)',
+    languages: 'English + Hindi (Multilingual Streaming)',
   },
   {
     id: 'nvidia/parakeet-tdt-0.6b-v3',
@@ -72,10 +74,12 @@ export type HandyBridgeOptions = {
   executablePath?: string;
   dataDir?: string;
   hfCacheDir?: string;
+  managedModelsDir?: string;
   extraModelDirs?: string[];
   checkRunning?: () => boolean;
   spawnImpl?: (command: string, args: string[], options: SpawnOptions) => { unref?: () => void };
   sidecar?: SidecarSttService;
+  fetchImpl?: typeof fetch;
 };
 
 type HandySettingsSnapshot = {
@@ -106,9 +110,22 @@ function defaultHandyDataDir(): string {
   return path.join(os.homedir(), '.local', 'share', 'com.pais.handy');
 }
 
-function defaultHfCacheDir(): string {
-  const hfHome = process.env.HF_HOME || path.join(os.homedir(), '.cache', 'huggingface');
-  return path.join(hfHome, 'hub');
+function defaultManagedModelsDir(): string {
+  if (process.platform === 'win32') {
+    const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    return path.join(appData, 'AionUi', 'voice-models');
+  }
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'AionUi', 'voice-models');
+  }
+  return path.join(os.homedir(), '.local', 'share', 'aionui', 'voice-models');
+}
+
+export function resolveModelDownloadUrl(template: CatalogTemplate): string | null {
+  if (!template.fileName) {
+    return null;
+  }
+  return `https://huggingface.co/${template.repoId}/resolve/main/${template.fileName}`;
 }
 
 function defaultCheckRunning(): boolean {
@@ -132,6 +149,7 @@ function findModelInDirectory(dir: string, entry: CatalogTemplate, maxDepth = 4)
   if (!fs.existsSync(dir)) return undefined;
   const repoToken = entry.repoId.replace(/\//g, '--').toLowerCase();
   const fileToken = entry.fileName?.toLowerCase();
+  let matchedRepoDir: string | undefined;
   const stack: Array<{ current: string; depth: number }> = [{ current: dir, depth: 0 }];
 
   while (stack.length > 0) {
@@ -146,12 +164,27 @@ function findModelInDirectory(dir: string, entry: CatalogTemplate, maxDepth = 4)
     for (const item of items) {
       const fullPath = path.join(next.current, item.name);
       const lower = item.name.toLowerCase();
-      if (item.isFile() && fileToken && lower === fileToken) {
-        return fullPath;
+      if (fileToken && lower === fileToken) {
+        if (item.isFile()) {
+          return fullPath;
+        }
+        // HuggingFace hub snapshots store GGUF files as symlinks pointing into blobs/
+        if (item.isSymbolicLink()) {
+          try {
+            if (fs.statSync(fullPath).isFile()) {
+              return fullPath;
+            }
+          } catch {
+            // Ignore broken symlinks
+          }
+        }
       }
       if (item.isDirectory()) {
         if (lower === `models--${repoToken}`) {
-          return fullPath;
+          matchedRepoDir = fullPath;
+          // Always keep descending inside the repo cache directory to find the actual GGUF file
+          stack.push({ current: fullPath, depth: next.depth + 1 });
+          continue;
         }
         if (next.depth < maxDepth) {
           stack.push({ current: fullPath, depth: next.depth + 1 });
@@ -159,7 +192,7 @@ function findModelInDirectory(dir: string, entry: CatalogTemplate, maxDepth = 4)
       }
     }
   }
-  return undefined;
+  return matchedRepoDir;
 }
 
 /**
@@ -171,19 +204,29 @@ export class HandyBridgeService {
   private readonly executablePath: string;
   private readonly dataDir: string;
   private readonly hfCacheDir: string;
+  private readonly managedModelsDir: string;
   private readonly extraModelDirs: string[];
   private readonly checkRunning: () => boolean;
   private readonly spawnImpl: (command: string, args: string[], options: SpawnOptions) => { unref?: () => void };
   private readonly sidecar: SidecarSttService;
+  private readonly fetchImpl: typeof fetch;
+  private readonly activeDownloads = new Map<string, AbortController>();
 
   constructor(options?: HandyBridgeOptions) {
     this.executablePath = options?.executablePath ?? defaultHandyExecutablePath();
     this.dataDir = options?.dataDir ?? defaultHandyDataDir();
-    this.hfCacheDir = options?.hfCacheDir ?? defaultHfCacheDir();
+    this.hfCacheDir =
+      options?.hfCacheDir ?? path.join(process.env.HF_HOME || path.join(os.homedir(), '.cache', 'huggingface'), 'hub');
+    this.managedModelsDir = options?.managedModelsDir ?? defaultManagedModelsDir();
     this.extraModelDirs = options?.extraModelDirs ?? [];
     this.checkRunning = options?.checkRunning ?? defaultCheckRunning;
     this.spawnImpl = options?.spawnImpl ?? spawn;
     this.sidecar = options?.sidecar ?? new SidecarSttService();
+    this.fetchImpl = options?.fetchImpl ?? fetch;
+  }
+
+  public getManagedModelsDir(): string {
+    return this.managedModelsDir;
   }
 
   private readSettingsSnapshot(): HandySettingsSnapshot {
@@ -209,7 +252,12 @@ export class HandyBridgeService {
 
   getSuggestedModels(): HandyModelCatalogEntry[] {
     const snapshot = this.readSettingsSnapshot();
-    const searchDirs = [path.join(this.dataDir, 'models'), this.hfCacheDir, ...this.extraModelDirs];
+    const searchDirs = [
+      this.managedModelsDir,
+      path.join(this.dataDir, 'models'),
+      this.hfCacheDir,
+      ...this.extraModelDirs,
+    ];
 
     return CURATED_VOICE_MODEL_CATALOG.map((template) => {
       let localPath: string | undefined;
@@ -316,6 +364,145 @@ export class HandyBridgeService {
       }
     } catch {
       return [];
+    }
+  }
+
+  public cancelModelDownload(modelId: string): boolean {
+    const controller = this.activeDownloads.get(modelId);
+    if (!controller) {
+      return false;
+    }
+    controller.abort();
+    this.activeDownloads.delete(modelId);
+    return true;
+  }
+
+  /**
+   * Download an allowlisted model from HuggingFace into the managed voice-models directory
+   * with atomic `.part` rename and throttled progress reporting.
+   */
+  public async downloadModel(
+    modelId: string,
+    onProgress?: (progress: HandyModelDownloadProgress) => void
+  ): Promise<HandyModelDownloadProgress> {
+    const template = CURATED_VOICE_MODEL_CATALOG.find((entry) => entry.id === modelId);
+    if (!template) {
+      throw new Error(`Unknown voice model: ${modelId}`);
+    }
+
+    const directUrl = resolveModelDownloadUrl(template);
+    if (!directUrl || !template.fileName) {
+      throw new Error(
+        `Direct in-app download is not yet configured for ${template.name}. Open: ${template.downloadUrl}`
+      );
+    }
+
+    if (this.activeDownloads.has(modelId)) {
+      throw new Error(`Download already in progress for ${template.name}.`);
+    }
+
+    fs.mkdirSync(this.managedModelsDir, { recursive: true });
+    const targetPath = path.join(this.managedModelsDir, template.fileName);
+    const partPath = `${targetPath}.part`;
+
+    if (fs.existsSync(targetPath)) {
+      const done: HandyModelDownloadProgress = {
+        modelId,
+        status: 'completed',
+        downloadedBytes: fs.statSync(targetPath).size,
+        totalBytes: fs.statSync(targetPath).size,
+        percent: 100,
+        localPath: targetPath,
+      };
+      onProgress?.(done);
+      return done;
+    }
+
+    const controller = new AbortController();
+    this.activeDownloads.set(modelId, controller);
+    let downloadedBytes = 0;
+    let totalBytes = 0;
+    let lastEmitAt = 0;
+    let fileStream: fs.WriteStream | null = null;
+
+    try {
+      const response = await this.fetchImpl(directUrl, { signal: controller.signal, redirect: 'follow' });
+      if (!response.ok || !response.body) {
+        throw new Error(`Model download failed (HTTP ${response.status} ${response.statusText}).`);
+      }
+
+      const contentLengthHeader = response.headers.get('content-length');
+      totalBytes = contentLengthHeader ? Number.parseInt(contentLengthHeader, 10) || 0 : 0;
+
+      fileStream = fs.createWriteStream(partPath);
+      const reader = response.body.getReader();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        if (value && value.byteLength > 0) {
+          downloadedBytes += value.byteLength;
+          await new Promise<void>((resolve, reject) => {
+            fileStream?.write(Buffer.from(value), (err) => (err ? reject(err) : resolve()));
+          });
+          const now = Date.now();
+          if (now - lastEmitAt >= 120 || (totalBytes > 0 && downloadedBytes >= totalBytes)) {
+            lastEmitAt = now;
+            const percent = totalBytes > 0 ? Math.min(99, Math.round((downloadedBytes / totalBytes) * 100)) : 0;
+            onProgress?.({
+              modelId,
+              status: 'downloading',
+              downloadedBytes,
+              totalBytes,
+              percent,
+            });
+          }
+        }
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        fileStream?.end((err?: Error | null) => (err ? reject(err) : resolve()));
+      });
+      fileStream = null;
+      fs.renameSync(partPath, targetPath);
+
+      const completed: HandyModelDownloadProgress = {
+        modelId,
+        status: 'completed',
+        downloadedBytes,
+        totalBytes: totalBytes || downloadedBytes,
+        percent: 100,
+        localPath: targetPath,
+      };
+      onProgress?.(completed);
+      return completed;
+    } catch (error) {
+      if (fileStream) {
+        fileStream.destroy();
+        fileStream = null;
+      }
+      if (fs.existsSync(partPath)) {
+        try {
+          fs.unlinkSync(partPath);
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+      const cancelled = controller.signal.aborted;
+      const result: HandyModelDownloadProgress = {
+        modelId,
+        status: cancelled ? 'cancelled' : 'error',
+        downloadedBytes,
+        totalBytes,
+        percent: totalBytes > 0 ? Math.round((downloadedBytes / totalBytes) * 100) : 0,
+        error: cancelled ? 'Download cancelled.' : error instanceof Error ? error.message : String(error),
+      };
+      onProgress?.(result);
+      return result;
+    } finally {
+      this.activeDownloads.delete(modelId);
     }
   }
 

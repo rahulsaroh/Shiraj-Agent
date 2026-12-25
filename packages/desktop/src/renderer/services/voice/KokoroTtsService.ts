@@ -40,22 +40,41 @@ export const KOKORO_VOICE_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 /**
- * Strip markdown code blocks, URLs, and formatting symbols so TTS sounds natural.
+ * Remove all text inside parentheses `()`, square brackets `[]`, and curly braces `{}`,
+ * including nested or mixed bracket pairs, so TTS never speaks parenthetical/annotated text.
+ */
+export function stripBracketedText(text: string): string {
+  let result = text;
+  let previous: string;
+  do {
+    previous = result;
+    result = result.replace(/\([^()[\]{}]*\)|\[[^()[\]{}]*\]|\{[^()[\]{}]*\}/g, ' ');
+  } while (result !== previous);
+  return result;
+}
+
+/**
+ * Strip markdown code blocks, URLs, bracketed text, and formatting symbols so TTS sounds natural.
  */
 export function cleanTextForSpeech(raw: string): string {
-  return raw
-    .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/https?:\/\/\S+/gi, '')
-    .replace(/\bwww\.\S+/gi, '')
-    .replace(/<\/?[a-z][^>]*>/gi, ' ')
+  return stripBracketedText(
+    raw
+      .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/\S+/gi, '')
+      .replace(/\bwww\.\S+/gi, '')
+      .replace(/<\/?[a-z][^>]*>/gi, ' ')
+  )
     .replace(/^\s*#{1,6}\s*/gm, '')
     .replace(/^\s*>\s?/gm, '')
     .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/^\s*\d+[.)]\s+/gm, '')
+    .replace(/([^\s.?!:;,\n])\s*\n+(?=\s*\S)/g, '$1. ')
     .replace(/[|/\\]+/g, ' ')
-    .replace(/[#*_~^`{}[\]<>+=@$]/g, ' ')
+    .replace(/[#*_~^`(){}[\]<>+=@$]/g, ' ')
+    .replace(/\s+([.?!,:;])/g, '$1')
     .replace(/(^|\s)[.?!,:;-]+(?=\s|$)/g, ' ')
     .replace(/([.?!]){2,}/g, '$1')
     .replace(/\s+/g, ' ')
@@ -74,7 +93,7 @@ export function splitIntoSentences(text: string): string[] {
     .filter((s) => /[\p{L}\p{N}]/u.test(s));
 }
 
-const EDGE_PREFETCH_LOOKAHEAD = 2;
+const EDGE_PREFETCH_LOOKAHEAD = 4;
 const SILENCE_TRIM_THRESHOLD = 0.004;
 const KEEP_LEADING_SILENCE_SEC = 0.02;
 const KEEP_TRAILING_SILENCE_SEC = 0.08;
@@ -348,12 +367,19 @@ class KokoroTtsService {
         const item = this.queue.shift()!;
         const { text, voice, dtype, preference, ttsEngine } = item;
         if (ttsEngine === 'edge' && typeof window !== 'undefined' && window.electronAPI?.voiceSynthesizeEdge) {
-          // Prefetch upcoming sentences immediately so synthesis overlaps with the current line.
-          this.startEdgePrefetch(token);
           const prefetchedEntry = this.prefetchedEdge.get(item);
           this.prefetchedEdge.delete(item);
           const prefetched = prefetchedEntry && prefetchedEntry.token === token ? prefetchedEntry.promise : undefined;
-          let audioBuffer = await (prefetched ?? this.synthesizeEdgeBuffer(item));
+          let audioBuffer: AudioBuffer | null;
+          if (prefetched) {
+            // Item is already in flight or ready; overlap synthesis of upcoming lines.
+            this.startEdgePrefetch(token);
+            audioBuffer = await prefetched;
+          } else {
+            // First unprefetched line: prioritize it before launching lookahead requests
+            // so concurrent Edge TTS WebSocket calls do not delay time-to-first-audio.
+            audioBuffer = await this.synthesizeEdgeBuffer(item);
+          }
           if (token !== this.generationToken) break;
           if (!audioBuffer) {
             // Retry Edge TTS once and never silently fall back to a different voice mid-reply.

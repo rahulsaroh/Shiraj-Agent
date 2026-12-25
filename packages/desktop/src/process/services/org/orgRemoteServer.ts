@@ -16,12 +16,24 @@ import {
   canGrantAccessProject,
   canGrantPerformAction,
   checkGrantBudget,
+  COMPANION_ALLOWED_ACTIONS,
   filterBundleForGrant,
   recordGrantTokenUsage,
   redeemPairingCode,
   resolveCrossOsSubpath,
   type OrgAccessGrant,
 } from './orgAccessControl';
+import {
+  companionSyncService as defaultCompanionSyncService,
+  type CompanionEventInput,
+  type CompanionSyncService,
+} from '../ecosystem/companionSyncService';
+import {
+  healthSyncConnector as defaultHealthSyncConnector,
+  type GymMentorWatchMessage,
+  type HealthSyncConnector,
+} from '../connectors/healthSyncConnector';
+import { orgTelegramService } from './orgTelegramService';
 import { getMasterRoot } from './orgScope';
 import { assertWithinScope } from './pathGuard';
 import {
@@ -48,6 +60,8 @@ export type OrgRemoteServerOptions = {
   authenticateWebUi?: (req: IncomingMessage) => Promise<boolean>;
   getBundle?: () => Promise<OrgStorageBundle | null>;
   getMasterRoot?: () => Promise<string | null>;
+  companionSyncService?: CompanionSyncService;
+  healthSyncConnector?: HealthSyncConnector;
 };
 
 export type OrgRemoteServerHandle = {
@@ -462,6 +476,21 @@ async function handleWebUiOrgRequest(
     return true;
   }
 
+  if (method === 'POST' && pathname === '/api/org-remote/webui/telegram/send-digest') {
+    const body = await readJsonBody(req);
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!text) {
+      sendJson(res, 400, { delivered: false, error: 'Digest text is required.' });
+      return true;
+    }
+    const delivered = await orgTelegramService.sendNotification(text);
+    sendJson(res, 200, {
+      delivered,
+      ...(delivered ? {} : { error: 'Telegram bot is disabled, missing token, or has no authorized recipients.' }),
+    });
+    return true;
+  }
+
   sendJson(res, 404, { error: 'NOT_FOUND' });
   return true;
 }
@@ -495,6 +524,8 @@ function findProjectForGrant(
 export async function startOrgRemoteServer(opts: OrgRemoteServerOptions = {}): Promise<OrgRemoteServerHandle> {
   const loadBundle = opts.getBundle ?? (() => orgStorageService.getFullBundle());
   const loadMasterRoot = opts.getMasterRoot ?? (() => getMasterRoot());
+  const companionSync = opts.companionSyncService ?? defaultCompanionSyncService;
+  const healthSync = opts.healthSyncConnector ?? defaultHealthSyncConnector;
   const verifyWebUi =
     opts.authenticateWebUi ?? ((req: IncomingMessage) => verifyWebUiSessionWithBackend(req, opts.backendPort));
 
@@ -506,6 +537,16 @@ export async function startOrgRemoteServer(opts: OrgRemoteServerOptions = {}): P
 
       if (method === 'GET' && pathname === '/api/org-remote/health') {
         sendJson(res, 200, { ok: true, hostPlatform: process.platform });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/org-remote/companion/v1/health') {
+        sendJson(res, 200, {
+          ok: true,
+          protocolVersion: 1,
+          serverTime: Date.now(),
+          hostPlatform: process.platform,
+        });
         return;
       }
 
@@ -524,14 +565,35 @@ export async function startOrgRemoteServer(opts: OrgRemoteServerOptions = {}): P
         const body = await readJsonBody(req);
         const code = typeof body.code === 'string' ? body.code : '';
         const deviceName = typeof body.deviceName === 'string' ? body.deviceName : undefined;
+        const appId = typeof body.appId === 'string' ? body.appId : undefined;
+        const deviceId = typeof body.deviceId === 'string' ? body.deviceId : undefined;
+        const transport = typeof body.transport === 'string' ? body.transport : undefined;
         const result = await redeemPairingCode(code, deviceName);
         if (!result) {
           sendJson(res, 401, { error: 'INVALID_PAIRING_CODE', message: 'Pairing code is invalid or expired.' });
           return;
         }
+        let pairedDevice: unknown = undefined;
+        if (result.grant.role === 'companion') {
+          pairedDevice = await companionSync
+            .registerPairedDevice({
+              deviceId,
+              grantId: result.grant.id,
+              appId: appId ?? 'companion',
+              deviceName: deviceName ?? result.grant.name,
+              transport: transport ?? 'tailscale_https',
+              scopes: COMPANION_ALLOWED_ACTIONS,
+              sessionToken: result.sessionToken,
+            })
+            .catch((err: unknown): undefined => {
+              console.warn('[OrgRemoteServer] Failed to register paired companion device:', err);
+              return undefined;
+            });
+        }
         sendJson(res, 200, {
           sessionToken: result.sessionToken,
           grant: result.grant,
+          ...(pairedDevice ? { device: pairedDevice } : {}),
           hostPlatform: process.platform,
         });
         return;
@@ -545,6 +607,140 @@ export async function startOrgRemoteServer(opts: OrgRemoteServerOptions = {}): P
         return;
       }
 
+      // --- Companion Sync Protocol v1 (least-privilege mobile/watch endpoints) ---
+      if (method === 'POST' && pathname === '/api/org-remote/companion/v1/sync') {
+        if (!canGrantPerformAction(grant, 'telemetry:write')) {
+          sendJson(res, 403, { error: 'FORBIDDEN', message: 'Companion telemetry:write scope required.' });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const deviceId = typeof body.deviceId === 'string' && body.deviceId.trim() ? body.deviceId.trim() : grant.id;
+        const appId = typeof body.appId === 'string' && body.appId.trim() ? body.appId.trim() : 'companion';
+        const events = Array.isArray(body.events) ? (body.events as CompanionEventInput[]) : [];
+        const result = await companionSync.syncBatch({
+          deviceId,
+          appId,
+          schemaVersion: typeof body.schemaVersion === 'number' ? body.schemaVersion : 1,
+          sinceCursor: typeof body.sinceCursor === 'string' ? body.sinceCursor : null,
+          events,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/org-remote/companion/v1/events') {
+        if (!canGrantPerformAction(grant, 'telemetry:write')) {
+          sendJson(res, 403, { error: 'FORBIDDEN', message: 'Companion telemetry:write scope required.' });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const deviceId = typeof body.deviceId === 'string' && body.deviceId.trim() ? body.deviceId.trim() : grant.id;
+        const appId = typeof body.appId === 'string' && body.appId.trim() ? body.appId.trim() : 'companion';
+        const events: CompanionEventInput[] = Array.isArray(body.events)
+          ? (body.events as CompanionEventInput[])
+          : typeof body.eventId === 'string'
+            ? [body as unknown as CompanionEventInput]
+            : [];
+        const result = await companionSync.ingestEvents({ deviceId, appId, events });
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/org-remote/companion/v1/briefing/summary') {
+        if (!canGrantPerformAction(grant, 'briefing:read')) {
+          sendJson(res, 403, { error: 'FORBIDDEN', message: 'Companion briefing:read scope required.' });
+          return;
+        }
+        const dateParam = urlObj.searchParams.get('date') ?? undefined;
+        const summary = await companionSync.getBriefingSummary(dateParam);
+        sendJson(res, 200, { ok: true, summary });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/org-remote/companion/v1/watch/tiles') {
+        if (!canGrantPerformAction(grant, 'briefing:read')) {
+          sendJson(res, 403, { error: 'FORBIDDEN', message: 'Companion briefing:read scope required.' });
+          return;
+        }
+        const dateParam = urlObj.searchParams.get('date') ?? undefined;
+        const tilesPayload = await healthSync.buildWearOsTilesPayload(dateParam);
+        sendJson(res, 200, { ok: true, ...tilesPayload });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/org-remote/companion/v1/watch/connectivity') {
+        if (!canGrantPerformAction(grant, 'telemetry:write')) {
+          sendJson(res, 403, { error: 'FORBIDDEN', message: 'Companion telemetry:write scope required.' });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const msgType = typeof body.type === 'string' ? body.type.trim() : '';
+        if (msgType !== 'hr_update' && msgType !== 'standalone_workout_dump' && msgType !== 'active_plan_sync') {
+          sendJson(res, 400, {
+            error: 'INVALID_WATCH_MESSAGE',
+            message: 'type must be hr_update, standalone_workout_dump, or active_plan_sync.',
+          });
+          return;
+        }
+
+        const watchMessage = body as unknown as GymMentorWatchMessage;
+        const result = await healthSync.ingestGymMentorWatchMessage(watchMessage);
+
+        // Mirror hr_update / standalone_workout_dump into idempotent companion event log
+        if (watchMessage.type === 'hr_update' || watchMessage.type === 'standalone_workout_dump') {
+          const eventId =
+            watchMessage.type === 'standalone_workout_dump'
+              ? `watch_dump:${watchMessage.workoutSyncId}`
+              : `watch_hr:${watchMessage.timestamp ?? Date.now()}`;
+          await companionSync
+            .ingestEvents({
+              deviceId: typeof body.deviceId === 'string' && body.deviceId.trim() ? body.deviceId.trim() : grant.id,
+              appId: typeof body.appId === 'string' && body.appId.trim() ? body.appId.trim() : 'gym_mentor_watch',
+              events: [
+                {
+                  eventId,
+                  entityType: watchMessage.type === 'standalone_workout_dump' ? 'workout' : 'health_metric',
+                  entityId: watchMessage.workoutSyncId ?? eventId,
+                  sourceDevice: 'watch',
+                  payload: body,
+                },
+              ],
+            })
+            .catch((): undefined => undefined);
+        }
+
+        sendJson(res, 200, { ok: true, result });
+        return;
+      }
+
+      // Hard-block companion role on external publish approvals (owner-only).
+      if (method === 'POST' && pathname === '/api/org-remote/publish/approve') {
+        if (grant.role !== 'owner') {
+          sendJson(res, 403, {
+            error: 'FORBIDDEN',
+            message: 'Owner role is required to approve external publishing; companion devices are blocked.',
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '';
+        if (!idempotencyKey) {
+          sendJson(res, 400, { error: 'BAD_REQUEST', message: 'idempotencyKey is required.' });
+          return;
+        }
+        const { getPipelineServices } = await import('../pipeline');
+        const { publishService } = await getPipelineServices();
+        const result = await publishService.approvePublish(idempotencyKey, {
+          auditUser: `remote_owner:${grant.id}`,
+          previewPayload:
+            body.previewPayload && typeof body.previewPayload === 'object'
+              ? (body.previewPayload as import('@/common/types/pipeline/pipelineTypes').PublishPayload)
+              : undefined,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
       if (method === 'GET' && pathname === '/api/org-remote/me') {
         const [budget, masterRoot] = await Promise.all([checkGrantBudget(grant), loadMasterRoot()]);
         sendJson(res, 200, {
@@ -552,6 +748,15 @@ export async function startOrgRemoteServer(opts: OrgRemoteServerOptions = {}): P
           budget,
           masterRootConfigured: Boolean(masterRoot),
           hostPlatform: process.platform,
+        });
+        return;
+      }
+
+      // Hard-block companion tokens on all org bundle, project, filesystem, shell, and usage routes.
+      if (grant.role === 'companion') {
+        sendJson(res, 403, {
+          error: 'FORBIDDEN',
+          message: 'Companion tokens are restricted to /api/org-remote/companion/v1/* endpoints.',
         });
         return;
       }

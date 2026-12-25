@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { parseTeamAdmin } from '@/common/team/teamAdmin';
+import { isTeamProposal, parseTeamAdmin } from '@/common/team/teamAdmin';
 import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
 import { resolveLocaleKey } from '@/common/utils';
 import AssistantSelectionArea from '@renderer/pages/guid/components/AssistantSelectionArea';
@@ -226,8 +226,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const {
     hierarchy,
     refreshOrganizationData,
-    projects,
-    conversations,
+    projects: scopedProjects,
+    organizationProjects,
+    conversations: scopedConversations,
+    organizationConversations,
     activeScope,
     selectedConversationId,
     selectedTeamId,
@@ -262,12 +264,14 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     autoResumeOnError = false,
     setAutoResumeOnError = () => {},
   } = useOrgStore();
+  const projects = organizationProjects ?? scopedProjects;
+  const conversations = organizationConversations ?? scopedConversations;
 
   const [inputPrompt, setInputPrompt] = useState('');
   const pendingModelUpdates = useRef(new Set<string>());
   const [changingModelIds, setChangingModelIds] = useState<string[]>([]);
   const [isMasterModalOpen, setIsMasterModalOpen] = useState(false);
-  const [isTeamConfigModalOpen, setIsTeamConfigModalOpen] = useState(false);
+  const [teamProposal, setTeamProposal] = useState<string>();
   const [errorState, setErrorState] = useState<{ message: string; threadId: string } | null>(null);
   const [draftsByThreadId, setDraftsByThreadId] = useState<Record<string, string>>({});
   const [activeProposal, setActiveProposal] = useState<StructureProposalData | null>(null);
@@ -671,8 +675,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     if (directMode === 'parallel' && id !== focusedId) changeDirectView('parallel', id);
   };
   const focusColumn = (id: string) => {
-    changeDirectView(directMode === 'board' ? 'single' : directMode, id);
-    if (directMode === 'parallel')
+    const nextMode = directMode === 'board' ? 'single' : directMode;
+    changeDirectView(nextMode, id);
+    if (nextMode === 'parallel' || nextMode === 'active')
       directColumns.current[id]?.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
   };
 
@@ -943,6 +948,13 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       if (admin) {
         const id = activeTeam?.backendTeamId || activeProject?.backendTeamId;
         const limited = member.id !== activeTeam?.teamLeadAgent.id || admin.self;
+        if (!limited && admin.teamEditor) {
+          const last = getMemberConversation(member).messages.findLast(
+            (m) => m.role === 'assistant' && isTeamProposal(m.content)
+          );
+          setTeamProposal((admin.teamEditor === 'retry' ? last?.content : admin.proposal) ?? '');
+          return;
+        }
         await showAdmin(
           t,
           id && (!limited || member.backendSlotId) ? [id] : [],
@@ -1258,7 +1270,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       ended = true;
       buffered.length = 0;
       if (snapshot?.status !== 'completed') return;
-      const chat = getOrgStoreSnapshot().conversations.find((item) => item.id === activeThreadId);
+      const snap = getOrgStoreSnapshot();
+      const chat = (snap.organizationConversations ?? snap.conversations).find((item) => item.id === activeThreadId);
       if (!chat || chat.messages.at(-1)?.mainRunKey !== pendingKey) return;
       const id = `msg-${pendingKey}-a`;
       const reply: OrgConversationMessage = {
@@ -1400,6 +1413,37 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     if (!live) return completed ?? null;
     return completed ? sumTokenUsages({ completed, live }) : live;
   }, [activeConversation, activeTurn?.tokenUsage]);
+  const orgTeammateUsage = useMemo(() => {
+    if (!activeTeam || teamMembers.length === 0) return undefined;
+    return teamMembers.map((member) => {
+      const memberConvs = conversations.filter(
+        (conv) =>
+          (conv.teamId === activeTeam.id || conv.id === activeConversation?.id) &&
+          (conv.targetAgentId === member.id || conv.agentId === member.id)
+      );
+      const convIds = Array.from(
+        new Set(
+          memberConvs.flatMap((conv) => [conv.id, conv.backendConversationId]).filter((id): id is string => Boolean(id))
+        )
+      );
+      const aggregatedUsage = memberConvs.reduce<Record<string, TokenUsageData>>((acc, conv) => {
+        const usage = conv.cumulativeTokenUsage ?? conv.tokenUsage;
+        if (usage) acc[conv.id] = usage;
+        return acc;
+      }, {});
+      const hasAggregatedUsage = Object.keys(aggregatedUsage).length > 0;
+      return {
+        id: member.id,
+        name: member.name,
+        isLeader: member.id === activeTeam.teamLeadAgent.id || member.role === 'lead' || member.role === 'team_lead',
+        conversationId: convIds[0],
+        conversationIds: convIds,
+        modelId: member.model?.modelId,
+        modelName: member.model?.modelName || member.model?.modelId,
+        tokenUsage: hasAggregatedUsage ? sumTokenUsages(aggregatedUsage) : null,
+      };
+    });
+  }, [activeTeam, teamMembers, conversations, activeConversation?.id]);
   const ceoUsageProps = {
     conversationId: backendConversationId || undefined,
     costConversationId: activeConversation?.id,
@@ -1409,6 +1453,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     tokenUsage: activeTurn?.tokenUsage ?? activeConversation?.tokenUsage,
     cumulativeUsage: ceoUsage,
     contextLimit: activeTurn?.contextLimit ?? activeConversation?.contextLimit,
+    teammates: orgTeammateUsage,
   };
   const thoughtLevelCatalog = cliModelOptions ? buildAgentRuntimeThoughtLevelOption(pinnedRuntime) : null;
   const savedThoughtLevel = activeConversation ? activeConversation.assistantThoughtLevel : draftThoughtLevel;
@@ -1444,7 +1489,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       return;
     }
     if (activeChatTurns.has(activeConversation.id)) return;
-    const latest = getOrgStoreSnapshot().conversations.find((item) => item.id === activeConversation.id);
+    const snap = getOrgStoreSnapshot();
+    const latest = (snap.organizationConversations ?? snap.conversations).find(
+      (item) => item.id === activeConversation.id
+    );
     if (!latest) return;
     const defaultAssistantId = currentTargetAgent.linkedAssistantId || currentTargetAgent.canonicalAgentId;
     const updated = applyCliSwitch(latest, {
@@ -1592,7 +1640,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           return;
         }
 
-        const latest = getOrgStoreSnapshot().conversations.find((item) => item.id === conversation.id);
+        const snap = getOrgStoreSnapshot();
+        const latest = (snap.organizationConversations ?? snap.conversations).find(
+          (item) => item.id === conversation.id
+        );
         if (latest?.backendConversationId === conversation.backendConversationId) {
           addOrgConversation({ ...latest, backendConversationId: undefined });
         }
@@ -1646,7 +1697,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       return;
     }
     if (activeChatTurns.has(activeConversation.id)) return;
-    const latest = getOrgStoreSnapshot().conversations.find(
+    const snap = getOrgStoreSnapshot();
+    const latest = (snap.organizationConversations ?? snap.conversations).find(
       (conversation) => conversation.id === activeConversation.id
     );
     if (!latest || latest.assistantId !== selectedAssistantId) return;
@@ -2466,6 +2518,13 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
             : departments.flatMap((d) => d.teams.flatMap((team) => (team.backendTeamId ? [team.backendTeamId] : [])));
         const self =
           activeTeam && currentTargetAgent.id !== activeTeam.teamLeadAgent.id ? currentTargetAgent : undefined;
+        if (activeTeam && !self && !isCeoChat && teamMembers.length > 1 && request.teamEditor) {
+          const last = getMemberConversation(currentTargetAgent).messages.findLast(
+            (m) => m.role === 'assistant' && isTeamProposal(m.content)
+          );
+          setTeamProposal((request.teamEditor === 'retry' ? last?.content : request.proposal) ?? '');
+          return;
+        }
         await showAdmin(t, self && !self.backendSlotId ? [] : ids, request, true, self?.backendSlotId);
         return;
       }
@@ -2547,6 +2606,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       hierarchy,
       activeConversation,
       clearActiveOrgConversation,
+      teamMembers.length,
+      getMemberConversation,
       executeTurn,
       attachments,
       t,
@@ -2865,7 +2926,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           onOpenCanvas={() => setOrgViewMode(orgViewMode === 'split' ? 'chat' : 'split')}
           isCanvasOpen={orgViewMode === 'split'}
           onEditMember={(m) => setEditingMember(m)}
-          onOpenConfigModal={() => setIsTeamConfigModalOpen(true)}
+          onOpenConfigModal={() => setTeamProposal('')}
         />
 
         <div className='relative flex flex-1 h-full w-full overflow-hidden min-h-0'>
@@ -2919,6 +2980,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       isLeader={isLeader}
                       isHr={isHr}
                       isActive={isCurrent}
+                      onActivateVoice={() => setActiveMemberId(member.id)}
                       isFullscreen={true}
                       isExecuting={Boolean(executingMemberIds[member.id])}
                       isChangingModel={changingModelIds.includes(member.id)}
@@ -3011,6 +3073,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                         isLeader={isLeader}
                         isHr={isHr}
                         isActive={member.id === currentMember?.id}
+                        onActivateVoice={() => setActiveMemberId(member.id)}
                         isFullscreen={false}
                         isExecuting={Boolean(executingMemberIds[member.id])}
                         isChangingModel={changingModelIds.includes(member.id)}
@@ -3067,15 +3130,27 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
         <OrgMasterFolderModal visible={isMasterModalOpen} onClose={() => setIsMasterModalOpen(false)} />
 
-        {isTeamConfigModalOpen && (
+        {teamProposal !== undefined && (
           <OrgTeamConfigModal
-            visible={isTeamConfigModalOpen}
+            visible
+            proposal={teamProposal}
             team={activeTeam}
             members={teamMembers}
             getMemberConversation={getMemberConversation}
             onApplyModel={handleSelectChatModel}
             onApplySessionMode={handleApplyMemberSessionMode}
-            onClose={() => setIsTeamConfigModalOpen(false)}
+            onApplyCli={async (member, _conv, nextCli) => {
+              const isProviderBacked = nextCli.backendKey === 'settings' || nextCli.backendKey === 'aionrs';
+              updateMember(member.id, {
+                assistant_backend: nextCli.backendKey,
+                executionEngine: isProviderBacked
+                  ? 'settings'
+                  : (nextCli.backendKey as OrgAgentMember['executionEngine']),
+                ...(nextCli.model ? { model: nextCli.model } : {}),
+                ...(nextCli.mode ? { sessionMode: nextCli.mode } : {}),
+              });
+            }}
+            onClose={() => setTeamProposal(undefined)}
           />
         )}
 
@@ -3184,12 +3259,32 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           controlsSlot={
             <HeaderTools
               pinned={
-                <TeamViewToggle
-                  showLabel
-                  value={directMode}
-                  parallelDisabled={!reports.length}
-                  onChange={(mode) => changeDirectView(mode)}
-                />
+                <>
+                  <TeamViewToggle
+                    showLabel
+                    value={directMode}
+                    parallelDisabled={!reports.length}
+                    onChange={(mode) => changeDirectView(mode)}
+                  />
+                  {(activeProject || activeDept) && (
+                    <Tooltip
+                      content={t('team.configModal.openButtonTooltip', {
+                        defaultValue: 'Configure models & permissions for all teammates',
+                      })}
+                    >
+                      <Button
+                        size='small'
+                        type='text'
+                        icon={<SettingConfig size={14} theme='outline' />}
+                        aria-label={t('team.configModal.openButtonTooltip', {
+                          defaultValue: 'Configure models & permissions for all teammates',
+                        })}
+                        onClick={() => setParallelLaunchTarget(activeProject ? 'project' : 'department')}
+                        data-testid='org-header-config-modal-btn'
+                      />
+                    </Tooltip>
+                  )}
+                </>
               }
               primary={
                 <>
@@ -3212,23 +3307,6 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               }
             >
               {memberActions}
-              {(activeProject || activeDept) && (
-                <Tooltip
-                  content={t('team.configModal.openButtonTooltip', {
-                    defaultValue: 'Configure models & permissions for all teammates',
-                  })}
-                >
-                  <Button
-                    size='small'
-                    type='text'
-                    icon={<SettingConfig size={14} theme='outline' />}
-                    aria-label={t('team.configModal.openButtonTooltip', {
-                      defaultValue: 'Configure models & permissions for all teammates',
-                    })}
-                    onClick={() => setParallelLaunchTarget(activeProject ? 'project' : 'department')}
-                  />
-                </Tooltip>
-              )}
               {(activeProject || activeDept) && (
                 <Tooltip content={t('team.leader.options', { defaultValue: 'Switch leader or configure backup' })}>
                   <Button
@@ -4436,6 +4514,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       )}
                       <JarvisVoiceButton
                         active={!reports.some((r) => r.agent.id === focusedId)}
+                        onActivateVoice={() => changeDirectView(directMode, currentTargetAgent.id)}
                         conversationId={activeConversation?.backendConversationId ?? activeConversation?.id}
                         latestAssistantMessage={(() => {
                           const msgs = activeConversation?.messages ?? [];
@@ -4527,6 +4606,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                   isLeader={entry.target.type === 'department_head'}
                   isHr={false}
                   isActive={focusedId === member.id}
+                  onActivateVoice={() => selectColumn(member.id)}
                   isFullscreen={directMode === 'single'}
                   isExecuting={Boolean(executingMemberIds[member.id])}
                   isChangingModel={changingModelIds.includes(member.id)}

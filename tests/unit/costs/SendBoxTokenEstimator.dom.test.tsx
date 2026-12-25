@@ -17,6 +17,8 @@ import {
   SendBoxTokenEstimator,
   type SendBoxTokenEstimatorProps,
 } from '@/renderer/components/costs/SendBoxTokenEstimator';
+import { TeamTabsProvider } from '@/renderer/pages/team/hooks/TeamTabsContext';
+import type { TeamAssistant } from '@/common/types/team/teamTypes';
 import costs from '@/renderer/services/i18n/locales/en-US/costs.json';
 import conversationTranslations from '@/renderer/services/i18n/locales/en-US/conversation.json';
 import { act, render, screen, within } from '@testing-library/react';
@@ -178,5 +180,117 @@ describe('SendBoxTokenEstimator provider quota', () => {
 
     // 100K input tokens recorded at Gemini Neon ($3 / 1M) = $0.30, NOT re-priced at Opus.
     expect(screen.getByTestId('sendbox-token-estimator')).toHaveTextContent('~$0.30');
+  });
+
+  it('keeps the compact 2-column popup unchanged in a single-agent (non-team) chat', async () => {
+    vi.spyOn(conversation.getProviderQuota, 'invoke').mockResolvedValue([]);
+    await renderEstimator();
+    await userEvent.hover(screen.getByTestId('sendbox-token-estimator'));
+
+    expect(await screen.findByTestId('sendbox-estimated-cost')).toHaveTextContent('$0.50');
+    expect(screen.queryByTestId('sendbox-teammates-panel')).toBeNull();
+  });
+
+  it('renders 2 right-hand teammate columns (names + tokens & cost) including zero-usage members in a team chat', async () => {
+    vi.spyOn(conversation.getProviderQuota, 'invoke').mockResolvedValue([]);
+    vi.spyOn(conversation.get, 'invoke').mockResolvedValue(null);
+
+    recordTokenUsageTurn({
+      conversationId: 'conv-lead',
+      turnId: 'lead-1',
+      provider: 'google',
+      model: 'gemini-4-neon-high',
+      usage: { total_tokens: 100_000, breakdown: { input_tokens: 100_000, output_tokens: 0 } },
+    });
+    recordTokenUsageTurn({
+      conversationId: 'conv-ui',
+      turnId: 'ui-1',
+      provider: 'google',
+      model: 'gemini-4-neon-high',
+      usage: { total_tokens: 200_000, breakdown: { input_tokens: 200_000, output_tokens: 0 } },
+    });
+
+    const assistants: TeamAssistant[] = [
+      {
+        slot_id: 'slot-lead',
+        conversation_id: 'conv-lead',
+        role: 'leader',
+        assistant_backend: 'acp',
+        assistant_name: 'Shiraj Agent',
+        status: 'active',
+        context_reset: { supported: true, availability: 'ready' },
+      },
+      {
+        slot_id: 'slot-ui',
+        conversation_id: 'conv-ui',
+        role: 'teammate',
+        assistant_backend: 'acp',
+        assistant_name: 'UI/UX Engineer',
+        status: 'active',
+        context_reset: { supported: true, availability: 'ready' },
+      },
+      {
+        slot_id: 'slot-qa',
+        conversation_id: 'conv-qa',
+        role: 'teammate',
+        assistant_backend: 'acp',
+        assistant_name: 'QA Engineer',
+        status: 'idle',
+        context_reset: { supported: true, availability: 'ready' },
+      },
+    ];
+
+    const i18n = createInstance();
+    await i18n.init({
+      lng: 'en-US',
+      resources: { 'en-US': { translation: { costs, conversation: conversationTranslations } } },
+    });
+
+    render(
+      <MemoryRouter>
+        <I18nextProvider i18n={i18n}>
+          <TeamTabsProvider
+            assistants={assistants}
+            statusMap={new Map()}
+            defaultActiveSlotId='slot-lead'
+            team_id='team-1'
+          >
+            <SendBoxTokenEstimator
+              conversationId='conv-lead'
+              modelKey='gemini-4-neon-high'
+              modelId='gemini-4-neon-high'
+              modelName='Gemini Neon (High)'
+              draftText=''
+              tokenUsage={{ total_tokens: 100_000, breakdown: { input_tokens: 100_000, output_tokens: 0 } }}
+              cumulativeUsage={{ total_tokens: 100_000, breakdown: { input_tokens: 100_000, output_tokens: 0 } }}
+            />
+          </TeamTabsProvider>
+        </I18nextProvider>
+      </MemoryRouter>
+    );
+
+    await userEvent.hover(screen.getByTestId('sendbox-token-estimator'));
+
+    // Original left-hand 2 columns stay intact
+    expect(await screen.findByTestId('sendbox-estimated-cost')).toHaveTextContent('~$0.30');
+
+    // New right-hand 2 columns render all teammates + tokens & cost + Team Total
+    const panel = await screen.findByTestId('sendbox-teammates-panel');
+    expect(within(panel).getByText('Teammates')).toBeVisible();
+    expect(within(panel).getByText('Tokens & Cost')).toBeVisible();
+
+    expect(within(panel).getByTestId('sendbox-teammate-row-slot-lead')).toHaveTextContent('Shiraj Agent');
+    expect(within(panel).getByTestId('sendbox-teammate-row-slot-lead')).toHaveTextContent('Lead');
+    expect(within(panel).getByTestId('sendbox-teammate-row-slot-lead')).toHaveTextContent('100.0K · ~$0.30');
+
+    expect(within(panel).getByTestId('sendbox-teammate-row-slot-ui')).toHaveTextContent('UI/UX Engineer');
+    expect(within(panel).getByTestId('sendbox-teammate-row-slot-ui')).toHaveTextContent('200.0K · ~$0.60');
+
+    // Zero-usage teammate is still listed with 0 · $0.00
+    expect(within(panel).getByTestId('sendbox-teammate-row-slot-qa')).toHaveTextContent('QA Engineer');
+    expect(within(panel).getByTestId('sendbox-teammate-row-slot-qa')).toHaveTextContent('0 · $0.00');
+
+    expect(within(panel).getByTestId('sendbox-teammates-total')).toHaveTextContent('Team Total');
+    expect(within(panel).getByTestId('sendbox-teammates-total')).toHaveTextContent('300.0K · ~$0.90');
   });
 });

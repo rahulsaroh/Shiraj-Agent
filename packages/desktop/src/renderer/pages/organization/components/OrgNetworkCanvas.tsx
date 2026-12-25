@@ -123,6 +123,74 @@ export const OrgNetworkCanvas = ({ nodes, edges, activity, activeNodeId, label, 
       }
       context.restore();
 
+      // P2-13: Render compact node labels by default with collision avoidance so
+      // Root CEO -> Department -> Team connections are immediately legible.
+      const labelBg = color('var(--color-bg-2)');
+      const labelBorder = color('var(--color-border-2)');
+      const labelTextPrimary = color('var(--color-text-1)');
+      const labelTextSecondary = color('var(--color-text-2)');
+      const placedBoxes: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+      const priorityOrder: Record<NetworkEntityKind, number> = {
+        ceo: 0,
+        department: 1,
+        project: 2,
+        team: 3,
+        member: 4,
+      };
+      const labelCandidates = nodes
+        .filter((node) => {
+          if (node.id === hoveredId) return false;
+          if (node.data.kind === 'ceo' || node.data.kind === 'department') return true;
+          if (node.data.kind === 'team' || node.data.kind === 'project') return zoom >= 0.35 || nodes.length <= 40;
+          return zoom >= 0.85 || nodes.length <= 20;
+        })
+        .toSorted((a, b) => priorityOrder[a.data.kind] - priorityOrder[b.data.kind]);
+
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      for (const node of labelCandidates) {
+        const screenX = x + node.position.x * zoom;
+        const screenY = y + node.position.y * zoom;
+        if (screenX < 16 || screenX > width - 16 || screenY < 16 || screenY > height - 16) continue;
+        const radius = Math.max(2, (node.data.diameter * zoom) / 2);
+        const isPrimary = node.data.kind === 'ceo' || node.data.kind === 'department';
+        context.font = isPrimary ? '600 11px system-ui' : '10px system-ui';
+        const raw = node.data.label;
+        const text = raw.length > 20 ? `${raw.slice(0, 19)}…` : raw;
+        const pillW = Math.min(156, Math.max(40, context.measureText(text).width + 10));
+        const pillH = isPrimary ? 17 : 15;
+        const labelX = Math.min(width - pillW / 2 - 4, Math.max(pillW / 2 + 4, screenX));
+        const labelY = screenY + radius + pillH / 2 + 5;
+        const box = {
+          left: labelX - pillW / 2 - 2,
+          right: labelX + pillW / 2 + 2,
+          top: labelY - pillH / 2 - 2,
+          bottom: labelY + pillH / 2 + 2,
+        };
+        const overlaps = placedBoxes.some(
+          (b) => !(box.right < b.left || box.left > b.right || box.bottom < b.top || box.top > b.bottom)
+        );
+        if (overlaps && node.data.kind !== 'ceo') continue;
+        placedBoxes.push(box);
+
+        context.save();
+        context.globalAlpha = isPrimary ? 0.92 : 0.82;
+        context.fillStyle = labelBg;
+        context.strokeStyle = labelBorder;
+        context.lineWidth = 1;
+        context.beginPath();
+        if (typeof context.roundRect === 'function') {
+          context.roundRect(labelX - pillW / 2, labelY - pillH / 2, pillW, pillH, 6);
+        } else {
+          context.rect(labelX - pillW / 2, labelY - pillH / 2, pillW, pillH);
+        }
+        context.fill();
+        context.stroke();
+        context.fillStyle = isPrimary ? labelTextPrimary : labelTextSecondary;
+        context.fillText(text, labelX, labelY, pillW - 8);
+        context.restore();
+      }
+
       const active =
         hoveredId ?? (document.activeElement === canvas ? keyboardNode.current : undefined) ?? activeNodeId;
       const activeNode = active ? byId.get(active) : undefined;

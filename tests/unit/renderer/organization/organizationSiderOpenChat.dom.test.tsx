@@ -57,6 +57,12 @@ vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
 import OrganizationSiderContent from '@/renderer/components/layout/Sider/OrganizationSiderContent';
 import siderStyles from '@/renderer/components/layout/Sider/Sider.module.css';
 import { OrgChatErrorPanel } from '@/renderer/pages/organization/components/OrgChatView';
+import {
+  getSplitSiderScopeOverride,
+  openSplitPane,
+  resetSplitPanesForTest,
+  setSplitSiderScopeOverride,
+} from '@/renderer/pages/conversation/splitViewStore';
 
 const makeHierarchy = (): OrgHierarchy => ({
   rootCeo: {
@@ -163,6 +169,7 @@ const renderSider = () =>
 describe('OrganizationSiderContent openChat wiring', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetSplitPanesForTest();
     openChatMock.mockClear();
     storeState = {
       hierarchy: makeHierarchy(),
@@ -544,27 +551,98 @@ describe('OrganizationSiderContent openChat wiring', () => {
     const setOrgViewMode = vi.fn();
     storeState.setOrgViewMode = setOrgViewMode;
     renderSider();
+    fireEvent.click(screen.getByTestId('sider-org-quick-links-more-toggle'));
     const canvasBtn = screen.getByRole('button', { name: 'Organization Canvas' });
     fireEvent.click(canvasBtn);
     expect(setOrgViewMode).toHaveBeenCalledWith('canvas');
   });
 
-  it('places Jarvis immediately after Canvas in the quick-links grid instead of above Talk to Root CEO', () => {
+  it('shows usage-sorted Top-4 quick-link cards by default, expands to all 8 via +4 More, and promotes clicked cards', () => {
     renderSider();
     const grid = document.getElementById('org-sider-quick-links-grid');
     expect(grid).toBeInTheDocument();
-    const buttons = within(grid!).getAllByRole('button');
-    expect(buttons.map((btn) => btn.textContent?.trim())).toEqual([
-      'Automation',
-      'Home',
-      'Digest',
-      'Costs',
-      'Canvas',
-      'Jarvis',
-    ]);
+    expect(
+      within(grid!)
+        .getAllByRole('button')
+        .map((btn) => btn.textContent?.trim())
+    ).toEqual(['Home', 'Planner 2027', 'Jarvis', 'Automation']);
     // Only one Jarvis entry should exist in the expanded sidebar (inside the grid).
     expect(screen.getAllByText('Jarvis')).toHaveLength(1);
     expect(screen.getByTestId('sider-org-jarvis-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('sider-org-health-btn')).not.toBeInTheDocument();
+
+    const moreToggle = screen.getByTestId('sider-org-quick-links-more-toggle');
+    expect(moreToggle).toHaveTextContent('+4 More');
+    expect(moreToggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(moreToggle);
+    expect(moreToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(moreToggle).toHaveTextContent('Show less');
+    expect(
+      within(grid!)
+        .getAllByRole('button')
+        .map((btn) => btn.textContent?.trim())
+    ).toEqual(['Home', 'Planner 2027', 'Jarvis', 'Automation', 'Canvas', 'Digest', 'Costs', 'Health']);
+    expect(screen.getByTestId('sider-org-health-btn')).toBeInTheDocument();
+
+    // Clicking a lower-ranked card persists usage and promotes it into the Top 4.
+    fireEvent.click(screen.getByTestId('sider-org-canvas-btn'));
+    const storedUsage = JSON.parse(localStorage.getItem('aionui:org-quick-link-usage-v1') || '{}');
+    expect(storedUsage.canvas?.count).toBe(1);
+    expect(typeof storedUsage.canvas?.lastUsedAt).toBe('number');
+
+    fireEvent.click(moreToggle);
+    expect(
+      within(grid!)
+        .getAllByRole('button')
+        .map((btn) => btn.textContent?.trim())
+    ).toEqual(['Canvas', 'Home', 'Planner 2027', 'Jarvis']);
+  });
+
+  it('uses a split-scroll layout with bounded Root CEO chats, independent Departments scroll, and docked Recent Chats', () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showRecentChats: true }));
+    storeState.conversations = [
+      {
+        id: 'conv-ceo-1',
+        title: 'CEO Daily Plan',
+        type: 'ceo_directive',
+        sourceNodeId: 'root-ceo',
+        targetNodeId: 'root-ceo',
+        timestamp: 2000,
+        messages: [{ id: 'm1', role: 'user', content: 'Plan day', timestamp: 2000 }],
+      },
+    ];
+
+    renderSider();
+
+    const ceoChats = screen.getByTestId('org-sider-ceo-chats');
+    expect(ceoChats.className).toContain('max-h-[108px]');
+    expect(ceoChats.className).toContain('overflow-y-auto');
+
+    const departmentsScroll = screen.getByTestId('org-sider-departments-scroll');
+    expect(departmentsScroll.className).toContain('flex-1');
+    expect(departmentsScroll.className).toContain('overflow-y-auto');
+
+    const recentSection = screen.getByTestId('org-sider-recent-chats');
+    expect(recentSection.className).toContain('shrink-0');
+    expect(departmentsScroll.contains(recentSection)).toBe(false);
+
+    const recentScroll = screen.getByTestId('org-sider-recent-chats-scroll');
+    expect(recentScroll.className).toContain('max-h-[210px]');
+    expect(recentScroll.className).toContain('overflow-y-auto');
+
+    // Verify exact top-to-bottom section order:
+    // Root CEO -> Quick-Link Cards -> Search & Filters -> Departments -> Recent Chats
+    const rootCeoSection = screen.getByTestId('org-sider-root-ceo');
+    const quickLinksGrid = document.getElementById('org-sider-quick-links-grid')!;
+    const searchFilters = screen.getByTestId('org-sider-search-filters');
+    const filterGroup = within(searchFilters).getByRole('group', { name: 'Filter departments, teams, projects' });
+    const departmentsSection = screen.getByTestId('org-sider-departments');
+
+    expect(rootCeoSection.compareDocumentPosition(quickLinksGrid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(quickLinksGrid.compareDocumentPosition(filterGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(filterGroup.compareDocumentPosition(departmentsSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(departmentsSection.compareDocumentPosition(recentSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('hides and shows all six quick-link cards and persists the preference', () => {
@@ -711,6 +789,299 @@ describe('OrganizationSiderContent openChat wiring', () => {
 
     expect(screen.queryByTestId('chat-working-dot-conv-ceo-2')).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-stopped-dot-conv-ceo-2')).toBeInTheDocument();
+  });
+
+  it('renders the collapsible Recent Chats section directly below Departments and persists toggle state', () => {
+    storeState.conversations = [];
+    renderSider();
+
+    const departmentsSection = screen.getByTestId('org-sider-departments');
+    const recentChatsSection = screen.getByTestId('org-sider-recent-chats');
+    expect(
+      departmentsSection.compareDocumentPosition(recentChatsSection) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    const toggle = within(recentChatsSection).getByRole('button', { name: /Recent Chats \(0\)/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(recentChatsSection).queryByText('No recent chats yet.')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(recentChatsSection).getByText('No recent chats yet.')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('aionui:org-ui') || '{}')).toMatchObject({ showRecentChats: true });
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(recentChatsSection).queryByText('No recent chats yet.')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('aionui:org-ui') || '{}')).toMatchObject({ showRecentChats: false });
+  });
+
+  it('orders Recent Chats newest-first, deduplicates by id, and bubbles a chat to top when opened', () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showRecentChats: true }));
+    storeState.conversations = [
+      {
+        id: 'conv-ceo-old',
+        title: 'CEO Vision Sync',
+        type: 'ceo_directive',
+        sourceNodeId: 'root-ceo',
+        targetNodeId: 'root-ceo',
+        timestamp: 1000,
+        messages: [{ id: 'm1', role: 'user', content: 'Outline 2027', timestamp: 1000 }],
+      },
+      {
+        id: 'conv-team-dup',
+        title: 'Core Sprint Planning (stale)',
+        type: 'team_execution',
+        departmentId: 'dept-1',
+        teamId: 'team-1',
+        timestamp: 1500,
+        messages: [{ id: 'm2', role: 'user', content: 'Old copy', timestamp: 1500 }],
+      },
+      {
+        id: 'conv-team-dup',
+        title: 'Core Sprint Planning',
+        type: 'team_execution',
+        departmentId: 'dept-1',
+        teamId: 'team-1',
+        timestamp: 2500,
+        messages: [{ id: 'm3', role: 'user', content: 'Fresh copy', timestamp: 2500 }],
+      },
+      {
+        id: 'conv-proj-new',
+        title: 'Launch Readiness Check',
+        type: 'team_execution',
+        projectId: 'proj-1',
+        timestamp: 3000,
+        messages: [{ id: 'm4', role: 'user', content: 'Ready?', timestamp: 3000 }],
+      },
+    ];
+
+    renderSider();
+
+    const recentSection = screen.getByTestId('org-sider-recent-chats');
+    expect(within(recentSection).getByRole('button', { name: /Recent Chats \(3\)/ })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    expect(within(recentSection).queryByText('Core Sprint Planning (stale)')).toBeNull();
+
+    const getOrderedTitles = () =>
+      within(recentSection)
+        .getAllByText(/^(Launch Readiness Check|Core Sprint Planning|CEO Vision Sync)$/)
+        .map((el) => el.textContent);
+
+    expect(getOrderedTitles()).toEqual(['Launch Readiness Check', 'Core Sprint Planning', 'CEO Vision Sync']);
+    expect(within(recentSection).getByText('Project One')).toBeInTheDocument();
+    expect(within(recentSection).getByText('Core Team')).toBeInTheDocument();
+    expect(within(recentSection).getByText('Root CEO')).toBeInTheDocument();
+
+    // Clicking the oldest chat switches to it and bubbles it to the top of Recent Chats.
+    fireEvent.click(within(recentSection).getByText('CEO Vision Sync'));
+    expect(storeState.clearOrgSelection).toHaveBeenCalled();
+    expect(storeState.setSelectedConversationId).toHaveBeenCalledWith('conv-ceo-old');
+    expect(storeState.setOrgViewMode).toHaveBeenCalledWith('chat');
+    expect(getOrderedTitles()).toEqual(['CEO Vision Sync', 'Launch Readiness Check', 'Core Sprint Planning']);
+
+    // Clicking a project chat switches department + project + conversation cleanly.
+    fireEvent.click(within(recentSection).getByText('Launch Readiness Check'));
+    expect(storeState.setSelectedDepartment).toHaveBeenCalledWith('dept-1');
+    expect(storeState.setSelectedProject).toHaveBeenCalledWith('proj-1');
+    expect(storeState.setSelectedConversationId).toHaveBeenCalledWith('conv-proj-new');
+    expect(storeState.setOrgViewMode).toHaveBeenCalledWith('chat');
+  });
+
+  it('caps Recent Chats at 6 items by default and expands via Show more / Show less', () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showRecentChats: true }));
+    storeState.conversations = Array.from({ length: 8 }, (_, index) => ({
+      id: `conv-recent-${index + 1}`,
+      title: `Recent Chat ${index + 1}`,
+      type: 'agent_direct',
+      departmentId: 'dept-1',
+      timestamp: (index + 1) * 1000,
+      messages: [{ id: `m-${index}`, role: 'user', content: 'Ping', timestamp: (index + 1) * 1000 }],
+    }));
+
+    renderSider();
+
+    const recentSection = screen.getByTestId('org-sider-recent-chats');
+    expect(
+      within(recentSection)
+        .getAllByText(/^Recent Chat \d+$/)
+        .map((el) => el.textContent)
+    ).toEqual(['Recent Chat 8', 'Recent Chat 7', 'Recent Chat 6', 'Recent Chat 5', 'Recent Chat 4', 'Recent Chat 3']);
+
+    const showMoreBtn = within(recentSection).getByTestId('org-sider-recent-chats-toggle-more');
+    expect(showMoreBtn).toHaveTextContent('Show more (2)');
+    fireEvent.click(showMoreBtn);
+
+    expect(within(recentSection).getAllByText(/^Recent Chat \d+$/)).toHaveLength(8);
+    expect(showMoreBtn).toHaveTextContent('Show less');
+
+    fireEvent.click(showMoreBtn);
+    expect(within(recentSection).getAllByText(/^Recent Chat \d+$/)).toHaveLength(6);
+  });
+
+  it('prioritizes open, actively working, and split-pane chats at the top of Recent Chats above idle chats', () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showRecentChats: true }));
+    localStorage.setItem('aionui:org-recent-chats-v1', JSON.stringify({ 'conv-idle-clicked': 1_750_000_000_000 }));
+    openSplitPane({ scope: 'organization', conversationId: 'conv-split', name: 'Split Pane Chat' });
+
+    storeState.selectedConversationId = 'conv-selected';
+    storeState.workingConversationIds = ['conv-working-old', 'conv-working-new'];
+    storeState.conversations = [
+      {
+        id: 'conv-idle-clicked',
+        title: 'Idle Recently Clicked',
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        timestamp: 1_740_000_000_000,
+        messages: [{ id: 'm1', role: 'user', content: 'Clicked earlier', timestamp: 1_740_000_000_000 }],
+      },
+      {
+        id: 'conv-selected',
+        title: 'Selected Open Chat',
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        timestamp: 1_700_000_000_000,
+        messages: [{ id: 'm2', role: 'user', content: 'Open now', timestamp: 1_700_000_000_000 }],
+      },
+      {
+        id: 'conv-working-old',
+        title: 'Working Older Chat',
+        type: 'team_execution',
+        departmentId: 'dept-1',
+        teamId: 'team-1',
+        timestamp: 1_710_000_000_000,
+        messages: [{ id: 'm3', role: 'user', content: 'Running task A', timestamp: 1_710_000_000_000 }],
+      },
+      {
+        id: 'conv-working-new',
+        title: 'Working Newer Chat',
+        type: 'team_execution',
+        departmentId: 'dept-1',
+        teamId: 'team-1',
+        timestamp: 1_720_000_000_000,
+        messages: [{ id: 'm4', role: 'user', content: 'Running task B', timestamp: 1_720_000_000_000 }],
+      },
+      {
+        id: 'conv-split',
+        title: 'Split Pane Chat',
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        timestamp: 1_705_000_000_000,
+        messages: [{ id: 'm5', role: 'user', content: 'Open side by side', timestamp: 1_705_000_000_000 }],
+      },
+    ];
+
+    renderSider();
+
+    const recentSection = screen.getByTestId('org-sider-recent-chats');
+    const orderedTitles = within(recentSection)
+      .getAllByText(
+        /^(Selected Open Chat|Working Newer Chat|Working Older Chat|Split Pane Chat|Idle Recently Clicked)$/
+      )
+      .map((el) => el.textContent);
+
+    expect(orderedTitles).toEqual([
+      'Selected Open Chat',
+      'Working Newer Chat',
+      'Working Older Chat',
+      'Split Pane Chat',
+      'Idle Recently Clicked',
+    ]);
+    expect(within(recentSection).getByTestId('chat-working-dot-conv-working-new')).toBeInTheDocument();
+    expect(within(recentSection).getByTestId('chat-working-dot-conv-working-old')).toBeInTheDocument();
+  });
+
+  it('normalizes Unix-seconds vs milliseconds timestamps and sorts idle chats strictly newest-first', () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showRecentChats: true }));
+    storeState.conversations = [
+      {
+        id: 'conv-ms-older',
+        title: 'Millis Older Chat',
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        timestamp: 1_700_000_100_000, // ms
+        messages: [{ id: 'm1', role: 'user', content: 'Older ms', timestamp: 1_700_000_100_000 }],
+      },
+      {
+        id: 'conv-sec-newest',
+        title: 'Seconds Newest Chat',
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        timestamp: 1_700_000_500, // Unix seconds -> 1_700_000_500_000 ms
+        messages: [{ id: 'm2', role: 'user', content: 'Newer seconds', timestamp: 1_700_000_500 }],
+      },
+      {
+        id: 'conv-updated-middle',
+        title: 'UpdatedAt Middle Chat',
+        type: 'agent_direct',
+        departmentId: 'dept-1',
+        timestamp: 1_700_000_050_000,
+        updatedAt: 1_700_000_300_000,
+        messages: [{ id: 'm3', role: 'user', content: 'Updated middle', timestamp: 1_700_000_050_000 }],
+      },
+    ];
+
+    renderSider();
+
+    const recentSection = screen.getByTestId('org-sider-recent-chats');
+    const orderedTitles = within(recentSection)
+      .getAllByText(/^(Seconds Newest Chat|UpdatedAt Middle Chat|Millis Older Chat)$/)
+      .map((el) => el.textContent);
+
+    expect(orderedTitles).toEqual(['Seconds Newest Chat', 'UpdatedAt Middle Chat', 'Millis Older Chat']);
+  });
+
+  it('displays organization projects and chats even when activeScope is workplace (sidebar-only switch)', () => {
+    const setActiveScopeMock = vi.fn();
+    const setSelectedConversationIdMock = vi.fn();
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showRecentChats: true }));
+    setSplitSiderScopeOverride('organization');
+
+    storeState.activeScope = 'workplace';
+    storeState.projects = [];
+    storeState.conversations = [];
+    storeState.organizationProjects = [
+      {
+        id: 'proj-org-1',
+        name: 'Organization Flagship',
+        departmentId: 'dept-1',
+        teamIds: ['team-1'],
+        status: 'active',
+        mode: 'organization',
+      },
+    ];
+    storeState.organizationConversations = [
+      {
+        id: 'conv-org-1',
+        title: 'Org Department Roadmap',
+        type: 'department_directive',
+        departmentId: 'dept-1',
+        projectId: 'proj-org-1',
+        timestamp: 1_750_000_000_000,
+        mode: 'organization',
+        messages: [{ id: 'm1', role: 'user', content: 'Review Q4 roadmap', timestamp: 1_750_000_000_000 }],
+      },
+    ];
+    storeState.setActiveScope = setActiveScopeMock;
+    storeState.setSelectedConversationId = setSelectedConversationIdMock;
+
+    renderSider();
+
+    // Recent Chats section shows the Organization chat instead of 0 chats
+    const recentSection = screen.getByTestId('org-sider-recent-chats');
+    expect(within(recentSection).getByText('Org Department Roadmap')).toBeVisible();
+
+    // Switch Engineering department to Projects tab to verify Organization projects are visible
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    expect(screen.getByText('Organization Flagship')).toBeVisible();
+
+    // Clicking the org chat activates organization scope and clears the temporary sidebar override
+    fireEvent.click(within(recentSection).getByText('Org Department Roadmap'));
+    expect(setActiveScopeMock).toHaveBeenCalledWith('organization');
+    expect(getSplitSiderScopeOverride()).toBeNull();
+    expect(setSelectedConversationIdMock).toHaveBeenCalledWith('conv-org-1');
   });
 });
 

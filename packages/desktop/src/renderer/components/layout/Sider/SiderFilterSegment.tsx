@@ -37,7 +37,7 @@ export const SiderFilterSegment: React.FC<SiderFilterSegmentProps> = ({
   return (
     <div
       className={classNames(
-        'flex min-w-0 max-w-full flex-nowrap items-center gap-6px w-full select-none overflow-x-auto py-2px',
+        'flex min-w-0 max-w-full flex-nowrap items-center gap-1.5 w-full select-none overflow-x-auto py-2px',
         styles.filterSegment
       )}
       role='group'
@@ -52,7 +52,7 @@ export const SiderFilterSegment: React.FC<SiderFilterSegmentProps> = ({
               size='mini'
               onClick={() => onChange(opt.key)}
               className={classNames(
-                '!h-24px !px-10px !py-0 inline-flex items-center justify-center gap-4px text-xs leading-none shrink-0',
+                '!h-22px !px-8px !py-0 inline-flex items-center justify-center gap-4px text-xs leading-none shrink-0',
                 isSelected ? `${styles.filterPillActive} !font-semibold` : `${styles.filterPill} !font-medium`
               )}
               aria-pressed={isSelected}

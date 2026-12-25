@@ -76,6 +76,18 @@ describe('Jarvis capabilities', () => {
       expect(resolveJarvisCommand('open workplace')).toEqual({ kind: 'navigate', destination: 'workplace' });
     });
 
+    it('resolves desktop control voice commands', () => {
+      expect(resolveJarvisCommand('enable desktop control')).toEqual({ kind: 'desktopControl', action: 'enable' });
+      expect(resolveJarvisCommand('Hey Jarvis, turn on pc control')).toEqual({
+        kind: 'desktopControl',
+        action: 'enable',
+      });
+      expect(resolveJarvisCommand('disable desktop control')).toEqual({ kind: 'desktopControl', action: 'disable' });
+      expect(resolveJarvisCommand('pause pc control')).toEqual({ kind: 'desktopControl', action: 'stop' });
+      expect(resolveJarvisCommand('resume computer control')).toEqual({ kind: 'desktopControl', action: 'resume' });
+      expect(resolveJarvisCommand('is desktop control on')).toEqual({ kind: 'desktopControl', action: 'status' });
+    });
+
     it('supports natural turn on/off phrasing for settings', () => {
       expect(resolveJarvisCommand('turn on notifications')).toEqual({
         kind: 'setSetting',
@@ -201,6 +213,31 @@ describe('Jarvis capabilities', () => {
         kind: 'openRecentChat',
         scope: 'any',
         query: 'Weekly Script',
+      });
+    });
+
+    it('resolves natural voice requests to call the desktop MCP and use the desktop', () => {
+      expect(resolveJarvisCommand('call the desktop mcp and use my desktop')).toEqual({
+        kind: 'desktopControl',
+        action: 'use',
+        directive: 'use my desktop',
+      });
+      expect(resolveJarvisCommand('call desktop mcp to open notepad')).toEqual({
+        kind: 'desktopControl',
+        action: 'use',
+        directive: 'open notepad',
+      });
+      expect(resolveJarvisCommand('use my desktop')).toEqual({
+        kind: 'desktopControl',
+        action: 'use',
+      });
+      expect(resolveJarvisCommand('take a screenshot of my screen')).toEqual({
+        kind: 'desktopControl',
+        action: 'use',
+      });
+      expect(resolveJarvisCommand('enable desktop control')).toEqual({
+        kind: 'desktopControl',
+        action: 'enable',
       });
     });
   });

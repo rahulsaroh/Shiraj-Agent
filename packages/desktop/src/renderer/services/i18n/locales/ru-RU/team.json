@@ -136,7 +136,8 @@
     "label": "View",
     "parallel": "Parallel",
     "single": "Single",
-    "board": "Ð”Ð¾ÑÐºÐ°"
+    "board": "Ð”Ð¾ÑÐºÐ°",
+    "active": "Только активные"
   },
   "warmup": {
     "title": "Waking up the teamâ€¦",

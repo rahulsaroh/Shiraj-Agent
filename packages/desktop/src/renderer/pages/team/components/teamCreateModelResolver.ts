@@ -39,6 +39,14 @@ export async function resolveDefaultTeamAgentModel(params: {
       return resolveAionrsDefaultModel(assistantModel);
     }
     if (assistantModel) {
+      if (
+        assistantDetail.defaults.model.mode === 'auto' &&
+        detailBackend &&
+        detailBackend !== 'gemini' &&
+        detailBackend !== 'antigravity'
+      ) {
+        return resolveAcpDefaultModel(detailBackend, assistantModel);
+      }
       return assistantModel;
     }
 
@@ -87,7 +95,7 @@ function resolveBackendDefaultModel(assistant_backend?: string): Promise<string>
   return resolveAcpDefaultModel(assistant_backend ?? 'acp');
 }
 
-async function resolveAcpDefaultModel(assistant_backend: string): Promise<string> {
+async function resolveAcpDefaultModel(assistant_backend: string, preferredModel?: string): Promise<string> {
   try {
     const agents = (await ipcBridge.acpConversation?.getManagedAgents?.invoke()) ?? [];
     const agent = agents.find((item) => item.backend === assistant_backend || item.id === assistant_backend);
@@ -95,11 +103,15 @@ async function resolveAcpDefaultModel(assistant_backend: string): Promise<string
       | { current_model_id?: string | null; available_models?: Array<{ id?: string }> }
       | undefined;
     if (modelData) {
+      const availableIds = modelData.available_models?.map((m) => m.id).filter((id): id is string => Boolean(id)) ?? [];
+      if (preferredModel && availableIds.length > 0 && availableIds.includes(preferredModel)) {
+        return preferredModel;
+      }
       const current = modelData.current_model_id?.trim();
       if (current && current !== 'open' && current !== 'default') {
         return current;
       }
-      const firstValid = modelData.available_models?.find((m) => m.id && m.id !== 'default' && m.id !== 'auto')?.id;
+      const firstValid = availableIds.find((id) => id !== 'default' && id !== 'auto');
       if (firstValid) {
         return firstValid;
       }
@@ -107,7 +119,7 @@ async function resolveAcpDefaultModel(assistant_backend: string): Promise<string
   } catch (err) {
     console.warn('[teamCreateModelResolver] Failed to resolve ACP default model:', err);
   }
-  return 'default';
+  return preferredModel || 'default';
 }
 
 async function resolveAntigravityDefaultModel(): Promise<string> {

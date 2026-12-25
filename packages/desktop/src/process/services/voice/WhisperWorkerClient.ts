@@ -190,7 +190,7 @@ export class WhisperWorkerClient {
     model: string,
     cacheDir: string,
     pcm: Float32Array,
-    options?: { language?: string; task?: string }
+    options?: { language?: string; task?: string; chunk_length_s?: number; stride_length_s?: number }
   ): Promise<string> {
     const copy = new Float32Array(pcm);
     const audioBase64 = Buffer.from(copy.buffer).toString('base64');

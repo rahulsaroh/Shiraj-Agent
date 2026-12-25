@@ -69,8 +69,8 @@ type ActiveVoiceStream = {
 
 const OVER_CUE = /^[\p{P}\s]*over[\p{P}\s]*$/iu;
 const WAKE_WORD_BYPASS = /^(?:stop|cancel|abort|approve|allow|deny|reject)[\p{P}\s]*$/iu;
-const TRANSCRIBE_TIMEOUT_MS = 45_000;
-const STREAM_FINAL_TIMEOUT_MS = 10_000;
+const TRANSCRIBE_TIMEOUT_MS = 60_000;
+const STREAM_FINAL_TIMEOUT_MS = 30_000;
 const AUTO_SEND_TICK_MS = 100;
 
 function hasVoiceStreamApi(): boolean {
@@ -125,6 +125,40 @@ function extractStreamTextChunk(data: unknown): string {
 
 let cachedVoiceSettings: VoiceSettings = DEFAULT_VOICE_SETTINGS;
 
+// Exclusive active voice owner across all mounted chats and team member slots.
+// Only this owner may hold the microphone, display the listening indicator, or play TTS.
+let activeVoiceOwner: symbol | null = null;
+const voiceOwnerListeners = new Set<(owner: symbol | null) => void>();
+
+function notifyVoiceOwnerChange() {
+  for (const listener of voiceOwnerListeners) {
+    listener(activeVoiceOwner);
+  }
+}
+
+function claimVoiceOwner(owner: symbol) {
+  if (activeVoiceOwner === owner) {
+    return;
+  }
+  activeVoiceOwner = owner;
+  notifyVoiceOwnerChange();
+}
+
+function releaseVoiceOwner(owner: symbol) {
+  if (activeVoiceOwner !== owner) {
+    return;
+  }
+  activeVoiceOwner = null;
+  notifyVoiceOwnerChange();
+}
+
+/** Reset exclusive voice ownership (for unit tests). */
+export function resetJarvisVoiceOwnerForTesting() {
+  activeVoiceOwner = null;
+  cachedVoiceSettings = DEFAULT_VOICE_SETTINGS;
+  notifyVoiceOwnerChange();
+}
+
 export function useJarvisVoice({
   active = true,
   conversationId,
@@ -137,9 +171,18 @@ export function useJarvisVoice({
   sessionEnabled,
   rawTranscript = false,
 }: UseJarvisVoiceOptions) {
+  const ownerIdRef = useRef<symbol>(Symbol('jarvis-voice-owner'));
+  const wasOwnerRef = useRef(false);
+  const [voiceOwner, setVoiceOwner] = useState<symbol | null>(() => activeVoiceOwner);
   const [savedSettings, setSettings] = useState<VoiceSettings>(cachedVoiceSettings);
+  const rawEnabled = sessionEnabled === undefined ? savedSettings.enabled : sessionEnabled;
+  const isVoiceOwner = voiceOwner === ownerIdRef.current;
+  const isEffectiveEnabled = active && rawEnabled && isVoiceOwner;
   const settings =
-    sessionEnabled === undefined ? savedSettings : { ...savedSettings, enabled: sessionEnabled, handsFree: true };
+    sessionEnabled === undefined
+      ? { ...savedSettings, enabled: isEffectiveEnabled }
+      : { ...savedSettings, enabled: isEffectiveEnabled, handsFree: true };
+  wasOwnerRef.current = isVoiceOwner;
   const [voiceState, setVoiceState] = useState<VoiceModeState>('idle');
   const [memories, setMemories] = useState<VoiceMemoryEntry[]>([]);
   const [lastTranscript, setLastTranscript] = useState<string>('');
@@ -163,8 +206,13 @@ export function useJarvisVoice({
   rawTranscriptRef.current = rawTranscript;
   const activeRef = useRef(active);
   activeRef.current = active;
+  const rawEnabledRef = useRef(rawEnabled);
+  rawEnabledRef.current = rawEnabled;
+  const isEffectiveEnabledRef = useRef(isEffectiveEnabled);
+  isEffectiveEnabledRef.current = isEffectiveEnabled;
   const captureRef = useRef<VoiceCaptureSession | null>(null);
   const activeStreamRef = useRef<ActiveVoiceStream | null>(null);
+  const isUserSpeakingRef = useRef(false);
   const autoSendTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoSendDeadlineRef = useRef<number | null>(null);
   const lastCancelSignalRef = useRef<number | undefined>(cancelAutoSendSignal);
@@ -214,7 +262,7 @@ export function useJarvisVoice({
       return;
     }
     spokenMessageIdsRef.current.add(latestAssistantMessage.id);
-    if (!activeRef.current || !settingsRef.current.enabled || !settingsRef.current.autoSpeak) {
+    if (!isEffectiveEnabledRef.current || !settingsRef.current.autoSpeak) {
       return;
     }
     // Never re-speak a reply that streaming TTS already handled for this turn,
@@ -270,7 +318,7 @@ export function useJarvisVoice({
 
   // Prewarm STT worker (and Edge TTS worker in main) when voice mode turns on for the active chat
   useEffect(() => {
-    if (!isElectronDesktop() || !active || !settings.enabled || !window.electronAPI?.voiceWarmup) {
+    if (!isElectronDesktop() || !isEffectiveEnabled || !window.electronAPI?.voiceWarmup) {
       return;
     }
     if (
@@ -280,10 +328,10 @@ export function useJarvisVoice({
       lastWarmedModelRef.current = settings.whisperModel;
       void window.electronAPI.voiceWarmup(settings.whisperModel).catch(() => {});
     }
-  }, [active, settings.enabled, settings.sttEngine, settings.whisperModel]);
+  }, [isEffectiveEnabled, settings.sttEngine, settings.whisperModel]);
 
   useEffect(() => {
-    if (!active) {
+    if (!isEffectiveEnabled) {
       setIsSpeaking(false);
       return;
     }
@@ -294,16 +342,16 @@ export function useJarvisVoice({
           return 'speaking';
         }
         if (prev === 'speaking') {
-          return settingsRef.current.enabled ? 'listening' : 'idle';
+          return isEffectiveEnabledRef.current ? 'listening' : 'idle';
         }
         return prev;
       });
     });
-  }, [active]);
+  }, [isEffectiveEnabled]);
 
-  // Stream assistant replies into TTS sentence-by-sentence when enabled (active conversation only)
+  // Stream assistant replies into TTS sentence-by-sentence when enabled (active voice owner only)
   useEffect(() => {
-    if (!active || !conversationId) {
+    if (!isEffectiveEnabled || !conversationId) {
       return;
     }
 
@@ -352,7 +400,8 @@ export function useJarvisVoice({
           return;
         }
         const combined = (streamSentenceBufferRef.current.get(msgId) ?? '') + chunk;
-        // Split only on strong sentence boundaries so TTS keeps natural prosody at commas.
+        // Split only on real sentence endings or newlines containing speakable text,
+        // avoiding bare list markers like "1. " or "• ".
         const lastSentenceBoundary = Math.max(
           combined.lastIndexOf('. '),
           combined.lastIndexOf('! '),
@@ -360,20 +409,25 @@ export function useJarvisVoice({
           combined.lastIndexOf('\n')
         );
         if (lastSentenceBoundary >= 0) {
-          const speakable = combined.slice(0, lastSentenceBoundary + 1);
-          const remainder = combined.slice(lastSentenceBoundary + 1);
-          streamSentenceBufferRef.current.set(msgId, remainder);
-          streamSpokenTextRef.current += ` ${speakable}`;
-          streamedTurnRef.current = promptTurnRef.current;
-          spokenMessageIdsRef.current.add(msgId);
-          kokoroTtsService.enqueue(
-            speakable,
-            settingsRef.current.kokoroVoice,
-            settingsRef.current.kokoroDtype,
-            settingsRef.current.localComputePreference,
-            settingsRef.current.ttsEngine,
-            settingsRef.current.edgeVoice
-          );
+          const candidate = combined.slice(0, lastSentenceBoundary + 1);
+          const isBareMarker = /^\s*(?:\d+[.)]|[-*•])\s*$/.test(candidate.trim());
+          if (!isBareMarker && /[\p{L}\p{N}]{2,}/u.test(candidate)) {
+            const remainder = combined.slice(lastSentenceBoundary + 1);
+            streamSentenceBufferRef.current.set(msgId, remainder);
+            streamSpokenTextRef.current += ` ${candidate}`;
+            streamedTurnRef.current = promptTurnRef.current;
+            spokenMessageIdsRef.current.add(msgId);
+            kokoroTtsService.enqueue(
+              candidate,
+              settingsRef.current.kokoroVoice,
+              settingsRef.current.kokoroDtype,
+              settingsRef.current.localComputePreference,
+              settingsRef.current.ttsEngine,
+              settingsRef.current.edgeVoice
+            );
+          } else {
+            streamSentenceBufferRef.current.set(msgId, combined);
+          }
         } else {
           streamSentenceBufferRef.current.set(msgId, combined);
         }
@@ -412,7 +466,7 @@ export function useJarvisVoice({
       interruptedStreamIdsRef.current.clear();
       streamSpokenTextRef.current = '';
     };
-  }, [active, conversationId]);
+  }, [isEffectiveEnabled, conversationId]);
 
   const settleStream = useCallback((stream: ActiveVoiceStream, text: string | null) => {
     if (stream.doneSettled) {
@@ -483,6 +537,9 @@ export function useJarvisVoice({
             const partial = (event.text ?? '').trim();
             if (!partial) {
               return;
+            }
+            if (settingsRef.current.bargeIn && stripWakeWord(partial).matched) {
+              stopSpeaking();
             }
             stream.partialText = partial;
             const combined = joinTranscriptParts(capture.bufferedText, partial);
@@ -561,7 +618,7 @@ export function useJarvisVoice({
 
       return stream;
     },
-    [abortVoiceStream, settleStream]
+    [abortVoiceStream, settleStream, stopSpeaking]
   );
 
   const clearAutoSendTimer = useCallback(() => {
@@ -688,6 +745,11 @@ export function useJarvisVoice({
           clearAutoSendTimer();
           return;
         }
+        // Never auto-send a partial command if the user has resumed speaking.
+        if (isUserSpeakingRef.current || activeStreamRef.current !== null) {
+          clearAutoSendTimer();
+          return;
+        }
         const remaining = autoSendDeadlineRef.current - Date.now();
         if (remaining <= 0) {
           const text = capture.bufferedText.join(' ').trim();
@@ -740,11 +802,10 @@ export function useJarvisVoice({
                 'Stream finalization timed out'
               );
             } catch {
-              // If live partials already arrived, preserve them instead of stalling on a batch retry.
-              transcript = stream.partialText.trim() || null;
-              if (transcript === null) {
-                void window.electronAPI?.voiceStreamAbort?.({ sessionId: stream.sessionId })?.catch(() => {});
-              }
+              // If finalization times out, prefer batch transcription of the full audio
+              // buffer over keeping a truncated early partial.
+              void window.electronAPI?.voiceStreamAbort?.({ sessionId: stream.sessionId })?.catch(() => {});
+              transcript = window.electronAPI?.voiceTranscribe ? null : stream.partialText.trim() || null;
             }
             stream.unsubscribe?.();
             stream.unsubscribe = null;
@@ -802,6 +863,20 @@ export function useJarvisVoice({
           return;
         }
 
+        if (settingsRef.current.bargeIn || settingsRef.current.wakeWordEnabled) {
+          const standaloneWake = stripWakeWord(transcript);
+          if (standaloneWake.matched && !standaloneWake.command) {
+            if (settingsRef.current.bargeIn) {
+              stopSpeaking();
+            }
+            clearAutoSendTimer();
+            setLastTranscript(transcript);
+            setListenHint('Listening...');
+            setVoiceState(settingsRef.current.enabled ? 'listening' : 'idle');
+            return;
+          }
+        }
+
         if (settingsRef.current.wakeWordEnabled && !WAKE_WORD_BYPASS.test(transcript)) {
           const wake = stripWakeWord(transcript);
           if (!wake.matched || !wake.command) {
@@ -824,7 +899,8 @@ export function useJarvisVoice({
           return;
         }
 
-        // Composer-first live draft mode: show text in input box and start a cancelable pause-to-send countdown.
+        // Composer-first live draft mode: show text in input box and start a cancelable pause-to-send countdown
+        // only if the user is not already speaking their next clause.
         if (onLiveTranscriptRef.current && !capture.waitForOver) {
           capture.bufferedText.push(transcript);
           const joined = capture.bufferedText.join(' ');
@@ -832,8 +908,10 @@ export function useJarvisVoice({
           setListenHint(null);
           onLiveTranscriptRef.current(joined);
           setVoiceState('listening');
-          const pauseMs = settingsRef.current.turnPauseMs ?? DEFAULT_VOICE_SETTINGS.turnPauseMs;
-          scheduleAutoSend(capture, pauseMs);
+          if (!isUserSpeakingRef.current && activeStreamRef.current === null) {
+            const pauseMs = settingsRef.current.turnPauseMs ?? DEFAULT_VOICE_SETTINGS.turnPauseMs;
+            scheduleAutoSend(capture, pauseMs);
+          }
           return;
         }
 
@@ -846,8 +924,56 @@ export function useJarvisVoice({
         }
       }
     },
-    [abortVoiceStream, clearAutoSendTimer, scheduleAutoSend, submitTranscript]
+    [abortVoiceStream, clearAutoSendTimer, scheduleAutoSend, stopSpeaking, submitTranscript]
   );
+
+  const prevSessionEnabledRef = useRef<boolean | undefined>(sessionEnabled);
+
+  // Subscribe to global exclusive voice ownership changes so another chat/team member
+  // claiming voice immediately stops this instance's listening and speaking/TTS.
+  useEffect(() => {
+    const owner = ownerIdRef.current;
+    const handleOwnerChange = (nextOwner: symbol | null) => {
+      if (nextOwner !== owner && wasOwnerRef.current) {
+        wasOwnerRef.current = false;
+        isUserSpeakingRef.current = false;
+        abortVoiceStream();
+        clearAutoSendTimer();
+        stopSpeaking();
+        setIsUserSpeaking(false);
+        setIsSpeaking(false);
+        setVoiceState('idle');
+      }
+      setVoiceOwner(nextOwner);
+    };
+    voiceOwnerListeners.add(handleOwnerChange);
+    // Sync in case ownership changed before the effect attached
+    setVoiceOwner(activeVoiceOwner);
+    return () => {
+      voiceOwnerListeners.delete(handleOwnerChange);
+      if (activeVoiceOwner === owner) {
+        releaseVoiceOwner(owner);
+      }
+    };
+  }, [abortVoiceStream, clearAutoSendTimer, stopSpeaking]);
+
+  // Claim exclusive ownership when this active chat has voice enabled and no other chat owns it,
+  // or when controlled sessionEnabled transitions to true. Release when deactivated or disabled.
+  useEffect(() => {
+    const owner = ownerIdRef.current;
+    const sessionJustTurnedOn = sessionEnabled === true && prevSessionEnabledRef.current !== true;
+    prevSessionEnabledRef.current = sessionEnabled;
+
+    if (!active || !rawEnabled) {
+      if (activeVoiceOwner === owner) {
+        releaseVoiceOwner(owner);
+      }
+      return;
+    }
+    if (sessionJustTurnedOn || activeVoiceOwner === null) {
+      claimVoiceOwner(owner);
+    }
+  }, [active, rawEnabled, sessionEnabled]);
 
   useEffect(() => {
     if (!isElectronDesktop()) {
@@ -858,9 +984,10 @@ export function useJarvisVoice({
     setErrorMessage(null);
     setLastTranscript('');
     setListenHint(null);
+    isUserSpeakingRef.current = false;
     setIsUserSpeaking(false);
     setVoiceState('idle');
-    if (!active || !settings.enabled || !settings.handsFree) {
+    if (!isEffectiveEnabled || !settings.handsFree) {
       captureRef.current = null;
       return;
     }
@@ -880,6 +1007,7 @@ export function useJarvisVoice({
           stopSpeaking();
         }
         // Speaking again pauses/cancels the countdown while preserving buffered text.
+        isUserSpeakingRef.current = true;
         if (autoSendTimerRef.current !== null) {
           clearAutoSendTimer();
         }
@@ -900,10 +1028,12 @@ export function useJarvisVoice({
         }
       },
       onVADMisfire: () => {
+        isUserSpeakingRef.current = false;
         setIsUserSpeaking(false);
         abortVoiceStream();
       },
       onSpeechEnd: (audio, meta) => {
+        isUserSpeakingRef.current = false;
         setIsUserSpeaking(false);
         const stream = activeStreamRef.current;
         if (activeStreamRef.current === stream) {
@@ -935,6 +1065,7 @@ export function useJarvisVoice({
     return () => {
       capture.active = false;
       capture.bufferedText.length = 0;
+      isUserSpeakingRef.current = false;
       if (captureRef.current === capture) {
         captureRef.current = null;
       }
@@ -946,10 +1077,9 @@ export function useJarvisVoice({
     };
   }, [
     abortVoiceStream,
-    active,
     clearAutoSendTimer,
     conversationId,
-    settings.enabled,
+    isEffectiveEnabled,
     settings.handsFree,
     settings.waitForOver,
     handleSpeechAudio,
@@ -970,10 +1100,17 @@ export function useJarvisVoice({
   }, []);
 
   const toggleVoiceMode = useCallback(async () => {
-    if (settingsRef.current.enabled) {
+    const owner = ownerIdRef.current;
+    if (isEffectiveEnabledRef.current) {
       cancelAutoSend(true);
+      releaseVoiceOwner(owner);
+      await updateSettings({ enabled: false });
+      return;
     }
-    await updateSettings({ enabled: !settingsRef.current.enabled });
+    // Claim exclusive voice ownership before enabling so any previously active chat
+    // immediately stops listening and speaking/TTS.
+    claimVoiceOwner(owner);
+    await updateSettings({ enabled: true });
   }, [cancelAutoSend, updateSettings]);
 
   const deleteMemory = useCallback(async (id: string) => {

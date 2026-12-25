@@ -10,7 +10,6 @@ import {
   Background,
   Controls,
   MiniMap,
-  getNodesBounds,
   getViewportForBounds,
   useNodesState,
   useEdgesState,
@@ -29,7 +28,8 @@ import RootCeoNode from './components/RootCeoNode';
 import DepartmentNode from './components/DepartmentNode';
 import TeamNode from './components/TeamNode';
 import DelegationEdge from './components/DelegationEdge';
-import { OrgNetworkToolbar } from './components/OrgNetworkToolbar';
+import { OrgNetworkToolbar, type OrgCanvasMode } from './components/OrgNetworkToolbar';
+import { FocusMindMap2027 } from './ecosystem/canvas';
 import { OrgNetworkCanvas, type OrgNetworkCanvasEdge, type OrgNetworkFlowNode } from './components/OrgNetworkCanvas';
 import { useOrgTelemetryStore } from './store/useOrgTelemetryStore';
 import {
@@ -150,23 +150,26 @@ const CanvasInner: React.FC = () => {
   } = useOrgStore();
 
   const navigate = useNavigate();
-  const { fitView, setCenter, getNode, setViewport } = useReactFlow();
+  const { fitView, setCenter, getNode, setViewport, getNodesBounds } = useReactFlow();
   const canvasContainerRef = React.useRef<HTMLDivElement>(null);
   const treeViewportToRestore = React.useRef(false);
+  const prevTreeNodeCountRef = React.useRef(0);
   const lastNetworkFit = React.useRef('');
   const lastDirectorySignatureRef = React.useRef('');
 
   const [direction, setDirection] = useState<'TB' | 'LR'>('TB');
-  const [canvasMode, setCanvasMode] = useState<'tree' | 'network'>(() => {
+  const [canvasMode, setCanvasMode] = useState<OrgCanvasMode>(() => {
     try {
-      return localStorage.getItem(CANVAS_MODE_STORAGE_KEY) === 'network' ? 'network' : 'tree';
+      const saved = localStorage.getItem(CANVAS_MODE_STORAGE_KEY);
+      if (saved === 'network' || saved === 'focus_2027') return saved;
+      return 'tree';
     } catch {
       return 'tree';
     }
   });
   const [networkKind, setNetworkKind] = useState<NetworkKindFilter>('all');
   const [networkQuery, setNetworkQuery] = useState('');
-  const [showNetworkReporting, setShowNetworkReporting] = useState(false);
+  const [showNetworkReporting, setShowNetworkReporting] = useState(true);
   const [networkReset, setNetworkReset] = useState(0);
   const [networkCollapsed, setNetworkCollapsed] = useState<Set<string>>(new Set());
   const [collapsedBranchIds, setCollapsedBranchIds] = useState<Set<string>>(new Set());
@@ -807,7 +810,7 @@ const CanvasInner: React.FC = () => {
       }
       const target = e.target as HTMLElement | null;
       if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-      if (canvasMode === 'network') return;
+      if (canvasMode !== 'tree') return;
       const selectable = displayNodes.filter((node) => toKeyboardNodeType(node.type) !== null);
       if (selectable.length === 0) return;
       if (e.key === 'Enter') {
@@ -860,11 +863,33 @@ const CanvasInner: React.FC = () => {
         treeViewportToRestore.current = false;
         void setViewport(lastCanvasViewport);
       } else {
-        void fitView({ padding: 0.25, duration: motionDuration(250) });
+        void fitView({ padding: 0.2, duration: motionDuration(250) });
       }
     });
     return () => cancelAnimationFrame(rafId);
   }, [canvasMode, orgViewMode, fitView, setViewport]);
+
+  // P1-06: Auto-fit Tree viewport when transitioning from <= 1 node to > 1 nodes
+  // (e.g., after applying a starter template or bulk-loading org departments).
+  useEffect(() => {
+    const prevCount = prevTreeNodeCountRef.current;
+    prevTreeNodeCountRef.current = nodes.length;
+    if (orgViewMode !== 'split' && orgViewMode !== 'canvas') return;
+    if (canvasMode !== 'tree') return;
+    if (prevCount <= 1 && nodes.length > 1) {
+      let innerRaf = 0;
+      const outerRaf = requestAnimationFrame(() => {
+        innerRaf = requestAnimationFrame(() => {
+          void fitView({ padding: 0.2, duration: motionDuration(300) });
+        });
+      });
+      return () => {
+        cancelAnimationFrame(outerRaf);
+        cancelAnimationFrame(innerRaf);
+      };
+    }
+    return undefined;
+  }, [nodes.length, canvasMode, orgViewMode, fitView]);
 
   const networkGraph = useMemo(
     () => (canvasMode === 'network' ? buildNetworkGraph(hierarchy, projects, members) : null),
@@ -954,7 +979,7 @@ const CanvasInner: React.FC = () => {
     return filteredNetwork.edges
       .filter(({ kind }) => showNetworkReporting || kind !== 'reporting')
       .map(({ id, source, target, kind }) => {
-        let opacity = kind === 'hierarchy' ? 0.26 : 0.55;
+        let opacity = kind === 'hierarchy' ? 0.42 : 0.55;
         if (kind === 'membership') {
           const placementsMatch = (placement.get(source) ?? source) === placement.get(target);
           const busy = (membershipCounts.get(source) ?? 0) > 60;
@@ -994,7 +1019,7 @@ const CanvasInner: React.FC = () => {
       const viewport = getViewportForBounds(bounds, surface.clientWidth, surface.clientHeight, 0.05, 1.05, 0.15);
       void setViewport(viewport, { duration });
     },
-    [networkCollapsed, networkKind, networkNodes, networkQuery, setViewport]
+    [getNodesBounds, networkCollapsed, networkKind, networkNodes, networkQuery, setViewport]
   );
   useEffect(() => {
     const key = `${orgViewMode}:${networkReset}:${networkFitSignature}`;
@@ -1061,7 +1086,7 @@ const CanvasInner: React.FC = () => {
             setNetworkReset((value) => value + 1);
             setNetworkKind('all');
             setNetworkQuery('');
-            setShowNetworkReporting(false);
+            setShowNetworkReporting(true);
             setNetworkCollapsed(new Set());
             setSelectedNodeId(null);
             setSelectedNodeType(null);
@@ -1069,82 +1094,99 @@ const CanvasInner: React.FC = () => {
         />
       </div>
 
-      <OrgCanvasEmptyState
-        // The root CEO is always present, so the canvas is only "empty" when
-        // the organization has no departments to lay out beneath it.
-        hasContent={hierarchy.departments.length > 0}
-        onSeed={() => setIsSeedModalOpen(true)}
-        onTalkToRootCeo={() => handleDispatchToCeo(hierarchy.rootCeo)}
-      />
+      {canvasMode !== 'focus_2027' && (
+        <OrgCanvasEmptyState
+          // The root CEO is always present, so the canvas is only "empty" when
+          // the organization has no departments to lay out beneath it.
+          hasContent={hierarchy.departments.length > 0}
+          onSeed={() => setIsSeedModalOpen(true)}
+          onTalkToRootCeo={() => handleDispatchToCeo(hierarchy.rootCeo)}
+        />
+      )}
 
       {canvasMode === 'network' && networkNodes.length === 0 && (
         <div role='status' className='pb-8px text-center text-t-secondary'>
           {t('common.orgStates.networkEmpty')}
         </div>
       )}
-      <ReactFlow
-        className='min-h-0 min-w-0 flex-1'
-        nodes={canvasMode === 'network' ? NO_FLOW_NODES : displayNodes}
-        edges={canvasMode === 'network' ? NO_FLOW_EDGES : displayEdges}
-        nodesFocusable
-        onNodesChange={canvasMode === 'tree' ? onNodesChange : undefined}
-        onEdgesChange={canvasMode === 'tree' ? onEdgesChange : undefined}
-        onNodeMouseEnter={(_event, node) => {
-          if (canvasMode === 'tree') setHoveredNodeId(node.id);
-        }}
-        onNodeMouseLeave={() => {
-          setHoveredNodeId(null);
-        }}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        minZoom={canvasMode === 'network' ? 0.05 : 0.2}
-        maxZoom={canvasMode === 'network' ? 2.5 : 1.6}
-        zoomOnDoubleClick={canvasMode === 'tree'}
-        defaultViewport={lastCanvasViewport}
-        onMoveEnd={(_event, viewport) => {
-          if (canvasMode === 'tree') lastCanvasViewport = viewport;
-        }}
-        proOptions={{ hideAttribution: true }}
-      >
-        {canvasMode === 'tree' && <Background color='var(--canvas-bg)' gap={24} size={1} />}
-        {canvasMode === 'network' && (
-          <OrgNetworkCanvas
-            nodes={networkNodes}
-            edges={networkEdges}
-            activity={networkActivity}
-            activeNodeId={activeNetworkId}
-            label={t('common.orgStates.canvasLabel')}
-            onSelect={selectNetworkNode}
+      {canvasMode === 'focus_2027' ? (
+        <div className='min-h-0 min-w-0 flex-1 overflow-auto'>
+          <FocusMindMap2027
+            departments={hierarchy.departments.map((dept) => ({
+              id: dept.id,
+              name: dept.name,
+              projects: projects
+                .filter((proj) => proj.departmentId === dept.id)
+                .map((proj) => ({ id: proj.id, name: proj.name, goal: proj.goal })),
+            }))}
+            onAskRootCeo={() => handleDispatchToCeo(hierarchy.rootCeo)}
           />
-        )}
-        <Controls
-          orientation='horizontal'
-          onFitView={canvasMode === 'network' ? () => fitNetworkViewport(motionDuration(180)) : undefined}
-          className='overflow-hidden rounded-lg shadow-lg [--xy-controls-button-background-color:var(--color-bg-2)] [--xy-controls-button-background-color-hover:var(--color-fill-2)] [--xy-controls-button-color:var(--color-text-1)] [--xy-controls-button-color-hover:var(--color-text-1)] [--xy-controls-button-border-color:var(--color-border-2)]'
-        />
-        {canvasMode === 'tree' && (
-          <MiniMap
-            pannable
-            zoomable
-            nodeStrokeWidth={1}
-            nodeStrokeColor='var(--color-text-2)'
-            nodeBorderRadius={4}
-            style={{ width: 224, height: 160, backgroundColor: 'var(--color-bg-2)' }}
-            nodeColor={(n) => {
-              if (n.type === 'rootCeo') return 'var(--org-root-ceo)';
-              if (n.type === 'department') return 'var(--org-department)';
-              if (n.type === 'project') return 'var(--org-project)';
-              if (n.type === 'team') return 'var(--org-team)';
-              if (n.type === 'sharedMember') return 'var(--org-shared)';
-              return 'var(--color-text-2)';
-            }}
-            maskColor='color-mix(in srgb, var(--color-bg-2) 25%, transparent)'
-            maskStrokeColor='var(--color-text-3)'
-            maskStrokeWidth={2}
-            className='org-canvas-minimap !bg-2 border border-b-base rounded-lg shadow-lg'
+        </div>
+      ) : (
+        <ReactFlow
+          className='min-h-0 min-w-0 flex-1'
+          nodes={canvasMode === 'network' ? NO_FLOW_NODES : displayNodes}
+          edges={canvasMode === 'network' ? NO_FLOW_EDGES : displayEdges}
+          nodesFocusable
+          onNodesChange={canvasMode === 'tree' ? onNodesChange : undefined}
+          onEdgesChange={canvasMode === 'tree' ? onEdgesChange : undefined}
+          onNodeMouseEnter={(_event, node) => {
+            if (canvasMode === 'tree') setHoveredNodeId(node.id);
+          }}
+          onNodeMouseLeave={() => {
+            setHoveredNodeId(null);
+          }}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          minZoom={canvasMode === 'network' ? 0.05 : 0.2}
+          maxZoom={canvasMode === 'network' ? 2.5 : 1.6}
+          zoomOnDoubleClick={canvasMode === 'tree'}
+          defaultViewport={lastCanvasViewport}
+          onMoveEnd={(_event, viewport) => {
+            if (canvasMode === 'tree') lastCanvasViewport = viewport;
+          }}
+          proOptions={{ hideAttribution: true }}
+        >
+          {canvasMode === 'tree' && <Background color='var(--canvas-bg)' gap={24} size={1} />}
+          {canvasMode === 'network' && (
+            <OrgNetworkCanvas
+              nodes={networkNodes}
+              edges={networkEdges}
+              activity={networkActivity}
+              activeNodeId={activeNetworkId}
+              label={t('common.orgStates.canvasLabel')}
+              onSelect={selectNetworkNode}
+            />
+          )}
+          <Controls
+            orientation='horizontal'
+            onFitView={canvasMode === 'network' ? () => fitNetworkViewport(motionDuration(180)) : undefined}
+            className='overflow-hidden rounded-lg shadow-lg [--xy-controls-button-background-color:var(--color-bg-2)] [--xy-controls-button-background-color-hover:var(--color-fill-2)] [--xy-controls-button-color:var(--color-text-1)] [--xy-controls-button-color-hover:var(--color-text-1)] [--xy-controls-button-border-color:var(--color-border-2)]'
           />
-        )}
-      </ReactFlow>
+          {canvasMode === 'tree' && (
+            <MiniMap
+              pannable
+              zoomable
+              nodeStrokeWidth={1}
+              nodeStrokeColor='var(--color-text-2)'
+              nodeBorderRadius={4}
+              style={{ width: 224, height: 160, backgroundColor: 'var(--color-bg-2)' }}
+              nodeColor={(n) => {
+                if (n.type === 'rootCeo') return 'var(--org-root-ceo)';
+                if (n.type === 'department') return 'var(--org-department)';
+                if (n.type === 'project') return 'var(--org-project)';
+                if (n.type === 'team') return 'var(--org-team)';
+                if (n.type === 'sharedMember') return 'var(--org-shared)';
+                return 'var(--color-text-2)';
+              }}
+              maskColor='color-mix(in srgb, var(--color-bg-2) 25%, transparent)'
+              maskStrokeColor='var(--color-text-3)'
+              maskStrokeWidth={2}
+              className='org-canvas-minimap !bg-2 border border-b-base rounded-lg shadow-lg'
+            />
+          )}
+        </ReactFlow>
+      )}
 
       <OrgCanvasToolbar
         direction={direction}

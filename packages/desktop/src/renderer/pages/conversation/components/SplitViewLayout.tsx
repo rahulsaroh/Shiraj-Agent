@@ -99,7 +99,8 @@ const BlankSplitPaneView: React.FC<{ pane: SplitPane }> = ({ pane }) => {
 const SplitPaneView: React.FC<{ pane: SplitPane; showAddPane: boolean }> = ({ pane, showAddPane }) => {
   const { t } = useTranslation();
   const { conversations: workplaceConversations } = useConversationHistoryContext();
-  const { conversations: orgConversations } = useOrgStore();
+  const { conversations: scopedOrgConversations, organizationConversations } = useOrgStore();
+  const orgConversations = organizationConversations ?? scopedOrgConversations;
 
   if (pane.status === 'empty') {
     return <BlankSplitPaneView pane={pane} />;

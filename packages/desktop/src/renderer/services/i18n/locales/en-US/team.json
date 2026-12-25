@@ -402,6 +402,8 @@
     "noChats": "No chats yet.",
     "noProjectMembers": "No team members on this project.",
     "newChat": "New chat",
+    "newChatCurrentWindow": "Start new chat in current window",
+    "newChatSideBySide": "Start new chat in side-by-side mode",
     "noSearchResults": "No departments, teams, or projects match your search.",
     "noDepartments": "No departments found.",
     "searchPlaceholder": "Search departments, teams, projects...",
@@ -938,7 +940,8 @@
     "label": "View",
     "parallel": "Parallel",
     "single": "Single",
-    "board": "Board"
+    "board": "Board",
+    "active": "Active only"
   },
   "warmup": {
     "title": "Waking up the team…",

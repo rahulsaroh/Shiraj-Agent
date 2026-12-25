@@ -60,6 +60,14 @@ import {
   recordHireBaseline,
 } from './orgSelectiveShareStore';
 import { collectOrgMembers } from './orgTargetResolver';
+import type { EcoLaunchCheckCategory } from '@/common/ecosystem/types';
+import {
+  EcosystemRepository,
+  freelancePipelineService,
+  growthTrackerService,
+  habitHealthService,
+  morningBriefingService,
+} from '../ecosystem';
 
 const logger = createLogger('orgStateToolExecutor');
 
@@ -1514,6 +1522,13 @@ export async function executeOrgStateTool(
   args: Record<string, unknown>,
   meta?: OrgStateToolMeta
 ): Promise<unknown> {
+  // 2027 Ecosystem Mentor & CEO tools operate directly on SQLite ecosystem repositories
+  // without requiring legacy org-hierarchy JSON initialization.
+  const ecosystemToolResult = await tryExecuteEcosystemMentorTool(tool, args);
+  if (ecosystemToolResult.handled) {
+    return ecosystemToolResult.result;
+  }
+
   const state = await loadState();
   const callerRole = meta?.role ? String(meta.role).trim() : undefined;
   const metaDeptId = meta?.deptId ? String(meta.deptId).trim() : undefined;
@@ -3738,4 +3753,211 @@ export async function triggerReadyDependentTasksInMain(completedTaskId: string):
   }
   if (dispatched.length) emitOrgEvent('org.stateChanged', { timestamp: Date.now() });
   return dispatched;
+}
+
+const VALID_LAUNCH_CATEGORIES = new Set<EcoLaunchCheckCategory>([
+  'features',
+  'qa',
+  'store',
+  'analytics',
+  'marketing',
+  'infra',
+]);
+
+async function tryExecuteEcosystemMentorTool(
+  tool: string,
+  args: Record<string, unknown>
+): Promise<{ handled: true; result: unknown } | { handled: false }> {
+  const repo = EcosystemRepository.getInstance();
+  switch (tool) {
+    case 'get_morning_briefing': {
+      const dateKey = typeof args.dateKey === 'string' ? args.dateKey : undefined;
+      const kind = args.kind === 'night' ? 'night' : 'morning';
+      const energyPct = typeof args.energyPct === 'number' ? args.energyPct : undefined;
+      const result = await morningBriefingService.buildMorningBriefing({ dateKey, kind, energyPct });
+      return { handled: true, result };
+    }
+
+    case 'get_ecosystem_snapshot': {
+      const dateKey = typeof args.dateKey === 'string' ? args.dateKey : undefined;
+      const [overview, social, apps, freelance, health] = await Promise.all([
+        repo.getOverviewSnapshot(dateKey),
+        growthTrackerService.getSocialGrowthSummary({ referenceDateKey: dateKey }),
+        growthTrackerService.getAppDevSummaries(),
+        freelancePipelineService.getPipelineSummary(),
+        habitHealthService.getLifeHealthDashboard(dateKey),
+      ]);
+      return {
+        handled: true,
+        result: {
+          overview,
+          social: {
+            channelsCount: social.channels.length,
+            totalViews: social.totalViews,
+            totalSubscribers: social.totalSubscribers,
+            combinedPaceGauge: social.combinedPaceGauge,
+          },
+          apps: apps.map((a) => ({
+            id: a.product.id,
+            name: a.product.name,
+            readinessScore: a.readiness.score,
+            bottleneck: a.readiness.singleBottleneck,
+          })),
+          freelance: {
+            totalLeads: freelance.totalLeads,
+            draftProposalsCount: freelance.draftProposalsCount,
+            spotlightLead: freelance.spotlightLead,
+          },
+          health: {
+            readiness: health.readiness,
+            habitsCount: health.habits.length,
+            recentWorkoutsCount7d: health.recentWorkoutsCount7d,
+          },
+        },
+      };
+    }
+
+    case 'get_today_action_plan': {
+      const dateKey = typeof args.dateKey === 'string' ? args.dateKey : undefined;
+      const energyPct = typeof args.energyPct === 'number' ? args.energyPct : undefined;
+      const built = await morningBriefingService.buildMorningBriefing({ dateKey, energyPct });
+      return {
+        handled: true,
+        result: {
+          dateKey: built.snapshot.dateKey,
+          todaySplit: built.todaySplit,
+          dailyExecutionScore: built.dailyExecutionScore,
+          energyPlan: built.energyPlan,
+          waitingForYouCount: built.waitingForYou.length,
+        },
+      };
+    }
+
+    case 'approve_ai_daily_plan': {
+      const paused = await repo.getPauseAll();
+      if (paused) {
+        return {
+          handled: true,
+          result: {
+            approved: false,
+            reason: 'pause_all_active',
+            queuedJobIds: [],
+          },
+        };
+      }
+      const dateKey = typeof args.dateKey === 'string' ? args.dateKey : undefined;
+      const requestedIds = Array.isArray(args.taskIds) ? new Set(args.taskIds.map((id) => String(id))) : null;
+      const built = await morningBriefingService.buildMorningBriefing({ dateKey });
+      const candidates = built.todaySplit.aiAutonomous.filter(
+        (task) => task.status !== 'done' && (!requestedIds || requestedIds.has(task.id))
+      );
+      const now = Date.now();
+      const queuedJobIds: string[] = [];
+      for (const task of candidates) {
+        const enqueued = await repo.enqueueJob({
+          idempotencyKey: `daily-plan:${built.snapshot.dateKey}:${task.id}`,
+          sourceType: 'briefing',
+          sourceId: task.id,
+          name: task.title,
+          departmentId: task.departmentId ?? null,
+          projectId: null,
+          teamId: null,
+          directive: task.title,
+          timezone: null,
+          category: 'autonomous_safe',
+          autonomyPolicy: 'approval_required',
+          status: 'queued',
+          maxAttempts: 2,
+          sideEffectPossible: false,
+          scheduledAt: now,
+          nextAttemptAt: now,
+          startedAt: null,
+          finishedAt: null,
+          runId: null,
+          lastError: null,
+        });
+        queuedJobIds.push(enqueued.job.id);
+      }
+      return {
+        handled: true,
+        result: {
+          approved: true,
+          dateKey: built.snapshot.dateKey,
+          queuedCount: queuedJobIds.length,
+          queuedJobIds,
+        },
+      };
+    }
+
+    case 'log_life_checkin': {
+      const dateKey = typeof args.dateKey === 'string' ? args.dateKey : undefined;
+      const checkin = await habitHealthService.recordDailyCheckin({
+        dateKey,
+        moodScore: typeof args.moodScore === 'number' ? args.moodScore : undefined,
+        energyScore: typeof args.energyScore === 'number' ? args.energyScore : undefined,
+        stressScore: typeof args.stressScore === 'number' ? args.stressScore : undefined,
+        sleepHours: typeof args.sleepHours === 'number' ? args.sleepHours : undefined,
+        waterGlasses: typeof args.waterGlasses === 'number' ? args.waterGlasses : undefined,
+        exerciseMinutes: typeof args.exerciseMinutes === 'number' ? args.exerciseMinutes : undefined,
+        steps: typeof args.steps === 'number' ? args.steps : undefined,
+        emotionTags: Array.isArray(args.emotionTags) ? args.emotionTags.map(String) : undefined,
+        journalNote: typeof args.journalNote === 'string' ? args.journalNote : undefined,
+        source: 'root_ceo_tool',
+      });
+      let habitResult: unknown = null;
+      if (typeof args.habitId === 'string' && args.habitId.trim()) {
+        const matched = await repo.findHabitByNameOrId(args.habitId);
+        if (matched) {
+          habitResult = await habitHealthService.logHabitCompletion({
+            habitId: matched.id,
+            dateKey,
+            completed: args.habitCompleted !== false,
+            source: 'root_ceo_tool',
+          });
+        }
+      }
+      return { handled: true, result: { ...checkin, habitResult } };
+    }
+
+    case 'draft_freelance_proposal': {
+      const leadId = String(args.leadId ?? '').trim();
+      if (!leadId) throw new Error('draft_freelance_proposal requires "leadId".');
+      const result = await freelancePipelineService.draftProposal({
+        leadId,
+        bidAmount: typeof args.bidAmount === 'number' ? args.bidAmount : undefined,
+        currency: typeof args.currency === 'string' ? args.currency : undefined,
+        highlights: Array.isArray(args.highlights) ? args.highlights.map(String) : undefined,
+        customPitch: typeof args.customPitch === 'string' ? args.customPitch : undefined,
+        draftedBy: 'ai',
+      });
+      return { handled: true, result };
+    }
+
+    case 'record_app_launch_check': {
+      const productId = String(args.productId ?? '').trim();
+      const categoryRaw = String(args.category ?? '').trim() as EcoLaunchCheckCategory;
+      const label = String(args.label ?? '').trim();
+      if (!productId || !label || !VALID_LAUNCH_CATEGORIES.has(categoryRaw)) {
+        throw new Error('record_app_launch_check requires valid "productId", "category", and "label".');
+      }
+      const result = await growthTrackerService.recordLaunchCheck({
+        productId,
+        category: categoryRaw,
+        label,
+        completed: Boolean(args.completed),
+        weight: typeof args.weight === 'number' ? args.weight : undefined,
+        evidenceUrl: typeof args.evidenceUrl === 'string' ? args.evidenceUrl : undefined,
+      });
+      return { handled: true, result };
+    }
+
+    case 'generate_weekly_mentor_letter': {
+      const referenceDateKey = typeof args.referenceDateKey === 'string' ? args.referenceDateKey : undefined;
+      const result = await habitHealthService.buildWeeklyMentorLetterContext(referenceDateKey);
+      return { handled: true, result };
+    }
+
+    default:
+      return { handled: false };
+  }
 }

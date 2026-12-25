@@ -16,8 +16,238 @@ import type {
 import type { OrgStorageBundle } from '@/types/organization';
 import { orgStorageService } from './orgStorageService';
 import { orgTaskService } from './orgTaskService';
+import { connectorCredentialVault } from '../connectors/connectorCredentialVault';
+import {
+  companionSyncService,
+  type CompanionEventInput,
+  type CompanionSyncService,
+} from '../ecosystem/companionSyncService';
+import { getOrgAutomationPauseState, pauseAllOrgAutomation, resumeAllOrgAutomation } from './orgMainScheduler';
 
 const STORAGE_KEY = 'aionui:org-telegram-config';
+const TELEGRAM_VAULT_ID = 'telegram:org-bot';
+
+export const WATCH_PUBLISH_BLOCK_MESSAGE = 'Open PC or Mobile App to review guardrails & approve publishing.';
+
+export type WatchCommandDeps = {
+  companionSync?: CompanionSyncService;
+  taskService?: Pick<typeof orgTaskService, 'listTasks' | 'updateTask'>;
+  pauseAll?: (reason: string, actor?: string) => Promise<{ paused: boolean; reason: string | null } | null>;
+  resumeAll?: () => Promise<{ paused: boolean; reason: string | null } | null>;
+  getPauseState?: () => Promise<{ paused: boolean; reason: string | null }>;
+};
+
+/** Strip brackets for TTS / smartwatch glance readability. */
+function stripBrackets(text: string): string {
+  return text
+    .replace(/[()[\]{}]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/** Parse wrist-friendly `/log` subcommands (`habit`, `mood`, `steps`, `workout`). */
+export function parseWatchLogCommand(
+  rawArgs: string,
+  now = Date.now()
+):
+  | {
+      ok: true;
+      event: CompanionEventInput;
+      confirmation: string;
+    }
+  | { ok: false; error: string } {
+  const trimmed = rawArgs.trim();
+  const spaceIdx = trimmed.indexOf(' ');
+  const kind = (spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx)).toLowerCase();
+  const rest = spaceIdx === -1 ? '' : trimmed.slice(spaceIdx + 1).trim();
+  const date = new Date(now).toISOString().slice(0, 10);
+
+  if (kind === 'habit') {
+    if (!rest) return { ok: false, error: 'Usage: /log habit <name>' };
+    const slug =
+      rest
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'habit';
+    return {
+      ok: true,
+      event: {
+        eventId: `tg-habit-${slug}-${date}-${Math.floor(now / 1000)}`,
+        entityType: 'habit_log',
+        entityId: `habit:${slug}:${date}`,
+        sourceDevice: 'watch',
+        updatedAt: now,
+        payload: { date, habitId: slug, habitName: rest, completed: true },
+      },
+      confirmation: `Logged habit "${rest}" as done for ${date}.`,
+    };
+  }
+
+  if (kind === 'mood') {
+    const match = /^([1-5])(?:\s+(.+))?$/.exec(rest);
+    if (!match) return { ok: false, error: 'Usage: /log mood <1-5> [note]' };
+    const score = Number(match[1]);
+    const note = match[2]?.trim();
+    return {
+      ok: true,
+      event: {
+        eventId: `tg-mood-${date}-${score}-${Math.floor(now / 1000)}`,
+        entityType: 'mood_log',
+        entityId: `mood:${date}`,
+        sourceDevice: 'watch',
+        updatedAt: now,
+        payload: { date, moodScore: score, ...(note ? { note } : {}) },
+      },
+      confirmation: note ? `Logged mood ${score}/5 for ${date}: ${note}` : `Logged mood ${score}/5 for ${date}.`,
+    };
+  }
+
+  if (kind === 'steps') {
+    const count = Number.parseInt(rest.replace(/,/g, ''), 10);
+    if (!Number.isFinite(count) || count < 0) return { ok: false, error: 'Usage: /log steps <count>' };
+    return {
+      ok: true,
+      event: {
+        eventId: `tg-steps-${date}-${count}`,
+        entityType: 'steps',
+        entityId: `steps:${date}`,
+        sourceDevice: 'watch',
+        updatedAt: now,
+        payload: { date, steps: count },
+      },
+      confirmation: `Logged ${count.toLocaleString()} steps for ${date}.`,
+    };
+  }
+
+  if (kind === 'workout') {
+    const match = /^(\d+(?:\.\d+)?)\s*(?:m|min|mins|minutes)?(?:\s+(.+))?$/i.exec(rest);
+    if (!match) return { ok: false, error: 'Usage: /log workout <minutes> [title]' };
+    const minutes = Number(match[1]);
+    const title = match[2]?.trim() || 'Quick Workout';
+    const syncId = `tg-workout-${date}-${Math.floor(now / 1000)}`;
+    return {
+      ok: true,
+      event: {
+        eventId: syncId,
+        entityType: 'workout',
+        entityId: syncId,
+        sourceDevice: 'watch',
+        updatedAt: now,
+        payload: { date, workoutName: title, exerciseName: title, durationMin: minutes },
+      },
+      confirmation: `Logged ${minutes} min workout "${title}" for ${date}.`,
+    };
+  }
+
+  return {
+    ok: false,
+    error: 'Usage: /log habit <name> | /log mood <1-5> [note] | /log steps <count> | /log workout <minutes> [title]',
+  };
+}
+
+/**
+ * Execute a Tier W1 Universal Smartwatch Telegram command (`/briefing`, `/log`, `/done`, `/pause`, `/resume`)
+ * or return null if the text is not a watch quick command.
+ */
+export async function executeWatchTelegramCommand(
+  text: string,
+  actorName: string,
+  deps?: WatchCommandDeps
+): Promise<{ reply: string; handled: true } | { handled: false }> {
+  const trimmed = text.trim();
+  const sync = deps?.companionSync ?? companionSyncService;
+  const tasks = deps?.taskService ?? orgTaskService;
+  const pauseAllFn = deps?.pauseAll ?? pauseAllOrgAutomation;
+  const resumeAllFn = deps?.resumeAll ?? resumeAllOrgAutomation;
+  const getPauseFn = deps?.getPauseState ?? getOrgAutomationPauseState;
+
+  if (trimmed === '/briefing') {
+    const [summary, taskRes, pauseState] = await Promise.all([
+      sync.getBriefingSummary().catch((): null => null),
+      tasks
+        .listTasks({ statuses: ['planned', 'in_progress'], limit: 3 })
+        .catch((): { tasks: Array<{ id: string; title: string }>; total: number } => ({ tasks: [], total: 0 })),
+      getPauseFn().catch((): { paused: boolean; reason: string | null } => ({ paused: false, reason: null })),
+    ]);
+    const topTitles = taskRes.tasks.map((t) => stripBrackets(t.title)).join(', ');
+    const statusText = pauseState.paused ? 'Automation paused' : 'Automation active';
+    const reply = summary
+      ? stripBrackets(
+          `Briefing ${summary.date}: ${summary.stepsToday} steps, ${summary.workoutsToday} workouts, ` +
+            `${summary.habitsCompletedToday} of ${summary.habitsTrackedToday} habits done, ` +
+            `${taskRes.total} active tasks. ${statusText}.` +
+            (topTitles ? ` Next up: ${topTitles}.` : '')
+        )
+      : `Briefing: ${taskRes.total} active tasks. ${statusText}.`;
+    return { handled: true, reply };
+  }
+
+  if (trimmed === '/pause' || trimmed.startsWith('/pause ')) {
+    const reason = trimmed.slice('/pause'.length).trim() || 'Paused from Telegram/Watch';
+    await pauseAllFn(reason, actorName);
+    return { handled: true, reply: `Paused all overnight and scheduled automation. Reason: ${reason}` };
+  }
+
+  if (trimmed === '/resume') {
+    await resumeAllFn();
+    return { handled: true, reply: 'Resumed overnight and scheduled automation.' };
+  }
+
+  if (trimmed === '/log' || trimmed.startsWith('/log ')) {
+    const parsed = parseWatchLogCommand(trimmed.slice('/log'.length));
+    if (parsed.ok === false) {
+      return { handled: true, reply: parsed.error };
+    }
+    const res = await sync.ingestEvents({
+      deviceId: 'telegram-watch',
+      appId: 'telegram_watch',
+      events: [parsed.event],
+    });
+    if (res.rejectedEvents.length > 0) {
+      return { handled: true, reply: `Could not log entry: ${res.rejectedEvents[0].reason}` };
+    }
+    return { handled: true, reply: parsed.confirmation };
+  }
+
+  if (trimmed === '/done' || trimmed.startsWith('/done ')) {
+    const query = trimmed.slice('/done'.length).trim();
+    if (!query) {
+      return { handled: true, reply: 'Usage: /done <task-id-or-title>' };
+    }
+    const list = await tasks.listTasks({ statuses: ['planned', 'in_progress', 'ready_for_review'], limit: 100 });
+    const needle = query.toLowerCase();
+    const match =
+      list.tasks.find((t) => t.id.toLowerCase() === needle) ??
+      list.tasks.find((t) => t.title.toLowerCase() === needle) ??
+      list.tasks.find((t) => t.title.toLowerCase().includes(needle));
+    if (!match) {
+      return { handled: true, reply: `No pending task matched "${query}".` };
+    }
+    await tasks.updateTask({
+      id: match.id,
+      status: 'completed',
+      actorKind: 'user',
+      actorName,
+    });
+    return { handled: true, reply: `Completed task: ${match.title}` };
+  }
+
+  return { handled: false };
+}
+
+/**
+ * Safety gate for Telegram / Smartwatch inline callback actions.
+ * NEVER permits 1-tap public social or YouTube publishing from a wrist/Telegram button.
+ */
+export function isBlockedWatchPublishCallback(callbackData: string): boolean {
+  const normalized = (callbackData || '').trim().toLowerCase();
+  return (
+    normalized.startsWith('org:publish:') ||
+    normalized.startsWith('publish:approve:') ||
+    normalized.startsWith('eco:publish:') ||
+    normalized.includes('public_publish')
+  );
+}
 const PAIRING_TTL_MS = 10 * 60 * 1000;
 const TURN_TIMEOUT_MS = 180_000;
 const TELEGRAM_MAX_MESSAGE_LEN = 4000;
@@ -216,14 +446,39 @@ class OrgTelegramService {
       const raw = await orgStorageService.loadData(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PersistedOrgTelegramConfig>;
+        const legacyPlaintextToken = typeof parsed.botToken === 'string' ? parsed.botToken.trim() : '';
         this.config = {
           enabled: Boolean(parsed.enabled),
-          botToken: typeof parsed.botToken === 'string' ? parsed.botToken : '',
+          botToken: '',
           botUsername: typeof parsed.botUsername === 'string' ? parsed.botUsername : undefined,
           autoRunTasks: Boolean(parsed.autoRunTasks),
           defaultTarget: parsed.defaultTarget?.name ? parsed.defaultTarget : DEFAULT_TARGET,
           authorizedUsers: Array.isArray(parsed.authorizedUsers) ? parsed.authorizedUsers : [],
         };
+
+        // Transparent one-time migration: move legacy plaintext botToken into ConnectorCredentialVault
+        if (legacyPlaintextToken) {
+          this.config.botToken = legacyPlaintextToken;
+          try {
+            await connectorCredentialVault.setCredential({
+              id: TELEGRAM_VAULT_ID,
+              connectorType: 'telegram',
+              accountLabel: this.config.botUsername || 'org-bot',
+              secret: legacyPlaintextToken,
+            });
+            await this.persist();
+          } catch (migErr) {
+            console.error('[OrgTelegramService] Failed to migrate plaintext botToken to vault:', migErr);
+          }
+        }
+      }
+
+      // Load encrypted token from ConnectorCredentialVault when not already hydrated
+      if (!this.config.botToken) {
+        const stored = await connectorCredentialVault.getCredential(TELEGRAM_VAULT_ID).catch((): null => null);
+        if (stored?.secret) {
+          this.config.botToken = stored.secret;
+        }
       }
     } catch (err) {
       console.error('[OrgTelegramService] Failed to load config:', err);
@@ -232,7 +487,12 @@ class OrgTelegramService {
 
   private async persist(): Promise<void> {
     try {
-      await orgStorageService.saveData(STORAGE_KEY, JSON.stringify(this.config));
+      // Never write botToken plaintext into org_state; secret lives strictly in ConnectorCredentialVault.
+      const sanitized: PersistedOrgTelegramConfig = {
+        ...this.config,
+        botToken: '',
+      };
+      await orgStorageService.saveData(STORAGE_KEY, JSON.stringify(sanitized));
     } catch (err) {
       console.error('[OrgTelegramService] Failed to persist config:', err);
     }
@@ -305,6 +565,12 @@ class OrgTelegramService {
       this.config.botToken = patch.botToken.trim();
       this.config.botUsername = test.botUsername;
       this.lastError = undefined;
+      await connectorCredentialVault.setCredential({
+        id: TELEGRAM_VAULT_ID,
+        connectorType: 'telegram',
+        accountLabel: test.botUsername || 'org-bot',
+        secret: this.config.botToken,
+      });
     }
 
     if (typeof patch.autoRunTasks === 'boolean') {
@@ -458,29 +724,54 @@ class OrgTelegramService {
     }
   }
 
-  private async telegramCall(method: string, body: Record<string, unknown>): Promise<void> {
-    if (!this.config.botToken) return;
+  private async telegramCall(method: string, body: Record<string, unknown>): Promise<boolean> {
+    if (!this.config.botToken) return false;
     try {
-      await fetch(`https://api.telegram.org/bot${this.config.botToken}/${method}`, {
+      const res = await fetch(`https://api.telegram.org/bot${this.config.botToken}/${method}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
+      if (!res.ok) return false;
+      const data = (await res.json().catch(() => ({ ok: true }))) as { ok?: boolean };
+      return data.ok !== false;
     } catch (err) {
       console.error(`[OrgTelegramService] ${method} failed:`, err);
+      return false;
     }
   }
 
-  private async sendMessage(chatId: string, text: string, replyMarkup?: TelegramReplyMarkup): Promise<void> {
+  private async sendMessage(chatId: string, text: string, replyMarkup?: TelegramReplyMarkup): Promise<boolean> {
     const chunks = splitTelegramMessage(text);
+    let allOk = true;
     for (let i = 0; i < chunks.length; i++) {
       const isLast = i === chunks.length - 1;
-      await this.telegramCall('sendMessage', {
+      const ok = await this.telegramCall('sendMessage', {
         chat_id: chatId,
         text: chunks[i],
         ...(isLast && replyMarkup ? { reply_markup: replyMarkup } : {}),
       });
+      if (!ok) allOk = false;
     }
+    return allOk;
+  }
+
+  /**
+   * Broadcast a notification or digest message to all authorized Telegram users.
+   * Returns true only when Telegram is enabled, configured, and at least one
+   * delivery succeeded via the Telegram Bot API.
+   */
+  public async sendNotification(text: string): Promise<boolean> {
+    await this.ensureLoaded();
+    if (!this.config.enabled || !this.config.botToken || this.config.authorizedUsers.length === 0) {
+      return false;
+    }
+    let delivered = false;
+    for (const user of this.config.authorizedUsers) {
+      const ok = await this.sendMessage(user.chatId, text);
+      if (ok) delivered = true;
+    }
+    return delivered;
   }
 
   private async sendMainMenu(chatId: string, headerText?: string): Promise<void> {
@@ -580,6 +871,13 @@ class OrgTelegramService {
       return;
     }
 
+    const watchCmd = await executeWatchTelegramCommand(text, user.displayName);
+    if (watchCmd.handled) {
+      this.awaitingTaskChatIds.delete(chatId);
+      await this.sendMessage(chatId, watchCmd.reply);
+      return;
+    }
+
     if (text.startsWith('/task')) {
       this.awaitingTaskChatIds.delete(chatId);
       const rawArgs = text.slice('/task'.length).trim();
@@ -617,6 +915,29 @@ class OrgTelegramService {
     }
 
     const data = query.data || '';
+    if (isBlockedWatchPublishCallback(data)) {
+      await this.sendMessage(chatId, WATCH_PUBLISH_BLOCK_MESSAGE);
+      return;
+    }
+
+    if (data === 'org:pause_all') {
+      await pauseAllOrgAutomation('Paused from Telegram/Watch button', user.displayName);
+      await this.sendMessage(chatId, '⏸️ Paused all overnight and scheduled automation.');
+      return;
+    }
+
+    if (data === 'org:resume_all') {
+      await resumeAllOrgAutomation();
+      await this.sendMessage(chatId, '▶️ Resumed overnight and scheduled automation.');
+      return;
+    }
+
+    if (data === 'org:briefing') {
+      const res = await executeWatchTelegramCommand('/briefing', user.displayName);
+      if (res.handled) await this.sendMessage(chatId, res.reply);
+      return;
+    }
+
     if (data === 'org:target:ceo') {
       await this.setUserTarget(user, DEFAULT_TARGET);
       await this.sendMessage(chatId, '👔 Active target: Root CEO. Send a message to chat with the CEO.');

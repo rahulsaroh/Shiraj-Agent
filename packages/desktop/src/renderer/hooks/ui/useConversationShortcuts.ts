@@ -2,6 +2,9 @@ import { useEffect } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { useLocation } from 'react-router-dom';
 import { useVisibleConversationIds } from '@/renderer/pages/conversation/GroupedHistory/hooks/useVisibleConversationIds';
+import { getSplitSiderScopeOverride, setSplitSiderScopeOverride } from '@/renderer/pages/conversation/splitViewStore';
+import { getOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
+import { getStaticRouteMode } from '@/renderer/utils/navigation';
 import { isElectronDesktop } from '@/renderer/utils/platform';
 import { isPlatformPrimaryModifier, isPrimaryApplicationShortcut } from '@/renderer/utils/ui/keyboardShortcuts';
 import { dispatchWorkspaceToggleEvent } from '@/renderer/utils/workspace/workspaceEvents';
@@ -97,7 +100,8 @@ export const useConversationShortcuts = ({
         isPrimaryApplicationShortcut(event, { key: 'o', shiftKey: true, targetGuard: 'embedded-editor' })
       ) {
         event.preventDefault();
-        void navigate('/organization');
+        const routeScope = getStaticRouteMode(location.pathname) ?? getOrgStoreSnapshot().activeScope;
+        setSplitSiderScopeOverride(routeScope === 'organization' ? null : 'organization');
         return;
       }
 
@@ -122,20 +126,10 @@ export const useConversationShortcuts = ({
 
       if (isPrimaryApplicationShortcut(event, { key: 'w', shiftKey: true, targetGuard: 'embedded-editor' })) {
         event.preventDefault();
-        if (location.pathname.startsWith('/organization')) {
-          let target = '/guid';
-          try {
-            const stored = sessionStorage.getItem('aion:last-workplace-path');
-            if (stored && !stored.startsWith('/organization') && !stored.startsWith('/settings')) {
-              target = stored;
-            }
-          } catch {
-            // ignore
-          }
-          void navigate(target);
-        } else {
-          void navigate('/organization');
-        }
+        const routeScope = getStaticRouteMode(location.pathname) ?? getOrgStoreSnapshot().activeScope;
+        const currentScope = getSplitSiderScopeOverride() ?? routeScope;
+        const nextScope = currentScope === 'organization' ? 'workplace' : 'organization';
+        setSplitSiderScopeOverride(nextScope === routeScope ? null : nextScope);
         return;
       }
 
@@ -153,16 +147,8 @@ export const useConversationShortcuts = ({
 
       if (isPrimaryApplicationShortcut(event, { key: '3', targetGuard: 'embedded-editor' })) {
         event.preventDefault();
-        let target = '/guid';
-        try {
-          const stored = sessionStorage.getItem('aion:last-workplace-path');
-          if (stored && !stored.startsWith('/organization') && !stored.startsWith('/settings')) {
-            target = stored;
-          }
-        } catch {
-          // ignore
-        }
-        void navigate(target);
+        const routeScope = getStaticRouteMode(location.pathname) ?? getOrgStoreSnapshot().activeScope;
+        setSplitSiderScopeOverride(routeScope === 'workplace' ? null : 'workplace');
         return;
       }
 

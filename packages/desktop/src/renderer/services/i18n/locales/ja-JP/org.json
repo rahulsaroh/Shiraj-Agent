@@ -43,5 +43,16 @@
       "access": "Team Access",
       "routing": "Routing"
     }
+  },
+  "recentChats": {
+    "title": "最近のチャット",
+    "empty": "最近のチャットはまだありません。",
+    "showMore": "さらに表示 ({{count}})",
+    "showLess": "折りたたむ",
+    "rootCeo": "Root CEO"
+  },
+  "quickLinks": {
+    "more": "+{{count}} もっと見る",
+    "less": "折りたたむ"
   }
 }

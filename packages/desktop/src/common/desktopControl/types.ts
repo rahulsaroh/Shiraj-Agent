@@ -11,6 +11,7 @@ export type DesktopToolName =
   | 'desktop_ui_tree'
   | 'desktop_click'
   | 'desktop_move'
+  | 'desktop_drag'
   | 'desktop_type'
   | 'desktop_hotkey'
   | 'desktop_scroll'
@@ -78,6 +79,8 @@ export type DesktopScreenshotResult = {
   displayId: number;
   displayIndex: number;
   displays: DesktopDisplayInfo[];
+  gridOverlay?: boolean;
+  gridSpacing?: number;
 };
 
 export type DesktopAuditEntry = {

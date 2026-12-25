@@ -24,7 +24,11 @@
     "defaultModel": "Default",
     "sessionCost": "Estimated session cost",
     "draftTokens": "Draft input",
-    "ratesPerM": "Rates / 1M tok"
+    "ratesPerM": "Rates / 1M tok",
+    "teammatesCol": "团队成员",
+    "tokensAndCostCol": "Token 与费用",
+    "teamTotal": "团队总计",
+    "leadBadge": "负责人"
   },
   "sessionBadge": {
     "prefix": "Session",

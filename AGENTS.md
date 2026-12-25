@@ -45,6 +45,10 @@ Formatting rules (Oxfmt, Prettier-compatible):
 - Prefer `type` over `interface` (per Oxlint config)
 - English for code comments; JSDoc for public functions
 
+### Voice / TTS Output
+
+- When speaking output of prompts (TTS / voice output), do not speak words inside brackets (parentheses `()`, square brackets `[]`, or curly braces `{}`).
+
 ### Internationalization (i18n)
 
 New or changed user-facing text must use i18n keys; do not introduce hardcoded strings. Languages and modules are defined in `packages/desktop/src/common/config/i18n-config.json`; the translation files live in `packages/desktop/src/renderer/services/i18n/locales/`.

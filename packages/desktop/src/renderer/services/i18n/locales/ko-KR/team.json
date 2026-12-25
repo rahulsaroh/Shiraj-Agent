@@ -136,7 +136,8 @@
     "label": "View",
     "parallel": "Parallel",
     "single": "Single",
-    "board": "ë³´ë“œ"
+    "board": "ë³´ë“œ",
+    "active": "활성만 표시"
   },
   "warmup": {
     "title": "Waking up the teamâ€¦",

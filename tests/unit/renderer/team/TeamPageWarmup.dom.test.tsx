@@ -7,7 +7,7 @@ import type { TChatConversation } from '@/common/config/storage';
 import type { TTeam } from '@/common/types/team/teamTypes';
 
 const viewModeControl = vi.hoisted(() => ({
-  set: undefined as ((mode: 'single' | 'parallel' | 'board') => void) | undefined,
+  set: undefined as ((mode: 'single' | 'parallel' | 'active' | 'board') => void) | undefined,
 }));
 vi.mock('@/renderer/pages/team/hooks/useTeamViewMode', async () => {
   const actual = await vi.importActual<typeof import('@/renderer/pages/team/hooks/useTeamViewMode')>(
@@ -119,6 +119,7 @@ vi.mock('@/common', () => ({
       childTurnCompleted: makeTeamEventChannel('childTurnCompleted'),
       childTurnCancelled: makeTeamEventChannel('childTurnCancelled'),
       slotWorkChanged: makeTeamEventChannel('slotWorkChanged'),
+      mailboxChanged: makeTeamEventChannel('mailboxChanged'),
       listChanged: makeTeamEventChannel('listChanged'),
     },
     cron: { removeJob: { invoke: vi.fn() } },
@@ -150,6 +151,11 @@ vi.mock('@/renderer/pages/conversation/components/ChatLayout', () => ({
       <div data-testid='team-chat-layout'>{children}</div>
     </div>
   ),
+}));
+
+vi.mock('@/renderer/pages/team/activity/TeamActivityView', () => ({
+  __esModule: true,
+  default: () => <div data-testid='team-activity-view' />,
 }));
 
 // Probe: capture the warmup prop each slot's AcpModelSelector receives, keyed by conversation_id.
@@ -592,6 +598,49 @@ describe('TeamPage teammate warmup wiring', () => {
     expect(await screen.findByRole('button', { name: 'team.agentActions.label' })).toBeInTheDocument();
     expect(screen.getByTestId('runtime-restart-leader-conv')).toBeInTheDocument();
     expect(screen.queryByTestId('acp-model-selector-member-conv')).not.toBeInTheDocument();
+  });
+
+  it('reveals an idle teammate pane when its tab is clicked in active-only view mode', async () => {
+    const user = userEvent.setup();
+    ensureSessionMock.mockResolvedValue(undefined);
+
+    render(
+      <MemoryRouter>
+        <TeamPage team={team()} />
+      </MemoryRouter>
+    );
+
+    await screen.findByTestId('team-tab-member-slot');
+    act(() => viewModeControl.set?.('active'));
+
+    const memberPane = screen.getByTestId('team-columns-scroll').querySelector('[data-slot-id="member-slot"]');
+    expect(memberPane).not.toBeNull();
+    expect((memberPane as HTMLElement).style.display).toBe('none');
+
+    await user.click(screen.getByTestId('team-tab-member-slot'));
+    expect((memberPane as HTMLElement).style.display).not.toBe('none');
+  });
+
+  it('exits board view and shows the clicked teammate pane when a tab is clicked', async () => {
+    const user = userEvent.setup();
+    ensureSessionMock.mockResolvedValue(undefined);
+
+    render(
+      <MemoryRouter>
+        <TeamPage team={team()} />
+      </MemoryRouter>
+    );
+
+    await screen.findByTestId('team-tab-member-slot');
+    act(() => viewModeControl.set?.('board'));
+    expect(screen.queryByTestId('team-columns-scroll')).toBeNull();
+
+    await user.click(screen.getByTestId('team-tab-member-slot'));
+    const columns = await screen.findByTestId('team-columns-scroll');
+    const memberPane = columns.querySelector('[data-slot-id="member-slot"]') as HTMLElement;
+    const leaderPane = columns.querySelector('[data-slot-id="leader-slot"]') as HTMLElement;
+    expect(memberPane.style.display).toBe('flex');
+    expect(leaderPane.style.display).toBe('none');
   });
 });
 

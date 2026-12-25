@@ -75,11 +75,21 @@ export function isValidExpoPushToken(token: unknown): token is string {
   return /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{8,}\]$/u.test(token);
 }
 
+export type WatchNotificationCategory = 'morning_briefing' | 'top3_task' | 'approval_alert' | 'workout_reminder';
+
+export type WatchNotificationAction = {
+  id: string;
+  label: string;
+  kind: 'complete_task' | 'log_workout' | 'pause_all' | 'open_app';
+  payload?: Record<string, unknown>;
+};
+
 export interface ExpoPushMessage {
   to: string;
   title: string;
   body: string;
   sound: 'default';
+  categoryId?: WatchNotificationCategory;
   data?: Record<string, unknown>;
 }
 
@@ -87,12 +97,92 @@ export function buildExpoPushMessages(
   records: MobilePushTokenRecord[],
   title: string,
   body: string,
-  data?: Record<string, unknown>
+  data?: Record<string, unknown>,
+  categoryId?: WatchNotificationCategory
 ): ExpoPushMessage[] {
   const safeBody = body.length > 500 ? `${body.slice(0, 497)}...` : body;
   return records
     .filter((r) => isValidExpoPushToken(r.token))
-    .map((r) => Object.assign({ to: r.token, title, body: safeBody, sound: `default` as const }, data ? { data } : {}));
+    .map((r) =>
+      Object.assign(
+        { to: r.token, title, body: safeBody, sound: `default` as const },
+        categoryId ? { categoryId } : {},
+        data ? { data } : {}
+      )
+    );
+}
+
+/** Build structured Wear OS / Android actionable notification metadata (public publish always locked off-wrist). */
+export function buildWatchActionPayload(
+  category: WatchNotificationCategory,
+  options: {
+    taskId?: string;
+    approvalId?: string;
+    isPublicPublish?: boolean;
+    defaultWorkoutMinutes?: number;
+    workoutTitle?: string;
+  } = {}
+): {
+  category: WatchNotificationCategory;
+  offWristPublishLocked: true;
+  actions: WatchNotificationAction[];
+} {
+  switch (category) {
+    case 'morning_briefing':
+      return {
+        category,
+        offWristPublishLocked: true,
+        actions: [
+          { id: 'open_briefing', label: 'Open Briefing', kind: 'open_app', payload: { route: '/m' } },
+          { id: 'pause_all', label: 'Pause All', kind: 'pause_all' },
+        ],
+      };
+    case 'top3_task':
+      return {
+        category,
+        offWristPublishLocked: true,
+        actions: [
+          {
+            id: 'complete_task',
+            label: 'Complete',
+            kind: 'complete_task',
+            payload: options.taskId ? { taskId: options.taskId } : undefined,
+          },
+          { id: 'pause_all', label: 'Pause All', kind: 'pause_all' },
+        ],
+      };
+    case 'workout_reminder': {
+      const minutes = options.defaultWorkoutMinutes ?? 45;
+      return {
+        category,
+        offWristPublishLocked: true,
+        actions: [
+          {
+            id: 'log_workout',
+            label: `Log ${minutes}m`,
+            kind: 'log_workout',
+            payload: { minutes, title: options.workoutTitle ?? 'Workout' },
+          },
+          { id: 'open_life', label: 'Open Life', kind: 'open_app', payload: { route: '/m/log' } },
+        ],
+      };
+    }
+    case 'approval_alert':
+      // Public social/YouTube publishing is NEVER 1-tap approvable from smartwatch notifications.
+      return {
+        category,
+        offWristPublishLocked: true,
+        actions: [
+          {
+            id: 'review_on_app',
+            label: options.isPublicPublish ? 'Review on PC/Phone' : 'Review Approval',
+            kind: 'open_app',
+            payload: { route: '/m/approvals', ...(options.approvalId ? { approvalId: options.approvalId } : {}) },
+          },
+          { id: 'pause_all', label: 'Pause All', kind: 'pause_all' },
+        ],
+      };
+  }
 }
 
 export interface OrgMobilePushDeps {
@@ -144,10 +234,15 @@ export class OrgMobilePushService {
    * all errors, prunes tokens Expo reports as `DeviceNotRegistered`.
    * Returns the number of devices successfully notified.
    */
-  async send(title: string, body: string, data?: Record<string, unknown>): Promise<number> {
+  async send(
+    title: string,
+    body: string,
+    data?: Record<string, unknown>,
+    categoryId?: WatchNotificationCategory
+  ): Promise<number> {
     try {
       const records = await this.store.load();
-      const messages = buildExpoPushMessages(records, title, body, data);
+      const messages = buildExpoPushMessages(records, title, body, data, categoryId);
       if (messages.length === 0) return 0;
 
       const response = await this.fetchFn(EXPO_PUSH_URL, {
@@ -211,6 +306,61 @@ export class OrgMobilePushService {
 
   async notifyTaskCompleted(message: string): Promise<number> {
     return this.send('Task Completed', message, { type: 'task_completed' });
+  }
+
+  /** Send a Wear OS / Android actionable Morning Briefing notification. */
+  async notifyMorningBriefing(summaryText: string): Promise<number> {
+    const watchData = buildWatchActionPayload('morning_briefing');
+    return this.send(
+      'Good Morning Briefing',
+      summaryText,
+      { type: 'morning_briefing', ...watchData },
+      'morning_briefing'
+    );
+  }
+
+  /** Send an actionable Top-3 Task notification with 1-tap Complete & Pause All actions. */
+  async notifyTop3Task(task: { id: string; title: string }): Promise<number> {
+    const watchData = buildWatchActionPayload('top3_task', { taskId: task.id });
+    return this.send('Top 3 Focus', task.title, { type: 'top3_task', taskId: task.id, ...watchData }, 'top3_task');
+  }
+
+  /** Send an actionable Workout Reminder with 1-tap Log 45m action. */
+  async notifyWorkoutReminder(opts?: { defaultMinutes?: number; title?: string }): Promise<number> {
+    const minutes = opts?.defaultMinutes ?? 45;
+    const title = opts?.title ?? 'Workout';
+    const watchData = buildWatchActionPayload('workout_reminder', {
+      defaultWorkoutMinutes: minutes,
+      workoutTitle: title,
+    });
+    return this.send(
+      'Workout Reminder',
+      `Ready for your ${minutes}m ${title}?`,
+      { type: 'workout_reminder', ...watchData },
+      'workout_reminder'
+    );
+  }
+
+  /** Send an Approval Alert — public publish approvals remain locked off-wrist (`Review on PC/Phone` only). */
+  async notifyApprovalAlert(info: {
+    id: string;
+    kind: string;
+    title: string;
+    isPublicPublish?: boolean;
+  }): Promise<number> {
+    const watchData = buildWatchActionPayload('approval_alert', {
+      approvalId: info.id,
+      isPublicPublish: info.isPublicPublish,
+    });
+    const body = info.isPublicPublish
+      ? `${info.title} — Open PC or Mobile App to review guardrails & approve publishing.`
+      : `${info.title} awaits your review.`;
+    return this.send(
+      'Approval Needed',
+      body,
+      { type: 'approval_alert', approvalId: info.id, kind: info.kind, ...watchData },
+      'approval_alert'
+    );
   }
 }
 

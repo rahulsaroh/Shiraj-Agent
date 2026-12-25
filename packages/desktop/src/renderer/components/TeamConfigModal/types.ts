@@ -23,6 +23,19 @@ export type TeamConfigModeOption = {
   description?: string;
 };
 
+export type TeamConfigCliOption = {
+  /** Normalized CLI / backend key (e.g. 'claude', 'codex', 'aionrs', 'antigravity', 'cursor') */
+  value: string;
+  /** Human-readable CLI / runtime label (e.g. 'Claude Code', 'Codex', 'AionRS') */
+  label: string;
+  /** Optional assistant ID backing this CLI runtime (used by TeamPage addAgent / leader switch) */
+  assistantId?: string;
+  /** Available models for this CLI runtime */
+  models: TeamConfigModelOption[];
+  /** Available permission / session modes for this CLI runtime */
+  modes: TeamConfigModeOption[];
+};
+
 export type TeamConfigMemberEntry = {
   /** Unique identifier (slot_id in Workplace TeamPage, member.id in Organization view) */
   id: string;
@@ -36,6 +49,8 @@ export type TeamConfigMemberEntry = {
   backendKey: string;
   /** Human-readable CLI / runtime label (e.g. 'Claude Code', 'Codex', 'AionRS') */
   backendLabel: string;
+  /** Available CLI / runtime choices for switching this teammate's CLI */
+  cliOptions?: TeamConfigCliOption[];
   /** Available models for this teammate */
   models: TeamConfigModelOption[];
   /** Currently active model value (matches TeamConfigModelOption.value) */
@@ -55,6 +70,7 @@ export type TeamConfigMemberEntry = {
 };
 
 export type TeamConfigMemberDraft = {
+  cli?: string;
   model?: string;
   mode?: string;
 };
@@ -62,6 +78,9 @@ export type TeamConfigMemberDraft = {
 export type TeamConfigMemberChange = {
   id: string;
   backendKey: string;
+  cliChanged?: boolean;
+  nextCli?: TeamConfigCliOption;
+  previousBackendKey?: string;
   modelChanged: boolean;
   modeChanged: boolean;
   model?: TeamConfigModelOption;
