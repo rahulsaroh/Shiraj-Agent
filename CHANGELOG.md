@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.3.2](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.2.2...v2.3.2) (2026-12-25)
+## [2.3.3](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.2.2...v2.3.3) (2026-12-25)
 
 ### Desktop
 
