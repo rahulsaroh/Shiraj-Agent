@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.3.4](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.3...v2.3.4) (2026-12-26)
+
+### Desktop
+
+#### Features
+
+- **org:** add ecosystem hub, social browser, triage, pop-out cards, sky dive, and team CLI assignments
+
+#### Bug Fixes
+
+- **security:** harden tailscale installer and knowledgeRepo operations
+- **gateway:** harden CORS, body limits, SSE errors, timeouts, and encryption
+- **org:** harden scheduler, watchdog, concurrency, and cron cleanup
+- **llm:** harden rotating API clients and triage bridge
+- **ui:** use React 19 modal in showAdmin and map social-browser feedback
+
+---
+
 ## [2.3.3](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.2.2...v2.3.3) (2026-12-25)
 
 ### Desktop
