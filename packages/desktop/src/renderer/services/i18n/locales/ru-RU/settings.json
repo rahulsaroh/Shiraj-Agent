@@ -904,6 +904,8 @@
   "bugReportModulePermissionDescription": "Для проблем, когда локальные или удаленные Agent не обнаруживаются, недоступны, работают нестабильно или не могут подключиться/пройти handshake.",
   "bugReportModuleSessionDescription": "Для проблем с поиском, историей, переименованием, закреплением, удалением или отображением списка диалогов.",
   "bugReportModuleWorkspaceDescription": "Для проблем с проектами, загрузками, выбором папок, Office-файлами, предпросмотром или diff-представлением.",
+  "bugReportModuleSocialBrowser": "Социальный браузер",
+  "bugReportModuleSocialBrowserDescription": "Проблемы с использованием социального браузера.",
   "bugReportModuleAgentTeamDescription": "Для проблем с созданием команды, координацией Leader или Teammate, распределением задач или потоком командных сообщений.",
   "bugReportModuleDisplaySettingsDescription": "Для проблем с темой, масштабированием, стилями интерфейса, отображением окна или показом питомца рабочего стола.",
   "bugReportModuleSystemSettingsDescription": "Для проблем с системными разрешениями, автозапуском, уведомлениями, путями хранения или интеграцией с платформой.",

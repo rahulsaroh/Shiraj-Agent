@@ -900,6 +900,8 @@
   "bugReportModulePermissionDescription": "로컬 또는 원격 Agent 가 감지되지 않거나, 사용 불가 상태이거나, 연결 또는 핸드셰이크에 실패하는 문제입니다.",
   "bugReportModuleSessionDescription": "검색, 기록, 이름 변경, 고정, 삭제, 대화 목록 표시와 관련된 문제입니다.",
   "bugReportModuleWorkspaceDescription": "프로젝트, 업로드, 폴더 선택, Office 파일, 미리보기, diff 보기와 관련된 문제입니다.",
+  "bugReportModuleSocialBrowser": "소셜 브라우저",
+  "bugReportModuleSocialBrowserDescription": "소셜 브라우저 사용 관련 문제입니다.",
   "bugReportModuleAgentTeamDescription": "팀 생성, Leader 또는 Teammate 협업, 작업 분배, 팀 메시지 흐름과 관련된 문제입니다.",
   "bugReportModuleDisplaySettingsDescription": "테마, 배율, UI 스타일, 창 표시, 데스크톱 펫 표시와 관련된 문제입니다.",
   "bugReportModuleSystemSettingsDescription": "시스템 권한, 시작 시 실행, 알림, 저장 경로, 플랫폼 연동과 관련된 문제입니다.",

@@ -72,6 +72,11 @@ export const FEEDBACK_MODULES = [
     tag: 'agent-team',
   },
   {
+    i18nKey: 'settings.bugReportModuleSocialBrowser',
+    descriptionI18nKey: 'settings.bugReportModuleSocialBrowserDescription',
+    tag: 'social-browser',
+  },
+  {
     i18nKey: 'settings.bugReportModuleDisplaySettings',
     descriptionI18nKey: 'settings.bugReportModuleDisplaySettingsDescription',
     tag: 'display-desktop',

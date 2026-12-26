@@ -902,6 +902,8 @@
   "bugReportModulePermissionDescription": "Für Probleme, bei denen lokale oder Remote-Agenten nicht erkannt werden, nicht verfügbar sind oder keine Verbindung herstellen können.",
   "bugReportModuleSessionDescription": "Für Probleme mit Suche, Verlauf, Umbenennen, Anheften, Löschen oder der Anzeige von Gesprächslisten.",
   "bugReportModuleWorkspaceDescription": "Für Probleme mit Arbeitsbereichen, Uploads, Ordnerauswahl, Office-Dateien, Vorschau-Panels oder Diff-Ansichten.",
+  "bugReportModuleSocialBrowser": "Social Browser",
+  "bugReportModuleSocialBrowserDescription": "Probleme beim Verwenden des Social Browsers.",
   "bugReportModuleAgentTeamDescription": "Für Probleme mit Team-Erstellung, Anführer- oder Teammitglied-Koordination, Aufgabenverteilung oder Team-Nachrichtenfluss.",
   "bugReportModuleDisplaySettingsDescription": "Für Probleme mit Theme, Skalierung, UI-Stilen, Fensteranzeige oder Desktop-Begleiter-Darstellung.",
   "bugReportModuleSystemSettingsDescription": "Für Probleme mit Systemberechtigungen, Autostart, Benachrichtigungen, Speicherpfaden oder Plattformintegration.",

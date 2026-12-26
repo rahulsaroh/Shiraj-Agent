@@ -912,6 +912,8 @@
   "bugReportModulePermissionDescription": "Pour les problèmes où les agents locaux ou distants ne sont pas détectés, indisponibles, en mauvaise santé ou échouent à se connecter ou compléter une poignée de main.",
   "bugReportModuleSessionDescription": "Pour les problèmes avec la recherche, l'historique, le renommage, l'épinglage, la suppression ou l'affichage des listes de conversation.",
   "bugReportModuleWorkspaceDescription": "Pour les problèmes avec les espaces de travail, les téléversements, la sélection de dossiers, les fichiers Office, les panneaux d'aperçu ou les vues diff.",
+  "bugReportModuleSocialBrowser": "Navigateur social",
+  "bugReportModuleSocialBrowserDescription": "Problèmes liés au navigateur social.",
   "bugReportModuleAgentTeamDescription": "Pour les problèmes avec la création d'équipe, la coordination chef/membre, la distribution de tâches ou le flux de messages d'équipe.",
   "bugReportModuleDisplaySettingsDescription": "Pour les problèmes avec le thème, le zoom, les styles d'interface, l'affichage des fenêtres ou la présentation de la mascotte de bureau.",
   "bugReportModuleSystemSettingsDescription": "Pour les problèmes avec les permissions système, le démarrage automatique, les notifications, les chemins de stockage ou l'intégration de plateforme.",

@@ -912,6 +912,8 @@
   "bugReportModulePermissionDescription": "Para problemas em que agentes locais ou remotos não são detectados, estão indisponíveis, não saudáveis ou falham ao conectar ou completar o handshake.",
   "bugReportModuleSessionDescription": "Para problemas com pesquisa, histórico, renomear, fixar, excluir ou como as listas de conversas são exibidas.",
   "bugReportModuleWorkspaceDescription": "Para problemas com projetos, uploads, seleção de pastas, arquivos do Office, painéis de pré-visualização ou visualizações de diff.",
+  "bugReportModuleSocialBrowser": "Navegador social",
+  "bugReportModuleSocialBrowserDescription": "Problemas ao usar o navegador social.",
   "bugReportModuleAgentTeamDescription": "Para problemas com a criação da equipe, coordenação de líder ou colega de equipe, despacho de tarefas ou fluxo de mensagens da equipe.",
   "bugReportModuleDisplaySettingsDescription": "Para problemas com temas, dimensionamento, estilos de UI, exibição da janela ou apresentação do pet na área de trabalho.",
   "bugReportModuleSystemSettingsDescription": "Para problemas com as permissões do sistema, iniciar na inicialização, notificações, caminhos de armazenamento ou integração da plataforma.",

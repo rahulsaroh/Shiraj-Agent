@@ -912,6 +912,8 @@
   "bugReportModulePermissionDescription": "適用於本地或遠端 Agent 未偵測、狀態異常、連線握手失敗或可用性偵測異常。",
   "bugReportModuleSessionDescription": "適用於搜尋、歷史紀錄、重新命名、置頂、刪除或會話列表顯示異常。",
   "bugReportModuleWorkspaceDescription": "適用於專案、檔案上傳、目錄選擇、Office 檔案、預覽或差異比對異常。",
+  "bugReportModuleSocialBrowser": "社群瀏覽器",
+  "bugReportModuleSocialBrowserDescription": "使用社群瀏覽器時遇到的問題。",
   "bugReportModuleAgentTeamDescription": "適用於團隊建立、Leader 或 Teammate 協作、任務分派或團隊訊息流異常。",
   "bugReportModuleDisplaySettingsDescription": "適用於主題、縮放、介面樣式、視窗顯示或桌面寵物展示異常。",
   "bugReportModuleSystemSettingsDescription": "適用於系統權限、開機啟動、通知、儲存路徑或平台整合相關問題。",

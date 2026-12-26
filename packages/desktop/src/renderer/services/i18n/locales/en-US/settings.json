@@ -961,6 +961,8 @@
   "bugReportModulePermissionDescription": "For issues where local or remote agents are not detected, unavailable, unhealthy, or fail to connect or complete a handshake.",
   "bugReportModuleSessionDescription": "For issues with search, history, rename, pin, delete, or how conversation lists are displayed.",
   "bugReportModuleWorkspaceDescription": "For issues with projects, uploads, folder selection, Office files, preview panels, or diff views.",
+  "bugReportModuleSocialBrowser": "Social Browser",
+  "bugReportModuleSocialBrowserDescription": "Issues using Social Browser.",
   "bugReportModuleAgentTeamDescription": "For issues with team creation, leader or teammate coordination, task dispatch, or team message flow.",
   "bugReportModuleDisplaySettingsDescription": "For issues with theme, scaling, UI styles, window display, or desktop pet presentation.",
   "bugReportModuleSystemSettingsDescription": "For issues with system permissions, launch at startup, notifications, storage paths, or platform integration.",

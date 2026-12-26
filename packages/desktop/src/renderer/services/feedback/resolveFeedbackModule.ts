@@ -21,6 +21,7 @@ const ROUTE_MODULE_MAP: ReadonlyArray<readonly [prefix: string, tag: FeedbackMod
   ['/team', 'agent-team'],
   ['/organization', 'agent-team'],
   ['/org-health', 'agent-team'],
+  ['/social-browser', 'social-browser'],
   ['/m', 'webui-remote'],
   ['/approvals', 'agent-team'],
   ['/pipeline', 'agent-team'],

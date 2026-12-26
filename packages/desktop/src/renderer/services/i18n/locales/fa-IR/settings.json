@@ -912,6 +912,8 @@
   "bugReportModulePermissionDescription": "برای مشکلاتی که ایجنت‌های محلی یا ریموت شناسایی نمی‌شوند، در دسترس نیستند، سالم نیستند، یا اتصال و دست‌داده ناموفق است.",
   "bugReportModuleSessionDescription": "برای مشکلات جستجو، تاریخچه، تغییر نام، سنجاق، حذف، یا نحوه نمایش لیست مکالمات.",
   "bugReportModuleWorkspaceDescription": "برای مشکلات پروژه‌ها، آپلودها، انتخاب پوشه، فایل‌های آفیس، پنل‌های پیش‌نمایش، یا نمایش diff.",
+  "bugReportModuleSocialBrowser": "مرورگر اجتماعی",
+  "bugReportModuleSocialBrowserDescription": "مشکلات استفاده از مرورگر اجتماعی.",
   "bugReportModuleAgentTeamDescription": "برای مشکلات ایجاد تیم، هماهنگی لیدر یا اعضای تیم، توزیع کار، یا جریان پیام تیم.",
   "bugReportModuleDisplaySettingsDescription": "برای مشکلات تم، مقیاس‌بندی، استایل‌های رابط کاربری، نمایش پنجره، یا نمایش حیوان خانگی دسکتاپ.",
   "bugReportModuleSystemSettingsDescription": "برای مشکلات مجوزهای سیستم، اجرا هنگام راه‌اندازی، اعلان‌ها، مسیرهای ذخیره‌سازی، یا یکپارچگی پلتفرم.",

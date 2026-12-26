@@ -900,6 +900,8 @@
   "bugReportModulePermissionDescription": "Yerel veya uzak Agent'ların algılanmaması, kullanılamaması, sağlıksız olması ya da bağlantı/handshake hataları içindir.",
   "bugReportModuleSessionDescription": "Arama, geçmiş, yeniden adlandırma, sabitleme, silme veya konuşma listesi görünümüyle ilgili sorunlar içindir.",
   "bugReportModuleWorkspaceDescription": "Proje, yüklemeler, klasör seçimi, Office dosyaları, önizleme veya diff görünümleriyle ilgili sorunlar içindir.",
+  "bugReportModuleSocialBrowser": "Sosyal Tarayıcı",
+  "bugReportModuleSocialBrowserDescription": "Sosyal Tarayıcı kullanım sorunları.",
   "bugReportModuleAgentTeamDescription": "Takım oluşturma, Leader veya Teammate koordinasyonu, görev dağıtımı ya da takım mesaj akışıyla ilgili sorunlar içindir.",
   "bugReportModuleDisplaySettingsDescription": "Tema, ölçekleme, arayüz stilleri, pencere görünümü veya masaüstü evcil hayvan gösterimiyle ilgili sorunlar içindir.",
   "bugReportModuleSystemSettingsDescription": "Sistem izinleri, başlangıçta çalıştırma, bildirimler, depolama yolları veya platform entegrasyonuyla ilgili sorunlar içindir.",
