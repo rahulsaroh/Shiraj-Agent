@@ -30,6 +30,34 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+vi.mock('echarts/core', () => ({
+  use: vi.fn(),
+  init: vi.fn(() => ({
+    setOption: vi.fn(),
+    resize: vi.fn(),
+    dispose: vi.fn(),
+  })),
+}));
+
+vi.mock('echarts/charts', () => ({
+  BarChart: {},
+  LineChart: {},
+  PieChart: {},
+  CustomChart: {},
+}));
+
+vi.mock('echarts/components', () => ({
+  GridComponent: {},
+  TooltipComponent: {},
+  LegendComponent: {},
+  MarkLineComponent: {},
+  MarkPointComponent: {},
+}));
+
+vi.mock('echarts/renderers', () => ({
+  CanvasRenderer: {},
+}));
+
 const mockSetChannelAutonomy = vi.fn().mockResolvedValue({ success: true, data: {} });
 const mockRecordLaunchCheck = vi.fn().mockResolvedValue({ success: true, data: {} });
 const mockReadLocalGit = vi.fn().mockResolvedValue({ success: true, data: { available: false, recentCommits: [] } });
