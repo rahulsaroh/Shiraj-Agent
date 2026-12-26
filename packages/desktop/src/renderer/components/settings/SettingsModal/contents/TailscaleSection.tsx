@@ -48,7 +48,7 @@ const TailscaleSection: React.FC = () => {
         Message.error(t('settings.webui.tailscale.installFailed'));
         return;
       }
-      const success = await tailscale.runInstaller.invoke({ path: installerPath });
+      const success = await tailscale.runInstaller.invoke();
       if (success) {
         Message.success(t('settings.webui.tailscale.installFailed').replace('Failed', 'Success'));
         await loadStatus();

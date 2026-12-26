@@ -4,8 +4,41 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import fs from 'fs';
 import path from 'path';
 import type { KnowledgeRepo, EffectiveInstructionResult, TeammateCapabilityCard } from '@/common/types/knowledgeRepo';
+
+/**
+ * Resolve a knowledge repository subpath synchronously and enforce containment inside baseDir.
+ * Rejects absolute subpaths, lexical '..' traversal, and (when paths exist on disk) symlink escapes.
+ */
+export function resolveContainedSubpathSync(baseDir: string, subpath?: string): string {
+  if (!subpath) {
+    return baseDir;
+  }
+  if (path.isAbsolute(subpath)) {
+    throw new Error(`Invalid knowledge repo subpath (must be relative): "${subpath}"`);
+  }
+
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedCandidate = path.resolve(resolvedBase, subpath);
+  const lexRel = path.relative(resolvedBase, resolvedCandidate);
+  if (lexRel === '..' || lexRel.startsWith(`..${path.sep}`) || path.isAbsolute(lexRel)) {
+    throw new Error(`Invalid knowledge repo subpath (escapes repository root): "${subpath}"`);
+  }
+
+  if (fs.existsSync(resolvedBase) && fs.existsSync(resolvedCandidate)) {
+    const realBase = fs.realpathSync(resolvedBase);
+    const realTarget = fs.realpathSync(resolvedCandidate);
+    const realRel = path.relative(realBase, realTarget);
+    if (realRel === '..' || realRel.startsWith(`..${path.sep}`) || path.isAbsolute(realRel)) {
+      throw new Error(`Invalid knowledge repo subpath (escapes repository root): "${subpath}"`);
+    }
+    return realTarget;
+  }
+
+  return resolvedCandidate;
+}
 
 const DEFAULT_TOKEN_BUDGET = 8000; // max budget for injected knowledge repo content
 
@@ -105,7 +138,7 @@ export class KnowledgeRepoPromptBuilder {
 
     for (const repo of validRepos) {
       const workingDir = workingCopyPaths[repo.id] || repo.cachePath;
-      const effectiveRoot = repo.subpath ? path.resolve(workingDir, repo.subpath) : workingDir;
+      const effectiveRoot = resolveContainedSubpathSync(workingDir, repo.subpath);
       const repoHeader = `#### Rules from Repository: ${repo.name} (ref: ${repo.ref}, root: ${effectiveRoot})`;
       const repoRulesText: string[] = [repoHeader];
 
@@ -156,7 +189,7 @@ export class KnowledgeRepoPromptBuilder {
     for (const repo of validRepos) {
       if (!repo.manifest?.onDemandSkills?.length) continue;
       const workingDir = workingCopyPaths[repo.id] || repo.cachePath;
-      const effectiveRoot = repo.subpath ? path.resolve(workingDir, repo.subpath) : workingDir;
+      const effectiveRoot = resolveContainedSubpathSync(workingDir, repo.subpath);
       const skillsLines = repo.manifest.onDemandSkills.map((s) => {
         const absSkillPath = path.resolve(effectiveRoot, s.relativePath);
         return `- \`${repo.name}/${s.name}\`: ${s.description} (File: ${absSkillPath})`;
@@ -176,7 +209,7 @@ export class KnowledgeRepoPromptBuilder {
         const repoMap = repo.manifest?.repoMap;
         if (!repoMap) continue;
         const workingDir = workingCopyPaths[repo.id] || repo.cachePath;
-        const effectiveRoot = repo.subpath ? path.resolve(workingDir, repo.subpath) : workingDir;
+        const effectiveRoot = resolveContainedSubpathSync(workingDir, repo.subpath);
         const block = `#### Repository Map: ${repo.name} (read-only root: ${effectiveRoot})\n\`\`\`\n${repoMap}\n\`\`\``;
         const blockTokens = Math.ceil(block.length / 4);
         if (estimatedTokens + blockTokens <= tokenBudget) {

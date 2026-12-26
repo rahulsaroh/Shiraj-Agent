@@ -76,12 +76,36 @@ const SETUP_FILE_PATTERNS: Array<{
   { pattern: /^\.env\.example$/i, type: 'env_example' },
 ];
 
+/**
+ * Resolve a knowledge repository subpath and enforce strict containment inside baseDir
+ * using fs.realpath to prevent directory traversal and symlink escapes.
+ */
+export async function resolveContainedSubpath(baseDir: string, subpath?: string): Promise<string> {
+  if (!subpath) {
+    return baseDir;
+  }
+  if (path.isAbsolute(subpath)) {
+    throw new Error(`Invalid knowledge repo subpath (must be relative): "${subpath}"`);
+  }
+
+  const baseReal = await fs.realpath(baseDir);
+  const candidate = path.resolve(baseReal, subpath);
+  const targetReal = await fs.realpath(candidate);
+  const rel = path.relative(baseReal, targetReal);
+
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new Error(`Invalid knowledge repo subpath (escapes repository root): "${subpath}"`);
+  }
+
+  return targetReal;
+}
+
 export class KnowledgeRepoScanner {
   /**
    * Scans a repository directory (or subpath) and builds a KnowledgeRepoManifest.
    */
   async scan(baseDir: string, subpath?: string): Promise<KnowledgeRepoManifest> {
-    const root = subpath ? path.join(baseDir, subpath) : baseDir;
+    const root = await resolveContainedSubpath(baseDir, subpath);
 
     const alwaysOnRules: KnowledgeRuleItem[] = [];
     const onDemandSkills: KnowledgeSkillItem[] = [];

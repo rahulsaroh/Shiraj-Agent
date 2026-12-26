@@ -123,6 +123,44 @@ export function parseGitProgress(line: string): { percent: number; message: stri
   return null;
 }
 
+/**
+ * Build the GIT_CONFIG environment variables for safe git invocations.
+ * When an authToken and target http(s) URL are provided, scopes the Authorization header
+ * strictly to `http.<origin>.extraHeader` so credentials are never sent to other hosts.
+ */
+export function buildGitEnv(authToken?: string, repoUrl?: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_NOSYSTEM: '1',
+    // Prevent running hooks from the repo
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'core.hooksPath',
+    GIT_CONFIG_VALUE_0: process.platform === 'win32' ? 'NUL' : '/dev/null',
+  };
+
+  if (authToken) {
+    let configKey = 'http.extraHeader';
+    if (repoUrl) {
+      try {
+        const parsed = new URL(repoUrl.trim());
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          configKey = `http.${parsed.origin}.extraHeader`;
+        }
+      } catch {
+        // Leave default key if repoUrl is not a parseable URL
+      }
+    }
+    // Pass auth header strictly via GIT_CONFIG environment variables rather than
+    // CLI arguments, ensuring tokens never appear in process argument lists.
+    env.GIT_CONFIG_COUNT = '2';
+    env.GIT_CONFIG_KEY_1 = configKey;
+    env.GIT_CONFIG_VALUE_1 = `Authorization: Bearer ${authToken}`;
+  }
+
+  return env;
+}
+
 export class KnowledgeRepoGitService {
   /**
    * Safe git command invocation without shell interpolation.
@@ -131,25 +169,26 @@ export class KnowledgeRepoGitService {
     args: string[],
     cwd?: string,
     authToken?: string,
-    timeoutMs: number = DEFAULT_GIT_TIMEOUT_MS
+    timeoutMs: number = DEFAULT_GIT_TIMEOUT_MS,
+    repoUrl?: string
   ): Promise<GitExecResult> {
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      GIT_TERMINAL_PROMPT: '0',
-      GIT_CONFIG_NOSYSTEM: '1',
-      // Prevent running hooks from the repo
-      GIT_CONFIG_COUNT: '1',
-      GIT_CONFIG_KEY_0: 'core.hooksPath',
-      GIT_CONFIG_VALUE_0: process.platform === 'win32' ? 'NUL' : '/dev/null',
-    };
-
-    if (authToken) {
-      // Pass auth header strictly via GIT_CONFIG environment variables rather than
-      // CLI arguments, ensuring tokens never appear in process argument lists.
-      env.GIT_CONFIG_COUNT = '2';
-      env.GIT_CONFIG_KEY_1 = 'http.extraHeader';
-      env.GIT_CONFIG_VALUE_1 = `Authorization: Bearer ${authToken}`;
+    let effectiveRepoUrl = repoUrl;
+    if (authToken && !effectiveRepoUrl && cwd) {
+      try {
+        const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], {
+          cwd,
+          env: buildGitEnv(),
+          timeout: 5000,
+        });
+        const remoteUrl = stdout.trim();
+        if (remoteUrl) {
+          effectiveRepoUrl = remoteUrl;
+        }
+      } catch {
+        // Ignore if origin remote is unavailable
+      }
     }
+    const env = buildGitEnv(authToken, effectiveRepoUrl);
 
     const finalArgs = [...args];
 
@@ -179,7 +218,13 @@ export class KnowledgeRepoGitService {
    */
   async resolveDefaultBranch(gitUrl: string, authToken?: string): Promise<string> {
     try {
-      const { stdout } = await this.runGit(['ls-remote', '--symref', gitUrl, 'HEAD'], undefined, authToken);
+      const { stdout } = await this.runGit(
+        ['ls-remote', '--symref', '--', gitUrl, 'HEAD'],
+        undefined,
+        authToken,
+        DEFAULT_GIT_TIMEOUT_MS,
+        gitUrl
+      );
       const symrefMatch = stdout.match(/^ref:\s+refs\/heads\/([^\s]+)\s+HEAD$/m);
       if (symrefMatch?.[1]) {
         return sanitizeGitRef(symrefMatch[1]);
@@ -189,7 +234,13 @@ export class KnowledgeRepoGitService {
     }
 
     try {
-      const { stdout } = await this.runGit(['ls-remote', '--heads', gitUrl], undefined, authToken);
+      const { stdout } = await this.runGit(
+        ['ls-remote', '--heads', '--', gitUrl],
+        undefined,
+        authToken,
+        DEFAULT_GIT_TIMEOUT_MS,
+        gitUrl
+      );
       const branches = stdout
         .split('\n')
         .map((line) => {
@@ -246,26 +297,13 @@ export class KnowledgeRepoGitService {
     // Ensure targetDir does not exist or is empty
     await fs.rm(targetDir, { recursive: true, force: true });
 
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      GIT_TERMINAL_PROMPT: '0',
-      GIT_CONFIG_NOSYSTEM: '1',
-      GIT_CONFIG_COUNT: '1',
-      GIT_CONFIG_KEY_0: 'core.hooksPath',
-      GIT_CONFIG_VALUE_0: process.platform === 'win32' ? 'NUL' : '/dev/null',
-    };
-
-    if (authToken) {
-      env.GIT_CONFIG_COUNT = '2';
-      env.GIT_CONFIG_KEY_1 = 'http.extraHeader';
-      env.GIT_CONFIG_VALUE_1 = `Authorization: Bearer ${authToken}`;
-    }
+    const env = buildGitEnv(authToken, gitUrl);
 
     const cloneArgs = ['clone', '--progress', '--depth', '1'];
     if (safeRef) {
       cloneArgs.push('--branch', safeRef);
     }
-    cloneArgs.push('--no-tags', gitUrl, targetDir);
+    cloneArgs.push('--no-tags', '--', gitUrl, targetDir);
 
     onProgress?.(2, 'Connecting to remote repository...');
 
@@ -338,9 +376,11 @@ export class KnowledgeRepoGitService {
   async getRemoteRefSha(gitUrl: string, ref: string, authToken?: string): Promise<string> {
     const safeRef = sanitizeGitRef(ref);
     const { stdout } = await this.runGit(
-      ['ls-remote', gitUrl, safeRef, `refs/heads/${safeRef}`, `refs/tags/${safeRef}`],
+      ['ls-remote', '--', gitUrl, safeRef, `refs/heads/${safeRef}`, `refs/tags/${safeRef}`],
       undefined,
-      authToken
+      authToken,
+      DEFAULT_GIT_TIMEOUT_MS,
+      gitUrl
     );
     const lines = stdout.split('\n').filter(Boolean);
     if (lines.length === 0) {

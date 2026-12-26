@@ -26,7 +26,7 @@ export function initTailscaleBridge(): void {
   tailscale.stop.provider(stopTailscale);
   tailscale.openAuth.provider(openTailscaleAuth);
   tailscale.downloadInstaller.provider(downloadTailscaleInstaller);
-  tailscale.runInstaller.provider(({ path }) => runTailscaleInstaller(path));
+  tailscale.runInstaller.provider(() => runTailscaleInstaller());
   tailscale.checkInstalled.provider(checkTailscaleInstalled);
   tailscale.getPeers.provider(getTailscalePeers);
 }

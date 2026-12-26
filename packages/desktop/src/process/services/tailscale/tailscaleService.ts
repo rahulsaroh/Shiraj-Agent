@@ -51,6 +51,111 @@ export type TailscaleAuthUrl = {
   expiresAt?: number;
 };
 
+export type AuthenticodeCheckResult = { valid: true } | { valid: false; reason: string };
+
+export type TailscaleInstallerDeps = {
+  fetchImpl?: typeof fetch;
+  tempRootDir?: string;
+  verifySignature?: (installerPath: string) => Promise<AuthenticodeCheckResult>;
+  spawnInstaller?: (installerPath: string, args: string[]) => Pick<ChildProcess, 'on' | 'kill'>;
+  timeoutMs?: number;
+  openExternal?: (url: string) => Promise<void>;
+  getAuthUrl?: () => Promise<TailscaleAuthUrl | null>;
+};
+
+const TAILSCALE_INSTALLER_URL = 'https://pkgs.tailscale.com/stable/tailscale-setup-1.80.0-x64.msi';
+const TAILSCALE_INSTALLER_FILENAME = 'tailscale-setup.msi';
+let downloadedInstallerPath: string | null = null;
+
+/**
+ * Reset the tracked downloaded installer path (for unit tests).
+ */
+export function resetDownloadedInstallerPathForTests(nextPath: string | null = null): void {
+  downloadedInstallerPath = nextPath;
+}
+
+/**
+ * Get the currently tracked downloaded installer path (if any).
+ */
+export function getDownloadedInstallerPath(): string | null {
+  return downloadedInstallerPath;
+}
+
+/**
+ * Validate that a Tailscale auth/external URL uses HTTPS.
+ */
+export function isValidTailscaleHttpsUrl(rawUrl: string): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verify a Windows MSI installer's Authenticode signature using PowerShell.
+ * Fails closed on non-Windows platforms or when Status !== 'Valid' or signer does not contain 'Tailscale'.
+ */
+export async function verifyTailscaleInstallerSignature(installerPath: string): Promise<AuthenticodeCheckResult> {
+  if (process.platform !== 'win32') {
+    return { valid: false, reason: 'Authenticode signature verification is only supported on Windows.' };
+  }
+
+  const psScript =
+    '$sig = Get-AuthenticodeSignature -LiteralPath $env:AIONUI_MSI_PATH; ' +
+    '@{ Status = [string]$sig.Status; Subject = [string]$sig.SignerCertificate.Subject } | ConvertTo-Json -Compress';
+
+  return new Promise((resolve) => {
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+      windowsHide: true,
+      env: { ...process.env, AIONUI_MSI_PATH: installerPath },
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    child.stdout?.on('data', (data) => {
+      stdout += data.toString();
+    });
+
+    child.stderr?.on('data', (data) => {
+      stderr += data.toString();
+    });
+
+    child.on('error', (err) => {
+      resolve({ valid: false, reason: `Signature check failed to launch: ${err.message}` });
+    });
+
+    child.on('close', (code) => {
+      if (code !== 0) {
+        resolve({ valid: false, reason: stderr.trim() || `PowerShell exited with code ${code ?? -1}` });
+        return;
+      }
+      try {
+        const parsed = JSON.parse(stdout.trim()) as { Status?: unknown; Subject?: unknown };
+        const status = typeof parsed.Status === 'string' ? parsed.Status : '';
+        const subject = typeof parsed.Subject === 'string' ? parsed.Subject : '';
+        if (status !== 'Valid') {
+          resolve({ valid: false, reason: `Invalid Authenticode signature status: "${status || 'unknown'}"` });
+          return;
+        }
+        if (!subject.toLowerCase().includes('tailscale')) {
+          resolve({
+            valid: false,
+            reason: `Unexpected installer signer certificate subject: "${subject || 'unknown'}"`,
+          });
+          return;
+        }
+        resolve({ valid: true });
+      } catch {
+        resolve({ valid: false, reason: 'Failed to parse Authenticode signature verification output.' });
+      }
+    });
+  });
+}
+
 async function runTailscaleCommand(
   args: string[],
   timeoutMs = 10000
@@ -152,51 +257,101 @@ export async function stopTailscale(): Promise<boolean> {
   return result.exitCode === 0;
 }
 
-export async function openTailscaleAuth(): Promise<void> {
-  const authUrl = await getTailscaleAuthUrl();
-  if (authUrl) {
-    const { shell } = await import('electron');
-    await shell.openExternal(authUrl.url);
+export async function openTailscaleAuth(
+  deps?: Pick<TailscaleInstallerDeps, 'getAuthUrl' | 'openExternal'>
+): Promise<void> {
+  const getAuth = deps?.getAuthUrl ?? getTailscaleAuthUrl;
+  const authUrl = await getAuth();
+  if (!authUrl) return;
+  if (!isValidTailscaleHttpsUrl(authUrl.url)) {
+    throw new Error(`Refusing to open non-HTTPS Tailscale auth URL: "${authUrl.url}"`);
   }
+  const safeUrl = new URL(authUrl.url.trim()).toString();
+  if (deps?.openExternal) {
+    await deps.openExternal(safeUrl);
+    return;
+  }
+  const { shell } = await import('electron');
+  await shell.openExternal(safeUrl);
 }
 
-export async function downloadTailscaleInstaller(): Promise<string | null> {
-  const downloadUrl = 'https://pkgs.tailscale.com/stable/tailscale-setup-1.80.0-x64.msi';
-  const tempDir = app.getPath('temp');
-  const installerPath = path.join(tempDir, 'tailscale-setup.msi');
+export async function downloadTailscaleInstaller(
+  deps?: Pick<TailscaleInstallerDeps, 'fetchImpl' | 'tempRootDir'>
+): Promise<string | null> {
+  const fetchImpl = deps?.fetchImpl ?? fetch;
+  const tempRoot = deps?.tempRootDir ?? app.getPath('temp');
+  let randomDir: string | null = null;
 
   try {
-    const response = await fetch(downloadUrl);
+    randomDir = await fs.mkdtemp(path.join(tempRoot, 'aionui-tailscale-'));
+    const installerPath = path.join(randomDir, TAILSCALE_INSTALLER_FILENAME);
+
+    const response = await fetchImpl(TAILSCALE_INSTALLER_URL);
     if (!response.ok) throw new Error(`Download failed: ${response.status}`);
     const buffer = await response.arrayBuffer();
     await fs.writeFile(installerPath, Buffer.from(buffer));
+    downloadedInstallerPath = installerPath;
     return installerPath;
   } catch (error) {
+    downloadedInstallerPath = null;
+    if (randomDir) {
+      await fs.rm(randomDir, { recursive: true, force: true }).catch(() => {});
+    }
     console.error('[Tailscale] Download failed:', error);
     return null;
   }
 }
 
-export async function runTailscaleInstaller(installerPath: string): Promise<boolean> {
+export async function runTailscaleInstaller(
+  deps?: Pick<TailscaleInstallerDeps, 'verifySignature' | 'spawnInstaller' | 'timeoutMs'>
+): Promise<boolean> {
+  const installerPath = downloadedInstallerPath;
+  if (!installerPath) {
+    throw new Error('No downloaded Tailscale installer is available. Download the installer first.');
+  }
+
+  try {
+    await fs.access(installerPath);
+  } catch {
+    downloadedInstallerPath = null;
+    throw new Error('Downloaded Tailscale installer file no longer exists. Please download it again.');
+  }
+
+  const verify = deps?.verifySignature ?? verifyTailscaleInstallerSignature;
+  const sig = await verify(installerPath);
+  if (sig.valid === false) {
+    downloadedInstallerPath = null;
+    const reason = 'reason' in sig ? sig.reason : 'Signature verification failed.';
+    throw new Error(`Refusing to run unverified Tailscale installer: ${reason}`);
+  }
+
+  const spawnImpl =
+    deps?.spawnInstaller ??
+    ((exePath: string, args: string[]) =>
+      spawn(exePath, args, {
+        windowsHide: false,
+      }));
+  const timeoutMs = deps?.timeoutMs ?? 120000;
+
   return new Promise((resolve) => {
-    const child = spawn('msiexec.exe', ['/i', installerPath, '/qn', '/norestart'], {
-      windowsHide: false,
-    });
+    const child = spawnImpl('msiexec.exe', ['/i', installerPath, '/qn', '/norestart']);
 
-    child.on('close', (code) => {
-      resolve(code === 0);
-    });
-
-    child.on('error', () => {
-      resolve(false);
-    });
-
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       try {
         child.kill();
       } catch {}
       resolve(false);
-    }, 120000);
+    }, timeoutMs);
+
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve(code === 0);
+    });
+
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
   });
 }
 
