@@ -66,6 +66,38 @@ vi.mock('@renderer/pages/organization/ecosystem/charts/ProfitCostWaterfall', () 
   ProfitCostWaterfall: () => <div data-testid='profit-cost-waterfall' />,
 }));
 
+vi.mock('@renderer/pages/organization/ecosystem/charts/DualOverlayChart', () => ({
+  DualOverlayChart: () => <div data-testid='dual-overlay-chart' />,
+}));
+
+vi.mock('echarts/core', () => ({
+  use: vi.fn(),
+  init: vi.fn(() => ({
+    setOption: vi.fn(),
+    resize: vi.fn(),
+    dispose: vi.fn(),
+  })),
+}));
+
+vi.mock('echarts/charts', () => ({
+  BarChart: {},
+  LineChart: {},
+  PieChart: {},
+  CustomChart: {},
+}));
+
+vi.mock('echarts/components', () => ({
+  GridComponent: {},
+  TooltipComponent: {},
+  LegendComponent: {},
+  MarkLineComponent: {},
+  MarkPointComponent: {},
+}));
+
+vi.mock('echarts/renderers', () => ({
+  CanvasRenderer: {},
+}));
+
 vi.mock('@/renderer/pages/organization/OrganizationCanvasView', () => ({
   default: () => <div data-testid='mock-org-canvas'>Organization Canvas View</div>,
 }));
