@@ -20,6 +20,8 @@ describe('resolveFeedbackModule', () => {
     ['/team/team-1', 'agent-team'],
     ['/organization', 'agent-team'],
     ['/org-health', 'agent-team'],
+    ['/social-browser', 'social-browser'],
+    ['/social-browser/profile', 'social-browser'],
     ['/m', 'webui-remote'],
     ['/approvals', 'agent-team'],
     ['/pipeline', 'agent-team'],

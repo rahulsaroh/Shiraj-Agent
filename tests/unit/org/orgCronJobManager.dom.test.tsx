@@ -153,9 +153,11 @@ describe('Org Automations UI', () => {
       </MemoryRouter>
     );
 
+    const moreViewsToggle = screen.getByTestId('sider-org-quick-links-more-toggle');
+    fireEvent.click(moreViewsToggle);
     const automationsEntry = screen.getByRole('button', { name: 'Automation' });
     expect(automationsEntry).toBeTruthy();
-    fireEvent.click(automationsEntry);
+    fireEvent.click(automationsEntry, { altKey: true });
     expect(screen.getByText('Org Automations & Schedules')).toBeTruthy();
   });
 

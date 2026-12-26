@@ -55,6 +55,18 @@ vi.mock('@/renderer/pages/organization/store/useOrgTasksStore', () => ({
   }),
 }));
 
+vi.mock('@renderer/pages/team/hooks/useTeamList', () => ({
+  useTeamList: (scope: string) => ({
+    teams: scope === 'organization' ? [{ id: 'org-team', name: 'Techie Guy', assistants: [] }] : [],
+    isLoading: false,
+  }),
+}));
+
+vi.mock('@/renderer/components/TeamConfigModal', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/renderer/components/TeamConfigModal')>()),
+  TeamPageConfigModal: ({ team }: { team: { id: string } }) => <div>{team.id}</div>,
+}));
+
 vi.mock('@/renderer/pages/organization/store/useOrgStore', () => ({
   useOrgStore: () => storeState,
   getOrgStoreSnapshot: () => storeState,
@@ -1164,6 +1176,25 @@ describe('OrgChatView unified agent turn', () => {
     fireEvent.click(screen.getByRole('button', { name: /Research/ }));
     expect(storeState.setSelectedDepartment).toHaveBeenCalledWith('dept-new');
     expect(storeState.setOrgViewMode).toHaveBeenCalledWith('canvas');
+  });
+
+  it('routes mixed CLI assignments from the CEO through applyCliPrompt without dispatch', async () => {
+    storeState = { ...storeState, conversations: [makeCeoConversation()], selectedConversationId: 'conv-ceo-1' };
+    renderView();
+    await sendPrompt('Assign antigravity CLI to old teammates and for image and thumbleng creator assign codes CLI.');
+    await waitFor(() =>
+      expect(storeState.addOrgConversation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: expect.arrayContaining([
+            expect.objectContaining({
+              role: 'assistant',
+              content: expect.stringMatching(/team\.configModal\.capacity\.(review|failed|applied|unchanged)/),
+            }),
+          ]),
+        })
+      )
+    );
+    expect(runAgentTurnMock).not.toHaveBeenCalled();
   });
 
   it('renders legacy ceo-role replies the same way as assistant replies', () => {

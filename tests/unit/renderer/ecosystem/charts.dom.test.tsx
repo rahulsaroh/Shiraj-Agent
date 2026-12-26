@@ -43,6 +43,25 @@ vi.mock('echarts/core', () => ({
   })),
 }));
 
+vi.mock('echarts/charts', () => ({
+  BarChart: {},
+  LineChart: {},
+  PieChart: {},
+  CustomChart: {},
+}));
+
+vi.mock('echarts/components', () => ({
+  GridComponent: {},
+  TooltipComponent: {},
+  LegendComponent: {},
+  MarkLineComponent: {},
+  MarkPointComponent: {},
+}));
+
+vi.mock('echarts/renderers', () => ({
+  CanvasRenderer: {},
+}));
+
 describe('2027 Ecosystem Visual Chart Primitives & MetricCardShell', () => {
   it('renders OvernightRadialClock with concentric rings, ARIA label, and interactive segment select', () => {
     const start = Date.parse('2026-12-24T22:00:00Z');

@@ -58,6 +58,7 @@ describe('Remote Web-Host Approval Protection', () => {
       staticDir,
       backendPort: backend.port,
       allowRemote: true,
+      port: 0,
     });
   });
 

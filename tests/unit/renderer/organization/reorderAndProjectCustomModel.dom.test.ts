@@ -248,6 +248,15 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
   it('starts a fresh project team session with its saved leader and model', async () => {
     const { ipcBridge } = await import('@/common');
     const { useOrgStore, setOrgStoreSnapshot } = await import('@/renderer/pages/organization/store/useOrgStore');
+    vi.mocked(ipcBridge.assistants.list.invoke).mockResolvedValueOnce([
+      {
+        id: 'codex',
+        name: 'Codex',
+        enabled: true,
+        team_selectable: true,
+        agent: { type: 'acp', source: 'builtin', acp_backend: 'codex' },
+      } as Assistant,
+    ]);
     setOrgStoreSnapshot({
       activeScope: 'organization',
       projects: [
@@ -258,15 +267,26 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
           teamIds: [],
           status: 'active',
           backendTeamId: 'previous',
+          workspacePath: '/root/alpha',
+          cliDefaults: {
+            leaderAssistantId: 'codex',
+            leaderBackend: 'codex',
+            leaderModel: 'codex-model',
+          },
         },
       ],
     });
-    vi.mocked(ipcBridge.team.get.invoke).mockResolvedValueOnce({
-      id: 'previous',
-      name: 'Alpha',
-      workspace: '/root/alpha',
-      assistants: [{ role: 'leader', assistant_id: 'codex', assistant_name: 'Project Lead', model: 'codex-model' }],
-    } as Awaited<ReturnType<typeof ipcBridge.team.get.invoke>>);
+    vi.mocked(ipcBridge.team.get.invoke).mockImplementation(async ({ id }: { id: string }) => {
+      if (id === 'previous' || id === 'backend-team-1') {
+        return {
+          id,
+          name: 'Alpha',
+          workspace: '/root/alpha',
+          assistants: [{ role: 'leader', assistant_id: 'codex', assistant_name: 'Project Lead', model: 'codex-model' }],
+        } as Awaited<ReturnType<typeof ipcBridge.team.get.invoke>>;
+      }
+      return null as unknown as Awaited<ReturnType<typeof ipcBridge.team.get.invoke>>;
+    });
     const { result } = renderHook(() => useOrgStore());
     act(() => {
       result.current.openChat({ type: 'project_head', id: 'proj-1', createNew: true });

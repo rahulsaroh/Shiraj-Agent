@@ -38,7 +38,11 @@ vi.mock('@/common', () => ({
         invoke: vi.fn(async () => ({ id: 'backend-team-1' })),
       },
       get: {
-        invoke: vi.fn(async () => null),
+        invoke: vi.fn(async ({ id }: { id: string }) =>
+          id === 'backend-team-1'
+            ? { id: 'backend-team-1', name: 'Project Team', workspace: '/master/root', assistants: [] }
+            : null
+        ),
       },
     },
     assistants: {

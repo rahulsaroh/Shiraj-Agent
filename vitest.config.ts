@@ -32,7 +32,9 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           include: [
+            'packages/desktop/src/**/*.test.ts',
             'packages/web-host/src/**/*.test.ts',
+            'packages/web-host/tests/**/*.test.ts',
             'tests/unit/**/*.test.ts',
             'tests/unit/**/test_*.ts',
             'tests/integration/**/*.test.ts',

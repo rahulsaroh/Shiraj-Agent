@@ -38,7 +38,7 @@ vi.mock('@/renderer/pages/team/hooks/TeamTabsContext', () => ({
   useTeamTabs: () => teamTabsState,
 }));
 
-import { Message, Modal } from '@arco-design/web-react';
+import { Message } from '@arco-design/web-react';
 vi.mock('@/renderer/pages/conversation/hooks/useConversationAssistants', () => ({
   useConversationAssistants: () => ({
     presetAssistants: [
@@ -616,7 +616,6 @@ describe('TeamChatView', () => {
     const specialist = vi
       .spyOn(ipcBridge.team.sendMessageToAgent, 'invoke')
       .mockRejectedValue(new Error('unexpected specialist'));
-    const modal = vi.spyOn(Modal, 'info').mockImplementation(() => ({}) as ReturnType<typeof Modal.info>);
     try {
       render(
         <TeamChatView
@@ -643,11 +642,13 @@ describe('TeamChatView', () => {
           'change model of every antigravity cli to helium medium. also check for those teammate which can work on low parameter model without compromizing quality but to save cost. lets change the cli/model of all teammates. name all teammates and tell me what model they need to run to get the best result with low cost.',
         files: [],
       });
-      expect(modal).toHaveBeenCalledOnce();
+      expect(await screen.findByText('team.configModal.capacity.title')).toBeTruthy();
+      fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
+      await waitFor(() => expect(screen.queryByText('team.configModal.capacity.title')).toBeNull());
       expect(options).toHaveBeenCalledTimes(assistants.length);
       expect(leader.mock.calls.length + specialist.mock.calls.length).toBe(0);
     } finally {
-      for (const spy of [get, options, leader, specialist, modal]) spy.mockRestore();
+      for (const spy of [get, options, leader, specialist]) spy.mockRestore();
     }
   });
 
@@ -696,6 +697,26 @@ describe('TeamChatView', () => {
       expect(open).toHaveBeenCalledWith(proposal);
       expect(open).toHaveBeenCalledTimes(2);
       expect(history).toHaveBeenCalledOnce();
+      await props.teamSendMessage({
+        input: 'Assign antigravity CLI to old teammates and for image and thumbleng creator assign codes CLI.',
+        files: [],
+      });
+      // Explicit CLI assignments route to showAdmin (parseCliAssignments) rather than the team editor.
+      expect(await screen.findByText('team.configModal.capacity.title')).toBeTruthy();
+      fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
+      await waitFor(() => expect(screen.queryByText('team.configModal.capacity.title')).toBeNull());
+      expect(open).toHaveBeenCalledTimes(2);
+      history.mockResolvedValueOnce({
+        items: [
+          {
+            type: 'text',
+            position: 'left',
+            content: { content: 'To change teammate CLIs, attach `aionui-org` & restart this runtime' },
+          },
+        ],
+      } as Awaited<ReturnType<typeof ipcBridge.database.getConversationMessages.invoke>>);
+      await props.teamSendMessage({ input: 'retry\n\n<!-- AIONUI_TASK_BREAKDOWN -->\nInstructions', files: [] });
+      expect(open).toHaveBeenCalledTimes(3);
       expect(send).not.toHaveBeenCalled();
     } finally {
       history.mockRestore();
