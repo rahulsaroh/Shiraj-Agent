@@ -82,7 +82,7 @@ describe('Gateway Tests', () => {
     expect(store.getCombo('test-combo-1')).toBeUndefined();
   });
 
-  it('should record and retrieve telemetry logs', () => {
+  it('should record and retrieve telemetry logs', async () => {
     const store = new GatewayStore();
     store.clearLogs();
 
@@ -113,6 +113,7 @@ describe('Gateway Tests', () => {
 
     store.clearLogs();
     expect(store.getLogs().total).toBe(0);
+    await store.flushLogs();
   });
   it.each([
     ['gemini', 'https://generativelanguage.googleapis.com/v1beta'],
@@ -185,6 +186,7 @@ describe('Gateway Tests', () => {
       expect((await router.executeChat(request)).response.status).toBe(200);
       expect(fetchSpy).toHaveBeenCalledTimes(3);
     } finally {
+      await store.flushLogs();
       fetchSpy.mockRestore();
       vi.useRealTimers();
     }

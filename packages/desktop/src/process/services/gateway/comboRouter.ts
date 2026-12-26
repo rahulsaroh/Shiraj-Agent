@@ -22,6 +22,13 @@ type FallbackRecord = {
   statusCode?: number;
 };
 
+const DEFAULT_UPSTREAM_TIMEOUT_MS = 60_000;
+
+export type ExecuteChatOptions = {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+};
+
 export type ChatCompletionRequest = {
   model: string;
   messages: unknown[];
@@ -140,7 +147,8 @@ export class ComboRouter {
    */
   async executeChat(
     reqBody: ChatCompletionRequest,
-    _onChunk?: (chunk: string) => void
+    _onChunk?: (chunk: string) => void,
+    options?: ExecuteChatOptions
   ): Promise<{
     response: Response;
     targetAccount: GatewayAccount;
@@ -151,6 +159,8 @@ export class ComboRouter {
   }> {
     const startTime = Date.now();
     const { targets } = this.resolveTargets(reqBody.model);
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS;
+    const callerSignal = options?.signal;
 
     if (targets.length === 0) {
       throw new Error(`[Gateway] No active provider accounts available for model "${reqBody.model}"`);
@@ -160,6 +170,12 @@ export class ComboRouter {
 
     // oxlint-disable-next-line eslint/no-await-in-loop
     for (let i = 0; i < targets.length; i++) {
+      if (callerSignal?.aborted) {
+        throw callerSignal.reason instanceof Error
+          ? callerSignal.reason
+          : new Error('[Gateway] Request aborted by client');
+      }
+
       const { account, model } = targets[i];
 
       // Check quota cooldown
@@ -172,6 +188,24 @@ export class ComboRouter {
         });
         continue;
       }
+
+      const targetController = new AbortController();
+      let timedOut = false;
+      const onCallerAbort = () => {
+        targetController.abort(callerSignal?.reason ?? new Error('[Gateway] Request aborted by client'));
+      };
+      callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
+      const connectTimer =
+        timeoutMs > 0
+          ? setTimeout(() => {
+              timedOut = true;
+              targetController.abort(new Error(`[Gateway] Upstream connect timeout after ${timeoutMs}ms`));
+            }, timeoutMs)
+          : undefined;
+
+      const clearConnectTimer = () => {
+        if (connectTimer !== undefined) clearTimeout(connectTimer);
+      };
 
       try {
         await this.ensureFreshOAuthToken(account);
@@ -221,6 +255,7 @@ export class ComboRouter {
                 ...authHeaders,
               },
               body: JSON.stringify(requestPayload),
+              signal: targetController.signal,
             });
           });
 
@@ -239,6 +274,8 @@ export class ComboRouter {
             errText = null;
           }
         }
+
+        clearConnectTimer();
 
         // Record headers for quota tracking
         const resHeaders: Record<string, string> = {};
@@ -262,10 +299,12 @@ export class ComboRouter {
 
           // If there are more fallback targets, try the next one!
           if (i < targets.length - 1) {
+            callerSignal?.removeEventListener('abort', onCallerAbort);
             console.warn(`[Gateway] Target ${account.name} failed (${res.status}). Falling back to next target...`);
             continue;
           }
 
+          callerSignal?.removeEventListener('abort', onCallerAbort);
           // If no more targets, log failure and throw
           this.logExecution({
             startTime,
@@ -281,10 +320,74 @@ export class ComboRouter {
         }
 
         // Upstream succeeded! Caller (GatewayServer) logs once after reading actual token usage.
+        // Keep the caller's abort listener active while the response body is being consumed,
+        // and remove it as soon as the stream completes, errors, or is cancelled.
+        let finalResponse = res;
+        if (callerSignal) {
+          let listenerRemoved = false;
+          const cleanupAbortListener = () => {
+            if (listenerRemoved) return;
+            listenerRemoved = true;
+            callerSignal.removeEventListener('abort', onCallerAbort);
+          };
+
+          if (!res.body) {
+            cleanupAbortListener();
+          } else {
+            const upstreamReader = res.body.getReader();
+            const wrappedBody = new ReadableStream<Uint8Array>({
+              async pull(controller) {
+                try {
+                  const { done, value } = await upstreamReader.read();
+                  if (done) {
+                    cleanupAbortListener();
+                    controller.close();
+                    return;
+                  }
+                  controller.enqueue(value);
+                } catch (streamErr) {
+                  cleanupAbortListener();
+                  controller.error(streamErr);
+                }
+              },
+              async cancel(reason) {
+                cleanupAbortListener();
+                try {
+                  await upstreamReader.cancel(reason);
+                } catch {
+                  // Ignore reader cancel errors during teardown
+                }
+              },
+            });
+            finalResponse = new Response(wrappedBody, {
+              status: res.status,
+              statusText: res.statusText,
+              headers: res.headers,
+            });
+          }
+        }
+
         const status: 'success' | 'fallback_success' = fallbackAttempts.length > 0 ? 'fallback_success' : 'success';
-        return { response: res, targetAccount: account, targetModel: model, isAnthropic, fallbackAttempts, status };
+        return {
+          response: finalResponse,
+          targetAccount: account,
+          targetModel: model,
+          isAnthropic,
+          fallbackAttempts,
+          status,
+        };
       } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
+        clearConnectTimer();
+        callerSignal?.removeEventListener('abort', onCallerAbort);
+        // Do not fall back to another upstream if the caller explicitly cancelled.
+        if (callerSignal?.aborted) {
+          throw err;
+        }
+        const errorMsg = timedOut
+          ? `Upstream connect timeout after ${timeoutMs}ms`
+          : err instanceof Error
+            ? err.message
+            : String(err);
         fallbackAttempts.push({
           accountId: account.id,
           accountName: account.name,
@@ -304,10 +407,10 @@ export class ComboRouter {
           resolvedModel: model,
           fallbackAttempts,
           tokens: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          statusCode: 500,
+          statusCode: timedOut ? 504 : 500,
           status: 'failed',
         });
-        throw err;
+        throw timedOut ? new Error(`[Gateway] ${errorMsg}`) : err;
       }
     }
 
