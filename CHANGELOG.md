@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.3.5](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.4...v2.3.5) (2026-12-26)
+
+### Desktop
+
+#### Tests
+
+- **ecosystem:** prevent zrender canvas teardown race in `p1SurgicalFixes` and `connectorsAndDashboards` DOM tests
+
+---
+
 ## [2.3.4](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.3...v2.3.4) (2026-12-26)
 
 ### Desktop
