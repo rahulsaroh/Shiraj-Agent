@@ -131,13 +131,16 @@ const AgentRepairPage: React.FC = () => {
         </Button>
       </div>
 
-      <div data-testid='agent-repair-body' className='relative min-h-0 flex-1 overflow-auto px-18px py-18px pb-24px'>
-        <div className='mx-auto w-full max-w-760px'>
+      <div
+        data-testid='agent-repair-body'
+        className='relative min-h-0 flex-1 overflow-auto px-18px md:px-24px py-18px pb-24px'
+      >
+        <div className='grid w-full grid-cols-1 items-start gap-18px xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]'>
           <AgentRepairPanel agent={agent} onSaved={handleSaved} />
 
           {/* Which assistants depend on this agent — clicking one jumps to its
               detail/editor so the user can see and adjust the binding. */}
-          <div className='mt-18px'>
+          <div className='xl:mt-10px'>
             <Typography.Text className='mb-8px block text-13px font-medium text-t-primary'>
               {t('settings.agentManagement.boundAssistantsTitle')}
               {boundAssistants.length > 0 ? (

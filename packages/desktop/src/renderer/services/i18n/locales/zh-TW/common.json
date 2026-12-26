@@ -328,6 +328,147 @@
       "title": "Meet your Root CEO",
       "description": "Your Root CEO can draft a starter organization proposal from your goal. This is optional and creates nothing without your approval.",
       "proposal": "Draft a starter proposal with the Root CEO"
+    },
+    "guidedSetup": "引導設定",
+    "pauseAndExplore": "暫停並先探索 OS",
+    "resumeSetup": "繼續設定",
+    "skipStep": "暫時略過",
+    "enterOs": "進入 2027 OS",
+    "progressLabel": "已完成 {{handled}} / {{total}} 步",
+    "stepSkippedBubble": "已暫時略過",
+    "secretRedacted": "已安全加密儲存 ••••••••",
+    "resumeBannerTitle": "引導設定進行中（{{percent}}%）",
+    "resumeBannerSubtitle": "隨時可以從「{{step}}」繼續完成設定。",
+    "readySummaryTitle": "工作區就緒狀態",
+    "readyMasterFolder": "主工作目錄",
+    "readyCredentials": "保險庫連線",
+    "readyChannels": "社群頻道",
+    "readyDevices": "已配對裝置",
+    "configured": "已設定",
+    "notConfigured": "未設定",
+    "connected": "已連線",
+    "disconnect": "中斷連線",
+    "disconnectedToast": "已從保險庫移除憑證。",
+    "saveError": "儲存引導進度失敗。",
+    "drawerTitle": "引導設定",
+    "chapters": {
+      "personalize": "個人化設定",
+      "ai_brain": "AI 大腦",
+      "accounts": "帳號與伴侶裝置"
+    },
+    "steps": {
+      "profile_identity": {
+        "title": "个人身份",
+        "question": "欢迎来到 AionUi 2027 OS！希望你的 AI 团队怎么称呼你？当前的核心方向是什么？",
+        "nameLabel": "你的称呼",
+        "namePlaceholder": "e.g., Alex",
+        "roleLabel": "核心方向",
+        "rolePlaceholder": "e.g., Founder, App Developer, Creator",
+        "chipBuilder": "Solo Builder",
+        "chipCreator": "Creator & Growth",
+        "chipFreelancer": "Freelancer / Agency",
+        "chipExecutive": "Personal Life OS"
+      },
+      "profile_rhythm": {
+        "title": "每日节奏与预算上限",
+        "question": "晨间简报希望几点送达？夜间自主运行的睡眠时段与每日美元上限是多少？",
+        "timezoneLabel": "时区",
+        "briefingHourLabel": "晨间简报时间（0-23）",
+        "sleepStartLabel": "睡眠开始时间（0-23）",
+        "sleepEndLabel": "起床时间（0-23）",
+        "budgetLabel": "夜间 AI 预算上限（USD）"
+      },
+      "master_workspace": {
+        "title": "主工作目录",
+        "question": "你的组织主目录希望放在磁盘哪里？智能体将默认在此根目录内安全工作。",
+        "selectedHint": "已连接主目录：{{path}}",
+        "changeFolder": "更换目录"
+      },
+      "appearance_pillars": {
+        "title": "主题与 2027 支柱",
+        "question": "选择界面主题以及要启用的生活与业务支柱，后续账号连接步骤将自动适配。",
+        "pillarsLabel": "启用的 2027 OS 支柱",
+        "pillarApps": "应用与网站开发",
+        "pillarSocial": "YouTube 与社交增长",
+        "pillarFreelance": "自由职业 CRM",
+        "pillarLife": "生活与健康 OS"
+      },
+      "model_provider": {
+        "title": "AI 模型供应商",
+        "question": "连接你的 AI 大脑：支持 OAuth 一键登录或填写 API 密钥，密钥安全保存且绝不在对话中显示。",
+        "configuredCount": "已配置 {{count}} 个模型供应商",
+        "oauthHeading": "快捷 OAuth 登录",
+        "apiKeyHeading": "或使用 API 密钥连接",
+        "platformLabel": "供应商",
+        "baseUrlLabel": "接口地址",
+        "fetchModels": "测试并获取模型",
+        "saveProvider": "保存供应商",
+        "modelsFound": "检测到 {{count}} 个模型",
+        "providerSaved": "已保存供应商 {{name}}",
+        "oauthConnected": "已登录 {{provider}}（{{account}}）",
+        "oauthDesktopOnly": "浏览器 OAuth 登录需要在桌面端使用。"
+      },
+      "mcp_servers": {
+        "title": "MCP 工具服务",
+        "question": "是否安装精选 MCP 工具服务，让智能体具备文件读写、网页抓取与长期记忆能力？",
+        "installSelected": "安装已选（{{count}}）",
+        "testSelected": "测试连接",
+        "installedToast": "已安装 {{count}} 个 MCP 服务",
+        "testSuccess": "{{name}}：连接验证通过",
+        "testFailed": "{{name}}：连接失败"
+      },
+      "google_workspace": {
+        "title": "Google Workspace",
+        "question": "连接 Google Workspace 以同步 Gmail 提醒、日历日程、Drive 表格或 YouTube 数据。",
+        "serviceGmail": "Gmail",
+        "serviceCalendar": "Google Calendar",
+        "serviceDrive": "Google Drive & Sheets",
+        "serviceYoutube": "YouTube Analytics",
+        "connectButton": "连接 Google Workspace",
+        "connectedSummary": "已连接 Google Workspace（{{email}}）"
+      },
+      "github_account": {
+        "title": "GitHub 账号",
+        "question": "保存 GitHub 访问令牌至本地保险库，用于跟踪代码仓库与发布就绪度。",
+        "labelPlaceholder": "Account label (e.g., @username)",
+        "tokenPlaceholder": "Paste GitHub personal access token (ghp_...)",
+        "saveVault": "保存令牌至保险库",
+        "connectedSummary": "已连接 GitHub（{{label}}）"
+      },
+      "youtube_account": {
+        "title": "YouTube 频道",
+        "question": "通过 Google OAuth 登录 YouTube，或填写频道信息与可选 API 密钥进行跟踪。",
+        "oauthButton": "使用 Google 登录 YouTube",
+        "channelNamePlaceholder": "Channel name (e.g., My Tech Channel)",
+        "channelHandlePlaceholder": "Handle (e.g., @mychannel)",
+        "apiKeyPlaceholder": "Optional YouTube Data API key",
+        "saveChannel": "保存 YouTube 频道",
+        "connectedSummary": "已连接 YouTube（{{name}}）"
+      },
+      "social_accounts": {
+        "title": "社交与自由职业账号",
+        "question": "关联 Instagram、X、LinkedIn 或 Freelancer 账号，驱动增长仪表盘与绿区商机。",
+        "instagramHeading": "Instagram Graph API",
+        "instagramHandlePlaceholder": "Instagram handle (e.g., @studio)",
+        "instagramTokenPlaceholder": "Paste Instagram Graph access token",
+        "saveInstagram": "保存 Instagram",
+        "browserHeading": "Browser session sign-in (X & LinkedIn)",
+        "signInX": "打开 X 登录",
+        "signInLinkedIn": "打开 LinkedIn 登录",
+        "browserOpened": "Opened {{platform}} sign-in in a managed browser profile.",
+        "freelancerHeading": "Freelancer API",
+        "freelancerLabelPlaceholder": "Account label (e.g., Primary Freelancer)",
+        "freelancerTokenPlaceholder": "Paste Freelancer API token",
+        "saveFreelancer": "保存 Freelancer",
+        "connectedSummary": "已连接 {{platform}}（{{label}}）"
+      },
+      "companion_summary": {
+        "title": "伴侣设备与总览",
+        "question": "一切准备就绪！现在可以通过二维码配对手机或 Wear OS 手表，或直接进入 2027 OS。",
+        "pairQrButton": "扫码配对手机 / 手表",
+        "summaryHeading": "配置总览",
+        "completedBubble": "引导设置完成 — 正在进入 2027 OS"
+      }
     }
   },
   "orgStates": {

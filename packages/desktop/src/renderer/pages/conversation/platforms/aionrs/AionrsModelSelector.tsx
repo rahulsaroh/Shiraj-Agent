@@ -15,7 +15,6 @@ import {
   type RuntimeSelectorModelGroup,
   RuntimeSelectorSubMenuTitle,
 } from '@/renderer/components/agent/runtimeSelectorOptions';
-import { usePreviewContext } from '@/renderer/pages/conversation/Preview';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import { getModelDisplayLabel } from '@/renderer/utils/model/agentLogo';
 import { iconColors } from '@/renderer/styles/colors';
@@ -37,9 +36,7 @@ const AionrsModelSelector: React.FC<{
   onSetThoughtLevel?: (optionId: string, value: string) => Promise<unknown>;
 }> = ({ selection, disabled = false, thoughtLevel = null, onSetThoughtLevel }) => {
   const { t } = useTranslation();
-  const { isOpen: isPreviewOpen } = usePreviewContext();
   const layout = useLayoutContext();
-  const compact = isPreviewOpen || layout?.isMobile;
   const isMobileHeaderCompact = Boolean(layout?.isMobile);
   const defaultModelLabel = t('common.defaultModel');
 
@@ -51,18 +48,14 @@ const AionrsModelSelector: React.FC<{
     return (
       <Tooltip content={t('conversation.welcome.modelSwitchNotSupported')} position='top'>
         <Button
-          className={classNames(
-            'sendbox-model-btn header-model-btn',
-            compact && '!max-w-[120px]',
-            isMobileHeaderCompact && '!max-w-[160px]'
-          )}
+          className={classNames('sendbox-model-btn header-model-btn', isMobileHeaderCompact && '!max-w-[160px]')}
           shape='round'
           size='small'
           style={{ cursor: 'default' }}
         >
           <span className='flex items-center gap-6px min-w-0'>
             {renderLogo()}
-            <span className={compact ? 'block truncate' : undefined}>{t('conversation.welcome.useCliModel')}</span>
+            <span className='block min-w-0 truncate'>{t('conversation.welcome.useCliModel')}</span>
           </span>
         </Button>
       </Tooltip>
@@ -172,24 +165,22 @@ const AionrsModelSelector: React.FC<{
         </Menu>
       }
     >
-      <Button
-        data-testid='aionrs-model-selector'
-        title={combinedLabel}
-        aria-label={combinedLabel}
-        className={classNames(
-          'sendbox-model-btn header-model-btn',
-          compact && '!max-w-[120px]',
-          isMobileHeaderCompact && '!max-w-[160px]'
-        )}
-        shape='round'
-        size='small'
-      >
-        <span className='flex items-center gap-6px min-w-0'>
-          {renderLogo()}
-          <span className={compact ? 'block truncate' : undefined}>{combinedLabel}</span>
-          <Down theme='outline' size={12} fill={iconColors.secondary} className='shrink-0' />
-        </span>
-      </Button>
+      <Tooltip content={combinedLabel} position='top'>
+        <Button
+          data-testid='aionrs-model-selector'
+          title={combinedLabel}
+          aria-label={combinedLabel}
+          className={classNames('sendbox-model-btn header-model-btn', isMobileHeaderCompact && '!max-w-[160px]')}
+          shape='round'
+          size='small'
+        >
+          <span className='flex items-center gap-6px min-w-0'>
+            {renderLogo()}
+            <span className='block min-w-0 truncate'>{combinedLabel}</span>
+            <Down theme='outline' size={12} fill={iconColors.secondary} className='shrink-0' />
+          </span>
+        </Button>
+      </Tooltip>
     </Dropdown>
   );
 };

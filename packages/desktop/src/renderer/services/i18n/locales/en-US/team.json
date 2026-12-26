@@ -787,6 +787,8 @@
     "horizontalLayout": "Horizontal layout",
     "collapseAll": "Collapse all",
     "expandAll": "Expand all",
+    "hideAllDepartments": "Hide all departments",
+    "showAllDepartments": "Show all departments",
     "cronMissedRunLabel": "If a run is missed while the app is closed",
     "cronMissedRunOnce": "Run once when the app reopens",
     "cronMissedRunSkip": "Skip missed runs",

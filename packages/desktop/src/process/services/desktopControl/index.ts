@@ -6,4 +6,5 @@
 
 export * from './DesktopControlService';
 export * from './screenshotGrid';
+export * from './skyDive';
 export * from './windowsDriver';

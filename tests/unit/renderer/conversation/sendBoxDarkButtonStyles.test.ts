@@ -24,7 +24,7 @@ describe('SendBox action button styles', () => {
     expect(tsx).toContain("className='chat-send-action'");
   });
 
-  it('keeps toolbar tools, selectors, and actions visible in narrow chatboxes', () => {
+  it('adapts toolbar layout from container width without stretching the model picker', () => {
     const cssWithoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
     const getExactRuleBody = (selector: string): string => {
       const rules = cssWithoutComments.match(/[^{}]+\{[^}]+\}/g) ?? [];
@@ -41,19 +41,30 @@ describe('SendBox action button styles', () => {
     const toolbarBody = getExactRuleBody('.sendbox-toolbar');
     const toolsBody = getExactRuleBody('.sendbox-tools');
     const rightToolsBody = getExactRuleBody('.sendbox-right-tools');
+    const modelControlBody = getExactRuleBody('.sendbox-selector-group > .sendbox-model-control');
+    const actionsBody = getExactRuleBody('.sendbox-actions');
 
     expect(containerBody).toContain('container-type: inline-size');
     expect(containerBody).not.toContain('border-top:');
     expect(toolbarBody).toContain('flex-wrap: nowrap');
     expect(toolsBody).toContain('flex-shrink: 0');
     expect(rightToolsBody).toContain('flex-wrap: nowrap');
-    expect(css).toContain("[data-chat-composer-layout='parallel']");
+    expect(rightToolsBody).toContain('flex: 0 1 auto');
+    expect(modelControlBody).toContain('flex: 0 1 auto');
+    expect(modelControlBody).toContain('max-width: 240px');
+    expect(actionsBody).toContain('margin-inline-start: auto');
+    expect(css).not.toContain("[data-chat-composer-layout='parallel']");
+    expect(css).toContain("[data-toolbar-layout='compact']");
+    expect(css).toContain("[data-toolbar-layout='stacked']");
+    expect(css).toContain("[data-toolbar-layout='narrow']");
     expect(css).toContain('order: -1');
-    expect(css).toContain('grid-template-columns: minmax(0, 1fr) auto');
+    expect(css).toContain('grid-template-columns: auto minmax(0, 1fr)');
     expect(css).toContain('grid-column: 1 / -1');
     expect(css).toContain('.sendbox-model-control .sendbox-model-btn');
     expect(tsx).toContain('sendbox-toolbar-container');
+    expect(tsx).toContain('data-toolbar-layout');
     expect(tsx).toContain('sendbox-right-tools');
+    expect(tsx).toContain('sendbox-status-tools');
   });
 
   it('uses one glowing composer shell for every chat surface', () => {

@@ -8,12 +8,24 @@ export type RunTrigger = 'manual' | 'cron' | 'channel';
 
 export type RunStatus = 'running' | 'completed' | 'failed' | 'paused' | 'waiting';
 
+export type CostUsageMode = 'organization' | 'workplace';
+
+export type CostUsageScope = 'organization' | 'workplace' | 'all';
+
+export type CostPeriodPreset = 'fiveHour' | 'daily' | 'weekly' | 'monthly' | 'all' | 'custom';
+
+export type CostDateRange = {
+  startMs: number | null;
+  endMs: number | null;
+};
+
 export type CostOwner = {
   chat_id?: string;
   chat_title?: string;
   project_id?: string;
   team_id?: string;
   department_id?: string;
+  mode?: CostUsageMode;
 };
 
 export type RunRecord = CostOwner & {
@@ -99,3 +111,51 @@ export type QuotaWindowStatus = {
 };
 
 export type PriceTable = Record<string, PriceEntry>;
+
+export type CostAggregationTotals = {
+  totalSpend: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  thoughtTokens: number;
+  totalTokens: number;
+  entryCount: number;
+  unknownCount: number;
+  hasUnknown: boolean;
+};
+
+export type CostModeBreakdown = {
+  organization: CostAggregationTotals;
+  workplace: CostAggregationTotals;
+};
+
+export type CostModeClassificationContext = {
+  orgConversationIds?: ReadonlySet<string>;
+  orgTeamIds?: ReadonlySet<string>;
+  orgProjectIds?: ReadonlySet<string>;
+  workplaceConversationIds?: ReadonlySet<string>;
+  workplaceTeamIds?: ReadonlySet<string>;
+  defaultMode?: CostUsageMode;
+};
+
+export type CostSummaryQuery = {
+  /** Inclusive range start timestamp (epoch ms). Omit or pass null for unbounded start. */
+  startMs?: number | null;
+  /** Inclusive range end timestamp (epoch ms). Omit or pass null for unbounded end. */
+  endMs?: number | null;
+  /** Usage scope filter: 'organization' (org-only), 'workplace' (workspace-only), or 'all' (combined + breakdown). */
+  scope?: CostUsageScope;
+  /** Maximum number of ledger entries returned in `entries` (default 2000). */
+  limit?: number;
+};
+
+export type CostSummaryResult = {
+  scope: CostUsageScope;
+  startMs: number | null;
+  endMs: number | null;
+  totals: CostAggregationTotals;
+  byMode: CostModeBreakdown;
+  byModel: Record<string, ModelSpendStats>;
+  entries: UsageLedgerEntry[];
+  runs: RunRecord[];
+};

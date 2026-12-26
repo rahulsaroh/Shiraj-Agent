@@ -21,6 +21,11 @@ const mockRecordDailyCheckin = vi.fn().mockResolvedValue({ success: true, data: 
 const mockRefreshMorningBriefing = vi.fn().mockResolvedValue({ success: true, data: {} });
 
 vi.mock('@/common/adapter/ipcBridge', () => ({
+  org: {
+    saveData: vi.fn().mockResolvedValue(true),
+    loadData: vi.fn().mockResolvedValue(null),
+    onOrgEvent: vi.fn(() => () => {}),
+  },
   ecosystem: {
     recordDailyCheckin: (...args: unknown[]) => mockRecordDailyCheckin(...args),
     refreshMorningBriefing: (...args: unknown[]) => mockRefreshMorningBriefing(...args),

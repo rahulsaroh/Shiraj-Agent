@@ -33,11 +33,21 @@ const dispatchPreloadOrgEvent = (_event: unknown, payload: unknown): void => {
  */
 contextBridge.exposeInMainWorld('electronAPI', {
   minimizePet: () => ipcRenderer.send('pet:minimize'),
+  setPetAssistantCompact: (compact: boolean) => ipcRenderer.send('pet:set-assistant-compact', compact),
+  setPetState: (state: string) => ipcRenderer.send('pet:set-state', state),
   onPetMinimized: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on('pet:minimized', handler);
     return () => {
       ipcRenderer.off('pet:minimized', handler);
+    };
+  },
+  onPetOpenMode: (callback: (payload: { mode: 'skydive' | 'teams'; autoListen?: boolean }) => void) => {
+    const handler = (_event: unknown, payload: { mode: 'skydive' | 'teams'; autoListen?: boolean }) =>
+      callback(payload);
+    ipcRenderer.on('pet:open-mode', handler);
+    return () => {
+      ipcRenderer.off('pet:open-mode', handler);
     };
   },
   emit: (name: string, data: unknown) => {
@@ -693,6 +703,38 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.off('desktopControl:approvalRequested', handler);
     };
   },
+  onDesktopControlApprovalResolved: (callback: (payload: { id: string }) => void) => {
+    const handler = (_event: unknown, data: { id: string }) => callback(data);
+    ipcRenderer.on('desktopControl:approvalResolved', handler);
+    return () => {
+      ipcRenderer.off('desktopControl:approvalResolved', handler);
+    };
+  },
+  // Sky Dive Voice-Driven Computer-Control APIs
+  skyDiveStart: (request: unknown) => ipcRenderer.invoke('skyDive:start', request),
+  skyDiveStop: (request?: unknown) => ipcRenderer.invoke('skyDive:stop', request),
+  skyDivePause: (request?: unknown) => ipcRenderer.invoke('skyDive:pause', request),
+  skyDiveResume: (request?: unknown) => ipcRenderer.invoke('skyDive:resume', request),
+  skyDiveRespondApproval: (decision: unknown) => ipcRenderer.invoke('skyDive:respondApproval', decision),
+  skyDiveGetSession: () => ipcRenderer.invoke('skyDive:getSession'),
+  skyDiveGetCapabilities: () => ipcRenderer.invoke('skyDive:getCapabilities'),
+  skyDiveGetSettings: () => ipcRenderer.invoke('skyDive:getSettings'),
+  skyDiveUpdateSettings: (patch: unknown) => ipcRenderer.invoke('skyDive:updateSettings', patch),
+  skyDiveListVisionModels: () => ipcRenderer.invoke('skyDive:listVisionModels'),
+  onSkyDiveEvent: (callback: (event: unknown) => void) => {
+    const handler = (_event: unknown, data: unknown) => callback(data);
+    ipcRenderer.on('skyDive:event', handler);
+    return () => {
+      ipcRenderer.off('skyDive:event', handler);
+    };
+  },
+  onSkyDiveHotkeyTriggered: (callback: (event: unknown) => void) => {
+    const handler = (_event: unknown, data: unknown) => callback(data);
+    ipcRenderer.on('skyDive:hotkeyTriggered', handler);
+    return () => {
+      ipcRenderer.off('skyDive:hotkeyTriggered', handler);
+    };
+  },
   // Live Interactive Excel Workspace APIs
   excelWorkspaceLoad: (payload: { filePath: string; workspace?: string }) =>
     ipcRenderer.invoke('excelWorkspace:load', payload),
@@ -898,8 +940,35 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ecosystemGetLiveSubsystemHealth: () => ipcRenderer.invoke('ecosystem:getLiveSubsystemHealth'),
   ecosystemListCostLedgerEntries: (limit?: number) => ipcRenderer.invoke('ecosystem:listCostLedgerEntries', limit),
   ecosystemListCostRuns: (limit?: number) => ipcRenderer.invoke('ecosystem:listCostRuns', limit),
+  costQuerySummary: (query?: unknown) => ipcRenderer.invoke('costs:querySummary', query),
+  costRecordUsage: (payload: unknown) => ipcRenderer.invoke('costs:recordUsage', payload),
   ecosystemListOrgTasks: (params?: unknown) => ipcRenderer.invoke('ecosystem:listOrgTasks', params),
   ecosystemGetEntityNameMaps: () => ipcRenderer.invoke('ecosystem:getEntityNameMaps'),
+  // First-Launch Onboarding v2 & Write-Only Connector Credentials
+  ecosystemGetOnboardingState: (legacyHint?: unknown) => ipcRenderer.invoke('ecosystem:getOnboardingState', legacyHint),
+  ecosystemSaveOnboardingState: (patch: unknown) => ipcRenderer.invoke('ecosystem:saveOnboardingState', patch),
+  ecosystemResetOnboardingState: (options?: unknown) => ipcRenderer.invoke('ecosystem:resetOnboardingState', options),
+  ecosystemSaveConnectorCredential: (input: unknown) => ipcRenderer.invoke('ecosystem:saveConnectorCredential', input),
+  ecosystemDeleteConnectorCredential: (id: string) => ipcRenderer.invoke('ecosystem:deleteConnectorCredential', id),
+  ecosystemConnectGoogleWorkspace: (input: unknown) => ipcRenderer.invoke('ecosystem:connectGoogleWorkspace', input),
+  ecosystemGetDailyPersonalDigest: (dateKey?: string) =>
+    ipcRenderer.invoke('ecosystem:getDailyPersonalDigest', dateKey),
+  ecosystemRefreshDailyPersonalDigest: (dateKey?: string) =>
+    ipcRenderer.invoke('ecosystem:refreshDailyPersonalDigest', dateKey),
+  ecosystemListConnectedAccounts: (filter?: unknown) => ipcRenderer.invoke('ecosystem:listConnectedAccounts', filter),
+  ecosystemListInboxEvents: (filter?: unknown) => ipcRenderer.invoke('ecosystem:listInboxEvents', filter),
+  ecosystemRecordInboxFeedback: (params: unknown) => ipcRenderer.invoke('ecosystem:recordInboxFeedback', params),
+  ecosystemSyncConnectedAccount: (accountId: string) => ipcRenderer.invoke('ecosystem:syncConnectedAccount', accountId),
+  ecosystemSetConnectedAccountEnabled: (params: { accountId: string; enabled: boolean }) =>
+    ipcRenderer.invoke('ecosystem:setConnectedAccountEnabled', params),
+  ecosystemRemoveConnectedAccount: (accountId: string) =>
+    ipcRenderer.invoke('ecosystem:removeConnectedAccount', accountId),
+  ecosystemConnectImapAccount: (input: unknown) => ipcRenderer.invoke('ecosystem:connectImapAccount', input),
+  ecosystemConnectOutlookAccount: (input?: unknown) => ipcRenderer.invoke('ecosystem:connectOutlookAccount', input),
+  ecosystemConnectFacebookPageAccount: (input: unknown) =>
+    ipcRenderer.invoke('ecosystem:connectFacebookPageAccount', input),
+  ecosystemConnectInstagramAccount: (input: unknown) => ipcRenderer.invoke('ecosystem:connectInstagramAccount', input),
+  ecosystemConnectHealthAccount: (input: unknown) => ipcRenderer.invoke('ecosystem:connectHealthAccount', input),
   onVoiceDictateTrigger: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on('voice:dictateTrigger', handler);
@@ -912,6 +981,90 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('voice:streamEvent', handler);
     return () => {
       ipcRenderer.off('voice:streamEvent', handler);
+    };
+  },
+  // In-app Social Browser hub (WhatsApp Web, Instagram, Facebook, Messenger)
+  socialBrowserGetState: () => ipcRenderer.invoke('socialBrowser:getState'),
+  socialBrowserAddAccount: (input: unknown) => ipcRenderer.invoke('socialBrowser:addAccount', input),
+  socialBrowserRemoveAccount: (payload: { accountId: string; clearSessionData?: boolean }) =>
+    ipcRenderer.invoke('socialBrowser:removeAccount', payload),
+  socialBrowserRenameAccount: (input: unknown) => ipcRenderer.invoke('socialBrowser:renameAccount', input),
+  socialBrowserSetAccountMuted: (input: unknown) => ipcRenderer.invoke('socialBrowser:setAccountMuted', input),
+  socialBrowserUpdateSettings: (patch: unknown) => ipcRenderer.invoke('socialBrowser:updateSettings', patch),
+  socialBrowserSelectAccount: (accountId: string) => ipcRenderer.invoke('socialBrowser:selectAccount', accountId),
+  socialBrowserReloadAccount: (accountId: string) => ipcRenderer.invoke('socialBrowser:reloadAccount', accountId),
+  socialBrowserNavigateAccount: (input: unknown) => ipcRenderer.invoke('socialBrowser:navigateAccount', input),
+  socialBrowserSetBounds: (bounds: unknown) => ipcRenderer.invoke('socialBrowser:setBounds', bounds),
+  socialBrowserSetVisible: (visible: boolean) => ipcRenderer.invoke('socialBrowser:setVisible', visible),
+  socialBrowserPrefillDraft: (request: unknown) => ipcRenderer.invoke('socialBrowser:prefillDraft', request),
+  socialBrowserRecordConsent: (input: unknown) => ipcRenderer.invoke('socialBrowser:recordConsent', input),
+  socialBrowserUpdateSendPolicy: (input: unknown) => ipcRenderer.invoke('socialBrowser:updateSendPolicy', input),
+  socialBrowserSetSendKillSwitch: (input: unknown) => ipcRenderer.invoke('socialBrowser:setSendKillSwitch', input),
+  socialBrowserExecuteApprovedSend: (request: unknown) =>
+    ipcRenderer.invoke('socialBrowser:executeApprovedSend', request),
+  socialBrowserTryAutoStockReply: (input: unknown) => ipcRenderer.invoke('socialBrowser:tryAutoStockReply', input),
+  socialBrowserGetAuditLog: (limit?: number) => ipcRenderer.invoke('socialBrowser:getAuditLog', limit),
+  onSocialBrowserStateChanged: (callback: (snapshot: unknown) => void) => {
+    const handler = (_ipcEvent: unknown, snapshot: unknown) => callback(snapshot);
+    ipcRenderer.on('socialBrowser:stateChanged', handler);
+    return () => {
+      ipcRenderer.off('socialBrowser:stateChanged', handler);
+    };
+  },
+  onSocialBrowserNotificationCaptured: (callback: (event: unknown) => void) => {
+    const handler = (_ipcEvent: unknown, event: unknown) => callback(event);
+    ipcRenderer.on('socialBrowser:notificationCaptured', handler);
+    return () => {
+      ipcRenderer.off('socialBrowser:notificationCaptured', handler);
+    };
+  },
+  onSocialBrowserChallengeDetected: (callback: (payload: unknown) => void) => {
+    const handler = (_ipcEvent: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on('socialBrowser:challengeDetected', handler);
+    return () => {
+      ipcRenderer.off('socialBrowser:challengeDetected', handler);
+    };
+  },
+  // Phase 4: Triage approval queue, reply drafting, kill switches & audit log
+  triageListOutbox: (filter?: unknown) => ipcRenderer.invoke('triage:listOutbox', filter),
+  triageDraftReply: (req: unknown) => ipcRenderer.invoke('triage:draftReply', req),
+  triageApproveOutbox: (req: unknown) => ipcRenderer.invoke('triage:approveOutbox', req),
+  triageEditAndApproveOutbox: (req: unknown) => ipcRenderer.invoke('triage:editAndApproveOutbox', req),
+  triageRejectOutbox: (req: unknown) => ipcRenderer.invoke('triage:rejectOutbox', req),
+  triageCancelOutboxInGrace: (outboxId: string) => ipcRenderer.invoke('triage:cancelOutboxInGrace', outboxId),
+  triageDispatchOutbox: (outboxId: string) => ipcRenderer.invoke('triage:dispatchOutbox', outboxId),
+  triageGetKillSwitchState: () => ipcRenderer.invoke('triage:getKillSwitchState'),
+  triageSetAutoReplyKillSwitch: (input: unknown) => ipcRenderer.invoke('triage:setAutoReplyKillSwitch', input),
+  triageSetAccountAutonomy: (input: unknown) => ipcRenderer.invoke('triage:setAccountAutonomy', input),
+  triageListPolicyRules: (filter?: unknown) => ipcRenderer.invoke('triage:listPolicyRules', filter),
+  triageUpsertPolicyRule: (input: unknown) => ipcRenderer.invoke('triage:upsertPolicyRule', input),
+  triageListAuditLog: (filter?: unknown) => ipcRenderer.invoke('triage:listAuditLog', filter),
+  triageCreateBrowserApproval: (req: unknown) => ipcRenderer.invoke('triage:createBrowserApproval', req),
+  onTriageOutboxChanged: (callback: (payload: unknown) => void) => {
+    const handler = (_ipcEvent: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on('triage:outboxChanged', handler);
+    return () => {
+      ipcRenderer.off('triage:outboxChanged', handler);
+    };
+  },
+  // Pop-out Organization Card Windows
+  orgCardWindowOpen: (input: unknown) => ipcRenderer.invoke('orgCardWindow:open', input),
+  orgCardWindowAction: (params: { cardKey: string; action: string }) =>
+    ipcRenderer.invoke('orgCardWindow:action', params),
+  orgCardWindowList: () => ipcRenderer.invoke('orgCardWindow:list'),
+  orgCardWindowGet: (cardKey: string) => ipcRenderer.invoke('orgCardWindow:get', cardKey),
+  onOrgCardWindowStateChanged: (callback: (payload: unknown) => void) => {
+    const handler = (_ipcEvent: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on('orgCardWindow:stateChanged', handler);
+    return () => {
+      ipcRenderer.off('orgCardWindow:stateChanged', handler);
+    };
+  },
+  onOrgCardWindowDockNavigate: (callback: (payload: unknown) => void) => {
+    const handler = (_ipcEvent: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on('orgCardWindow:dockNavigate', handler);
+    return () => {
+      ipcRenderer.off('orgCardWindow:dockNavigate', handler);
     };
   },
 });

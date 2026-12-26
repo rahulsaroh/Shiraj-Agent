@@ -4,12 +4,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Button, Empty, Radio, Tag } from '@arco-design/web-react';
 import { ArrowRight, Folder, Left, MessageOne, Peoples, Pushpin, Wallet } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
-import { formatCost, getLedgerEntries, useCostLedger } from '@/common/costs';
+import {
+  formatCost,
+  type CostDateRange,
+  type CostModeClassificationContext,
+  type CostPeriodPreset,
+} from '@/common/costs';
 import type { OrgConversation, OrgDepartmentNode, OrgNodeStatus, OrgProject } from '@/types/organization';
+import { formatTokenCount } from '@/renderer/components/agent/ContextUsageIndicator';
+import { CostPeriodSelector, createDefaultCustomRange, useCostSummary } from '@/renderer/components/costs';
 import { costItems } from '@renderer/pages/costs/costReport';
 import { useTeamList } from '@renderer/pages/team/hooks/useTeamList';
 import { flattenTeams } from '../utils/orgCoherence';
@@ -49,9 +56,37 @@ export const OrgDepartmentOverview: React.FC<OrgDepartmentOverviewProps> = ({
   isPinned,
   onTogglePinProject,
 }) => {
-  const { t } = useTranslation();
-  const { runs } = useCostLedger();
+  const { t, i18n } = useTranslation();
+  const locale = i18n?.language ?? 'en-US';
   const { teams } = useTeamList();
+  const [costPreset, setCostPreset] = useState<CostPeriodPreset>(() =>
+    dateRange === '7d' ? 'weekly' : dateRange === '30d' ? 'monthly' : 'all'
+  );
+  const [costCustomRange, setCostCustomRange] = useState<CostDateRange>(() => createDefaultCustomRange());
+
+  const modeContext = useMemo<CostModeClassificationContext>(() => {
+    const orgConversationIds = new Set<string>();
+    for (const chat of conversations) {
+      orgConversationIds.add(chat.id);
+      if (chat.backendConversationId) orgConversationIds.add(chat.backendConversationId);
+    }
+    const orgProjectIds = new Set(projects.map((p) => p.id));
+    const orgTeamIds = new Set<string>();
+    for (const dept of departments) {
+      for (const team of flattenTeams(dept.teams)) {
+        orgTeamIds.add(team.id);
+        if (team.backendTeamId) orgTeamIds.add(team.backendTeamId);
+      }
+    }
+    return { orgConversationIds, orgProjectIds, orgTeamIds };
+  }, [conversations, projects, departments]);
+
+  const costSummary = useCostSummary({
+    scope: 'organization',
+    preset: costPreset,
+    customRange: costCustomRange,
+    modeContext,
+  });
 
   const deptProjects = useMemo(
     () => projects.filter((p) => p.departmentId === department.id),
@@ -81,21 +116,20 @@ export const OrgDepartmentOverview: React.FC<OrgDepartmentOverviewProps> = ({
   }, [department.teams, t]);
 
   const costData = useMemo(() => {
-    const entries = getLedgerEntries();
-    const items = costItems(entries, runs, {
+    const items = costItems(costSummary.data.entries, costSummary.data.runs, {
       departments,
       projects,
       conversations,
       teams,
     });
-    return computeDepartmentCostBreakdown(items, department.id, projects, dateRange);
-  }, [runs, departments, projects, conversations, teams, department.id, dateRange]);
+    return computeDepartmentCostBreakdown(items, department.id, projects, 'all');
+  }, [costSummary.data.entries, costSummary.data.runs, departments, projects, conversations, teams, department.id]);
 
   const status = nodeStatuses[department.id] ?? department.status ?? 'idle';
   const palette = ORG_THEME_PALETTE[status];
 
   return (
-    <div className='flex flex-col gap-16px' data-testid='org-department-overview'>
+    <div className='flex flex-col gap-16px w-full min-w-0' data-testid='org-department-overview'>
       <div className='flex items-center justify-between gap-12px flex-wrap'>
         <div className='flex items-center gap-8px min-w-0'>
           <Button type='text' size='small' icon={<Left size={14} />} onClick={onBackHome}>
@@ -224,7 +258,7 @@ export const OrgDepartmentOverview: React.FC<OrgDepartmentOverviewProps> = ({
       </section>
 
       <div className={styles.panelGrid}>
-        <section className={styles.card}>
+        <section className={styles.card} data-testid='org-dept-cost-card'>
           <div className={styles.sectionHeader}>
             <div className='flex items-center gap-6px'>
               <Wallet size={14} />
@@ -236,8 +270,23 @@ export const OrgDepartmentOverview: React.FC<OrgDepartmentOverviewProps> = ({
               {t('team.organization.home.estimatedLabel', { defaultValue: 'Estimate' })}
             </Tag>
           </div>
-          <div className='flex items-baseline gap-10px'>
-            <span className={styles.statValue}>{formatCost(costData.totals.amount)}</span>
+          <CostPeriodSelector
+            size='mini'
+            preset={costPreset}
+            onPresetChange={setCostPreset}
+            customRange={costCustomRange}
+            onCustomRangeChange={setCostCustomRange}
+            rangeError={costSummary.rangeError}
+            loading={costSummary.loading}
+            onRefresh={costSummary.refresh}
+            testIdPrefix='org-dept-cost'
+          />
+          <div className='flex items-baseline gap-10px flex-wrap'>
+            <span className={styles.statValue}>{formatCost(costData.totals.amount, { locale })}</span>
+            <span className={styles.muted}>
+              {formatTokenCount(costData.totals.tokens, locale)}{' '}
+              {t('costs.settings.colTokens', { defaultValue: 'Tokens' })}
+            </span>
             {costData.totals.unknown > 0 && (
               <Tag size='small' color='orange'>
                 {costData.totals.unknown}{' '}

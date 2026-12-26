@@ -216,7 +216,12 @@ const ModalMcpManagementSection: React.FC<{
             className={classNames('max-h-360px', isPageMode && 'max-h-none')}
             disableOverflow={isPageMode}
           >
-            <div className='space-y-12px'>
+            <div
+              className={isPageMode ? 'grid gap-12px items-start' : 'space-y-12px'}
+              style={
+                isPageMode ? { gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))' } : undefined
+              }
+            >
               {visibleMcpServers.map((server) => (
                 <McpServerItem
                   key={server.id}

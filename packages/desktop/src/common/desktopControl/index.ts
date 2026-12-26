@@ -6,4 +6,5 @@
 
 export * from './constants';
 export * from './prompt';
+export * from './skyDiveTypes';
 export * from './types';

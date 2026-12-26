@@ -5,11 +5,276 @@
  */
 
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
-import type { DesktopMouseButton, DesktopUiElement, DesktopWindowInfo } from '@/common/desktopControl';
+import {
+  SKY_DIVE_USER_TAKEOVER_THRESHOLD_PX,
+  type DesktopMouseButton,
+  type DesktopUiElement,
+  type DesktopWindowInfo,
+} from '@/common/desktopControl';
 
 const POWERSHELL_TIMEOUT_MS = 15_000;
 const DAEMON_RESPONSE_PREFIX = '__AIONUI_DC_RESP__:';
+
+export class UserTakeoverError extends Error {
+  public readonly code = 'user_takeover' as const;
+  public readonly expected: { x: number; y: number };
+  public readonly actual: { x: number; y: number };
+  public readonly distancePx: number;
+
+  constructor(expected: { x: number; y: number }, actual: { x: number; y: number }, distancePx: number) {
+    super(
+      `User took over the mouse cursor (moved ${Math.round(distancePx)}px away from (${expected.x}, ${expected.y}) to (${actual.x}, ${actual.y})).`
+    );
+    this.name = 'UserTakeoverError';
+    this.expected = expected;
+    this.actual = actual;
+    this.distancePx = distancePx;
+  }
+}
+
+export type MoveSmoothParams = {
+  x: number;
+  y: number;
+  durationMs?: number;
+  detectUserTakeover?: boolean;
+  takeoverThresholdPx?: number;
+  signal?: AbortSignal;
+};
+
+export type LaunchAppResult = {
+  launched: boolean;
+  appName: string;
+  method: 'exe' | 'shortcut' | 'uri';
+  target: string;
+};
+
+export type OpenUrlResult = {
+  opened: boolean;
+  url: string;
+};
+
+export type WindowsLaunchDeps = {
+  openExternal?: (url: string) => Promise<void>;
+  openPath?: (targetPath: string) => Promise<string>;
+  spawnExe?: (exePath: string, args: string[]) => void;
+  fileExists?: (filePath: string) => boolean;
+  readDir?: (dirPath: string) => fs.Dirent[];
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+};
+
+const BLOCKED_LAUNCH_APP_NAMES = new Set([
+  'cmd',
+  'cmd.exe',
+  'powershell',
+  'powershell.exe',
+  'pwsh',
+  'pwsh.exe',
+  'wscript',
+  'wscript.exe',
+  'cscript',
+  'cscript.exe',
+  'mshta',
+  'mshta.exe',
+  'regedit',
+  'regedit.exe',
+  'format',
+  'diskpart',
+  'shutdown',
+]);
+
+const UNSAFE_ARG_REGEX = /[;&|`$<>]|(?:^|\s)(?:\/c|\/k|-enc|-encodedcommand|-command)\b/i;
+
+type BuiltinAppTarget = { kind: 'uri'; uri: string } | { kind: 'exe'; candidates: () => string[] };
+
+function getProgramFilesDirs(): string[] {
+  return [
+    process.env.ProgramFiles,
+    process.env['ProgramFiles(x86)'],
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs') : undefined,
+  ].filter((d): d is string => Boolean(d));
+}
+
+function getSystem32Dir(): string {
+  return path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+}
+
+const BUILTIN_WINDOWS_APPS: Record<string, BuiltinAppTarget> = {
+  notepad: { kind: 'exe', candidates: () => [path.join(getSystem32Dir(), 'notepad.exe')] },
+  calculator: { kind: 'uri', uri: 'calculator:' },
+  calc: { kind: 'uri', uri: 'calculator:' },
+  paint: { kind: 'exe', candidates: () => [path.join(getSystem32Dir(), 'mspaint.exe')] },
+  mspaint: { kind: 'exe', candidates: () => [path.join(getSystem32Dir(), 'mspaint.exe')] },
+  explorer: {
+    kind: 'exe',
+    candidates: () => [path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe')],
+  },
+  'file explorer': {
+    kind: 'exe',
+    candidates: () => [path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe')],
+  },
+  settings: { kind: 'uri', uri: 'ms-settings:' },
+  'snipping tool': { kind: 'uri', uri: 'ms-screenclip:' },
+  photos: { kind: 'uri', uri: 'ms-photos:' },
+  clock: { kind: 'uri', uri: 'ms-clock:' },
+  chrome: {
+    kind: 'exe',
+    candidates: () =>
+      getProgramFilesDirs().map((dir) => path.join(dir, 'Google', 'Chrome', 'Application', 'chrome.exe')),
+  },
+  'google chrome': {
+    kind: 'exe',
+    candidates: () =>
+      getProgramFilesDirs().map((dir) => path.join(dir, 'Google', 'Chrome', 'Application', 'chrome.exe')),
+  },
+  edge: {
+    kind: 'exe',
+    candidates: () =>
+      getProgramFilesDirs().map((dir) => path.join(dir, 'Microsoft', 'Edge', 'Application', 'msedge.exe')),
+  },
+  'microsoft edge': {
+    kind: 'exe',
+    candidates: () =>
+      getProgramFilesDirs().map((dir) => path.join(dir, 'Microsoft', 'Edge', 'Application', 'msedge.exe')),
+  },
+  firefox: {
+    kind: 'exe',
+    candidates: () => getProgramFilesDirs().map((dir) => path.join(dir, 'Mozilla Firefox', 'firefox.exe')),
+  },
+  vscode: {
+    kind: 'exe',
+    candidates: () => [
+      ...(process.env.LOCALAPPDATA
+        ? [path.join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe')]
+        : []),
+      ...getProgramFilesDirs().map((dir) => path.join(dir, 'Microsoft VS Code', 'Code.exe')),
+    ],
+  },
+  'visual studio code': {
+    kind: 'exe',
+    candidates: () => [
+      ...(process.env.LOCALAPPDATA
+        ? [path.join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe')]
+        : []),
+      ...getProgramFilesDirs().map((dir) => path.join(dir, 'Microsoft VS Code', 'Code.exe')),
+    ],
+  },
+  code: {
+    kind: 'exe',
+    candidates: () => [
+      ...(process.env.LOCALAPPDATA
+        ? [path.join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe')]
+        : []),
+      ...getProgramFilesDirs().map((dir) => path.join(dir, 'Microsoft VS Code', 'Code.exe')),
+    ],
+  },
+  spotify: {
+    kind: 'exe',
+    candidates: () => (process.env.APPDATA ? [path.join(process.env.APPDATA, 'Spotify', 'Spotify.exe')] : []),
+  },
+  vlc: {
+    kind: 'exe',
+    candidates: () => getProgramFilesDirs().map((dir) => path.join(dir, 'VideoLAN', 'VLC', 'vlc.exe')),
+  },
+};
+
+export function isAllowlistedAppName(appName: string): boolean {
+  const normalized = appName.trim().toLowerCase();
+  return normalized in BUILTIN_WINDOWS_APPS;
+}
+
+export function validateSafeUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error('URL cannot be empty.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`Invalid URL: "${rawUrl}"`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Blocked URL protocol "${parsed.protocol}". Only http:// and https:// are permitted.`);
+  }
+  return parsed.toString();
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      const err = new Error('Operation aborted.');
+      err.name = 'AbortError';
+      reject(err);
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      const err = new Error('Operation aborted.');
+      err.name = 'AbortError';
+      reject(err);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function findStartMenuShortcut(appName: string, readDir: (dirPath: string) => fs.Dirent[]): string | null {
+  const query = appName.trim().toLowerCase();
+  if (!query) return null;
+
+  const roots = [
+    process.env.ProgramData
+      ? path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+      : null,
+    process.env.APPDATA ? path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs') : null,
+  ].filter((p): p is string => Boolean(p));
+
+  let substringMatch: string | null = null;
+
+  const scan = (dir: string, depth: number): string | null => {
+    if (depth > 2) return null;
+    let entries: fs.Dirent[];
+    try {
+      entries = readDir(dir);
+    } catch {
+      return null;
+    }
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        const found = scan(fullPath, depth + 1);
+        if (found) return found;
+        continue;
+      }
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.lnk')) {
+        continue;
+      }
+      const stem = entry.name.slice(0, -4).toLowerCase();
+      if (stem === query) {
+        return fullPath;
+      }
+      if (!substringMatch && stem.includes(query)) {
+        substringMatch = fullPath;
+      }
+    }
+    return null;
+  };
+
+  for (const root of roots) {
+    const exact = scan(root, 0);
+    if (exact) return exact;
+  }
+  return substringMatch;
+}
 
 const VIRTUAL_KEY_MAP: Record<string, number> = {
   backspace: 0x08,
@@ -248,7 +513,44 @@ namespace AionUiDesktop {
     public static void SendUnicodeText(string text) {
       if (string.IsNullOrEmpty(text)) return;
       var inputs = new List<INPUT>(text.Length * 2);
-      foreach (char ch in text) {
+      for (int i = 0; i < text.Length; i++) {
+        char ch = text[i];
+        if (ch == '\\r') {
+          if (i + 1 < text.Length && text[i + 1] == '\\n') {
+            i++;
+          }
+          inputs.Add(new INPUT {
+            type = INPUT_KEYBOARD,
+            U = new INPUTUNION { ki = new KEYBDINPUT { wVk = 0x0D, dwFlags = 0 } }
+          });
+          inputs.Add(new INPUT {
+            type = INPUT_KEYBOARD,
+            U = new INPUTUNION { ki = new KEYBDINPUT { wVk = 0x0D, dwFlags = KEYEVENTF_KEYUP } }
+          });
+          continue;
+        }
+        if (ch == '\\n') {
+          inputs.Add(new INPUT {
+            type = INPUT_KEYBOARD,
+            U = new INPUTUNION { ki = new KEYBDINPUT { wVk = 0x0D, dwFlags = 0 } }
+          });
+          inputs.Add(new INPUT {
+            type = INPUT_KEYBOARD,
+            U = new INPUTUNION { ki = new KEYBDINPUT { wVk = 0x0D, dwFlags = KEYEVENTF_KEYUP } }
+          });
+          continue;
+        }
+        if (ch == '\\t') {
+          inputs.Add(new INPUT {
+            type = INPUT_KEYBOARD,
+            U = new INPUTUNION { ki = new KEYBDINPUT { wVk = 0x09, dwFlags = 0 } }
+          });
+          inputs.Add(new INPUT {
+            type = INPUT_KEYBOARD,
+            U = new INPUTUNION { ki = new KEYBDINPUT { wVk = 0x09, dwFlags = KEYEVENTF_KEYUP } }
+          });
+          continue;
+        }
         inputs.Add(new INPUT {
           type = INPUT_KEYBOARD,
           U = new INPUTUNION {
@@ -1108,9 +1410,10 @@ export const defaultPowerShellRunner: PowerShellRunner = (script, payload) => {
   });
 };
 
-export interface IDesktopOsDriver {
+export type IDesktopOsDriver = {
   click(params: { x: number; y: number; button: DesktopMouseButton; clickCount: number }): Promise<unknown>;
   move(params: { x: number; y: number; drag?: boolean; toX?: number; toY?: number }): Promise<unknown>;
+  moveSmooth?(params: MoveSmoothParams): Promise<{ moved: boolean; x: number; y: number; steps: number }>;
   drag(params: {
     fromX: number;
     fromY: number;
@@ -1127,14 +1430,17 @@ export interface IDesktopOsDriver {
   listWindows(): Promise<DesktopWindowInfo[]>;
   focusWindow(params: { hwnd?: string; title?: string; pid?: number }): Promise<unknown>;
   getUiTree(params: { hwnd?: string; title?: string; maxDepth: number; maxNodes: number }): Promise<DesktopUiElement>;
+  launchApp?(params: { appName: string; args?: string[] }): Promise<LaunchAppResult>;
+  openUrl?(params: { url: string }): Promise<OpenUrlResult>;
   dispose?(): void;
-}
+};
 
 export class WindowsDesktopDriver implements IDesktopOsDriver {
   private readonly runPs: PowerShellRunner | null;
   private readonly daemon: PersistentPowerShellClient | null;
+  private readonly launchDeps: WindowsLaunchDeps;
 
-  constructor(runner?: PowerShellRunner) {
+  constructor(runner?: PowerShellRunner, launchDeps?: WindowsLaunchDeps) {
     if (runner) {
       this.runPs = runner;
       this.daemon = null;
@@ -1142,10 +1448,163 @@ export class WindowsDesktopDriver implements IDesktopOsDriver {
       this.runPs = null;
       this.daemon = new PersistentPowerShellClient();
     }
+    this.launchDeps = launchDeps ?? {};
   }
 
   public dispose(): void {
     this.daemon?.dispose();
+  }
+
+  public async moveSmooth(params: MoveSmoothParams): Promise<{ moved: boolean; x: number; y: number; steps: number }> {
+    const target = validateCoordinates(params.x, params.y);
+    const detectTakeover = params.detectUserTakeover ?? true;
+    const thresholdPx = params.takeoverThresholdPx ?? SKY_DIVE_USER_TAKEOVER_THRESHOLD_PX;
+    const sleep = this.launchDeps.sleep ?? abortableSleep;
+
+    if (params.signal?.aborted) {
+      const err = new Error('Cursor glide aborted.');
+      err.name = 'AbortError';
+      throw err;
+    }
+
+    const start = await this.getCursor();
+    const dx = target.x - start.x;
+    const dy = target.y - start.y;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance <= 2) {
+      await this.move({ x: target.x, y: target.y });
+      return { moved: true, x: target.x, y: target.y, steps: 1 };
+    }
+
+    const durationMs =
+      params.durationMs !== undefined
+        ? Math.max(0, Math.min(1000, Math.round(params.durationMs)))
+        : Math.round(150 + Math.min(1, distance / 1400) * 200);
+    const steps = Math.max(4, Math.min(16, Math.round(durationMs / 22)));
+    const stepDelayMs = durationMs > 0 ? Math.max(8, Math.floor(durationMs / steps)) : 0;
+
+    let expectedX = start.x;
+    let expectedY = start.y;
+
+    for (let i = 1; i <= steps; i++) {
+      if (params.signal?.aborted) {
+        const err = new Error('Cursor glide aborted.');
+        err.name = 'AbortError';
+        throw err;
+      }
+
+      if (detectTakeover && i > 1) {
+        const actual = await this.getCursor();
+        const drift = Math.hypot(actual.x - expectedX, actual.y - expectedY);
+        if (drift > thresholdPx) {
+          throw new UserTakeoverError({ x: expectedX, y: expectedY }, actual, drift);
+        }
+      }
+
+      // Cubic ease-out for natural deceleration into the target
+      const t = i / steps;
+      const eased = 1 - Math.pow(1 - t, 3);
+      const nextX = Math.round(start.x + dx * eased);
+      const nextY = Math.round(start.y + dy * eased);
+
+      await this.move({ x: nextX, y: nextY });
+      expectedX = nextX;
+      expectedY = nextY;
+
+      if (i < steps && stepDelayMs > 0) {
+        await sleep(stepDelayMs, params.signal);
+      }
+    }
+
+    return { moved: true, x: target.x, y: target.y, steps };
+  }
+
+  public async launchApp(params: { appName: string; args?: string[] }): Promise<LaunchAppResult> {
+    const rawName = (params.appName || '').trim();
+    if (!rawName) {
+      throw new Error('Application name cannot be empty.');
+    }
+    if (rawName.includes('..') || /[;&|`$<>]/.test(rawName)) {
+      throw new Error(`Unsafe application name rejected: "${rawName}"`);
+    }
+
+    const normalized = rawName.toLowerCase();
+    if (BLOCKED_LAUNCH_APP_NAMES.has(normalized)) {
+      throw new Error(`Launching "${rawName}" is blocked for safety. Arbitrary shell execution is not permitted.`);
+    }
+
+    const safeArgs: string[] = [];
+    if (Array.isArray(params.args)) {
+      for (const arg of params.args) {
+        const trimmed = String(arg).trim();
+        if (!trimmed) continue;
+        if (UNSAFE_ARG_REGEX.test(trimmed)) {
+          throw new Error(`Unsafe launch argument rejected: "${trimmed}"`);
+        }
+        safeArgs.push(trimmed);
+      }
+    }
+
+    const fileExists = this.launchDeps.fileExists ?? ((p: string) => fs.existsSync(p));
+    const readDir = this.launchDeps.readDir ?? ((dir: string) => fs.readdirSync(dir, { withFileTypes: true }));
+    const openExternal =
+      this.launchDeps.openExternal ??
+      (async (targetUri: string) => {
+        const { shell } = await import('electron');
+        await shell.openExternal(targetUri);
+      });
+    const openPath =
+      this.launchDeps.openPath ??
+      (async (targetPath: string) => {
+        const { shell } = await import('electron');
+        return await shell.openPath(targetPath);
+      });
+    const spawnExe =
+      this.launchDeps.spawnExe ??
+      ((exePath: string, args: string[]) => {
+        const child = spawn(exePath, args, { detached: true, stdio: 'ignore', shell: false });
+        child.unref();
+      });
+
+    // 1. Built-in allowlisted app targets
+    const builtin = BUILTIN_WINDOWS_APPS[normalized];
+    if (builtin) {
+      if (builtin.kind === 'uri') {
+        await openExternal(builtin.uri);
+        return { launched: true, appName: rawName, method: 'uri', target: builtin.uri };
+      }
+      for (const candidate of builtin.candidates()) {
+        if (fileExists(candidate)) {
+          spawnExe(candidate, safeArgs);
+          return { launched: true, appName: rawName, method: 'exe', target: candidate };
+        }
+      }
+    }
+
+    // 2. Start Menu shortcut (.lnk) resolution
+    const shortcutPath = findStartMenuShortcut(rawName, readDir);
+    if (shortcutPath) {
+      const openErr = await openPath(shortcutPath);
+      if (openErr) {
+        throw new Error(`Failed to open Start Menu shortcut "${shortcutPath}": ${openErr}`);
+      }
+      return { launched: true, appName: rawName, method: 'shortcut', target: shortcutPath };
+    }
+
+    throw new Error(`Application "${rawName}" was not found in allowlisted apps or the Windows Start Menu.`);
+  }
+
+  public async openUrl(params: { url: string }): Promise<OpenUrlResult> {
+    const safeUrl = validateSafeUrl(params.url);
+    const openExternal =
+      this.launchDeps.openExternal ??
+      (async (targetUrl: string) => {
+        const { shell } = await import('electron');
+        await shell.openExternal(targetUrl);
+      });
+    await openExternal(safeUrl);
+    return { opened: true, url: safeUrl };
   }
 
   public async click(params: {

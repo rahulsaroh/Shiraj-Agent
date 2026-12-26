@@ -254,4 +254,12 @@ describe('AionrsModelSelector runtime options', () => {
       expect(onSetThoughtLevel).toHaveBeenCalledWith('reasoning_effort', 'low');
     });
   });
+
+  it('exposes the full model label as title and does not force a hardcoded 120px cap on desktop', () => {
+    render(<AionrsModelSelector selection={makeSelection()} thoughtLevel={thoughtLevel} />);
+
+    const trigger = screen.getByTestId('aionrs-model-selector');
+    expect(trigger).toHaveAttribute('title', 'OpenAI · gpt-5.2 · High');
+    expect(trigger.className).not.toContain('!max-w-[120px]');
+  });
 });

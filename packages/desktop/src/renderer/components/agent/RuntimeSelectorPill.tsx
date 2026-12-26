@@ -71,19 +71,22 @@ const RuntimeSelectorPill = React.forwardRef<React.ElementRef<typeof Button>, Ru
     >
       <span className='flex items-center gap-6px min-w-0 leading-none'>
         {leading}
-        {label &&
-          (narrowLabel ? (
-            <>
-              <span className='sendbox-full-label inline-flex min-w-0'>
-                <MarqueePillLabel>{label}</MarqueePillLabel>
-              </span>
-              <span className='sendbox-narrow-label hidden min-w-0'>
-                <MarqueePillLabel>{narrowLabel}</MarqueePillLabel>
-              </span>
-            </>
-          ) : (
-            <MarqueePillLabel>{label}</MarqueePillLabel>
-          ))}
+        {label && (
+          <span className='sendbox-pill-label inline-flex min-w-0'>
+            {narrowLabel ? (
+              <>
+                <span className='sendbox-full-label inline-flex min-w-0'>
+                  <MarqueePillLabel>{label}</MarqueePillLabel>
+                </span>
+                <span className='sendbox-narrow-label hidden min-w-0'>
+                  <MarqueePillLabel>{narrowLabel}</MarqueePillLabel>
+                </span>
+              </>
+            ) : (
+              <MarqueePillLabel>{label}</MarqueePillLabel>
+            )}
+          </span>
+        )}
         {loading ? <RuntimeSelectorLoadingIndicator /> : trailing}
       </span>
     </Button>

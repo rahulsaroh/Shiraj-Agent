@@ -20,6 +20,7 @@ import { MIGRATIONS_V48 } from './migrations/migrationsV48';
 import { MIGRATIONS_V49 } from './migrations/migrationsV49';
 import { MIGRATIONS_V50 } from './migrations/migrationsV50';
 import { MIGRATIONS_V51 } from './migrations/migrationsV51';
+import { MIGRATIONS_V52 } from './migrations/migrationsV52';
 
 const logger = createLogger('migrations');
 
@@ -70,6 +71,7 @@ export const ALL_MIGRATIONS: IMigration[] = [
   ...MIGRATIONS_V49,
   ...MIGRATIONS_V50,
   ...MIGRATIONS_V51,
+  ...MIGRATIONS_V52,
 ];
 
 /**

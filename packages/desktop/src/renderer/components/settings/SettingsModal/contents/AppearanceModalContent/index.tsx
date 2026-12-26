@@ -92,47 +92,53 @@ const AppearanceModalContent: React.FC = () => {
             <CssThemeSettings />
           </div>
 
-          {/* 字体（字族 + 字号）/ Fonts (family + size) */}
-          <div className='px-16px md:px-24px lg:px-28px py-14px md:py-16px bg-2 rd-16px'>
-            <div className='text-14px text-t-primary leading-22px mb-12px'>{t('settings.fonts')}</div>
-            <div className='w-full flex flex-col divide-y divide-border-2'>
-              {FONT_SIZE_KEYS.map((key) => (
-                <PreferenceRow key={key} label={t(FONT_REGION_LABEL_KEY[key])}>
-                  <div className='flex items-center gap-12px flex-wrap justify-end'>
-                    <FontFamilySelect
-                      value={fontFamilies[key]}
-                      onChange={(family) => void setFontFamily(key, family)}
-                    />
-                    <FontWeightSelect value={fontWeights[key]} onChange={(weight) => void setFontWeight(key, weight)} />
-                    <FontSizeStepper
-                      value={fontSizes[key]}
-                      min={FONT_SIZE_SPECS[key].min}
-                      max={FONT_SIZE_SPECS[key].max}
-                      step={FONT_SIZE_STEP}
-                      defaultValue={FONT_SIZE_SPECS[key].default}
-                      resetLabel={t('settings.fontSizeStepperReset')}
-                      onChange={(px) => void setFontSize(key, px)}
-                    />
-                  </div>
-                </PreferenceRow>
-              ))}
+          {/* 字体与缩放（宽屏并排显示）/ Fonts & Scale (side-by-side on wide screens in page mode) */}
+          <div className={isPageMode ? 'grid grid-cols-1 xl:grid-cols-2 gap-16px items-start' : 'space-y-16px'}>
+            {/* 字体（字族 + 字号）/ Fonts (family + size) */}
+            <div className='px-16px md:px-24px lg:px-28px py-14px md:py-16px bg-2 rd-16px'>
+              <div className='text-14px text-t-primary leading-22px mb-12px'>{t('settings.fonts')}</div>
+              <div className='w-full flex flex-col divide-y divide-border-2'>
+                {FONT_SIZE_KEYS.map((key) => (
+                  <PreferenceRow key={key} label={t(FONT_REGION_LABEL_KEY[key])}>
+                    <div className='flex items-center gap-12px flex-wrap justify-end'>
+                      <FontFamilySelect
+                        value={fontFamilies[key]}
+                        onChange={(family) => void setFontFamily(key, family)}
+                      />
+                      <FontWeightSelect
+                        value={fontWeights[key]}
+                        onChange={(weight) => void setFontWeight(key, weight)}
+                      />
+                      <FontSizeStepper
+                        value={fontSizes[key]}
+                        min={FONT_SIZE_SPECS[key].min}
+                        max={FONT_SIZE_SPECS[key].max}
+                        step={FONT_SIZE_STEP}
+                        defaultValue={FONT_SIZE_SPECS[key].default}
+                        resetLabel={t('settings.fontSizeStepperReset')}
+                        onChange={(px) => void setFontSize(key, px)}
+                      />
+                    </div>
+                  </PreferenceRow>
+                ))}
+              </div>
             </div>
-          </div>
 
-          {/* 缩放控制 / Scale Control */}
-          <div className='px-16px md:px-24px lg:px-28px py-14px md:py-16px bg-2 rd-16px'>
-            <div className='w-full flex flex-col divide-y divide-border-2'>
-              <PreferenceRow label={t('settings.scale')}>
-                <ScaleControl />
-              </PreferenceRow>
-              <PreferenceRow label={tokenUsageLabel}>
-                <Switch
-                  aria-label={tokenUsageLabel}
-                  checked={showChatTokenUsage !== false}
-                  loading={savingTokenUsage}
-                  onChange={(checked) => void handleTokenUsageChange(checked)}
-                />
-              </PreferenceRow>
+            {/* 缩放控制 / Scale Control */}
+            <div className='px-16px md:px-24px lg:px-28px py-14px md:py-16px bg-2 rd-16px'>
+              <div className='w-full flex flex-col divide-y divide-border-2'>
+                <PreferenceRow label={t('settings.scale')}>
+                  <ScaleControl />
+                </PreferenceRow>
+                <PreferenceRow label={tokenUsageLabel}>
+                  <Switch
+                    aria-label={tokenUsageLabel}
+                    checked={showChatTokenUsage !== false}
+                    loading={savingTokenUsage}
+                    onChange={(checked) => void handleTokenUsageChange(checked)}
+                  />
+                </PreferenceRow>
+              </div>
             </div>
           </div>
         </div>

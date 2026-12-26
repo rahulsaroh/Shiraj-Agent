@@ -155,11 +155,33 @@ function saveStored<T>(key: string, value: T): void {
 }
 
 /**
+ * True when running inside a dedicated Organization pop-out card window (`?popout=1`).
+ * Pop-out windows are isolated card surfaces and must NEVER overwrite the main window's
+ * persisted active scope, selected chat, or side-by-side pane layout.
+ */
+function isPopoutWindowContext(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    let raw = window.location?.search || '';
+    if (!raw && window.location?.hash) {
+      const qIdx = window.location.hash.indexOf('?');
+      if (qIdx >= 0) raw = window.location.hash.slice(qIdx);
+    }
+    if (!raw) return false;
+    const flag = new URLSearchParams(raw).get('popout');
+    return flag === '1' || flag === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Persists the open pane layout to the durable store and the legacy localStorage
  * record, mirroring how the active-scope selection is saved, so a reload can
  * restore the layout even while the legacy import path is still in use.
  */
 function saveOpenConversations(scope: OrgScope, ids: string[]): void {
+  if (isPopoutWindowContext()) return;
   const key = openConversationsKey(scope);
   saveStored(key, ids);
   if (typeof localStorage !== 'undefined') {
@@ -176,6 +198,7 @@ function saveOpenConversations(scope: OrgScope, ids: string[]): void {
  * so synchronous reload restore never reads a stale id and resurrects a closed pane.
  */
 function saveSelectedConversation(id: string | null): void {
+  if (isPopoutWindowContext()) return;
   saveStored(STORAGE_KEYS.SELECTED_CONVERSATION, id);
   if (typeof localStorage !== 'undefined') {
     try {
@@ -423,7 +446,7 @@ type OrgStoreState = {
   selectedTeamId: string | null;
   selectedProjectId: string | null;
   focusedNodeId: string | null;
-  orgViewMode: 'home' | 'chat' | 'canvas' | 'split' | 'command_center';
+  orgViewMode: 'life' | 'home' | 'chat' | 'canvas' | 'split' | 'command_center';
   commandCenterTab: OrgCommandCenterTab;
   activeFilter: 'all' | 'active' | 'dormant' | 'shared';
   selectedConversationId: string | null;
@@ -432,6 +455,8 @@ type OrgStoreState = {
   openChatError: string | null;
   orgTaskQueue: OrgQueuedTask[];
   isProcessingOrgTaskQueue: boolean;
+  /** True once initial async SQLite hydration has settled for this renderer window. */
+  isHydrated: boolean;
 };
 
 function sanitizeHierarchyTransientStatuses(h: OrgHierarchy): OrgHierarchy {
@@ -608,7 +633,8 @@ function createInitialState(): OrgStoreState {
     (c) => Array.isArray(c.messages) && (c.backendTeamId || c.messages.length > 0)
   );
   const migration = migrateOrgStorageV2(rawHierarchy, rawProjects, rawConversations, storedVersion);
-  if (useDefaults || migration.migrated) {
+  const popoutBoot = isPopoutWindowContext();
+  if (!popoutBoot && (useDefaults || migration.migrated)) {
     try {
       localStorage.setItem(STORAGE_KEYS.VERSION, String(ORG_STORAGE_VERSION));
       localStorage.setItem(STORAGE_KEYS.HIERARCHY, JSON.stringify(rawHierarchy));
@@ -636,12 +662,12 @@ function createInitialState(): OrgStoreState {
     (typeof localStorage !== 'undefined' && (localStorage.getItem(STORAGE_KEYS.SCOPE) as OrgScope)) || 'workplace';
   const allProjects = conversationReconciled.projects;
   const allConversations = conversationReconciled.conversations;
-  if (allProjects.length !== rawProjects.length) {
+  if (!popoutBoot && allProjects.length !== rawProjects.length) {
     try {
       localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(allProjects));
     } catch {}
   }
-  if (conversationReconciled.migratedCount > 0) {
+  if (!popoutBoot && conversationReconciled.migratedCount > 0) {
     try {
       localStorage.setItem(STORAGE_KEYS.CONVERSATIONS, JSON.stringify(allConversations));
     } catch {}
@@ -699,7 +725,7 @@ function createInitialState(): OrgStoreState {
 
   const rawMembers = loadStored<OrgAgentMember[]>(STORAGE_KEYS.MEMBERS, (): OrgAgentMember[] => []);
   const memberReconciled = reconcileMembersWithHierarchy(reconciled.hierarchy, allProjects, rawMembers);
-  if (memberReconciled.modified) {
+  if (!popoutBoot && memberReconciled.modified) {
     try {
       localStorage.setItem(STORAGE_KEYS.HIERARCHY, JSON.stringify(memberReconciled.hierarchy));
       localStorage.setItem(STORAGE_KEYS.MEMBERS, JSON.stringify(memberReconciled.members));
@@ -746,6 +772,7 @@ function createInitialState(): OrgStoreState {
     openChatError: null,
     orgTaskQueue: [],
     isProcessingOrgTaskQueue: false,
+    isHydrated: false,
   };
 }
 
@@ -850,6 +877,7 @@ export function retainOrgChats(
 }
 
 function pruneExpiredOrgChats(): void {
+  if (isPopoutWindowContext()) return;
   const days = getOrgChatRetentionDays();
   if (!days) return;
   const { activeScope, selectedConversationId, workingConversationIds } = globalState;
@@ -947,10 +975,23 @@ async function refreshFromPersistentStore(): Promise<void> {
       projectsByScope.organization = durable.projects.filter((project) => belongsToScope(project, 'organization'));
       projectsByScope.workplace = durable.projects.filter((project) => belongsToScope(project, 'workplace'));
       if (durable.conversations) {
-        conversationsByScope.organization = durable.conversations.filter((chat) =>
-          belongsToScope(chat, 'organization')
+        const durableOrg = durable.conversations.filter((chat) => belongsToScope(chat, 'organization'));
+        const durableWorkplace = durable.conversations.filter((chat) => belongsToScope(chat, 'workplace'));
+        // Preserve any locally active open/selected conversations not yet flushed to SQLite
+        // so a background refresh from another window can never drop active side-by-side panes
+        // or silently switch the user back to Root CEO.
+        const protectedIds = new Set<string>(
+          [...globalState.openConversationIds, globalState.selectedConversationId].filter((id): id is string =>
+            Boolean(id)
+          )
         );
-        conversationsByScope.workplace = durable.conversations.filter((chat) => belongsToScope(chat, 'workplace'));
+        const keepProtected = (durableList: OrgConversation[], localList: OrgConversation[]) => {
+          const existingIds = new Set(durableList.map((chat) => chat.id));
+          const missingProtected = localList.filter((chat) => protectedIds.has(chat.id) && !existingIds.has(chat.id));
+          return missingProtected.length > 0 ? [...durableList, ...missingProtected] : durableList;
+        };
+        conversationsByScope.organization = keepProtected(durableOrg, conversationsByScope.organization);
+        conversationsByScope.workplace = keepProtected(durableWorkplace, conversationsByScope.workplace);
       }
       const chats = conversationsByScope[active] ?? globalState.conversations;
       const current = globalState.selectedConversationId;
@@ -964,7 +1005,7 @@ async function refreshFromPersistentStore(): Promise<void> {
             ? current
             : (chats[0]?.id ?? null);
       const sanitizedHierarchy = sanitizeHierarchyTransientStatuses(durable.hierarchy);
-      if (typeof localStorage !== 'undefined') {
+      if (!isPopoutWindowContext() && typeof localStorage !== 'undefined') {
         try {
           localStorage.setItem(STORAGE_KEYS.HIERARCHY, JSON.stringify(sanitizedHierarchy));
         } catch {}
@@ -975,7 +1016,9 @@ async function refreshFromPersistentStore(): Promise<void> {
         members: durable.members ?? globalState.members,
         cronJobs: durable.cronJobs ?? globalState.cronJobs,
         projects: projectsByScope[active] ?? globalState.projects,
+        organizationProjects: projectsByScope.organization,
         conversations: chats,
+        organizationConversations: conversationsByScope.organization,
         selectedConversationId,
         openConversationIds:
           filteredOpen.length > 0 ? filteredOpen : selectedConversationId ? [selectedConversationId] : [],
@@ -1808,8 +1851,9 @@ async function applyPersistedSettings(): Promise<void> {
 }
 
 async function syncFromPersistentStore(): Promise<void> {
+  const popoutWindow = isPopoutWindowContext();
   try {
-    if (hasLegacyOrgStorage && typeof ipcBridge.org.exportLocalStorage === 'function') {
+    if (!popoutWindow && hasLegacyOrgStorage && typeof ipcBridge.org.exportLocalStorage === 'function') {
       const beforeImport = globalState;
       const { hierarchy, members, cronJobs, activeScope } = globalState;
       const imported = await ipcBridge.org
@@ -1994,9 +2038,11 @@ async function syncFromPersistentStore(): Promise<void> {
         ...globalState,
         projects: nextProjects,
         conversations: nextConversations,
-        selectedConversationId,
+        ...(popoutWindow ? {} : { selectedConversationId }),
       };
-      saveSelectedConversation(selectedConversationId);
+      if (!popoutWindow) {
+        saveSelectedConversation(selectedConversationId);
+      }
     }
     if (otherConversationsChanged && globalState.activeScope === otherScope) {
       globalState = { ...globalState, conversations: conversationsByScope[otherScope] };
@@ -2007,7 +2053,7 @@ async function syncFromPersistentStore(): Promise<void> {
     // Validate the active scope's saved pane layout now that its conversations
     // are loaded; the restore keeps ids verbatim until this point so async
     // hydration cannot discard a layout before the conversations arrive.
-    if (globalState.activeScope === mode) {
+    if (!popoutWindow && globalState.activeScope === mode) {
       const storedLayout = readStoredOpenConversations(mode);
       if (storedLayout !== null && storedLayout.length === 0) {
         // The user explicitly closed every pane in this scope: keep it closed.
@@ -2044,6 +2090,11 @@ async function syncFromPersistentStore(): Promise<void> {
     await applyPersistedSettings();
   } catch (err) {
     console.warn('[useOrgStore] Backend sync notice:', err);
+  } finally {
+    if (!globalState.isHydrated) {
+      globalState = { ...globalState, isHydrated: true };
+      notify();
+    }
   }
 }
 
@@ -2146,10 +2197,12 @@ export function useOrgStore() {
       focusedNodeId: scope === 'organization' ? 'root-ceo' : null,
     };
 
-    try {
-      localStorage.setItem(STORAGE_KEYS.SCOPE, scope);
-      localStorage.setItem(STORAGE_KEYS.SELECTED_CONVERSATION, JSON.stringify(nextSelectedConversationId));
-    } catch {}
+    if (!isPopoutWindowContext()) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.SCOPE, scope);
+        localStorage.setItem(STORAGE_KEYS.SELECTED_CONVERSATION, JSON.stringify(nextSelectedConversationId));
+      } catch {}
+    }
 
     notify();
 
@@ -2276,7 +2329,7 @@ export function useOrgStore() {
     notify();
   }, []);
 
-  const setOrgViewMode = useCallback((mode: 'home' | 'chat' | 'canvas' | 'split' | 'command_center') => {
+  const setOrgViewMode = useCallback((mode: 'life' | 'home' | 'chat' | 'canvas' | 'split' | 'command_center') => {
     globalState = { ...globalState, orgViewMode: mode };
     notify();
   }, []);
@@ -3112,12 +3165,14 @@ export function useOrgStore() {
   const openProjectTeamChat = useCallback(
     async (
       projectId: string,
-      createNew = false,
+      intent: boolean | 'switchCli' = false,
       cliOverrides?: OrgTeamCliOverrides,
       paneConversationId?: string,
       openInSplit = false
     ): Promise<string> => {
-      const pendingKey = `project:${projectId}:${createNew ? 'new' : 'open'}`;
+      const createNew = intent === true;
+      const switchCli = intent === 'switchCli';
+      const pendingKey = `project:${projectId}:${intent}`;
       const existingPending = pendingTeamChats.get(pendingKey);
       if (existingPending) {
         await existingPending;
@@ -3164,24 +3219,20 @@ export function useOrgStore() {
         const allProjectChats = getChats()
           .filter((item) => item.projectId === projectId)
           .toSorted((a, b) => b.timestamp - a.timestamp);
-        const currentSelectedProjectChat =
+        const activeExistingChat =
           (globalState.selectedConversationId &&
             allProjectChats.find((item) => item.id === globalState.selectedConversationId)) ||
           allProjectChats.find((item) => Boolean(item.backendTeamId)) ||
           allProjectChats[0];
-        const activeExistingChat =
-          (!createNew || Boolean(cliOverrides) ? currentSelectedProjectChat : undefined) ||
-          allProjectChats.find((item) => Boolean(item.backendTeamId));
         const assignedLead = assignedProjectTeam(project, department)?.teamLeadAgent;
         const candidateBackendTeamId =
           activeExistingChat?.backendTeamId ||
           project.backendTeamId ||
           allProjectChats.find((item) => Boolean(item.backendTeamId))?.backendTeamId;
-        const settings =
-          cliOverrides ??
-          employeeSettings(localSettings, assignmentMembers(project, department), assignedLead, candidateBackendTeamId);
+        const roster = assignmentMembers(project, department);
+        const settings = cliOverrides ?? employeeSettings(localSettings, roster, assignedLead, candidateBackendTeamId);
         let verifiedBackendTeamId: string | undefined;
-        if (candidateBackendTeamId && !createNew) {
+        if (candidateBackendTeamId && !createNew && !switchCli) {
           try {
             const existingTeam = await ipcBridge.team.get.invoke({ id: candidateBackendTeamId });
             if (existingTeam?.id) {
@@ -3210,19 +3261,15 @@ export function useOrgStore() {
           saveChat(chat);
           notify();
         }
-        if (!chat || createNew) {
-          const projectHead =
-            assignedLead ||
-            (project.memberIds?.[0] ? globalState.members.find((m) => m.id === project.memberIds?.[0]) : undefined) ||
-            department?.departmentCeoAgent;
+        if (!chat) {
+          // Direct assignments are teammates, including the first member in the list.
+          const projectHead = assignedLead ?? department?.departmentCeoAgent;
           const projectLeaderName =
             projectHead && projectHead.id !== department?.departmentCeoAgent?.id ? projectHead.name : project.name;
           let backendTeamId: string | undefined;
-          if (candidateBackendTeamId && createNew) {
+          // Only an explicit in-place CLI switch keeps the current runtime roster.
+          if (candidateBackendTeamId && switchCli) {
             try {
-              // Always clone from the existing backend team when starting a new
-              // chat so every teammate added to the project team is preserved,
-              // applying any leader/teammate CLI overrides on the cloned slots.
               backendTeamId = await createTeamChatBackend(candidateBackendTeamId, undefined, settings);
             } catch (cloneErr) {
               console.warn(
@@ -3251,19 +3298,11 @@ export function useOrgStore() {
               masterRoot: department?.workspacePath || globalState.hierarchy.rootCeo.workspacePath,
             });
           }
-          try {
-            const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
-            if (createdTeam?.id) {
-              const roster = assignmentMembers(project, department);
-              await syncProjectRoster(createdTeam, project, department, [...roster, ...globalState.members], settings);
-            }
-          } catch (syncErr) {
-            console.warn('[useOrgStore] Initial project roster sync warning:', syncErr);
-          }
-          // Upgrade the currently active project chat in place AFTER the roster
-          // is synced so no second tab or SWR revalidation races addAgent calls.
+          const createdTeam = await ipcBridge.team.get.invoke({ id: backendTeamId });
+          if (!createdTeam?.id) throw new Error('Project team is unavailable.');
+          await syncProjectRoster(createdTeam, project, department, roster, settings);
           chat =
-            (!createNew || Boolean(cliOverrides)) && activeExistingChat
+            !createNew && activeExistingChat
               ? {
                   ...activeExistingChat,
                   backendTeamId,
@@ -3993,6 +4032,16 @@ export function useOrgStore() {
       };
 
       const existingIdx = scopedConversations.findIndex((c) => c.id === resolvedConv.id);
+      const hasStructuralChange = Boolean(result.mutatedHierarchy || result.updatedProject);
+
+      // Non-selecting lookups (e.g. DockedOrgChatPanel bootstrapping a 1:1 thread)
+      // must NOT reorder conversations or rewrite shared storage when the thread
+      // already exists — otherwise a pop-out window would unshift Root CEO to index 0
+      // and could clobber the main window's active chat / side-by-side panes.
+      if (!shouldSelect && existingIdx >= 0 && !hasStructuralChange) {
+        return options ? { ok: true, conversationId: resolvedConv.id } : { ok: true };
+      }
+
       let nextConversations: OrgConversation[];
       if (existingIdx >= 0) {
         nextConversations = [...scopedConversations];
@@ -4001,11 +4050,15 @@ export function useOrgStore() {
           ...resolvedConv,
           messages: nextConversations[existingIdx].messages,
         };
-        // move to front
-        const [item] = nextConversations.splice(existingIdx, 1);
-        nextConversations.unshift(item);
+        if (shouldSelect) {
+          // move to front only when explicitly selected as the active conversation
+          const [item] = nextConversations.splice(existingIdx, 1);
+          nextConversations.unshift(item);
+        }
       } else {
-        nextConversations = [resolvedConv, ...scopedConversations];
+        nextConversations = shouldSelect
+          ? [resolvedConv, ...scopedConversations]
+          : [...scopedConversations, resolvedConv];
       }
 
       const nextState: Partial<OrgStoreState> = {
@@ -4016,6 +4069,10 @@ export function useOrgStore() {
       if (isTargetActive) {
         nextState.projects = nextProjects;
         nextState.conversations = nextConversations;
+      }
+      if (targetScope === 'organization') {
+        nextState.organizationProjects = nextProjects;
+        nextState.organizationConversations = nextConversations;
       }
 
       if (isTargetActive && shouldSelect) {

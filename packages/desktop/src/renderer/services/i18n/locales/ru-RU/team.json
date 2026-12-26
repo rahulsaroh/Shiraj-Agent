@@ -1110,6 +1110,8 @@
     "horizontalLayout": "Горизонтальная компоновка",
     "collapseAll": "Свернуть всё",
     "expandAll": "Развернуть всё",
+    "hideAllDepartments": "Скрыть все отделы",
+    "showAllDepartments": "Показать все отделы",
     "cronMissedRunLabel": "Пропущенные запуски, пока приложение было закрыто",
     "cronMissedRunOnce": "Запустить один раз при повторном открытии",
     "cronMissedRunSkip": "Пропускать пропущенные запуски",

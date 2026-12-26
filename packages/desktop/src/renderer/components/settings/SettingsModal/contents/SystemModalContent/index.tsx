@@ -881,254 +881,272 @@ const SystemModalContent: React.FC = () => {
       {modalContextHolder}
 
       <AionScrollArea className='flex-1 min-h-0 pb-16px' disableOverflow={isPageMode}>
-        <div className='space-y-16px'>
-          <div className='px-[12px] md:px-[32px] py-16px bg-2 rd-16px space-y-12px'>
-            <div className='w-full flex flex-col divide-y divide-border-2'>
-              {preferenceItems.map((item) => (
-                <PreferenceRow key={item.key} label={item.label} description={item.description}>
-                  {item.component}
-                </PreferenceRow>
-              ))}
-            </div>
-            {/* Notification settings with collapsible sub-options */}
-            <Collapse
-              bordered={false}
-              activeKey={notificationEnabled ? ['notification'] : []}
-              onChange={(_, keys) => {
-                const shouldExpand = (keys as string[]).includes('notification');
-                if (shouldExpand && !notificationEnabled) {
-                  handleNotificationEnabledChange(true);
-                } else if (!shouldExpand && notificationEnabled) {
-                  handleNotificationEnabledChange(false);
-                }
-              }}
-              className='[&_.arco-collapse-item]:!border-none [&_.arco-collapse-item-header]:!px-0 [&_.arco-collapse-item-header-title]:!flex-1 [&_.arco-collapse-item-content-box]:!px-0 [&_.arco-collapse-item-content-box]:!pb-0'
-            >
-              <Collapse.Item
-                name='notification'
-                showExpandIcon={false}
-                header={
-                  <div className='flex flex-1 items-center justify-between w-full'>
-                    <span className='text-14px text-2 ms-12px'>{t('settings.notification')}</span>
-                    <Switch
-                      checked={notificationEnabled}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={handleNotificationEnabledChange}
-                    />
-                  </div>
-                }
+        <div className={isPageMode ? 'grid grid-cols-1 xl:grid-cols-2 gap-16px items-start' : 'space-y-16px'}>
+          <div className='space-y-16px'>
+            <div className='px-[12px] md:px-[24px] py-16px bg-2 rd-16px space-y-12px'>
+              <div className='w-full flex flex-col divide-y divide-border-2'>
+                {preferenceItems.map((item) => (
+                  <PreferenceRow key={item.key} label={item.label} description={item.description}>
+                    {item.component}
+                  </PreferenceRow>
+                ))}
+              </div>
+              {/* Notification settings with collapsible sub-options */}
+              <Collapse
+                bordered={false}
+                activeKey={notificationEnabled ? ['notification'] : []}
+                onChange={(_, keys) => {
+                  const shouldExpand = (keys as string[]).includes('notification');
+                  if (shouldExpand && !notificationEnabled) {
+                    handleNotificationEnabledChange(true);
+                  } else if (!shouldExpand && notificationEnabled) {
+                    handleNotificationEnabledChange(false);
+                  }
+                }}
+                className='[&_.arco-collapse-item]:!border-none [&_.arco-collapse-item-header]:!px-0 [&_.arco-collapse-item-header-title]:!flex-1 [&_.arco-collapse-item-content-box]:!px-0 [&_.arco-collapse-item-content-box]:!pb-0'
               >
-                {isDesktop ? (
-                  <div className='ps-12px'>
-                    <PreferenceRow label={t('settings.cronNotificationEnabled')}>
+                <Collapse.Item
+                  name='notification'
+                  showExpandIcon={false}
+                  header={
+                    <div className='flex flex-1 items-center justify-between w-full'>
+                      <span className='text-14px text-2 ms-12px'>{t('settings.notification')}</span>
                       <Switch
-                        checked={cronNotificationEnabled}
-                        disabled={!notificationEnabled}
-                        onChange={handleCronNotificationEnabledChange}
+                        checked={notificationEnabled}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={handleNotificationEnabledChange}
                       />
-                    </PreferenceRow>
-                  </div>
-                ) : (
-                  <BrowserNotificationGrant />
-                )}
-              </Collapse.Item>
-            </Collapse>
-            <Form form={form} layout='vertical' className='!mt-32px space-y-16px' onValuesChange={handleValuesChange}>
-              <DirInputItem
-                label={t('settings.dataDir')}
-                field='dataDir'
-                extra={
-                  <div className='flex items-center justify-between mt-6px text-12px text-t-secondary'>
-                    <span>{t('settings.dataDirDesc')}</span>
-                    <div className='flex items-center gap-8px'>
-                      {isDesktop &&
-                        Boolean(form.getFieldValue('dataDir') || systemInfo?.dataDir || systemInfo?.workDir) && (
+                    </div>
+                  }
+                >
+                  {isDesktop ? (
+                    <div className='ps-12px'>
+                      <PreferenceRow label={t('settings.cronNotificationEnabled')}>
+                        <Switch
+                          checked={cronNotificationEnabled}
+                          disabled={!notificationEnabled}
+                          onChange={handleCronNotificationEnabledChange}
+                        />
+                      </PreferenceRow>
+                    </div>
+                  ) : (
+                    <BrowserNotificationGrant />
+                  )}
+                </Collapse.Item>
+              </Collapse>
+            </div>
+
+            {/* In-app browser: sign-in state and cache */}
+            <BrowserDataSection />
+
+            <div className='px-[12px] md:px-[24px] py-8px bg-2 rd-16px'>
+              <PreferenceRow
+                label={t('settings.orgChatRetention')}
+                description={t('settings.orgChatRetentionDescription')}
+              >
+                <div className='flex items-center gap-2'>
+                  <InputNumber
+                    aria-label={t('settings.orgChatRetention')}
+                    min={0}
+                    precision={0}
+                    value={retentionDays}
+                    onChange={setRetentionDays}
+                  />
+                  <Button
+                    disabled={
+                      retentionDays === undefined ||
+                      !Number.isSafeInteger(retentionDays) ||
+                      retentionDays < 0 ||
+                      retentionDays === savedRetentionDays
+                    }
+                    onClick={() => {
+                      if (retentionDays === undefined) return;
+                      try {
+                        setOrgChatRetentionDays(retentionDays);
+                        setSavedRetentionDays(retentionDays);
+                      } catch {
+                        Message.error(t('common.saveFailed'));
+                      }
+                    }}
+                  >
+                    {t('common.save')}
+                  </Button>
+                </div>
+              </PreferenceRow>
+            </div>
+          </div>
+
+          <div className='space-y-16px'>
+            <div className='px-[12px] md:px-[24px] py-16px bg-2 rd-16px'>
+              <Form form={form} layout='vertical' className='space-y-16px' onValuesChange={handleValuesChange}>
+                <DirInputItem
+                  label={t('settings.dataDir')}
+                  field='dataDir'
+                  extra={
+                    <div className='flex flex-wrap items-center justify-between gap-8px mt-6px text-12px text-t-secondary'>
+                      <span>{t('settings.dataDirDesc')}</span>
+                      <div className='flex items-center gap-8px'>
+                        {isDesktop &&
+                          Boolean(form.getFieldValue('dataDir') || systemInfo?.dataDir || systemInfo?.workDir) && (
+                            <Button
+                              size='mini'
+                              type='secondary'
+                              onClick={() => {
+                                const dir = form.getFieldValue('dataDir') || systemInfo?.dataDir || systemInfo?.workDir;
+                                if (dir) void ipcBridge.shell.showItemInFolder.invoke(dir);
+                              }}
+                            >
+                              {t('settings.openFolder', { defaultValue: 'Open folder' })}
+                            </Button>
+                          )}
+                      </div>
+                    </div>
+                  }
+                />
+                <DirInputItem
+                  label={t('settings.backupDir')}
+                  field='backupDir'
+                  onCustomChange={handleBackupDirChange}
+                  extra={
+                    <div className='flex flex-wrap items-center justify-between gap-8px mt-6px text-12px text-t-secondary'>
+                      <span>
+                        {t('settings.backupDirDesc')}
+                        {lastBackupTime
+                          ? ` · ${t('settings.lastBackupAt', { time: new Date(lastBackupTime).toLocaleString() })}`
+                          : ` · ${t('settings.neverBackedUp')}`}
+                      </span>
+                      <div className='flex flex-wrap items-center gap-8px'>
+                        {isDesktop && Boolean(form.getFieldValue('backupDir') || backupDir) && (
                           <Button
                             size='mini'
                             type='secondary'
                             onClick={() => {
-                              const dir = form.getFieldValue('dataDir') || systemInfo?.dataDir || systemInfo?.workDir;
+                              const dir = form.getFieldValue('backupDir') || backupDir;
                               if (dir) void ipcBridge.shell.showItemInFolder.invoke(dir);
                             }}
                           >
-                            {t('settings.openFolder', { defaultValue: 'Open folder' })}
+                            {t('settings.openBackupDir')}
                           </Button>
                         )}
-                    </div>
-                  </div>
-                }
-              />
-              <DirInputItem
-                label={t('settings.backupDir')}
-                field='backupDir'
-                onCustomChange={handleBackupDirChange}
-                extra={
-                  <div className='flex items-center justify-between mt-6px text-12px text-t-secondary'>
-                    <span>
-                      {t('settings.backupDirDesc')}
-                      {lastBackupTime
-                        ? ` · ${t('settings.lastBackupAt', { time: new Date(lastBackupTime).toLocaleString() })}`
-                        : ` · ${t('settings.neverBackedUp')}`}
-                    </span>
-                    <div className='flex items-center gap-8px'>
-                      {isDesktop && Boolean(form.getFieldValue('backupDir') || backupDir) && (
-                        <Button
-                          size='mini'
-                          type='secondary'
-                          onClick={() => {
-                            const dir = form.getFieldValue('backupDir') || backupDir;
-                            if (dir) void ipcBridge.shell.showItemInFolder.invoke(dir);
-                          }}
-                        >
-                          {t('settings.openBackupDir')}
-                        </Button>
-                      )}
-                      {isDesktop && (
-                        <Button
-                          size='mini'
-                          type='secondary'
-                          loading={restoring}
-                          onClick={() => void handleRestoreData()}
-                        >
-                          {restoring ? t('settings.restoring') : t('settings.restoreFromBackup')}
-                        </Button>
-                      )}
-                      {isDesktop && (
-                        <Button size='mini' type='primary' loading={backingUp} onClick={() => void handleBackupData()}>
-                          {backingUp ? t('settings.backingUp') : t('settings.backupNow')}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                }
-              />
-              <DirInputItem
-                label={t('settings.memberHandbookDir', { defaultValue: 'Member Handbooks Directory' })}
-                field='handbookDir'
-                onCustomChange={handleHandbookDirChange}
-                extra={
-                  <div className='flex items-center justify-between mt-6px text-12px text-t-secondary'>
-                    <span>
-                      {t('settings.memberHandbookDirDesc', {
-                        defaultValue: 'Storage folder for employee handbooks (<userData>/member-handbooks by default)',
-                      })}
-                    </span>
-                    <div className='flex items-center gap-8px'>
-                      {isDesktop && (
-                        <>
-                          <Button size='mini' type='secondary' onClick={() => void handleOpenHandbookFolder()}>
-                            {t('settings.openFolder', { defaultValue: 'Open folder' })}
+                        {isDesktop && (
+                          <Button
+                            size='mini'
+                            type='secondary'
+                            loading={restoring}
+                            onClick={() => void handleRestoreData()}
+                          >
+                            {restoring ? t('settings.restoring') : t('settings.restoreFromBackup')}
                           </Button>
-                          <Button size='mini' type='secondary' onClick={() => void handleCopyHandbookPath()}>
-                            {t('settings.copyPath', { defaultValue: 'Copy path' })}
-                          </Button>
+                        )}
+                        {isDesktop && (
                           <Button
                             size='mini'
                             type='primary'
-                            loading={backfillingHandbooks}
-                            onClick={() => void handleBackfillHandbooks()}
+                            loading={backingUp}
+                            onClick={() => void handleBackupData()}
                           >
-                            {t('settings.backfillHandbooks', { defaultValue: 'Create missing handbooks' })}
+                            {backingUp ? t('settings.backingUp') : t('settings.backupNow')}
                           </Button>
-                        </>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
-                }
-              />
-              <DirInputItem
-                label={t('settings.knowledgeRepoCacheDir', { defaultValue: 'Knowledge Repos Cache Directory' })}
-                field='knowledgeRepoDir'
-                onCustomChange={handleKnowledgeRepoDirChange}
-                extra={
-                  <div className='flex flex-col gap-8px mt-6px text-12px text-t-secondary'>
-                    <div className='flex items-center justify-between'>
+                  }
+                />
+                <DirInputItem
+                  label={t('settings.memberHandbookDir', { defaultValue: 'Member Handbooks Directory' })}
+                  field='handbookDir'
+                  onCustomChange={handleHandbookDirChange}
+                  extra={
+                    <div className='flex flex-wrap items-center justify-between gap-8px mt-6px text-12px text-t-secondary'>
                       <span>
-                        {t('settings.knowledgeRepoCacheDirDesc', {
+                        {t('settings.memberHandbookDirDesc', {
                           defaultValue:
-                            'Local cache folder for cloned knowledge repositories (<dataDir>/knowledge-repos by default)',
+                            'Storage folder for employee handbooks (<userData>/member-handbooks by default)',
                         })}
                       </span>
-                      <div className='flex items-center gap-8px'>
+                      <div className='flex flex-wrap items-center gap-8px'>
                         {isDesktop && (
                           <>
-                            <Button size='mini' type='secondary' onClick={() => void handleOpenKnowledgeRepoFolder()}>
+                            <Button size='mini' type='secondary' onClick={() => void handleOpenHandbookFolder()}>
                               {t('settings.openFolder', { defaultValue: 'Open folder' })}
                             </Button>
-                            <Button size='mini' type='secondary' onClick={() => void handleCopyKnowledgeRepoPath()}>
+                            <Button size='mini' type='secondary' onClick={() => void handleCopyHandbookPath()}>
                               {t('settings.copyPath', { defaultValue: 'Copy path' })}
+                            </Button>
+                            <Button
+                              size='mini'
+                              type='primary'
+                              loading={backfillingHandbooks}
+                              onClick={() => void handleBackfillHandbooks()}
+                            >
+                              {t('settings.backfillHandbooks', { defaultValue: 'Create missing handbooks' })}
                             </Button>
                           </>
                         )}
                       </div>
                     </div>
-                    {knowledgeRepoCloudSync?.isCloudSync && (
-                      <Alert
-                        type='warning'
-                        content={t('settings.knowledgeRepoCloudSyncWarning', {
-                          defaultValue:
-                            'Warning: This path is inside a cloud-synced directory ({{folder}}). File locks and sync conflicts may cause clone or update failures.',
-                          folder: knowledgeRepoCloudSync.folderName || 'Cloud Storage',
-                        })}
-                      />
-                    )}
-                  </div>
-                }
-              />
-              {error && (
-                <Alert
-                  className='mt-16px'
-                  type='error'
-                  content={
-                    <span>
-                      {typeof error === 'string' ? error : JSON.stringify(error)}
-                      <FeedbackButton module='system-settings' className='ms-6px' />
-                    </span>
                   }
                 />
-              )}
-            </Form>
-          </div>
-
-          {/* Voice input (speech-to-text) settings */}
-          <VoiceInputSection />
-
-          {/* In-app browser: sign-in state and cache */}
-          <BrowserDataSection />
-
-          <PreferenceRow label={t('settings.orgChatRetention')} description={t('settings.orgChatRetentionDescription')}>
-            <div className='flex items-center gap-2'>
-              <InputNumber
-                aria-label={t('settings.orgChatRetention')}
-                min={0}
-                precision={0}
-                value={retentionDays}
-                onChange={setRetentionDays}
-              />
-              <Button
-                disabled={
-                  retentionDays === undefined ||
-                  !Number.isSafeInteger(retentionDays) ||
-                  retentionDays < 0 ||
-                  retentionDays === savedRetentionDays
-                }
-                onClick={() => {
-                  if (retentionDays === undefined) return;
-                  try {
-                    setOrgChatRetentionDays(retentionDays);
-                    setSavedRetentionDays(retentionDays);
-                  } catch {
-                    Message.error(t('common.saveFailed'));
+                <DirInputItem
+                  label={t('settings.knowledgeRepoCacheDir', { defaultValue: 'Knowledge Repos Cache Directory' })}
+                  field='knowledgeRepoDir'
+                  onCustomChange={handleKnowledgeRepoDirChange}
+                  extra={
+                    <div className='flex flex-col gap-8px mt-6px text-12px text-t-secondary'>
+                      <div className='flex flex-wrap items-center justify-between gap-8px'>
+                        <span>
+                          {t('settings.knowledgeRepoCacheDirDesc', {
+                            defaultValue:
+                              'Local cache folder for cloned knowledge repositories (<dataDir>/knowledge-repos by default)',
+                          })}
+                        </span>
+                        <div className='flex items-center gap-8px'>
+                          {isDesktop && (
+                            <>
+                              <Button size='mini' type='secondary' onClick={() => void handleOpenKnowledgeRepoFolder()}>
+                                {t('settings.openFolder', { defaultValue: 'Open folder' })}
+                              </Button>
+                              <Button size='mini' type='secondary' onClick={() => void handleCopyKnowledgeRepoPath()}>
+                                {t('settings.copyPath', { defaultValue: 'Copy path' })}
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {knowledgeRepoCloudSync?.isCloudSync && (
+                        <Alert
+                          type='warning'
+                          content={t('settings.knowledgeRepoCloudSyncWarning', {
+                            defaultValue:
+                              'Warning: This path is inside a cloud-synced directory ({{folder}}). File locks and sync conflicts may cause clone or update failures.',
+                            folder: knowledgeRepoCloudSync.folderName || 'Cloud Storage',
+                          })}
+                        />
+                      )}
+                    </div>
                   }
-                }}
-              >
-                {t('common.save')}
-              </Button>
+                />
+                {error && (
+                  <Alert
+                    className='mt-16px'
+                    type='error'
+                    content={
+                      <span>
+                        {typeof error === 'string' ? error : JSON.stringify(error)}
+                        <FeedbackButton module='system-settings' className='ms-6px' />
+                      </span>
+                    }
+                  />
+                )}
+              </Form>
             </div>
-          </PreferenceRow>
 
-          {/* Developer settings: DevTools + CDP (only visible in dev mode) */}
-          <DevSettings />
+            {/* Voice input (speech-to-text) settings */}
+            <VoiceInputSection />
+
+            {/* Developer settings: DevTools + CDP (only visible in dev mode) */}
+            <DevSettings />
+          </div>
         </div>
       </AionScrollArea>
     </div>

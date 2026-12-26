@@ -56,7 +56,10 @@ export const QuotaTab: React.FC<QuotaTabProps> = ({ accounts, onRefresh }) => {
           </div>
         </Card>
       ) : (
-        <div className='grid grid-cols-1 md:grid-cols-2 gap-16px'>
+        <div
+          className='grid gap-16px items-start'
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))' }}
+        >
           {accounts.map((acc) => {
             const isCooldown = Boolean(acc.cooldownUntil && acc.cooldownUntil > Date.now());
             const remainingSec = isCooldown

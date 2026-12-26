@@ -86,7 +86,21 @@
     "missing": "{{count}} مورد بدون قیمت در مجموع لحاظ نشده‌اند.",
     "month": "این ماه",
     "budget": "بودجه",
-    "edit": "تعیین بودجه"
+    "edit": "تعیین بودجه",
+    "custom": "سفارشی",
+    "customStartPlaceholder": "تاریخ و ساعت شروع",
+    "customEndPlaceholder": "تاریخ و ساعت پایان",
+    "invalidRange": "تاریخ و ساعت شروع باید قبل یا برابر با تاریخ و ساعت پایان باشد.",
+    "scopeOrganization": "فقط سازمان",
+    "scopeAll": "سازمان + فضای کاری",
+    "combinedTotal": "مجموع کل",
+    "organizationTotal": "سازمان",
+    "workplaceTotal": "فضای کاری",
+    "ofTotal": "{{percent}}٪ از کل",
+    "topModels": "مدل‌های برتر",
+    "noUsageInRange": "هیچ مصرفی برای بازه انتخاب‌شده ثبت نشده است.",
+    "refresh": "بروزرسانی",
+    "spendTrend": "روند هزینه"
   },
   "optimization": {
     "tabLabel": "Token Optimization",

@@ -1108,6 +1108,8 @@
     "horizontalLayout": "横レイアウト",
     "collapseAll": "すべて折りたたむ",
     "expandAll": "すべて展開",
+    "hideAllDepartments": "すべての部門を非表示",
+    "showAllDepartments": "すべての部門を表示",
     "cronMissedRunLabel": "アプリが閉じている間に見逃した実行の扱い",
     "cronMissedRunOnce": "アプリ再起動時に1回実行",
     "cronMissedRunSkip": "見逃した実行をスキップ",

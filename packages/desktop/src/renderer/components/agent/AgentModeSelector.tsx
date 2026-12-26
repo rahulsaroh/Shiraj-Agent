@@ -306,33 +306,35 @@ const AgentModeSelector: React.FC<AgentModeSelectorProps> = ({
 
     const compactContent = (
       <span data-testid='mode-selector' data-current-mode={current_mode} className='inline-flex min-w-0 max-w-full'>
-        <RuntimeSelectorPill
-          testId={backend ? `agent-mode-selector-${backend}` : 'agent-mode-selector'}
-          className={`sendbox-model-btn agent-mode-compact-pill ${canInteract ? '' : 'agent-mode-compact-pill--readonly'}`}
-          label={compactLabel}
-          narrowLabel={
-            compactLabelPrefix && compactLabel !== baseWithPending && !compactLabelOverride
-              ? baseWithPending
-              : undefined
-          }
-          title={compactLabel}
-          aria-label={compactLabel}
-          leading={
-            <>
-              {compactLeadingIcon && <span className='shrink-0 inline-flex items-center'>{compactLeadingIcon}</span>}
-              {showLogoInCompact && <span className='shrink-0 inline-flex items-center'>{renderLogo()}</span>}
-            </>
-          }
-          trailing={canInteract ? <Down size={12} className='text-t-tertiary shrink-0' /> : null}
-          loading={isSetting}
-          disabled={isSetting}
-          onClick={canInteract ? () => !isSetting && setDropdownVisible((visible) => !visible) : undefined}
-          style={{
-            opacity: isSetting ? 0.6 : 1,
-            transition: 'opacity 0.2s',
-            cursor: canInteract ? 'pointer' : 'default',
-          }}
-        />
+        <Tooltip content={compactLabel} position='top'>
+          <RuntimeSelectorPill
+            testId={backend ? `agent-mode-selector-${backend}` : 'agent-mode-selector'}
+            className={`sendbox-model-btn agent-mode-compact-pill ${canInteract ? '' : 'agent-mode-compact-pill--readonly'}`}
+            label={compactLabel}
+            narrowLabel={
+              compactLabelPrefix && compactLabel !== baseWithPending && !compactLabelOverride
+                ? baseWithPending
+                : undefined
+            }
+            title={compactLabel}
+            aria-label={compactLabel}
+            leading={
+              <>
+                {compactLeadingIcon && <span className='shrink-0 inline-flex items-center'>{compactLeadingIcon}</span>}
+                {showLogoInCompact && <span className='shrink-0 inline-flex items-center'>{renderLogo()}</span>}
+              </>
+            }
+            trailing={canInteract ? <Down size={12} className='text-t-tertiary shrink-0' /> : null}
+            loading={isSetting}
+            disabled={isSetting}
+            onClick={canInteract ? () => !isSetting && setDropdownVisible((visible) => !visible) : undefined}
+            style={{
+              opacity: isSetting ? 0.6 : 1,
+              transition: 'opacity 0.2s',
+              cursor: canInteract ? 'pointer' : 'default',
+            }}
+          />
+        </Tooltip>
       </span>
     );
 

@@ -104,10 +104,15 @@ const ExtensionsSettings: React.FC = () => {
 
   return (
     <SettingsPageWrapper>
-      <div className='flex flex-col gap-16px p-20px'>
-        <Typography.Title heading={4} className='m-0'>
-          {t('settings.extensionsTitle')}
-        </Typography.Title>
+      <div className='flex flex-col gap-16px'>
+        <div className='flex items-center justify-between gap-12px'>
+          <Typography.Title heading={4} className='m-0'>
+            {t('settings.extensionsTitle')}
+          </Typography.Title>
+          <Button size='small' onClick={() => void mutate()} disabled={isLoading || busyName !== undefined}>
+            {t('common.refresh')}
+          </Button>
+        </div>
         {(error || actionFailed) && <Alert type='error' content={t('common.loadFailed')} />}
         {changes.length > 0 && (
           <Alert
@@ -128,39 +133,43 @@ const ExtensionsSettings: React.FC = () => {
         )}
         {isLoading && <Spin />}
         {!isLoading && data && data.length === 0 && <Empty description={t('settings.extensionsEmpty')} />}
-        {data?.map((ext) => (
-          <Card key={ext.name} size='small'>
-            <div className='flex flex-wrap items-center gap-12px'>
-              <div className='flex-1 min-w-0'>
-                <Typography.Text style={{ fontWeight: 600 }}>{ext.display_name}</Typography.Text>
-                <span className='ml-8px text-t-secondary'>
-                  {ext.name} · v{ext.version} · {ext.source}
-                </span>
-                {ext.description && <div className='mt-4px text-t-secondary'>{ext.description}</div>}
-              </div>
-              {ext.riskLevel && <Tag>{ext.riskLevel}</Tag>}
-              <Switch
-                checked={ext.enabled}
-                loading={busyName === ext.name}
-                disabled={busyName === ext.name}
-                onChange={() => void toggle(ext)}
-              />
-            </div>
-            {ext.permissions.length > 0 && (
-              <div className='mt-12px flex flex-wrap gap-8px'>
-                {ext.permissions.map((perm) => (
-                  <Tag key={perm.name} color={LEVEL_COLORS[perm.level]}>
-                    {perm.name}: {t(`settings.extensionPermission.${perm.level}`)}
-                    {!perm.granted ? ` (${t('settings.extensionPermissionNotGranted')})` : ''}
-                  </Tag>
-                ))}
-              </div>
-            )}
-          </Card>
-        ))}
-        <Button size='small' onClick={() => void mutate()} disabled={isLoading || busyName !== undefined}>
-          {t('common.refresh')}
-        </Button>
+        {data && data.length > 0 && (
+          <div
+            className='grid gap-12px items-start'
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))' }}
+          >
+            {data.map((ext) => (
+              <Card key={ext.name} size='small'>
+                <div className='flex flex-wrap items-center gap-12px'>
+                  <div className='flex-1 min-w-0'>
+                    <Typography.Text style={{ fontWeight: 600 }}>{ext.display_name}</Typography.Text>
+                    <span className='ml-8px text-t-secondary'>
+                      {ext.name} · v{ext.version} · {ext.source}
+                    </span>
+                    {ext.description && <div className='mt-4px text-t-secondary'>{ext.description}</div>}
+                  </div>
+                  {ext.riskLevel && <Tag>{ext.riskLevel}</Tag>}
+                  <Switch
+                    checked={ext.enabled}
+                    loading={busyName === ext.name}
+                    disabled={busyName === ext.name}
+                    onChange={() => void toggle(ext)}
+                  />
+                </div>
+                {ext.permissions.length > 0 && (
+                  <div className='mt-12px flex flex-wrap gap-8px'>
+                    {ext.permissions.map((perm) => (
+                      <Tag key={perm.name} color={LEVEL_COLORS[perm.level]}>
+                        {perm.name}: {t(`settings.extensionPermission.${perm.level}`)}
+                        {!perm.granted ? ` (${t('settings.extensionPermissionNotGranted')})` : ''}
+                      </Tag>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
       </div>
     </SettingsPageWrapper>
   );

@@ -11,7 +11,11 @@ import type { BrowserWindow } from 'electron';
 import { app, session } from 'electron';
 import { ipcBridge } from '@/common';
 import { BROWSER_SESSION_PARTITION } from '@/common/config/constants';
-import { readBackendTeamMetadata, updateBackendTeamMetadata } from '@process/services/org/confined/teamMetadata';
+import {
+  changeMemberClis,
+  readBackendTeamMetadata,
+  updateBackendTeamMetadata,
+} from '@process/services/org/confined/teamMetadata';
 import { ProcessConfig } from '@process/utils/initStorage';
 import { getZoomFactor, setZoomFactor } from '@process/utils/zoom';
 import { getCdpStatus, updateCdpConfig } from '@process/utils/configureChromium';
@@ -303,6 +307,9 @@ export function initApplicationBridge(): void {
     }
   });
 
+  ipcBridge.team.changeMemberClis.provider(async ({ id, changes }) => {
+    await changeMemberClis(id, changes);
+  });
   ipcBridge.team.getMetadata.provider(async ({ ids }) => {
     return readBackendTeamMetadata(ids);
   });

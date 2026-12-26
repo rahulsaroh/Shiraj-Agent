@@ -19,6 +19,7 @@ import { DualOverlayChart } from '../charts/DualOverlayChart';
 import { MetricCardShell, type MetricTimeframe } from '../charts/MetricCardShell';
 import { PaceVelocityGauge } from '../charts/PaceVelocityGauge';
 import { useSocialGrowth } from '../store';
+import hubStyles from '../EcosystemHub.module.css';
 
 type ChannelSummaryShape = {
   channel: EcoSocialChannel;
@@ -109,7 +110,7 @@ export const SocialGrowthDashboard: React.FC = () => {
   const latestLagDate = filteredChannels.find((c) => c.latestSnapshot?.analyticsAsOf)?.latestSnapshot?.analyticsAsOf;
 
   return (
-    <div className='flex flex-col gap-4 w-full'>
+    <div className={`flex flex-col gap-4 ${hubStyles.viewRoot}`}>
       {/* Header + Entity Filter Chips */}
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div className='flex items-center gap-2'>
@@ -148,66 +149,62 @@ export const SocialGrowthDashboard: React.FC = () => {
       )}
 
       {/* Pace Velocity Gauge + Dual Overlay Trend */}
-      <div className='grid grid-cols-1 lg:grid-cols-12 gap-4'>
-        <div className='lg:col-span-4'>
-          <MetricCardShell
-            title={t('ecosystem.social.paceTitle', { defaultValue: 'Publishing Pace Velocity' })}
-            icon={<TrendingUp size={15} />}
-            timeframe={timeframe}
-            onCycleTimeframe={setTimeframe}
-            verdict={t('ecosystem.social.paceVerdict', {
-              defaultValue: `${summary?.totalVideosPosted ?? 0} videos/posts shipped · ${(summary?.totalViews ?? 0).toLocaleString()} views across ${filteredChannels.length} channels.`,
-            })}
-            provenance={{
-              sourceLabel: 'YouTube Data v3 & Meta Graph v22',
-              status: hasLiveChannel ? 'live' : 'unconnected',
-              freshnessLabel: latestLagDate ? `Analytics as of ${latestLagDate}` : undefined,
-            }}
-          >
-            <PaceVelocityGauge
-              variant='pace'
-              metrics={activeGauge}
-              label={t('ecosystem.social.monthlyPace', { defaultValue: 'Output Pace' })}
-              unit={t('ecosystem.social.postsUnit', { defaultValue: 'posts' })}
-            />
-          </MetricCardShell>
-        </div>
+      <div className={hubStyles.fluidSplit48}>
+        <MetricCardShell
+          title={t('ecosystem.social.paceTitle', { defaultValue: 'Publishing Pace Velocity' })}
+          icon={<TrendingUp size={15} />}
+          timeframe={timeframe}
+          onCycleTimeframe={setTimeframe}
+          verdict={t('ecosystem.social.paceVerdict', {
+            defaultValue: `${summary?.totalVideosPosted ?? 0} videos/posts shipped · ${(summary?.totalViews ?? 0).toLocaleString()} views across ${filteredChannels.length} channels.`,
+          })}
+          provenance={{
+            sourceLabel: 'YouTube Data v3 & Meta Graph v22',
+            status: hasLiveChannel ? 'live' : 'unconnected',
+            freshnessLabel: latestLagDate ? `Analytics as of ${latestLagDate}` : undefined,
+          }}
+        >
+          <PaceVelocityGauge
+            variant='pace'
+            metrics={activeGauge}
+            label={t('ecosystem.social.monthlyPace', { defaultValue: 'Output Pace' })}
+            unit={t('ecosystem.social.postsUnit', { defaultValue: 'posts' })}
+          />
+        </MetricCardShell>
 
-        <div className='lg:col-span-8'>
-          <MetricCardShell
-            title={t('ecosystem.social.viewsTrendTitle', { defaultValue: 'Channel Output vs. Views Overlay' })}
-            icon={<VideoTwo size={15} />}
-            timeframe={timeframe}
-            onCycleTimeframe={setTimeframe}
-            provenance={{
-              sourceLabel: 'Multi-Channel Analytics Snapshot',
-              status: hasLiveChannel ? 'live' : 'unconnected',
+        <MetricCardShell
+          title={t('ecosystem.social.viewsTrendTitle', { defaultValue: 'Channel Output vs. Views Overlay' })}
+          icon={<VideoTwo size={15} />}
+          timeframe={timeframe}
+          onCycleTimeframe={setTimeframe}
+          provenance={{
+            sourceLabel: 'Multi-Channel Analytics Snapshot',
+            status: hasLiveChannel ? 'live' : 'unconnected',
+          }}
+        >
+          <DualOverlayChart
+            labels={chartData.labels}
+            barSeries={{
+              name: t('ecosystem.social.postedSeries', { defaultValue: 'Videos / Posts' }),
+              data: chartData.posted,
             }}
-          >
-            <DualOverlayChart
-              labels={chartData.labels}
-              barSeries={{
-                name: t('ecosystem.social.postedSeries', { defaultValue: 'Videos / Posts' }),
-                data: chartData.posted,
-              }}
-              lineSeries={{
-                name: t('ecosystem.social.viewsSeries', { defaultValue: 'Views' }),
-                data: chartData.views,
-              }}
-              goalTarget={{
-                label: t('ecosystem.social.targetLabel', { defaultValue: 'Target' }),
-                value: 12,
-              }}
-              ariaLabel='Channel videos posted and views dual overlay chart'
-            />
-          </MetricCardShell>
-        </div>
+            lineSeries={{
+              name: t('ecosystem.social.viewsSeries', { defaultValue: 'Views' }),
+              data: chartData.views,
+            }}
+            goalTarget={{
+              label: t('ecosystem.social.targetLabel', { defaultValue: 'Target' }),
+              value: 12,
+            }}
+            ariaLabel='Channel videos posted and views dual overlay chart'
+          />
+        </MetricCardShell>
       </div>
 
       {/* Per-Channel Cards with Graduated Autonomy Toggle */}
-      <div className='grid grid-cols-1 md:grid-cols-2 gap-3'>
+      <div className={hubStyles.fluidWideCardGrid}>
         {filteredChannels.length === 0 ? (
-          <Card bordered className='rounded-xl bg-1 border-b-light md:col-span-2'>
+          <Card bordered className='rounded-xl bg-1 border-b-light col-span-full'>
             <Empty
               description={t('ecosystem.social.noChannels', {
                 defaultValue: 'Connect YouTube or Instagram in the Connectors Hub to track channels here.',
@@ -237,7 +234,9 @@ export const SocialGrowthDashboard: React.FC = () => {
                 }}
               >
                 <div className='flex flex-col gap-3'>
-                  <div className='grid grid-cols-4 gap-2 text-center bg-2 p-2 rounded-lg border border-b-light'>
+                  <div
+                    className={`${hubStyles.fluidMiniStatsGrid} text-center bg-2 p-2 rounded-lg border border-b-light`}
+                  >
                     <div>
                       <div className='text-[11px] text-t-tertiary'>Views</div>
                       <div className='text-xs font-semibold text-t-primary'>

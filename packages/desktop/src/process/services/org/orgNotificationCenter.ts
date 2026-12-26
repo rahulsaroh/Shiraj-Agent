@@ -17,7 +17,16 @@
  */
 export type NotificationChannel = 'in-app' | 'desktop' | 'telegram' | 'slack' | 'discord';
 
-export type NotificationEvent = 'approval_requested' | 'run_failed' | 'budget_alert' | 'job_completed' | 'mention';
+export type NotificationEvent =
+  | 'approval_requested'
+  | 'run_failed'
+  | 'budget_alert'
+  | 'job_completed'
+  | 'mention'
+  | 'triage_digest_ready'
+  | 'triage_urgent_message'
+  | 'triage_approval_needed'
+  | 'triage_auth_expired';
 
 export interface NotificationPayload {
   id: string;
@@ -55,6 +64,10 @@ const DEFAULT_SETTINGS: NotificationSettings = {
     budget_alert: { 'in-app': true, desktop: true, telegram: true, slack: true, discord: false },
     job_completed: { 'in-app': true, desktop: false, telegram: false, slack: false, discord: false },
     mention: { 'in-app': true, desktop: true, telegram: true, slack: true, discord: true },
+    triage_digest_ready: { 'in-app': true, desktop: true, telegram: true, slack: false, discord: false },
+    triage_urgent_message: { 'in-app': true, desktop: true, telegram: true, slack: false, discord: false },
+    triage_approval_needed: { 'in-app': true, desktop: true, telegram: true, slack: false, discord: false },
+    triage_auth_expired: { 'in-app': true, desktop: true, telegram: false, slack: false, discord: false },
   },
 };
 

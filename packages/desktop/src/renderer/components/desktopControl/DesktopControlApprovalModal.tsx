@@ -21,6 +21,10 @@ export const DesktopControlApprovalModal: React.FC = () => {
       setQueue((prev) => [...prev, req]);
     });
 
+    const unsubResolved = window.electronAPI?.onDesktopControlApprovalResolved?.(({ id }) => {
+      setQueue((prev) => prev.filter((item) => item.id !== id));
+    });
+
     const unsubStop = window.electronAPI?.onDesktopControlEmergencyStopped?.(() => {
       setQueue([]);
       Message.warning(t('settings.desktopControlSettings.emergencyStoppedToast'));
@@ -28,6 +32,7 @@ export const DesktopControlApprovalModal: React.FC = () => {
 
     return () => {
       unsubApproval?.();
+      unsubResolved?.();
       unsubStop?.();
     };
   }, [t]);

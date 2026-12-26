@@ -17,12 +17,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Button, Empty, Switch, Tag } from '@arco-design/web-react';
 import { Drag } from '@icon-park/react';
@@ -72,7 +67,7 @@ const EnabledAssistantRow: React.FC<EnabledAssistantRowProps> = ({
         ? t('settings.assistantSourceCli', { defaultValue: 'CLI' })
         : t('settings.assistantSourceCustom', { defaultValue: 'Custom' });
   const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Translate.toString(transform),
     transition,
     opacity: isDragging ? 0.72 : undefined,
     zIndex: isDragging ? 1 : undefined,
@@ -196,11 +191,11 @@ const EnabledAssistantsList: React.FC<EnabledAssistantsListProps> = ({
         </div>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext
-            items={enabledAssistants.map((assistant) => assistant.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            <div className='space-y-8px'>
+          <SortableContext items={enabledAssistants.map((assistant) => assistant.id)} strategy={rectSortingStrategy}>
+            <div
+              className='grid gap-8px'
+              style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))' }}
+            >
               {enabledAssistants.map((assistant) => (
                 <EnabledAssistantRow
                   key={assistant.id}

@@ -49,6 +49,17 @@ import { IS_DISCONTINUED_BUILD } from '@/renderer/utils/discontinuedBuild';
 import UpdateMigrationDialog from '@/renderer/components/settings/UpdateMigrationDialog';
 import { KeyboardShortcutMapModal } from '@renderer/components/layout/KeyboardShortcutMapModal';
 import { DesktopControlApprovalModal } from '@renderer/components/desktopControl';
+import {
+  FloatingCardPopoutHost,
+  initNativeOrgCardWindowBridge,
+  MinimizedPopoutDock,
+  parsePopoutQuery,
+  performOrgCardWindowAction,
+  PopoutCardProvider,
+  PopoutCardWindowChrome,
+  resolvePopoutCardDescriptor,
+  setPopoutDockNavigateHandler,
+} from '@/renderer/pages/organization/popout';
 import '@renderer/styles/layout.css';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('Layout');
@@ -206,6 +217,16 @@ const detectMobileViewportOrTouch = (): boolean => {
   return byWidth || (smallScreen && (byMedia || byTouchPoints));
 };
 
+const MainWindowRuntimeEffects: React.FC = () => {
+  useDeepLink();
+  useOrgTelegramBridge();
+  useTokenOptimizationSync();
+  useNotificationClick();
+  useBrowserNotification();
+  useDesktopTurnNotification();
+  return null;
+};
+
 const Layout: React.FC<{
   sider: React.ReactNode;
   onSessionClick?: () => void;
@@ -216,18 +237,33 @@ const Layout: React.FC<{
     typeof window === 'undefined' ? 390 : window.innerWidth
   );
   useDebug();
-  useDeepLink();
-  useOrgTelegramBridge();
-  useTokenOptimizationSync();
-  useNotificationClick();
-  useBrowserNotification();
-  useDesktopTurnNotification();
   const navigate = useNavigate();
   const location = useLocation();
+  const popoutQuery = parsePopoutQuery(location.search, location.hash);
+  const isPopoutWindow = popoutQuery.isPopout;
   const isJarvisHome = location.pathname === '/jarvis';
-  const { activeScope } = useOrgStore();
+  const { activeScope, setOrgViewMode } = useOrgStore();
   const jarvisAllowed = isJarvisHome || isJarvisRouteAllowed(location.pathname, activeScope);
   const [jarvisOpen, setJarvisOpen] = useState(isJarvisHome);
+
+  useEffect(() => {
+    if (!isPopoutWindow) {
+      setPopoutDockNavigateHandler(({ cardKey, route }) => {
+        const descriptor = resolvePopoutCardDescriptor(cardKey);
+        if (descriptor.inlineOrgViewMode) {
+          setOrgViewMode(descriptor.inlineOrgViewMode);
+        }
+        void navigate(route || descriptor.inlineRoute);
+      });
+    }
+    const unsub = initNativeOrgCardWindowBridge();
+    return () => {
+      unsub();
+      if (!isPopoutWindow) {
+        setPopoutDockNavigateHandler(null);
+      }
+    };
+  }, [isPopoutWindow, navigate, setOrgViewMode]);
   useEffect(() => {
     if (isJarvisHome) {
       setSplitSiderScopeOverride(null);
@@ -513,74 +549,84 @@ const Layout: React.FC<{
       }}
     >
       <NavigationHistoryProvider>
-        <div className='app-shell flex flex-col size-full min-h-0'>
+        <div className='app-shell flex flex-col size-full min-h-0' data-popout-mode={isPopoutWindow ? 'true' : 'false'}>
           <a href='#main-content' className='skip-link'>
             {t('common.a11y.skipToMain')}
           </a>
-          <Titlebar workspaceAvailable={workspaceAvailable} />
+          {isPopoutWindow ? (
+            <PopoutCardWindowChrome cardKey={popoutQuery.cardKey || 'life'} />
+          ) : (
+            <Titlebar workspaceAvailable={workspaceAvailable} />
+          )}
           {/* 移动端左侧边栏蒙板 / Mobile left sider backdrop */}
-          {isMobile && !collapsed && (
+          {!isPopoutWindow && isMobile && !collapsed && (
             <div className='fixed inset-0 bg-black/30 z-90' onClick={() => setCollapsed(true)} aria-hidden='true' />
           )}
 
           <ArcoLayout className={'size-full layout flex-1 min-h-0'}>
-            <ArcoLayout.Sider
-              collapsedWidth={isMobile ? 0 : 0}
-              collapsed={collapsed}
-              width={siderWidth}
-              className={classNames('!bg-2 layout-sider', {
-                collapsed: collapsed,
-              })}
-              style={siderStyle}
-            >
-              {/* Arco Sider rejects role/aria-* props; wrapper div provides the navigation landmark (W5). */}
-              <div role='navigation' aria-label={t('common.a11y.sidebarNav')} className='flex min-h-0 flex-1 flex-col'>
-                <ArcoLayout.Header
-                  className={classNames(
-                    'flex items-center justify-start layout-sider-header',
-                    isMobile
-                      ? 'pt-8px pb-8px ps-18px pe-16px gap-12px layout-sider-header--mobile'
-                      : 'pt-6px pb-0 px-8px min-h-0',
-                    {
-                      'cursor-pointer group ': collapsed,
-                    }
-                  )}
-                >
-                  {isMobile && !collapsed && (
-                    <button
-                      type='button'
-                      className='app-titlebar__button app-titlebar__button--mobile'
-                      onClick={() => setCollapsed(true)}
-                      title='Collapse sidebar'
-                      aria-label='Collapse sidebar'
-                    >
-                      <SidebarIcon size={18} strokeWidth={2.5} />
-                    </button>
-                  )}
-                  {/* 侧栏折叠改由标题栏统一控制 / Sidebar folding handled by Titlebar toggle */}
-                </ArcoLayout.Header>
-                <ArcoLayout.Content className='pt-0 px-8px pb-0 layout-sider-content'>
-                  {React.isValidElement(sider)
-                    ? React.cloneElement(
-                        sider as React.ReactElement<{ onSessionClick?: () => void; collapsed?: boolean }>,
-                        {
-                          onSessionClick: () => {
-                            cleanupSiderTooltips();
-                            if (isMobile) setCollapsed(true);
-                          },
-                          collapsed,
-                        }
-                      )
-                    : sider}
-                </ArcoLayout.Content>
-              </div>
-              {!isMobile &&
-                createSiderDragHandle({
-                  className: 'z-20',
-                  style: { right: '-4px', width: '8px' },
-                  linePlacement: 'start',
+            {!isPopoutWindow && (
+              <ArcoLayout.Sider
+                collapsedWidth={isMobile ? 0 : 0}
+                collapsed={collapsed}
+                width={siderWidth}
+                className={classNames('!bg-2 layout-sider', {
+                  collapsed: collapsed,
                 })}
-            </ArcoLayout.Sider>
+                style={siderStyle}
+              >
+                {/* Arco Sider rejects role/aria-* props; wrapper div provides the navigation landmark (W5). */}
+                <div
+                  role='navigation'
+                  aria-label={t('common.a11y.sidebarNav')}
+                  className='flex min-h-0 flex-1 flex-col'
+                >
+                  <ArcoLayout.Header
+                    className={classNames(
+                      'flex items-center justify-start layout-sider-header',
+                      isMobile
+                        ? 'pt-8px pb-8px ps-18px pe-16px gap-12px layout-sider-header--mobile'
+                        : 'pt-6px pb-0 px-8px min-h-0',
+                      {
+                        'cursor-pointer group ': collapsed,
+                      }
+                    )}
+                  >
+                    {isMobile && !collapsed && (
+                      <button
+                        type='button'
+                        className='app-titlebar__button app-titlebar__button--mobile'
+                        onClick={() => setCollapsed(true)}
+                        title='Collapse sidebar'
+                        aria-label='Collapse sidebar'
+                      >
+                        <SidebarIcon size={18} strokeWidth={2.5} />
+                      </button>
+                    )}
+                    {/* 侧栏折叠改由标题栏统一控制 / Sidebar folding handled by Titlebar toggle */}
+                  </ArcoLayout.Header>
+                  <ArcoLayout.Content className='pt-0 px-8px pb-0 layout-sider-content'>
+                    {React.isValidElement(sider)
+                      ? React.cloneElement(
+                          sider as React.ReactElement<{ onSessionClick?: () => void; collapsed?: boolean }>,
+                          {
+                            onSessionClick: () => {
+                              cleanupSiderTooltips();
+                              if (isMobile) setCollapsed(true);
+                            },
+                            collapsed,
+                          }
+                        )
+                      : sider}
+                  </ArcoLayout.Content>
+                </div>
+                {!isMobile &&
+                  createSiderDragHandle({
+                    className: 'z-20',
+                    style: { right: '-4px', width: '8px' },
+                    linePlacement: 'start',
+                  })}
+              </ArcoLayout.Sider>
+            )}
 
             {/* Content + project Explorer share one measured flex row (stage3
                 FULL / P2). `mainRowRef` gives the [content|explorer] width for the
@@ -610,16 +656,27 @@ const Layout: React.FC<{
                       : undefined
                 }
               >
-                <JarvisVoiceCaptureBlockedContext.Provider value={!jarvisAllowed || jarvisOpen || isJarvisHome}>
-                  {!isJarvisHome && (
-                    <SplitViewLayout>
-                      <Outlet />
-                    </SplitViewLayout>
-                  )}
-                  {jarvisAllowed && (jarvisOpen || isJarvisHome) && (
-                    <JarvisHome home={isJarvisHome} onClose={() => setJarvisOpen(false)} />
-                  )}
-                </JarvisVoiceCaptureBlockedContext.Provider>
+                <PopoutCardProvider active={isPopoutWindow}>
+                  <JarvisVoiceCaptureBlockedContext.Provider value={!jarvisAllowed || jarvisOpen || isJarvisHome}>
+                    {!isJarvisHome && (
+                      <SplitViewLayout>
+                        <Outlet />
+                      </SplitViewLayout>
+                    )}
+                    {jarvisAllowed && (jarvisOpen || isJarvisHome) && (
+                      <JarvisHome
+                        home={isJarvisHome}
+                        onClose={() => {
+                          if (isPopoutWindow) {
+                            void performOrgCardWindowAction(popoutQuery.cardKey || 'jarvis', 'close');
+                          } else {
+                            setJarvisOpen(false);
+                          }
+                        }}
+                      />
+                    )}
+                  </JarvisVoiceCaptureBlockedContext.Provider>
+                </PopoutCardProvider>
                 <PwaPullToRefresh />
                 <Suspense fallback={null}>
                   <UpdateModal />
@@ -695,9 +752,12 @@ const Layout: React.FC<{
             )}
           </ArcoLayout>
         </div>
+        {!isPopoutWindow && <MainWindowRuntimeEffects />}
         <KeyboardShortcutMapModal />
-        <DesktopControlApprovalModal />
-        <OrganizationApprovalModal />
+        {!isPopoutWindow && <DesktopControlApprovalModal />}
+        {!isPopoutWindow && <OrganizationApprovalModal />}
+        {!isPopoutWindow && <FloatingCardPopoutHost />}
+        {!isPopoutWindow && <MinimizedPopoutDock />}
       </NavigationHistoryProvider>
     </LayoutContext.Provider>
   );

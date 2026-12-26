@@ -29,7 +29,9 @@ const SystemSettings: React.FC = () => {
       ) : (
         <>
           <div className='flex justify-end mb-16px'>
-            <Button onClick={() => window.dispatchEvent(new CustomEvent(OPEN_ONBOARDING_EVENT))}>
+            <Button
+              onClick={() => window.dispatchEvent(new CustomEvent(OPEN_ONBOARDING_EVENT, { detail: { rerun: true } }))}
+            >
               {t('common.onboarding.rerun')}
             </Button>
           </div>

@@ -9,6 +9,7 @@ import type { ISqliteDriver } from '@process/services/database/drivers/ISqliteDr
 import { ALL_MIGRATIONS, runMigrations } from '@process/services/database/migrations';
 import { MIGRATIONS_V50 } from '@process/services/database/migrations/migrationsV50';
 import { MIGRATIONS_V51 } from '@process/services/database/migrations/migrationsV51';
+import { MIGRATIONS_V52 } from '@process/services/database/migrations/migrationsV52';
 import { CURRENT_DB_VERSION } from '@process/services/database/schema';
 import { EcosystemRepository } from '@process/services/ecosystem/ecosystemRepository';
 import { createInMemoryTestDb } from '../../pipeline/testDbHelper';
@@ -27,15 +28,16 @@ describe('Ecosystem SQLite Migrations (v50-v51) & EcosystemRepository', () => {
     db.close();
   });
 
-  it('registers v50 and v51 up to CURRENT_DB_VERSION and runs idempotently', () => {
+  it('registers v50, v51, and v52 up to CURRENT_DB_VERSION and runs idempotently', () => {
     const highest = Math.max(...ALL_MIGRATIONS.map((m) => m.version));
-    expect(CURRENT_DB_VERSION).toBe(51);
-    expect(highest).toBe(51);
+    expect(CURRENT_DB_VERSION).toBe(52);
+    expect(highest).toBe(52);
 
-    // Re-running migrations v50 & v51 directly must be idempotent without errors
+    // Re-running migrations v50, v51 & v52 directly must be idempotent without errors
     expect(() => {
       for (const m of MIGRATIONS_V50) m.up(db);
       for (const m of MIGRATIONS_V51) m.up(db);
+      for (const m of MIGRATIONS_V52) m.up(db);
     }).not.toThrow();
 
     // Verify extended columns on org_tasks, org_goals, org_departments

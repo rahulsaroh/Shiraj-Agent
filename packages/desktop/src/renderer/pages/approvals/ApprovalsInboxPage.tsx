@@ -24,6 +24,7 @@ import { useNavigate } from 'react-router-dom';
 import { OrgEmptyState } from '@/renderer/components/org-states';
 import { useApprovalsInbox, type InboxApprovalItem, useAuditLogs } from '@/common/autonomy';
 import { navigateToNotificationTarget } from '@/renderer/hooks/system/notification/navigateToNotificationTarget';
+import { TriageApprovalQueuePanel } from '@/renderer/pages/organization/triage';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -312,7 +313,10 @@ export const ApprovalsInboxPage: React.FC = () => {
           />
         </div>
       ) : (
-        <div className='flex flex-col gap-12px'>
+        <div
+          className='grid gap-12px items-start'
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(520px, 100%), 1fr))' }}
+        >
           {filteredItems.map((item) => {
             const isSelected = selectedIds.includes(item.id);
             const hasNavigationTarget = Boolean(item.conversationId || item.teamId || item.orgRunId);
@@ -338,7 +342,7 @@ export const ApprovalsInboxPage: React.FC = () => {
                     data-testid={`checkbox-item-${item.id}`}
                   />
 
-                  <div className='flex-1 flex flex-col gap-8px'>
+                  <div className='flex-1 min-w-0 flex flex-col gap-8px'>
                     {/* Header line: Badges & Team info */}
                     <div className='flex items-center justify-between flex-wrap gap-8px'>
                       <div className='flex items-center gap-8px flex-wrap'>
@@ -497,6 +501,11 @@ export const ApprovalsInboxPage: React.FC = () => {
           })}
         </div>
       )}
+
+      {/* Unified Triage Reply Approval Queue (Mail, WhatsApp, Instagram, Facebook & Social Browser) */}
+      <div className='mt-24px pt-16px border-t border-b-light'>
+        <TriageApprovalQueuePanel approvedChannel='desktop_ui' />
+      </div>
 
       {/* Audit Log Drawer */}
       <Drawer

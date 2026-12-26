@@ -1108,6 +1108,8 @@
     "horizontalLayout": "Horizontales Layout",
     "collapseAll": "Alle einklappen",
     "expandAll": "Alle ausklappen",
+    "hideAllDepartments": "Alle Abteilungen ausblenden",
+    "showAllDepartments": "Alle Abteilungen einblenden",
     "cronMissedRunLabel": "Verpasste Läufe, während die App geschlossen war",
     "cronMissedRunOnce": "Beim erneuten Öffnen einmal ausführen",
     "cronMissedRunSkip": "Verpasste Läufe überspringen",

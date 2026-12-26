@@ -9,6 +9,7 @@ import { Alert, Button, Card, Input, Tag } from '@arco-design/web-react';
 import { AddText, CheckOne, FileDisplay } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { ecosystem as ecosystemIpc } from '@/common/adapter/ipcBridge';
+import hubStyles from '../EcosystemHub.module.css';
 
 export type TemplateKind = 'workouts_v2' | 'habits_v1' | 'daily_activity_v1' | 'mobile_tasks_v1';
 
@@ -147,7 +148,7 @@ export const TemplateExportPanel: React.FC<TemplateExportPanelProps> = ({
         />
       )}
 
-      <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3'>
+      <div className={hubStyles.fluidFitGrid}>
         {TEMPLATE_OPTIONS.map((tpl) => (
           <div key={tpl.kind} className='flex flex-col justify-between gap-2 p-3 rounded-lg bg-2 border border-b-light'>
             <div className='flex flex-col gap-1'>

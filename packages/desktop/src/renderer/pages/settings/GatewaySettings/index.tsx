@@ -110,7 +110,7 @@ const GatewaySettings: React.FC = () => {
   };
 
   return (
-    <SettingsPageWrapper contentClassName='max-w-1150px'>
+    <SettingsPageWrapper>
       <div className='flex flex-col gap-18px'>
         {/* Model Provider Hub Header */}
         <div className='flex items-center justify-between flex-wrap gap-16px pb-16px border-b border-border-2'>
@@ -123,7 +123,7 @@ const GatewaySettings: React.FC = () => {
                 Multi-Provider Gateway
               </Tag>
             </div>
-            <div className='text-13px text-t-secondary max-w-720px'>
+            <div className='text-13px text-t-secondary'>
               Connect multiple API key accounts per provider (Google Gemini, Anthropic Claude, OpenAI, DeepSeek, Groq,
               OpenRouter), build smart auto-failover combos, and balance token loads across sessions.
             </div>

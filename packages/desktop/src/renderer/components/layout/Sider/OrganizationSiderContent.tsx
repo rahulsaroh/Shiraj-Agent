@@ -65,6 +65,7 @@ import OrgCronJobManager from '@/renderer/pages/organization/components/OrgCronJ
 import type { DepartmentRowAction } from './SiderDepartmentHeader';
 
 import {
+  Browser,
   Calendar,
   NetworkTree,
   SunOne,
@@ -72,6 +73,7 @@ import {
   Checklist,
   Plus,
   Lightning,
+  LinkCloud,
   FoldUpOne,
   Voice,
   Home,
@@ -79,8 +81,14 @@ import {
   Up,
   Down,
   History,
+  PreviewClose,
+  PreviewOpen,
+  Heart,
+  ApplicationOne,
 } from '@icon-park/react';
 import { navigateOrgHome } from '@/renderer/pages/organization/home/useOrgHomeStore';
+import { useLifeLayoutStore } from '@/renderer/pages/organization/ecosystem/store';
+import { openOrgCardPopout, useOrgCardPopoutWindows } from '@/renderer/pages/organization/popout';
 
 const RECENT_CEO_CHAT_COUNT = 2;
 const RECENT_ORG_CHAT_LIMIT = 6;
@@ -90,7 +98,18 @@ const QUICK_LINK_TOP_COUNT = 4;
 const QUICK_LINK_USAGE_STORAGE_KEY = 'aionui:org-quick-link-usage-v1';
 const UI_STORAGE_KEY = 'aionui:org-ui';
 
-type QuickLinkId = 'home' | 'planner' | 'jarvis' | 'automation' | 'canvas' | 'digest' | 'costs' | 'health';
+type QuickLinkId =
+  | 'home'
+  | 'planner'
+  | 'jarvis'
+  | 'automation'
+  | 'canvas'
+  | 'digest'
+  | 'costs'
+  | 'health'
+  | 'command_center'
+  | 'connected_accounts'
+  | 'social_browser';
 
 type QuickLinkUsageRecord = {
   count: number;
@@ -108,7 +127,12 @@ const QUICK_LINK_DEFAULT_ORDER: readonly QuickLinkId[] = [
   'digest',
   'costs',
   'health',
+  'command_center',
+  'connected_accounts',
+  'social_browser',
 ];
+
+const EXTRA_POPOUT_CARD_IDS: readonly QuickLinkId[] = ['command_center', 'connected_accounts', 'social_browser'];
 
 const ACTIVE_CHAT_STATUSES = new Set(['working', 'running', 'streaming', 'thinking', 'in_progress', 'starting']);
 
@@ -214,16 +238,20 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const [expandedMemberIds, setExpandedMemberIds] = useState<Set<string>>(new Set());
   const [expandedDeptChats, setExpandedDeptChats] = useState<Set<string>>(new Set());
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => {
+    const initial = new Set<string>(['recentChats']);
     try {
       const raw = localStorage.getItem(UI_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.showRecentChats === true) {
-          return new Set();
+          initial.delete('recentChats');
+        }
+        if (parsed && parsed.showDepartments === false) {
+          initial.add('departments');
         }
       }
     } catch {}
-    return new Set(['recentChats']);
+    return initial;
   });
   const [showAllRecentChats, setShowAllRecentChats] = useState(false);
   const [showAllQuickLinks, setShowAllQuickLinks] = useState(false);
@@ -285,13 +313,21 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     null
   );
 
+  const isLifeActive = location.pathname === '/organization' && orgViewMode === 'life';
   const isHomeActive = location.pathname === '/organization' && orgViewMode === 'home';
   const isPlanner2027Active = isHomeActive && new URLSearchParams(location.search).get('tab') === 'planner';
+  const { sidebarCards, applySidebarCommand } = useLifeLayoutStore();
+  const popoutWindows = useOrgCardPopoutWindows();
+  const popoutByKey = useMemo(() => new Map(popoutWindows.map((w) => [w.cardKey, w])), [popoutWindows]);
   const isCanvasActive = location.pathname === '/organization' && orgViewMode === 'canvas';
+  const isCommandCenterActive = location.pathname === '/organization' && orgViewMode === 'command_center';
   const isAutomationsActive = location.pathname === '/automation';
   const isTodayActive = location.pathname === '/today';
   const isCostsActive = location.pathname === '/costs';
   const isHealthActive = location.pathname === '/org-health';
+  const isSocialBrowserActive = location.pathname === '/social-browser';
+  const isConnectedAccountsActive =
+    location.pathname === '/settings/tools' && new URLSearchParams(location.search).get('tab') === 'accounts';
   const isTasksActive = location.pathname === '/tasks';
   const isJarvisActive = location.pathname === '/jarvis';
   const organizationMembers = useMemo(() => {
@@ -399,17 +435,26 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   }, []);
 
   const showRecentChats = !collapsedSections.has('recentChats');
+  const showDepartments = !collapsedSections.has('departments');
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(UI_STORAGE_KEY);
-      const existing = raw ? JSON.parse(raw) : {};
+      let existing: Record<string, unknown> = {};
+      if (raw) {
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            existing = parsed as Record<string, unknown>;
+          }
+        } catch {}
+      }
       localStorage.setItem(
         UI_STORAGE_KEY,
-        JSON.stringify({ ...existing, deptSubTabs, showQuickLinks, showRecentChats })
+        JSON.stringify({ ...existing, deptSubTabs, showQuickLinks, showRecentChats, showDepartments })
       );
     } catch {}
-  }, [deptSubTabs, showQuickLinks, showRecentChats]);
+  }, [deptSubTabs, showQuickLinks, showRecentChats, showDepartments]);
 
   const recordQuickLinkUse = useCallback((id: QuickLinkId) => {
     const now = Date.now();
@@ -1459,6 +1504,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const sortedQuickLinks = useMemo(() => {
     type QuickLinkConfig = {
       id: QuickLinkId;
+      cardKey: string;
+      popoutRoute: string;
       label: string;
       tooltip: string;
       ariaLabel?: string;
@@ -1467,18 +1514,20 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       active: boolean;
       accentClass?: string;
       icon: React.ReactNode;
-      onClick: () => void;
+      onOpenInline: () => void;
     };
 
     const items: QuickLinkConfig[] = [
       {
         id: 'home',
+        cardKey: 'home',
+        popoutRoute: '/organization?view=home',
         label: t('team.organization.home.title', { defaultValue: 'Home' }),
         tooltip: t('team.organization.home.title', { defaultValue: 'Home' }),
         testId: 'sider-org-home-btn',
         active: isHomeActive && !isPlanner2027Active,
         icon: <Home size={13} theme='outline' fill='currentColor' className='shrink-0' />,
-        onClick: () => {
+        onOpenInline: () => {
           activateOrganizationRoute();
           navigateOrgHome({ level: 'home', tab: 'departments' });
           setOrgViewMode('home');
@@ -1488,6 +1537,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       },
       {
         id: 'planner',
+        cardKey: 'planner',
+        popoutRoute: '/organization?tab=planner',
         label: t('ecosystem.nav.planner2027', { defaultValue: 'Planner 2027' }),
         tooltip: t('ecosystem.nav.planner2027Tooltip', {
           defaultValue: 'Planner 2027 — Today, Week, Month & Year Horizons',
@@ -1497,7 +1548,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         testId: 'sider-org-planner-2027-btn',
         active: isPlanner2027Active,
         icon: <Calendar size={13} theme='outline' fill='currentColor' className='shrink-0' />,
-        onClick: () => {
+        onOpenInline: () => {
           activateOrganizationRoute();
           setOrgViewMode('home');
           onSessionClick?.();
@@ -1506,6 +1557,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       },
       {
         id: 'jarvis',
+        cardKey: 'jarvis',
+        popoutRoute: '/jarvis',
         label: t('conversation.chat.jarvis.mode', { defaultValue: 'Jarvis' }),
         tooltip: t('conversation.chat.jarvis.mode', { defaultValue: 'Jarvis' }),
         ariaLabel: t('conversation.chat.jarvis.mode', { defaultValue: 'Jarvis' }),
@@ -1514,7 +1567,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         active: isJarvisActive,
         accentClass: styles.jarvisAccent,
         icon: <Voice size={13} theme='outline' fill='currentColor' className='shrink-0' />,
-        onClick: () => {
+        onOpenInline: () => {
           setSplitSiderScopeOverride(null);
           onSessionClick?.();
           void navigate('/jarvis');
@@ -1522,12 +1575,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       },
       {
         id: 'automation',
+        cardKey: 'automation',
+        popoutRoute: '/automation',
         label: t('team.organization.automationShort', { defaultValue: 'Automation' }),
         tooltip: t('team.organization.automation', { defaultValue: 'Automation' }),
         testId: 'sider-org-automation-btn',
         active: isAutomationsActive,
         icon: <Lightning size={13} theme='outline' fill='currentColor' className='shrink-0' />,
-        onClick: () => {
+        onOpenInline: () => {
           activateOrganizationRoute();
           onSessionClick?.();
           void navigate('/automation');
@@ -1535,6 +1590,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       },
       {
         id: 'canvas',
+        cardKey: 'canvas',
+        popoutRoute: '/organization?view=canvas',
         label: t('team.organization.commandCenter.nav.canvas', { defaultValue: 'Canvas' }),
         tooltip: t('team.organization.canvas', { defaultValue: 'Organization Canvas' }),
         ariaLabel: t('team.organization.canvas', { defaultValue: 'Organization Canvas' }),
@@ -1543,7 +1600,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         active: isCanvasActive,
         accentClass: styles.canvasAccent,
         icon: <NetworkTree size={13} theme='outline' fill='currentColor' className='shrink-0' />,
-        onClick: () => {
+        onOpenInline: () => {
           activateOrganizationRoute();
           setOrgViewMode('canvas');
           setSelectedConversationId(null);
@@ -1554,13 +1611,15 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       },
       {
         id: 'digest',
+        cardKey: 'digest',
+        popoutRoute: '/today',
         label: t('today.shortTitle', { defaultValue: 'Digest' }),
         tooltip: t('today.navTitle', { defaultValue: 'Today — Morning Digest' }),
         testId: 'sider-org-digest-btn',
         active: isTodayActive,
         accentClass: styles.digestAccent,
         icon: <SunOne size={13} theme='outline' fill='currentColor' className='shrink-0' />,
-        onClick: () => {
+        onOpenInline: () => {
           activateOrganizationRoute();
           onSessionClick?.();
           void navigate('/today');
@@ -1568,13 +1627,15 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       },
       {
         id: 'costs',
+        cardKey: 'costs',
+        popoutRoute: '/costs',
         label: t('costs.shortTitle', { defaultValue: 'Costs' }),
         tooltip: t('costs.navTitle', { defaultValue: 'Costs & Budgets' }),
         testId: 'sider-org-costs-btn',
         active: isCostsActive,
         accentClass: styles.costsAccent,
         icon: <Wallet size={13} theme='outline' fill='currentColor' className='shrink-0' />,
-        onClick: () => {
+        onOpenInline: () => {
           activateOrganizationRoute();
           onSessionClick?.();
           void navigate('/costs');
@@ -1582,6 +1643,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       },
       {
         id: 'health',
+        cardKey: 'health',
+        popoutRoute: '/org-health',
         label: t('org.health.shortTitle', { defaultValue: 'Health' }),
         tooltip: t('team.organization.healthNavTitle', { defaultValue: 'Organization Health' }),
         ariaLabel: t('team.organization.healthNavTitle', { defaultValue: 'Organization Health' }),
@@ -1589,13 +1652,84 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         testId: 'sider-org-health-btn',
         active: isHealthActive,
         icon: <Shield size={13} theme='outline' fill='currentColor' className='shrink-0' />,
-        onClick: () => {
+        onOpenInline: () => {
           activateOrganizationRoute();
           onSessionClick?.();
           void navigate('/org-health');
         },
       },
+      {
+        id: 'command_center',
+        cardKey: 'command_center',
+        popoutRoute: '/organization?view=command_center',
+        label: t('org.popout.commandCenter', { defaultValue: 'Command Center' }),
+        tooltip: t('org.popout.commandCenter', { defaultValue: 'Command Center' }),
+        ariaLabel: t('org.popout.commandCenter', { defaultValue: 'Command Center' }),
+        ariaPressed: isCommandCenterActive,
+        testId: 'sider-org-command-center-btn',
+        active: isCommandCenterActive,
+        icon: <Checklist size={13} theme='outline' fill='currentColor' className='shrink-0' />,
+        onOpenInline: () => {
+          activateOrganizationRoute();
+          setOrgViewMode('command_center');
+          clearOrgSelection();
+          onSessionClick?.();
+          void navigate('/organization');
+        },
+      },
+      {
+        id: 'connected_accounts',
+        cardKey: 'connected_accounts',
+        popoutRoute: '/settings/tools?tab=accounts',
+        label: t('org.popout.connectedAccounts', { defaultValue: 'Connected Accounts' }),
+        tooltip: t('org.popout.connectedAccounts', { defaultValue: 'Connected Accounts' }),
+        ariaLabel: t('org.popout.connectedAccounts', { defaultValue: 'Connected Accounts' }),
+        ariaPressed: isConnectedAccountsActive,
+        testId: 'sider-org-connected-accounts-btn',
+        active: isConnectedAccountsActive,
+        icon: <LinkCloud size={13} theme='outline' fill='currentColor' className='shrink-0' />,
+        onOpenInline: () => {
+          onSessionClick?.();
+          void navigate('/settings/tools?tab=accounts');
+        },
+      },
+      {
+        id: 'social_browser',
+        cardKey: 'social_browser',
+        popoutRoute: '/social-browser',
+        label: t('org.popout.socialBrowser', { defaultValue: 'Social Browser' }),
+        tooltip: t('org.popout.socialBrowser', { defaultValue: 'Social Browser' }),
+        ariaLabel: t('org.popout.socialBrowser', { defaultValue: 'Social Browser' }),
+        ariaPressed: isSocialBrowserActive,
+        testId: 'sider-org-social-browser-btn',
+        active: isSocialBrowserActive,
+        icon: <Browser size={13} theme='outline' fill='currentColor' className='shrink-0' />,
+        onOpenInline: () => {
+          activateOrganizationRoute();
+          onSessionClick?.();
+          void navigate('/social-browser');
+        },
+      },
     ];
+
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const ordered: QuickLinkConfig[] = [];
+    const included = new Set<QuickLinkId>();
+    for (const placement of sidebarCards.cards) {
+      if (placement.id === 'life' || !placement.visible) continue;
+      const matched = byId.get(placement.id as QuickLinkId);
+      if (matched) {
+        ordered.push(matched);
+        included.add(matched.id);
+      }
+    }
+    for (const extraId of EXTRA_POPOUT_CARD_IDS) {
+      if (!included.has(extraId)) {
+        const matched = byId.get(extraId);
+        if (matched) ordered.push(matched);
+      }
+    }
+    if (ordered.length > 0) return ordered;
 
     return items.toSorted((a, b) => {
       const usageA = quickLinkUsage[a.id];
@@ -1613,10 +1747,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     isJarvisActive,
     isAutomationsActive,
     isCanvasActive,
+    isCommandCenterActive,
     isTodayActive,
     isCostsActive,
     isHealthActive,
+    isConnectedAccountsActive,
+    isSocialBrowserActive,
     quickLinkUsage,
+    sidebarCards.cards,
     activateOrganizationRoute,
     setOrgViewMode,
     setSelectedConversationId,
@@ -1651,20 +1789,39 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         </Tooltip>
         <Tooltip
           {...siderTooltipProps}
+          content={t('ecosystem.lifeCard.title', { defaultValue: 'Life' })}
+          position='right'
+        >
+          <SiderNavRow
+            icon={<Heart size={16} theme='outline' fill='currentColor' />}
+            label=''
+            selected={isLifeActive || Boolean(popoutByKey.get('life'))}
+            onClick={() => {
+              onSessionClick?.();
+              void openOrgCardPopout({
+                cardKey: 'life',
+                route: '/organization?view=life',
+                title: t('ecosystem.lifeCard.title', { defaultValue: 'Life' }),
+              });
+            }}
+          />
+        </Tooltip>
+        <Tooltip
+          {...siderTooltipProps}
           content={t('team.organization.canvas', { defaultValue: 'Organization Canvas' })}
           position='right'
         >
           <SiderNavRow
             icon={<NetworkTree size={16} theme='outline' fill='currentColor' />}
             label=''
-            selected={isCanvasActive}
+            selected={isCanvasActive || Boolean(popoutByKey.get('canvas'))}
             onClick={() => {
-              activateOrganizationRoute();
-              setOrgViewMode('canvas');
-              setSelectedConversationId(null);
-              clearOrgSelection();
               onSessionClick?.();
-              void navigate('/organization');
+              void openOrgCardPopout({
+                cardKey: 'canvas',
+                route: '/organization?view=canvas',
+                title: t('team.organization.canvas', { defaultValue: 'Organization Canvas' }),
+              });
             }}
           />
         </Tooltip>
@@ -1676,13 +1833,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           <SiderNavRow
             icon={<Home size={16} theme='outline' fill='currentColor' />}
             label=''
-            selected={isHomeActive}
+            selected={isHomeActive || Boolean(popoutByKey.get('home'))}
             onClick={() => {
-              activateOrganizationRoute();
-              navigateOrgHome({ level: 'home', tab: 'departments' });
-              setOrgViewMode('home');
               onSessionClick?.();
-              void navigate('/organization');
+              void openOrgCardPopout({
+                cardKey: 'home',
+                route: '/organization?view=home',
+                title: t('team.organization.home.title', { defaultValue: 'Home' }),
+              });
             }}
           />
         </Tooltip>
@@ -1694,11 +1852,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           <SiderNavRow
             icon={<Lightning size={16} theme='outline' fill='currentColor' />}
             label=''
-            selected={isAutomationsActive}
+            selected={isAutomationsActive || Boolean(popoutByKey.get('automation'))}
             onClick={() => {
-              activateOrganizationRoute();
               onSessionClick?.();
-              void navigate('/automation');
+              void openOrgCardPopout({
+                cardKey: 'automation',
+                route: '/automation',
+                title: t('team.organization.automation', { defaultValue: 'Automation' }),
+              });
             }}
           />
         </Tooltip>
@@ -1710,11 +1871,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           <SiderNavRow
             icon={<SunOne size={16} theme='outline' fill='currentColor' />}
             label=''
-            selected={isTodayActive}
+            selected={isTodayActive || Boolean(popoutByKey.get('digest'))}
             onClick={() => {
-              activateOrganizationRoute();
               onSessionClick?.();
-              void navigate('/today');
+              void openOrgCardPopout({
+                cardKey: 'digest',
+                route: '/today',
+                title: t('today.navTitle', { defaultValue: 'Today — Morning Digest' }),
+              });
             }}
           />
         </Tooltip>
@@ -1726,11 +1890,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           <SiderNavRow
             icon={<Wallet size={16} theme='outline' fill='currentColor' />}
             label=''
-            selected={isCostsActive}
+            selected={isCostsActive || Boolean(popoutByKey.get('costs'))}
             onClick={() => {
-              activateOrganizationRoute();
               onSessionClick?.();
-              void navigate('/costs');
+              void openOrgCardPopout({
+                cardKey: 'costs',
+                route: '/costs',
+                title: t('costs.navTitle', { defaultValue: 'Costs & Budgets' }),
+              });
             }}
           />
         </Tooltip>
@@ -1742,11 +1909,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           <SiderNavRow
             icon={<Shield size={16} theme='outline' fill='currentColor' />}
             label=''
-            selected={isHealthActive}
+            selected={isHealthActive || Boolean(popoutByKey.get('health'))}
             onClick={() => {
-              activateOrganizationRoute();
               onSessionClick?.();
-              void navigate('/org-health');
+              void openOrgCardPopout({
+                cardKey: 'health',
+                route: '/org-health',
+                title: t('team.organization.healthNavTitle', { defaultValue: 'Organization Health' }),
+              });
             }}
           />
         </Tooltip>
@@ -1758,14 +1928,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           <SiderNavRow
             icon={<Checklist size={16} theme='outline' fill='currentColor' />}
             label=''
-            selected={isTasksActive}
+            selected={isTasksActive || Boolean(popoutByKey.get('command_center'))}
             onClick={() => {
-              activateOrganizationRoute();
-              setCommandCenterTab('tasks');
-              setOrgViewMode('command_center');
-              clearOrgSelection();
               onSessionClick?.();
-              void navigate('/organization');
+              void openOrgCardPopout({
+                cardKey: 'command_center',
+                route: '/organization?view=command_center',
+                title: t('org.popout.commandCenter', { defaultValue: 'Command Center' }),
+              });
             }}
           />
         </Tooltip>
@@ -1828,10 +1998,17 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   }
 
   return (
-    <div className={classNames(organizationStyles.sidebar, 'flex flex-col h-full min-h-0 overflow-hidden')}>
-      {/* Top Fixed Controls: Root CEO -> Usage-Sorted Top-4 Quick Links -> Search & Filters */}
+    <div
+      data-testid='org-sider-scroll-container'
+      className={classNames(
+        organizationStyles.sidebar,
+        styles.customScrollbar,
+        'flex flex-col h-full min-h-0 overflow-y-auto custom-scrollbar'
+      )}
+    >
+      {/* Top Controls: Root CEO -> Usage-Sorted Top-4 Quick Links -> Search & Filters */}
       <div className='shrink-0 px-10px pt-8px pb-2.5 flex flex-col border-b border-[var(--color-border-2)]'>
-        {/* 1. Compact Root CEO Card & Height-Bounded CEO Chats */}
+        {/* 1. Compact Root CEO Card & CEO Chats */}
         <div data-testid='org-sider-root-ceo' className='flex flex-col gap-4px'>
           <div className='flex items-center gap-6px'>
             <div className='flex-1 min-w-0'>
@@ -1868,10 +2045,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           </div>
           {ceoConversations.length > 0 && (
             <div className='flex flex-col gap-2px'>
-              <div
-                data-testid='org-sider-ceo-chats'
-                className='max-h-[108px] overflow-y-auto custom-scrollbar flex flex-col gap-1 [&>div]:px-6px [&>div]:py-2px'
-              >
+              <div data-testid='org-sider-ceo-chats' className='flex flex-col gap-1 [&>div]:px-6px [&>div]:py-2px'>
                 {(showAllCeoChats ? ceoConversations : ceoConversations.slice(0, RECENT_CEO_CHAT_COUNT)).map((conv) => {
                   const isChatSelected = selectedConversationId === conv.id;
                   return (
@@ -1910,36 +2084,136 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           )}
         </div>
 
-        {/* 2. Usage-Sorted Top-4 Quick Links (+More) */}
-        <div className='mt-2 flex flex-col'>
-          <div className={classNames('flex items-center justify-between gap-4px', showQuickLinks && 'mb-2')}>
-            {showQuickLinks && hiddenQuickLinkCount > 0 ? (
+        {/* 2. Primary Unified "Life" Ecosystem Card + Collapsible Secondary Views Strip */}
+        <div className='mt-2 flex flex-col gap-2'>
+          <div className='flex items-center gap-4px'>
+            <Tooltip
+              {...siderTooltipProps}
+              content={`${t('ecosystem.lifeCard.sidebarTooltip', {
+                defaultValue: 'Life — Health, Planners, Goals, YouTube, Departments & Projects in one screen',
+              })} · ${t('org.popout.altClickHint', { defaultValue: 'Click to pop out · Alt+Click to open inline' })}`}
+              position='right'
+            >
+              <Button
+                type='text'
+                size='small'
+                data-testid='sider-org-life-card'
+                aria-pressed={isLifeActive || Boolean(popoutByKey.get('life'))}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSessionClick?.();
+                  if ((e as unknown as { altKey?: boolean })?.altKey) {
+                    activateOrganizationRoute();
+                    setOrgViewMode('life');
+                    void navigate('/organization');
+                    return;
+                  }
+                  void openOrgCardPopout({
+                    cardKey: 'life',
+                    route: '/organization?view=life',
+                    title: t('ecosystem.lifeCard.title', { defaultValue: 'Life' }),
+                  });
+                }}
+                className={classNames(
+                  '!flex-1 !min-w-0 !h-36px !px-10px !py-6px flex items-center justify-between gap-8px rounded-8px border transition-colors',
+                  isLifeActive || Boolean(popoutByKey.get('life'))
+                    ? 'bg-active border-primary text-t-primary'
+                    : 'bg-fill-1 border-[var(--color-border-2)] text-t-primary hover:bg-hover'
+                )}
+              >
+                <span className='inline-flex items-center gap-8px min-w-0'>
+                  <SunOne size={15} className='text-primary shrink-0' />
+                  <span className='flex flex-col items-start min-w-0 leading-tight'>
+                    <span className='text-xs font-semibold text-t-primary truncate'>
+                      {t('ecosystem.lifeCard.title', { defaultValue: 'Life' })}
+                    </span>
+                    <span className='text-[10px] text-t-tertiary truncate'>
+                      {t('ecosystem.lifeCard.sidebarSubtitle', { defaultValue: 'Health · Plans · Goals · Org' })}
+                    </span>
+                  </span>
+                </span>
+                <span className='inline-flex items-center gap-4px shrink-0'>
+                  {popoutByKey.get('life') && (
+                    <span
+                      data-testid='sider-popout-status-life'
+                      data-popout-status={popoutByKey.get('life')?.isMinimized ? 'minimized' : 'open'}
+                      title={
+                        popoutByKey.get('life')?.isMinimized
+                          ? t('org.popout.windowMinimized', {
+                              defaultValue: 'Pop-out window minimized — click to restore',
+                            })
+                          : t('org.popout.windowOpen', { defaultValue: 'Pop-out window open' })
+                      }
+                      className={classNames(
+                        'inline-block size-7px rounded-full shrink-0',
+                        popoutByKey.get('life')?.isMinimized ? 'bg-warning' : 'bg-success'
+                      )}
+                    />
+                  )}
+                  <Heart size={12} className='text-primary shrink-0 opacity-80' />
+                </span>
+              </Button>
+            </Tooltip>
+
+            <Tooltip
+              {...siderTooltipProps}
+              content={t('org.popout.openInline', { defaultValue: 'Open inline in main window' })}
+              position='right'
+            >
               <Button
                 type='text'
                 size='mini'
-                data-testid='sider-org-quick-links-more-toggle'
-                aria-expanded={showAllQuickLinks}
-                aria-controls='org-sider-quick-links-grid'
-                onClick={() => setShowAllQuickLinks((expanded) => !expanded)}
-                className={classNames(
-                  styles.quickLinksToggle,
-                  '!h-20px !px-4px !py-0 inline-flex items-center gap-3px text-xs text-t-secondary hover:text-t-primary'
-                )}
-              >
-                <span>
-                  {showAllQuickLinks
-                    ? t('org.quickLinks.less', { defaultValue: 'Show less' })
-                    : t('org.quickLinks.more', { defaultValue: '+{{count}} More', count: hiddenQuickLinkCount })}
-                </span>
-                {showAllQuickLinks ? (
-                  <Up size={11} theme='outline' fill='currentColor' />
-                ) : (
-                  <Down size={11} theme='outline' fill='currentColor' />
-                )}
-              </Button>
-            ) : (
-              <span />
+                data-testid='sider-org-life-inline-btn'
+                aria-label={t('org.popout.openInline', { defaultValue: 'Open inline in main window' })}
+                icon={<ApplicationOne size={13} />}
+                className='!h-36px !w-26px !px-0 shrink-0 rounded-8px border border-[var(--color-border-2)] bg-fill-1 hover:bg-hover text-t-secondary hover:text-t-primary'
+                onClick={(e) => {
+                  e.stopPropagation();
+                  activateOrganizationRoute();
+                  setOrgViewMode('life');
+                  onSessionClick?.();
+                  void navigate('/organization');
+                }}
+              />
+            </Tooltip>
+          </div>
+
+          <div
+            className={classNames(
+              'flex items-center justify-between gap-4px',
+              showQuickLinks && sidebarCards.moreViewsExpanded && 'mb-1'
             )}
+          >
+            <Button
+              type='text'
+              size='mini'
+              data-testid='sider-org-quick-links-more-toggle'
+              aria-expanded={sidebarCards.moreViewsExpanded}
+              aria-controls='org-sider-quick-links-grid'
+              onClick={() => {
+                const nextExpanded = !sidebarCards.moreViewsExpanded;
+                applySidebarCommand({ op: 'toggle_more_views', expanded: nextExpanded });
+                setShowAllQuickLinks(nextExpanded);
+              }}
+              className={classNames(
+                styles.quickLinksToggle,
+                '!h-20px !px-4px !py-0 inline-flex items-center gap-3px text-xs text-t-secondary hover:text-t-primary'
+              )}
+            >
+              <span>
+                {sidebarCards.moreViewsExpanded
+                  ? t('ecosystem.lifeCard.hideMoreViews', { defaultValue: 'Hide more views' })
+                  : t('ecosystem.lifeCard.moreViews', {
+                      defaultValue: 'More views ({{count}})',
+                      count: sortedQuickLinks.length,
+                    })}
+              </span>
+              {sidebarCards.moreViewsExpanded ? (
+                <Up size={11} theme='outline' fill='currentColor' />
+              ) : (
+                <Down size={11} theme='outline' fill='currentColor' />
+              )}
+            </Button>
             <Button
               type='text'
               size='mini'
@@ -1964,33 +2238,72 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
               )}
             </Button>
           </div>
-          {showQuickLinks && (
+          {showQuickLinks && sidebarCards.moreViewsExpanded && (
             <div id='org-sider-quick-links-grid' className='grid grid-cols-2 gap-2'>
-              {visibleQuickLinks.map((item) => (
-                <Tooltip key={item.id} {...siderTooltipProps} content={item.tooltip} position='top'>
-                  <Button
-                    type='text'
-                    size='mini'
-                    data-testid={item.testId}
-                    data-quick-link-id={item.id}
-                    aria-label={item.ariaLabel}
-                    aria-pressed={item.ariaPressed}
-                    onClick={() => {
-                      recordQuickLinkUse(item.id);
-                      item.onClick();
-                    }}
-                    className={classNames(
-                      '!w-full !h-29px !min-h-29px !px-2 !py-1 flex items-center justify-start gap-1.5 relative min-w-0',
-                      styles.quickLinkPill,
-                      item.accentClass,
-                      item.active && styles.quickLinkPillActive
-                    )}
+              {sortedQuickLinks.map((item) => {
+                const popoutWin = popoutByKey.get(item.cardKey);
+                return (
+                  <Tooltip
+                    key={item.id}
+                    {...siderTooltipProps}
+                    content={`${item.tooltip} · ${t('org.popout.altClickHint', {
+                      defaultValue: 'Click to pop out · Alt+Click to open inline',
+                    })}`}
+                    position='top'
                   >
-                    {item.icon}
-                    <span className='text-xs leading-normal truncate whitespace-nowrap'>{item.label}</span>
-                  </Button>
-                </Tooltip>
-              ))}
+                    <Button
+                      type='text'
+                      size='mini'
+                      data-testid={item.testId}
+                      data-quick-link-id={item.id}
+                      aria-label={item.ariaLabel}
+                      aria-pressed={item.ariaPressed || Boolean(popoutWin)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        recordQuickLinkUse(item.id);
+                        if ((e as unknown as { altKey?: boolean })?.altKey) {
+                          item.onOpenInline();
+                          return;
+                        }
+                        onSessionClick?.();
+                        void openOrgCardPopout({
+                          cardKey: item.cardKey,
+                          route: item.popoutRoute,
+                          title: item.tooltip || item.label,
+                        });
+                      }}
+                      className={classNames(
+                        '!w-full !h-29px !min-h-29px !px-2 !py-1 flex items-center justify-start gap-1.5 relative min-w-0',
+                        styles.quickLinkPill,
+                        item.accentClass,
+                        (item.active || Boolean(popoutWin)) && styles.quickLinkPillActive
+                      )}
+                    >
+                      {item.icon}
+                      <span className='text-xs leading-normal truncate whitespace-nowrap flex-1 text-left'>
+                        {item.label}
+                      </span>
+                      {popoutWin && (
+                        <span
+                          data-testid={`sider-popout-status-${item.cardKey}`}
+                          data-popout-status={popoutWin.isMinimized ? 'minimized' : 'open'}
+                          title={
+                            popoutWin.isMinimized
+                              ? t('org.popout.windowMinimized', {
+                                  defaultValue: 'Pop-out window minimized — click to restore',
+                                })
+                              : t('org.popout.windowOpen', { defaultValue: 'Pop-out window open' })
+                          }
+                          className={classNames(
+                            'inline-block size-6px rounded-full shrink-0',
+                            popoutWin.isMinimized ? 'bg-warning' : 'bg-success'
+                          )}
+                        />
+                      )}
+                    </Button>
+                  </Tooltip>
+                );
+              })}
             </div>
           )}
         </div>
@@ -2023,10 +2336,10 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         />
       </div>
 
-      {/* Middle Scrollable Pane: Departments */}
+      {/* Departments (content-sized, flows naturally with sidebar scroll) */}
       <div
         data-testid='org-sider-departments-scroll'
-        className='flex-1 min-h-[110px] overflow-y-auto custom-scrollbar pt-4px pb-6px'
+        className={classNames('shrink-0 pt-4px', showDepartments ? 'pb-6px' : 'pb-4px')}
       >
         <section
           data-testid='org-sider-departments'
@@ -2035,10 +2348,44 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           <SiderSectionLabel
             label={t('team.organization.departments', { defaultValue: 'Departments' })}
             count={filteredDepartments.length}
-            collapsed={collapsedSections.has('departments')}
+            collapsed={!showDepartments}
             onToggle={() => toggleSection('departments')}
             action={
               <div className='flex items-center gap-2px'>
+                <Tooltip
+                  className={siderTooltipProps.className}
+                  content={
+                    showDepartments
+                      ? t('team.organization.hideAllDepartments', { defaultValue: 'Hide all departments' })
+                      : t('team.organization.showAllDepartments', { defaultValue: 'Show all departments' })
+                  }
+                  position='top'
+                  unmountOnExit
+                  popupHoverStay={false}
+                  getPopupContainer={siderTooltipProps.getPopupContainer}
+                >
+                  <Button
+                    size='mini'
+                    type='text'
+                    data-testid='org-sider-toggle-all-departments'
+                    aria-label={
+                      showDepartments
+                        ? t('team.organization.hideAllDepartments', { defaultValue: 'Hide all departments' })
+                        : t('team.organization.showAllDepartments', { defaultValue: 'Show all departments' })
+                    }
+                    aria-expanded={showDepartments}
+                    aria-controls='org-sider-departments-list'
+                    icon={
+                      showDepartments ? (
+                        <PreviewClose size={14} theme='outline' />
+                      ) : (
+                        <PreviewOpen size={14} theme='outline' />
+                      )
+                    }
+                    className='!size-24px !p-0 text-t-secondary hover:text-primary'
+                    onClick={() => toggleSection('departments')}
+                  />
+                </Tooltip>
                 <Tooltip {...siderTooltipProps} content={t('team.organization.collapseAll')}>
                   <Button
                     size='mini'
@@ -2063,8 +2410,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
             }
           />
 
-          {!collapsedSections.has('departments') && (
-            <div className='flex flex-col gap-4px px-10px mt-4px pb-4px'>
+          {showDepartments && (
+            <div id='org-sider-departments-list' className='flex flex-col gap-4px px-10px mt-4px pb-4px'>
               {filteredDepartments.length === 0 ? (
                 <SiderEmptyState hasSearchQuery={!!searchQuery} />
               ) : (
@@ -2224,11 +2571,8 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
 
                       {isDeptExpanded && (
                         <div
-                          className={classNames(
-                            'flex flex-col gap-2px px-8px py-6px animate-expand',
-                            styles.deptCardScroll,
-                            styles.customScrollbar
-                          )}
+                          data-testid={`org-sider-dept-body-${dept.id}`}
+                          className='flex flex-col gap-2px px-8px py-6px'
                         >
                           {subTab === 'chats' ? (
                             <>
@@ -2616,7 +2960,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         </section>
       </div>
 
-      {/* Bottom Docked Pane: Collapsible Recent Chats (stays visible while Departments scrolls) */}
+      {/* Collapsible Recent Chats (flows directly below Departments, no reserved gap) */}
       <section
         data-testid='org-sider-recent-chats'
         aria-label={t('org.recentChats.title', { defaultValue: 'Recent Chats' })}
@@ -2625,13 +2969,13 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         <SiderSectionLabel
           label={t('org.recentChats.title', { defaultValue: 'Recent Chats' })}
           count={recentOrgChats.length}
-          collapsed={collapsedSections.has('recentChats')}
+          collapsed={!showRecentChats}
           onToggle={() => toggleSection('recentChats')}
         />
-        {!collapsedSections.has('recentChats') && (
+        {showRecentChats && (
           <div
             data-testid='org-sider-recent-chats-scroll'
-            className='max-h-[210px] overflow-y-auto custom-scrollbar flex flex-col gap-1 px-10px mt-2px [&>div]:px-6px [&>div]:py-3px'
+            className='flex flex-col gap-1 px-10px mt-2px [&>div]:px-6px [&>div]:py-3px'
           >
             {recentOrgChats.length === 0 ? (
               <div className='px-6px py-6px text-xs text-t-tertiary'>

@@ -1,0 +1,128 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.chromeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 12px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border-light);
+  user-select: none;
+  -webkit-app-region: drag;
+  flex-shrink: 0;
+}
+
+.chromeNoDrag {
+  -webkit-app-region: no-drag;
+}
+
+.floatingOverlayRoot {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1050;
+}
+
+.floatingWindow {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-1);
+  border: 1px solid var(--border-base);
+  border-radius: 12px;
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+  pointer-events: auto;
+  min-width: 420px;
+  min-height: 320px;
+}
+
+.floatingWindowFullscreen {
+  inset: 10px !important;
+  width: auto !important;
+  height: auto !important;
+  border-radius: 10px;
+}
+
+.floatingHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border-light);
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.floatingHeader:active {
+  cursor: grabbing;
+}
+
+.floatingBody {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-1);
+}
+
+.resizeHandle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  z-index: 5;
+}
+
+.resizeHandle::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--border-base);
+  border-bottom: 2px solid var(--border-base);
+  border-radius: 1px;
+}
+
+.minimizedDock {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1060;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(92vw, 760px);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  border: 1px solid var(--border-base);
+  box-shadow: var(--shadow-2);
+  overflow-x: auto;
+}
+
+.minimizedPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 10px;
+  border-radius: 999px;
+  background: var(--bg-1);
+  border: 1px solid var(--border-light);
+  white-space: nowrap;
+}

@@ -17,6 +17,7 @@ import {
 } from '@/common/ecosystem';
 import { MetricCardShell } from '../charts/MetricCardShell';
 import { PaceVelocityGauge } from '../charts/PaceVelocityGauge';
+import hubStyles from '../EcosystemHub.module.css';
 
 export type TodayHorizonBoardProps = {
   tasks: PlannerTaskInput[];
@@ -73,9 +74,9 @@ export const TodayHorizonBoard: React.FC<TodayHorizonBoardProps> = ({
   ];
 
   return (
-    <div className='flex flex-col gap-4'>
+    <div className='flex flex-col gap-4 w-full min-w-0'>
       {/* Top Row: Strict Your Top 3 + Daily Execution Score + AI Autonomous Queue */}
-      <div className='grid grid-cols-1 lg:grid-cols-3 gap-3'>
+      <div className={hubStyles.fluidFitGrid}>
         <MetricCardShell
           title={t('ecosystem.planner.yourTop3Title', {
             defaultValue: `Your Top ${split.effectiveTop3Cap} Focus`,
@@ -160,7 +161,7 @@ export const TodayHorizonBoard: React.FC<TodayHorizonBoardProps> = ({
       </div>
 
       {/* Morning / Afternoon [NOW] / Evening Time-Anchored Buckets */}
-      <div className='grid grid-cols-1 md:grid-cols-3 gap-3'>
+      <div className={hubStyles.fluidFitGrid}>
         {buckets.map((bucket) => (
           <Card
             key={bucket.key}

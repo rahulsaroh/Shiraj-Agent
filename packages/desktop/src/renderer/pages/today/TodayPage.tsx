@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { deliverDigest, generateMorningDigest, useLatestDigest } from '@/common/digest';
 import { MorningBriefingView } from '@renderer/pages/organization/ecosystem/briefing';
+import { OrgCardShell } from '@renderer/pages/organization/rightSidebar/DockedOrgChat';
 
 const { Title } = Typography;
 
@@ -35,39 +36,49 @@ export const TodayPage: React.FC = () => {
   };
 
   return (
-    <div className='p-20px max-w-1200px mx-auto flex flex-col gap-16px' data-testid='today-page'>
-      {/* Unified Header */}
-      <div className='flex flex-wrap items-center justify-between gap-12px'>
-        <div className='flex items-center gap-12px'>
-          <Button icon={<Left size={16} />} size='small' onClick={() => navigate(-1)} />
-          <div className='flex items-center gap-8px'>
-            <SunOne size={22} className='text-primary' />
-            <Title heading={4} style={{ margin: 0 }}>
-              {t('today.title', {
-                dateString: currentDigest.dateString,
-                defaultValue: `Today — ${currentDigest.dateString}`,
-              })}
-            </Title>
+    <OrgCardShell cardId='today' cardTitle={t('today.shortTitle', { defaultValue: 'Digest' })} routePath='/today'>
+      <div
+        className='w-full h-full min-h-0 overflow-y-auto box-border p-16px md:p-24px flex flex-col gap-16px'
+        data-testid='today-page'
+      >
+        {/* Unified Header */}
+        <div className='flex flex-wrap items-center justify-between gap-12px'>
+          <div className='flex items-center gap-12px'>
+            <Button icon={<Left size={16} />} size='small' onClick={() => navigate(-1)} />
+            <div className='flex items-center gap-8px'>
+              <SunOne size={22} className='text-primary' />
+              <Title heading={4} style={{ margin: 0 }}>
+                {t('today.title', {
+                  dateString: currentDigest.dateString,
+                  defaultValue: `Today — ${currentDigest.dateString}`,
+                })}
+              </Title>
+            </div>
           </div>
+
+          <Space>
+            <Button size='small' type='secondary' icon={<CheckOne size={14} />} onClick={() => navigate('/approvals')}>
+              {t('today.approvalsInbox', { defaultValue: 'Approvals Inbox' })}
+            </Button>
+            <Button
+              size='small'
+              type='primary'
+              icon={<Send size={14} />}
+              onClick={() => void handleDeliverToChannels()}
+            >
+              {t('today.deliverChannels', { defaultValue: 'Send to Channels' })}
+            </Button>
+          </Space>
         </div>
 
-        <Space>
-          <Button size='small' type='secondary' icon={<CheckOne size={14} />} onClick={() => navigate('/approvals')}>
-            {t('today.approvalsInbox', { defaultValue: 'Approvals Inbox' })}
-          </Button>
-          <Button size='small' type='primary' icon={<Send size={14} />} onClick={() => void handleDeliverToChannels()}>
-            {t('today.deliverChannels', { defaultValue: 'Send to Channels' })}
-          </Button>
-        </Space>
+        {/* Unified SQLite Morning Briefing (shared with OrgHomeView 2027 OS Hub) */}
+        <MorningBriefingView
+          onAskJarvis={(prompt) => {
+            void navigate(`/jarvis?prompt=${encodeURIComponent(prompt)}`);
+          }}
+        />
       </div>
-
-      {/* Unified SQLite Morning Briefing (shared with OrgHomeView 2027 OS Hub) */}
-      <MorningBriefingView
-        onAskJarvis={(prompt) => {
-          void navigate(`/jarvis?prompt=${encodeURIComponent(prompt)}`);
-        }}
-      />
-    </div>
+    </OrgCardShell>
   );
 };
 

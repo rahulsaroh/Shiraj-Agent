@@ -449,7 +449,7 @@ const ModelModalContent: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className='space-y-16px'>
+          <div className={isPageMode ? 'grid grid-cols-1 2xl:grid-cols-2 gap-16px items-start' : 'space-y-16px'}>
             {(data || []).map((platform: IProvider) => {
               const key = platform.id;
               const isExpanded = collapseKey[platform.id] ?? false;

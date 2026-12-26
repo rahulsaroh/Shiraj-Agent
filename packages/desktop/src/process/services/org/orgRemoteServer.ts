@@ -31,6 +31,7 @@ import {
 import {
   healthSyncConnector as defaultHealthSyncConnector,
   type GymMentorWatchMessage,
+  type HealthConnectPayload,
   type HealthSyncConnector,
 } from '../connectors/healthSyncConnector';
 import { orgTelegramService } from './orgTelegramService';
@@ -643,6 +644,40 @@ export async function startOrgRemoteServer(opts: OrgRemoteServerOptions = {}): P
             : [];
         const result = await companionSync.ingestEvents({ deviceId, appId, events });
         sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/org-remote/companion/v1/health-connect') {
+        if (!canGrantPerformAction(grant, 'telemetry:write')) {
+          sendJson(res, 403, { error: 'FORBIDDEN', message: 'Companion telemetry:write scope required.' });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const payload = body as unknown as HealthConnectPayload;
+        const ingested = await healthSync.ingestHealthConnectBatch(payload);
+        const deviceId = typeof body.deviceId === 'string' && body.deviceId.trim() ? body.deviceId.trim() : grant.id;
+        await companionSync
+          .ingestEvents({
+            deviceId,
+            appId: 'android_health_connect',
+            events: [
+              {
+                eventId: `hc:${deviceId}:${ingested.healthLog.dateKey}:${ingested.healthLog.steps}:${ingested.workoutsUpserted}`,
+                entityType: 'health_daily',
+                entityId: ingested.healthLog.dateKey,
+                sourceDevice: 'phone',
+                payload: {
+                  dateKey: ingested.healthLog.dateKey,
+                  steps: ingested.healthLog.steps,
+                  sleepHours: ingested.healthLog.sleepHours,
+                  restingHr: ingested.healthLog.restingHr,
+                  workoutsUpserted: ingested.workoutsUpserted,
+                },
+              },
+            ],
+          })
+          .catch((): null => null);
+        sendJson(res, 200, { ok: true, ...ingested });
         return;
       }
 

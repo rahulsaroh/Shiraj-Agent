@@ -5,18 +5,8 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  InputNumber,
-  Message,
-  Slider,
-  Space,
-  Switch,
-  Tag,
-  Typography,
-} from '@arco-design/web-react';
+import { Alert, Button, Card, Message, Slider, Space, Switch, Tag, Typography } from '@arco-design/web-react';
+import { EditableNumberInput } from '@/renderer/components/settings/EditableNumberInput';
 import { Refresh, Undo } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { ipcBridge } from '@/common';
@@ -174,11 +164,14 @@ export const TokenOptimizationSettingsCard: React.FC<TokenOptimizationSettingsCa
             {t('costs.optimization.keepRecentDesc')}
           </Text>
         </div>
-        <InputNumber
+        <EditableNumberInput
+          aria-label={t('costs.optimization.keepRecentLabel')}
           size='small'
           min={1}
           max={25}
           step={1}
+          precision={0}
+          allowEmpty={false}
           disabled={disabled}
           value={settings.keepRecentToolResults}
           style={{ width: 92 }}

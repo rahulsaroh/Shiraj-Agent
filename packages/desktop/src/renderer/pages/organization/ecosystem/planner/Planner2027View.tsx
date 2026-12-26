@@ -161,7 +161,7 @@ export const Planner2027View: React.FC<Planner2027ViewProps> = ({
   );
 
   return (
-    <div className='flex flex-col gap-4 w-full'>
+    <div className='flex flex-col gap-4 w-full min-w-0'>
       {messageContextHolder}
       {/* 4-Horizon Switcher + Department Filter Pills */}
       <Card bordered className='rounded-xl bg-1 border-b-light' bodyStyle={{ padding: '12px 16px' }}>

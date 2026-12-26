@@ -141,6 +141,56 @@ describe('Antigravity CLI runtime catalog & parallel team overrides', () => {
     }
   });
 
+  it.each([false, true])('only adds assigned people with saved CLI and model (assigned %s)', async (assigned) => {
+    const list = vi
+      .spyOn(ipcBridge.assistants.list, 'invoke')
+      .mockResolvedValue([{ id: 'bare:codex', name: 'Codex', agent: { type: 'acp', acp_backend: 'codex' } } as never]);
+    const add = vi.spyOn(ipcBridge.team.addAgent, 'invoke').mockResolvedValue({
+      slot_id: 'new-slot',
+      assistant_name: 'Reviewer',
+      role: 'teammate',
+    } as never);
+    const member = {
+      id: 'reviewer',
+      canonicalAgentId: 'person',
+      name: 'Reviewer',
+      role: 'reviewer',
+      assignedTeamIds: [],
+      lastActiveAt: null,
+      status: 'idle' as const,
+    };
+    try {
+      await syncProjectRoster(
+        { id: 'fresh', assistants: [{ role: 'leader', assistant_name: 'Project' }] } as TTeam,
+        {
+          id: 'project',
+          name: 'Project',
+          status: 'active',
+          departmentId: 'dept',
+          teamIds: [],
+          memberIds: assigned ? ['reviewer'] : [],
+        },
+        undefined,
+        [member, { ...member, id: 'temp', canonicalAgentId: 'temporary', name: 'Temporary' }],
+        {
+          byMemberId: {
+            person: { assistantId: 'bare:codex', backend: 'codex', model: 'selected' },
+            temp: { assistantId: 'bare:codex', backend: 'codex', model: 'old' },
+          },
+        }
+      );
+      expect(add).toHaveBeenCalledTimes(assigned ? 1 : 0);
+      if (assigned)
+        expect(add).toHaveBeenCalledWith({
+          team_id: 'fresh',
+          assistant: { role: 'teammate', assistant_id: 'bare:codex', assistant_name: 'Reviewer', model: 'selected' },
+        });
+    } finally {
+      add.mockRestore();
+      list.mockRestore();
+    }
+  });
+
   it('passes explicit model and sessionMode overrides when creating and syncing an Antigravity team', async () => {
     vi.spyOn(ipcBridge.assistants.list, 'invoke').mockResolvedValue([
       {

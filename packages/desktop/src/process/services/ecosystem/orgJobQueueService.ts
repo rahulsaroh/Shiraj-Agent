@@ -19,7 +19,7 @@ export const DEFAULT_MAX_ATTEMPTS = 3;
 export const DEFAULT_WAKE_STAGGER_MS = 15_000;
 export const DEFAULT_BACKOFF_SCHEDULE_MS = [60_000, 300_000, 900_000] as const;
 
-export type OrgQueuedJobKind = 'cron' | 'recurring_task' | 'manual';
+export type OrgQueuedJobKind = 'cron' | 'recurring_task' | 'connector_sync' | 'briefing' | 'manual';
 export type OrgQueuedJobStatus = 'queued' | 'running' | 'completed' | 'retry_wait' | 'dead_letter' | 'cancelled';
 
 export type OrgQueuedJob = {

@@ -5,6 +5,7 @@
  */
 
 import { ipcMain } from 'electron';
+import type { CostSummaryQuery, RunRecord, UsageLedgerEntry } from '@/common/costs/types';
 import type {
   AutonomyPolicy,
   EcoAppLaunchCheck,
@@ -33,6 +34,13 @@ import type {
   OrgCostBudget,
   OrgJobQueueStatus,
 } from '@/common/ecosystem/types';
+import type {
+  ConnectGoogleWorkspaceInput,
+  LegacyOnboardingHint,
+  OnboardingResetOptions,
+  OnboardingStatePatch,
+  SaveConnectorCredentialInput,
+} from '@/common/ecosystem/onboardingTypes';
 import {
   connectorCredentialVault,
   type ConnectorCredentialRecord,
@@ -49,12 +57,14 @@ import {
   type StandardSheetTemplateKind,
 } from '../services/connectors/googleSheetsSyncEngine';
 import type { ISqliteDriver } from '../services/database/drivers/ISqliteDriver';
+import { queryCostSummary, recordCostUsageEntry } from '../services/costs';
 import {
   ecosystemRepository,
   freelancePipelineService,
   growthTrackerService,
   habitHealthService,
   morningBriefingService,
+  onboardingService,
   type CloseTheDayInput,
   type DailyCheckinInput,
   type EcosystemRepository,
@@ -71,6 +81,23 @@ import {
   getOvernightSpendUsd,
 } from '../services/org/orgBudgetGuard';
 import { PAUSE_ALL_STATE_KEY } from '../services/ecosystem/orgJobQueueService';
+import {
+  connectedAccountService,
+  personalDigestService,
+  triageIngestService,
+  triageRepository,
+} from '../services/triage';
+import type {
+  ConnectFacebookPageInput,
+  ConnectHealthAccountInput,
+  ConnectImapAccountInput,
+  ConnectInstagramAccountInput,
+  ConnectOutlookAccountInput,
+  PersonalAccountChannel,
+  PersonalAccountDomain,
+  TriageCategory,
+  TriageChannel,
+} from '@/common/triage/types';
 import {
   disableHttpsServe,
   enableHttpsServe,
@@ -811,4 +838,92 @@ export function registerEcosystemBridge(): void {
       wrap(() => ecosystemRepository.listOrgTasksByHorizon(params?.horizon, params?.limit))
   );
   ipcMain.handle('ecosystem:getEntityNameMaps', () => wrap(() => ecosystemRepository.getEntityNameMaps()));
+
+  // First-Launch Onboarding v2 & Write-Only Connector Credentials
+  ipcMain.handle('ecosystem:getOnboardingState', (_event, legacyHint?: LegacyOnboardingHint | null) =>
+    wrap(() => onboardingService.getOnboardingState(legacyHint))
+  );
+  ipcMain.handle('ecosystem:saveOnboardingState', (_event, patch: OnboardingStatePatch) =>
+    wrap(() => onboardingService.saveOnboardingState(patch))
+  );
+  ipcMain.handle('ecosystem:resetOnboardingState', (_event, options?: OnboardingResetOptions) =>
+    wrap(() => onboardingService.resetOnboardingState(options))
+  );
+  ipcMain.handle('ecosystem:saveConnectorCredential', (_event, input: SaveConnectorCredentialInput) =>
+    wrap(() => onboardingService.saveConnectorCredential(input))
+  );
+  ipcMain.handle('ecosystem:deleteConnectorCredential', (_event, id: string) =>
+    wrap(() => onboardingService.deleteConnectorCredential(id))
+  );
+  ipcMain.handle('ecosystem:connectGoogleWorkspace', (_event, input: ConnectGoogleWorkspaceInput) =>
+    wrap(() => onboardingService.connectGoogleWorkspace(input))
+  );
+
+  // Personal Data Layer & Daily Triage Digest (Phase 2+3 read/sync APIs — zero secrets exposed)
+  ipcMain.handle('ecosystem:getDailyPersonalDigest', (_event, dateKey?: string) =>
+    wrap(() => personalDigestService.getCachedDailyDigest(dateKey))
+  );
+  ipcMain.handle('ecosystem:refreshDailyPersonalDigest', (_event, dateKey?: string) =>
+    wrap(() => personalDigestService.buildAndSaveDailyDigest({ dateKey, runClassifier: true }))
+  );
+  ipcMain.handle(
+    'ecosystem:listConnectedAccounts',
+    (
+      _event,
+      filter?: {
+        domain?: PersonalAccountDomain;
+        channel?: PersonalAccountChannel;
+        enabledOnly?: boolean;
+      }
+    ) => wrap(() => triageRepository.listConnectedAccounts(filter))
+  );
+  ipcMain.handle(
+    'ecosystem:listInboxEvents',
+    (
+      _event,
+      filter?: {
+        accountId?: string;
+        channel?: TriageChannel;
+        dateKey?: string;
+        category?: TriageCategory;
+        unreadOnly?: boolean;
+        limit?: number;
+      }
+    ) => wrap(() => triageRepository.listInboxEvents(filter))
+  );
+  ipcMain.handle(
+    'ecosystem:recordInboxFeedback',
+    (_event, params: { eventId: string; category: Exclude<TriageCategory, 'pending'> }) =>
+      wrap(() => triageRepository.recordUserTriageFeedback(params.eventId, params.category))
+  );
+  ipcMain.handle('ecosystem:syncConnectedAccount', (_event, accountId: string) =>
+    wrap(() => triageIngestService.syncAccount(accountId, { isBackground: false }))
+  );
+  ipcMain.handle('ecosystem:setConnectedAccountEnabled', (_event, params: { accountId: string; enabled: boolean }) =>
+    wrap(() => connectedAccountService.setAccountEnabled(params.accountId, params.enabled))
+  );
+  ipcMain.handle('ecosystem:removeConnectedAccount', (_event, accountId: string) =>
+    wrap(() => connectedAccountService.removeConnectedAccount(accountId))
+  );
+  ipcMain.handle('ecosystem:connectImapAccount', (_event, input: ConnectImapAccountInput) =>
+    wrap(() => connectedAccountService.connectImapAccount(input))
+  );
+  ipcMain.handle('ecosystem:connectOutlookAccount', (_event, input?: ConnectOutlookAccountInput) =>
+    wrap(() => connectedAccountService.connectOutlookAccount(input))
+  );
+  ipcMain.handle('ecosystem:connectFacebookPageAccount', (_event, input: ConnectFacebookPageInput) =>
+    wrap(() => connectedAccountService.connectFacebookPageAccount(input))
+  );
+  ipcMain.handle('ecosystem:connectInstagramAccount', (_event, input: ConnectInstagramAccountInput) =>
+    wrap(() => connectedAccountService.connectInstagramAccount(input))
+  );
+  ipcMain.handle('ecosystem:connectHealthAccount', (_event, input: ConnectHealthAccountInput) =>
+    wrap(() => connectedAccountService.connectHealthAccount(input))
+  );
+
+  // Scoped Cost & Token Usage Queries (arbitrary [startMs, endMs] range + 'organization' | 'workplace' | 'all')
+  ipcMain.handle('costs:querySummary', (_event, query?: CostSummaryQuery) => wrap(() => queryCostSummary(query)));
+  ipcMain.handle('costs:recordUsage', (_event, payload: { entry: UsageLedgerEntry; run?: Partial<RunRecord> }) =>
+    wrap(() => recordCostUsageEntry(payload.entry, payload.run))
+  );
 }

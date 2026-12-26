@@ -92,7 +92,10 @@ const OfficialAssistantsGrid: React.FC<OfficialAssistantsGridProps> = ({
         </Dropdown>
       </div>
 
-      <div className='grid grid-cols-1 gap-14px sm:grid-cols-2 lg:grid-cols-3'>
+      <div
+        className='grid gap-14px'
+        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))' }}
+      >
         {officialAssistants.length === 0 ? (
           <div className='col-span-full rounded-14px border border-dashed border-border-2 bg-fill-1/40 px-20px py-28px text-center text-13px text-t-secondary'>
             {searchActive

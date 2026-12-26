@@ -1,5 +1,7 @@
 .container {
-  padding: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 16px 24px;
   height: 100%;
   overflow-y: auto;
   display: flex;
@@ -51,7 +53,7 @@
 
 .summaryGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: 12px;
 }
 

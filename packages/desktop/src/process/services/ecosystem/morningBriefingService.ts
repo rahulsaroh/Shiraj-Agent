@@ -25,7 +25,10 @@ import type {
   MorningBriefingSnapshot,
   OvernightClockSegment,
 } from '@/common/ecosystem/types';
+import { stripTriageSpokenBrackets } from '@/common/triage/triageDigestRules';
+import type { EcoDailyPersonalDigest } from '@/common/triage/types';
 import type { ISqliteDriver } from '@process/services/database/drivers/ISqliteDriver';
+import { TriageRepository } from '../triage/triageRepository';
 import { EcosystemRepository } from './ecosystemRepository';
 
 const LAST_GOODNIGHT_STATE_KEY = 'aionui:eco-last-goodnight-at';
@@ -57,6 +60,7 @@ export type MorningBriefingPayload = {
   todaySplit: TodayTaskSplit;
   dailyExecutionScore: DailyExecutionScoreResult;
   energyPlan: EnergyWorkloadPlan | null;
+  personalDigest: EcoDailyPersonalDigest | null;
   buildDurationMs: number;
 };
 
@@ -542,7 +546,16 @@ export class MorningBriefingService {
       habitsTotal: habits.length,
     });
 
-    const spokenSummary = formatJarvisSpokenBriefing({
+    // Attach cached Personal Daily Digest offline-first (<5ms SQLite read, zero network calls)
+    let personalDigest: EcoDailyPersonalDigest | null = null;
+    try {
+      const triageRepo = new TriageRepository(db);
+      personalDigest = await triageRepo.getDailyPersonalDigest(dateKey);
+    } catch {
+      personalDigest = null;
+    }
+
+    const baseSpokenSummary = formatJarvisSpokenBriefing({
       kind,
       verdictHeadline: verdict.headline,
       autoActionsCount: autoCompleted,
@@ -557,6 +570,9 @@ export class MorningBriefingService {
       humanPlanTaskIds,
       aiPlanTaskIds,
     });
+    const spokenSummary = personalDigest?.spokenBriefingSummary
+      ? stripTriageSpokenBrackets(`${baseSpokenSummary} ${personalDigest.spokenBriefingSummary}`)
+      : baseSpokenSummary;
 
     const snapshot = await this.repo.upsertMorningBriefing({
       dateKey,
@@ -590,6 +606,7 @@ export class MorningBriefingService {
       todaySplit,
       dailyExecutionScore,
       energyPlan,
+      personalDigest,
       buildDurationMs: Date.now() - startPerf,
     };
   }

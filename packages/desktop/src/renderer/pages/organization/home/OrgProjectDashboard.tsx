@@ -18,12 +18,20 @@ import {
   Wallet,
 } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
-import { formatCost, getLedgerEntries, useCostLedger } from '@/common/costs';
+import {
+  formatCost,
+  type CostDateRange,
+  type CostModeClassificationContext,
+  type CostPeriodPreset,
+} from '@/common/costs';
 import type { OrgConversation, OrgDepartmentNode, OrgProject } from '@/types/organization';
+import { formatTokenCount } from '@/renderer/components/agent/ContextUsageIndicator';
+import { CostPeriodSelector, createDefaultCustomRange, useCostSummary } from '@/renderer/components/costs';
 import { costItems, summarize } from '@renderer/pages/costs/costReport';
 import { useTeamList } from '@renderer/pages/team/hooks/useTeamList';
+import { flattenTeams } from '../utils/orgCoherence';
 import { buildWorkoutSourceEvents, summarizeGymMentorRows } from './gymMentorFixture';
-import { buildDefaultConnection, filterCostItemsByRange, getScopedChats, isGymMentorProject } from './homeDataUtils';
+import { buildDefaultConnection, getScopedChats, isGymMentorProject } from './homeDataUtils';
 import { AppLauncherAndSyncBar } from '../dashboards/AppLauncherAndSyncBar';
 import { DashboardEditDrawer } from '../dashboards/DashboardEditDrawer';
 import { GymSheetConnectorPanel, HabitsDashboardPanel } from '../dashboards/HabitsAndGymPanel';
@@ -70,11 +78,15 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
   onTogglePinProject,
   onTogglePinPanel,
 }) => {
-  const { t } = useTranslation();
-  const { runs } = useCostLedger();
+  const { t, i18n } = useTranslation();
+  const locale = i18n?.language ?? 'en-US';
   const { teams } = useTeamList();
   const [refreshing, setRefreshing] = useState(false);
   const [editDrawerOpen, setEditDrawerOpen] = useState(false);
+  const [costPreset, setCostPreset] = useState<CostPeriodPreset>(() =>
+    dateRange === '7d' ? 'weekly' : dateRange === '30d' ? 'monthly' : 'all'
+  );
+  const [costCustomRange, setCostCustomRange] = useState<CostDateRange>(() => createDefaultCustomRange());
 
   const {
     gymSheetLink,
@@ -105,11 +117,34 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
   const isHabits = /\b(habit|daily os|routine)\b/i.test(`${project.id} ${project.name}`);
   const layout = getPersonalLayout(project.id);
   const hiddenPanels = new Set(layout.hiddenPanels);
-  const effectiveRange = layout.chartRange || dateRange;
   const connection = useMemo(
     () => connectionOverride ?? buildDefaultConnection(project),
     [connectionOverride, project]
   );
+
+  const modeContext = useMemo<CostModeClassificationContext>(() => {
+    const orgConversationIds = new Set<string>();
+    for (const chat of conversations) {
+      orgConversationIds.add(chat.id);
+      if (chat.backendConversationId) orgConversationIds.add(chat.backendConversationId);
+    }
+    const orgProjectIds = new Set(projects.map((p) => p.id));
+    const orgTeamIds = new Set<string>();
+    for (const dept of departments) {
+      for (const team of flattenTeams(dept.teams)) {
+        orgTeamIds.add(team.id);
+        if (team.backendTeamId) orgTeamIds.add(team.backendTeamId);
+      }
+    }
+    return { orgConversationIds, orgProjectIds, orgTeamIds };
+  }, [conversations, projects, departments]);
+
+  const costSummary = useCostSummary({
+    scope: 'organization',
+    preset: costPreset,
+    customRange: costCustomRange,
+    modeContext,
+  });
 
   const gymSummary = useMemo(
     () => (isGym && importedGymRows.length > 0 ? summarizeGymMentorRows(importedGymRows) : null),
@@ -130,11 +165,15 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
   }, [conversations, department.id, project.id, layout.chatFilter]);
 
   const projectCost = useMemo(() => {
-    const entries = getLedgerEntries();
-    const items = costItems(entries, runs, { departments, projects, conversations, teams });
-    const scoped = filterCostItemsByRange(items, effectiveRange).filter((item) => item.project.id === project.id);
+    const items = costItems(costSummary.data.entries, costSummary.data.runs, {
+      departments,
+      projects,
+      conversations,
+      teams,
+    });
+    const scoped = items.filter((item) => item.project.id === project.id);
     return summarize(scoped);
-  }, [runs, departments, projects, conversations, teams, project.id, effectiveRange]);
+  }, [costSummary.data.entries, costSummary.data.runs, departments, projects, conversations, teams, project.id]);
 
   const maxTrendVolume = useMemo(() => {
     if (!gymSummary?.trend.length) return 1;
@@ -193,7 +232,7 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
           : 'gray';
 
   return (
-    <div className='flex flex-col gap-16px' data-testid='org-project-dashboard'>
+    <div className='flex flex-col gap-16px w-full min-w-0' data-testid='org-project-dashboard'>
       <div className='flex items-center justify-between gap-12px flex-wrap'>
         <div className='flex items-center gap-6px min-w-0 flex-wrap'>
           <Button type='text' size='small' icon={<Left size={14} />} onClick={onBackHome}>
@@ -463,7 +502,10 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
       )}
 
       <div className={styles.panelGrid}>
-        <section className={`${styles.card} ${focusPanel === 'cost' ? styles.focusedPanel : ''}`}>
+        <section
+          className={`${styles.card} ${focusPanel === 'cost' ? styles.focusedPanel : ''}`}
+          data-testid='org-project-cost-card'
+        >
           <div className={styles.sectionHeader}>
             <div className='flex items-center gap-6px'>
               <Wallet size={14} />
@@ -482,8 +524,22 @@ export const OrgProjectDashboard: React.FC<OrgProjectDashboardProps> = ({
                 : t('team.organization.home.pinPanel', { defaultValue: 'Pin panel' })}
             </Button>
           </div>
-          <div className='flex items-baseline gap-8px'>
-            <span className={styles.statValue}>{formatCost(projectCost.amount)}</span>
+          <CostPeriodSelector
+            size='mini'
+            preset={costPreset}
+            onPresetChange={setCostPreset}
+            customRange={costCustomRange}
+            onCustomRangeChange={setCostCustomRange}
+            rangeError={costSummary.rangeError}
+            loading={costSummary.loading}
+            onRefresh={costSummary.refresh}
+            testIdPrefix='org-project-cost'
+          />
+          <div className='flex items-baseline gap-8px flex-wrap'>
+            <span className={styles.statValue}>{formatCost(projectCost.amount, { locale })}</span>
+            <span className={styles.muted}>
+              {formatTokenCount(projectCost.tokens, locale)} {t('costs.settings.colTokens', { defaultValue: 'Tokens' })}
+            </span>
             <Tag size='small' color='arcoblue'>
               {t('team.organization.home.estimatedLabel', { defaultValue: 'Estimate' })}
             </Tag>

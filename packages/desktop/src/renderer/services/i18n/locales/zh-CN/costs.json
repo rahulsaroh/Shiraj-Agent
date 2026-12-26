@@ -86,7 +86,21 @@
     "missing": "已排除 {{count}} 条无价格的记录。",
     "month": "本月",
     "budget": "预算",
-    "edit": "设置预算"
+    "edit": "设置预算",
+    "custom": "自定义",
+    "customStartPlaceholder": "开始日期和时间",
+    "customEndPlaceholder": "结束日期和时间",
+    "invalidRange": "开始时间必须早于或等于结束时间。",
+    "scopeOrganization": "仅组织模式",
+    "scopeAll": "组织 + 工作区合计",
+    "combinedTotal": "总计",
+    "organizationTotal": "组织模式",
+    "workplaceTotal": "工作区模式",
+    "ofTotal": "占总计 {{percent}}%",
+    "topModels": "热门模型",
+    "noUsageInRange": "所选时间范围内暂无用量记录。",
+    "refresh": "刷新",
+    "spendTrend": "费用趋势"
   },
   "optimization": {
     "tabLabel": "Token 优化",

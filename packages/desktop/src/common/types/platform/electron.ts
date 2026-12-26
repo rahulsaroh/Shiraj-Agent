@@ -873,6 +873,54 @@ export interface ElectronBridgeAPI {
   onDesktopControlApprovalRequested?: (
     callback: (request: import('../../desktopControl').DesktopApprovalRequest) => void
   ) => () => void;
+  onDesktopControlApprovalResolved?: (callback: (payload: { id: string }) => void) => () => void;
+  // Pet mini-bot assistant window controls
+  setPetAssistantCompact?: (compact: boolean) => void;
+  setPetState?: (state: string) => void;
+  onPetOpenMode?: (callback: (payload: import('../../desktopControl').PetOpenModePayload) => void) => () => void;
+  // Sky Dive Voice-Driven Computer-Control APIs
+  skyDiveStart?: (
+    request: import('../../desktopControl').SkyDiveStartRequest
+  ) => Promise<import('../../desktopControl').SkyDiveIpcResult<import('../../desktopControl').SkyDiveSessionSnapshot>>;
+  skyDiveStop?: (request?: {
+    sessionId?: string;
+    reason?: import('../../desktopControl').SkyDiveStopReason;
+  }) => Promise<
+    import('../../desktopControl').SkyDiveIpcResult<import('../../desktopControl').SkyDiveSessionSnapshot | null>
+  >;
+  skyDivePause?: (request?: {
+    sessionId?: string;
+  }) => Promise<
+    import('../../desktopControl').SkyDiveIpcResult<import('../../desktopControl').SkyDiveSessionSnapshot | null>
+  >;
+  skyDiveResume?: (request?: {
+    sessionId?: string;
+    userGuidance?: string;
+  }) => Promise<
+    import('../../desktopControl').SkyDiveIpcResult<import('../../desktopControl').SkyDiveSessionSnapshot | null>
+  >;
+  skyDiveRespondApproval?: (
+    decision: import('../../desktopControl').SkyDiveApprovalDecision
+  ) => Promise<import('../../desktopControl').SkyDiveIpcResult<boolean>>;
+  skyDiveGetSession?: () => Promise<
+    import('../../desktopControl').SkyDiveIpcResult<import('../../desktopControl').SkyDiveSessionSnapshot | null>
+  >;
+  skyDiveGetCapabilities?: () => Promise<
+    import('../../desktopControl').SkyDiveIpcResult<import('../../desktopControl').SkyDiveCapabilities>
+  >;
+  skyDiveGetSettings?: () => Promise<
+    import('../../desktopControl').SkyDiveIpcResult<import('../../desktopControl').SkyDiveSettings>
+  >;
+  skyDiveUpdateSettings?: (
+    patch: Partial<import('../../desktopControl').SkyDiveSettings>
+  ) => Promise<import('../../desktopControl').SkyDiveIpcResult<import('../../desktopControl').SkyDiveSettings>>;
+  skyDiveListVisionModels?: () => Promise<
+    import('../../desktopControl').SkyDiveIpcResult<import('../../desktopControl').SkyDiveVisionModelOption[]>
+  >;
+  onSkyDiveEvent?: (callback: (event: import('../../desktopControl').SkyDiveStreamEvent) => void) => () => void;
+  onSkyDiveHotkeyTriggered?: (
+    callback: (event: import('../../desktopControl').SkyDiveHotkeyEvent) => void
+  ) => () => void;
   // Live Interactive Excel Workspace APIs
   excelWorkspaceLoad?: (payload: { filePath: string; workspace?: string }) => Promise<{
     success: boolean;
@@ -1290,6 +1338,13 @@ export interface ElectronBridgeAPI {
   ecosystemListCostRuns?: (
     limit?: number
   ) => Promise<import('../../ecosystem/types').EcoIpcResult<Array<Record<string, unknown>>>>;
+  costQuerySummary?: (
+    query?: import('../../costs/types').CostSummaryQuery
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../costs/types').CostSummaryResult>>;
+  costRecordUsage?: (payload: {
+    entry: import('../../costs/types').UsageLedgerEntry;
+    run?: Partial<import('../../costs/types').RunRecord>;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../costs/types').UsageLedgerEntry>>;
   ecosystemListOrgTasks?: (params?: {
     horizon?: 'today' | 'week' | 'month' | 'year_2027' | 'all';
     limit?: number;
@@ -1300,6 +1355,285 @@ export interface ElectronBridgeAPI {
       goals: Record<string, string>;
     }>
   >;
+  ecosystemGetOnboardingState?: (
+    legacyHint?: import('../../ecosystem/onboardingTypes').LegacyOnboardingHint | null
+  ) => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/onboardingTypes').OnboardingSnapshot>
+  >;
+  ecosystemSaveOnboardingState?: (
+    patch: import('../../ecosystem/onboardingTypes').OnboardingStatePatch
+  ) => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/onboardingTypes').OnboardingSnapshot>
+  >;
+  ecosystemResetOnboardingState?: (
+    options?: import('../../ecosystem/onboardingTypes').OnboardingResetOptions
+  ) => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/onboardingTypes').OnboardingSnapshot>
+  >;
+  ecosystemSaveConnectorCredential?: (
+    input: import('../../ecosystem/onboardingTypes').SaveConnectorCredentialInput
+  ) => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/onboardingTypes').ConnectorCredentialSummary>
+  >;
+  ecosystemDeleteConnectorCredential?: (id: string) => Promise<import('../../ecosystem/types').EcoIpcResult<boolean>>;
+  ecosystemConnectGoogleWorkspace?: (
+    input: import('../../ecosystem/onboardingTypes').ConnectGoogleWorkspaceInput
+  ) => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/onboardingTypes').ConnectGoogleWorkspaceResult>
+  >;
+  ecosystemGetDailyPersonalDigest?: (
+    dateKey?: string
+  ) => Promise<
+    import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoDailyPersonalDigest | null>
+  >;
+  ecosystemRefreshDailyPersonalDigest?: (
+    dateKey?: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoDailyPersonalDigest>>;
+  ecosystemListConnectedAccounts?: (filter?: {
+    domain?: import('../../triage/types').PersonalAccountDomain;
+    channel?: import('../../triage/types').PersonalAccountChannel;
+    enabledOnly?: boolean;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoConnectedAccount[]>>;
+  ecosystemListInboxEvents?: (filter?: {
+    accountId?: string;
+    channel?: import('../../triage/types').TriageChannel;
+    dateKey?: string;
+    category?: import('../../triage/types').TriageCategory;
+    unreadOnly?: boolean;
+    limit?: number;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoInboxEvent[]>>;
+  ecosystemRecordInboxFeedback?: (params: {
+    eventId: string;
+    category: Exclude<import('../../triage/types').TriageCategory, 'pending'>;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<boolean>>;
+  ecosystemSyncConnectedAccount?: (accountId: string) => Promise<
+    import('../../ecosystem/types').EcoIpcResult<{
+      accountId: string;
+      ingestedCount: number;
+      dedupedCount: number;
+      sourceStatus: string;
+      lastError: string | null;
+    }>
+  >;
+  ecosystemSetConnectedAccountEnabled?: (params: {
+    accountId: string;
+    enabled: boolean;
+  }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoConnectedAccount | null>>;
+  ecosystemRemoveConnectedAccount?: (
+    accountId: string
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<{ removed: boolean }>>;
+  ecosystemConnectImapAccount?: (
+    input: import('../../triage/types').ConnectImapAccountInput
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoConnectedAccount>>;
+  ecosystemConnectOutlookAccount?: (
+    input?: import('../../triage/types').ConnectOutlookAccountInput
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoConnectedAccount>>;
+  ecosystemConnectFacebookPageAccount?: (
+    input: import('../../triage/types').ConnectFacebookPageInput
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoConnectedAccount>>;
+  ecosystemConnectInstagramAccount?: (
+    input: import('../../triage/types').ConnectInstagramAccountInput
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoConnectedAccount>>;
+  ecosystemConnectHealthAccount?: (
+    input: import('../../triage/types').ConnectHealthAccountInput
+  ) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../triage/types').EcoConnectedAccount>>;
+  // In-app Social Browser hub (WhatsApp Web, Instagram, Facebook, Messenger)
+  socialBrowserGetState?: () => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<
+      import('../../socialBrowser/types').SocialBrowserStateSnapshot
+    >
+  >;
+  socialBrowserAddAccount?: (
+    input: import('../../socialBrowser/types').AddSocialAccountInput
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<import('../../socialBrowser/types').SocialAccount>
+  >;
+  socialBrowserRemoveAccount?: (payload: {
+    accountId: string;
+    clearSessionData?: boolean;
+  }) => Promise<import('../../socialBrowser/types').SocialBrowserIpcResult<boolean>>;
+  socialBrowserRenameAccount?: (
+    input: import('../../socialBrowser/types').RenameSocialAccountInput
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<import('../../socialBrowser/types').SocialAccount>
+  >;
+  socialBrowserSetAccountMuted?: (
+    input: import('../../socialBrowser/types').SetSocialAccountMutedInput
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<import('../../socialBrowser/types').SocialAccount>
+  >;
+  socialBrowserUpdateSettings?: (
+    patch: Partial<import('../../socialBrowser/types').SocialBrowserSettings>
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<
+      import('../../socialBrowser/types').SocialBrowserSettings
+    >
+  >;
+  socialBrowserSelectAccount?: (
+    accountId: string
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<import('../../socialBrowser/types').SocialAccount>
+  >;
+  socialBrowserReloadAccount?: (
+    accountId: string
+  ) => Promise<import('../../socialBrowser/types').SocialBrowserIpcResult<boolean>>;
+  socialBrowserNavigateAccount?: (
+    input: import('../../socialBrowser/types').NavigateSocialAccountInput
+  ) => Promise<import('../../socialBrowser/types').SocialBrowserIpcResult<boolean>>;
+  socialBrowserSetBounds?: (
+    bounds: import('../../socialBrowser/types').SocialBrowserBounds
+  ) => Promise<import('../../socialBrowser/types').SocialBrowserIpcResult<boolean>>;
+  socialBrowserSetVisible?: (
+    visible: boolean
+  ) => Promise<import('../../socialBrowser/types').SocialBrowserIpcResult<boolean>>;
+  socialBrowserPrefillDraft?: (
+    request: import('../../socialBrowser/types').SocialDraftPrefillRequest
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<
+      import('../../socialBrowser/types').SocialDraftPrefillResult
+    >
+  >;
+  socialBrowserRecordConsent?: (
+    input: import('../../socialBrowser/types').RecordBanRiskConsentInput
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<import('../../socialBrowser/types').SocialAccount>
+  >;
+  socialBrowserUpdateSendPolicy?: (
+    input: import('../../socialBrowser/types').UpdateSocialSendPolicyInput
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<import('../../socialBrowser/types').SocialAccount>
+  >;
+  socialBrowserSetSendKillSwitch?: (
+    input: import('../../socialBrowser/types').SetSocialSendKillSwitchInput
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<import('../../socialBrowser/types').SocialAccount>
+  >;
+  socialBrowserExecuteApprovedSend?: (
+    request: import('../../socialBrowser/types').SocialApprovedSendRequest
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<
+      import('../../socialBrowser/types').SocialApprovedSendResult
+    >
+  >;
+  socialBrowserTryAutoStockReply?: (
+    input: import('../../socialBrowser/types').SocialAutoStockReplyInput
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<
+      import('../../socialBrowser/types').SocialApprovedSendResult
+    >
+  >;
+  socialBrowserGetAuditLog?: (
+    limit?: number
+  ) => Promise<
+    import('../../socialBrowser/types').SocialBrowserIpcResult<
+      import('../../socialBrowser/types').SocialTriageAuditEntry[]
+    >
+  >;
+  onSocialBrowserStateChanged?: (
+    callback: (snapshot: import('../../socialBrowser/types').SocialBrowserStateSnapshot) => void
+  ) => () => void;
+  onSocialBrowserNotificationCaptured?: (
+    callback: (event: import('../../socialBrowser/types').CapturedSocialNotification) => void
+  ) => () => void;
+  onSocialBrowserChallengeDetected?: (
+    callback: (payload: {
+      accountId: string;
+      label: string;
+      challenge: import('../../socialBrowser/types').SocialChallengeDetection;
+    }) => void
+  ) => () => void;
+  // Phase 4: Triage approval queue, reply drafting, kill switches & audit log
+  triageListOutbox?: (
+    filter?: import('../../triage/ipcContract').TriageListOutboxFilter
+  ) => Promise<
+    import('../../triage/ipcContract').TriageIpcResult<import('../../triage/ipcContract').TriageApprovalQueueItem[]>
+  >;
+  triageDraftReply?: (
+    req: import('../../triage/ipcContract').TriageDraftRequest
+  ) => Promise<import('../../triage/ipcContract').TriageIpcResult<Record<string, unknown>>>;
+  triageApproveOutbox?: (
+    req: import('../../triage/ipcContract').TriageApproveRequest
+  ) => Promise<import('../../triage/ipcContract').TriageIpcResult<Record<string, unknown>>>;
+  triageEditAndApproveOutbox?: (
+    req: import('../../triage/ipcContract').TriageEditAndApproveRequest
+  ) => Promise<import('../../triage/ipcContract').TriageIpcResult<Record<string, unknown>>>;
+  triageRejectOutbox?: (
+    req: import('../../triage/ipcContract').TriageRejectRequest
+  ) => Promise<import('../../triage/ipcContract').TriageIpcResult<Record<string, unknown>>>;
+  triageCancelOutboxInGrace?: (
+    outboxId: string
+  ) => Promise<import('../../triage/ipcContract').TriageIpcResult<Record<string, unknown>>>;
+  triageDispatchOutbox?: (
+    outboxId: string
+  ) => Promise<
+    import('../../triage/ipcContract').TriageIpcResult<import('../../triage/ipcContract').TriageDispatchResult>
+  >;
+  triageGetKillSwitchState?: () => Promise<
+    import('../../triage/ipcContract').TriageIpcResult<import('../../triage/ipcContract').TriageKillSwitchSnapshot>
+  >;
+  triageSetAutoReplyKillSwitch?: (
+    input: import('../../triage/ipcContract').TriageSetAutoReplyKillSwitchInput
+  ) => Promise<
+    import('../../triage/ipcContract').TriageIpcResult<import('../../triage/ipcContract').TriageKillSwitchSnapshot>
+  >;
+  triageSetAccountAutonomy?: (
+    input: import('../../triage/ipcContract').TriageSetAccountAutonomyInput
+  ) => Promise<
+    import('../../triage/ipcContract').TriageIpcResult<import('../../triage/ipcContract').TriageKillSwitchSnapshot>
+  >;
+  triageListPolicyRules?: (
+    filter?: import('../../triage/ipcContract').TriagePolicyRuleFilter
+  ) => Promise<import('../../triage/ipcContract').TriageIpcResult<import('../../triage/types').TriagePolicyRule[]>>;
+  triageUpsertPolicyRule?: (
+    input: import('../../triage/ipcContract').TriageUpsertPolicyRuleInput
+  ) => Promise<import('../../triage/ipcContract').TriageIpcResult<import('../../triage/types').TriagePolicyRule>>;
+  triageListAuditLog?: (
+    filter?: import('../../triage/ipcContract').TriageListAuditFilter
+  ) => Promise<import('../../triage/ipcContract').TriageIpcResult<import('../../triage/types').TriageAuditRecord[]>>;
+  triageCreateBrowserApproval?: (
+    req: import('../../triage/ipcContract').TriageCreateBrowserApprovalRequest
+  ) => Promise<
+    import('../../triage/ipcContract').TriageIpcResult<
+      import('../../triage/ipcContract').TriageCreateBrowserApprovalResult
+    >
+  >;
+  onTriageOutboxChanged?: (
+    callback: (payload: import('../../triage/ipcContract').TriageOutboxChangedPayload) => void
+  ) => () => void;
+  // Pop-out Organization Card Windows
+  orgCardWindowOpen?: (
+    input: import('../../lifeos/orgCardWindowTypes').OpenOrgCardWindowInput
+  ) => Promise<
+    import('../../lifeos/orgCardWindowTypes').OrgCardWindowIpcResult<
+      import('../../lifeos/orgCardWindowTypes').OrgCardWindowInfo
+    >
+  >;
+  orgCardWindowAction?: (params: {
+    cardKey: string;
+    action: import('../../lifeos/orgCardWindowTypes').OrgCardWindowAction;
+  }) => Promise<
+    import('../../lifeos/orgCardWindowTypes').OrgCardWindowIpcResult<
+      import('../../lifeos/orgCardWindowTypes').OrgCardWindowInfo | null
+    >
+  >;
+  orgCardWindowList?: () => Promise<
+    import('../../lifeos/orgCardWindowTypes').OrgCardWindowIpcResult<
+      import('../../lifeos/orgCardWindowTypes').OrgCardWindowInfo[]
+    >
+  >;
+  orgCardWindowGet?: (
+    cardKey: string
+  ) => Promise<
+    import('../../lifeos/orgCardWindowTypes').OrgCardWindowIpcResult<
+      import('../../lifeos/orgCardWindowTypes').OrgCardWindowInfo | null
+    >
+  >;
+  onOrgCardWindowStateChanged?: (
+    callback: (payload: import('../../lifeos/orgCardWindowTypes').OrgCardWindowStateEvent) => void
+  ) => () => void;
+  onOrgCardWindowDockNavigate?: (
+    callback: (payload: import('../../lifeos/orgCardWindowTypes').OrgCardWindowDockNavigatePayload) => void
+  ) => () => void;
 }
 
 export type BackendStartupFailureReason =

@@ -36,7 +36,13 @@ export const globalNavigate = (to: string, options?: NavigateOptions): void => {
 /** Mode owned by a static route. Entity routes resolve their own ownership. */
 export function getStaticRouteMode(pathname: string): 'workplace' | 'organization' | undefined {
   if (pathname === '/guid') return 'workplace';
-  if (pathname === '/organization' || pathname === '/jarvis' || pathname === '/today' || pathname === '/costs')
+  if (
+    pathname === '/organization' ||
+    pathname === '/jarvis' ||
+    pathname === '/today' ||
+    pathname === '/costs' ||
+    pathname === '/social-browser'
+  )
     return 'organization';
   return undefined;
 }
@@ -74,6 +80,7 @@ export const routeLoaders = {
   pipeline: () => import('@renderer/pages/pipeline/PipelineTimelinePage'),
   costs: () => import('@renderer/pages/costs/CostsPage'),
   today: () => import('@renderer/pages/today/TodayPage'),
+  socialBrowser: () => import('@renderer/pages/organization/socialBrowser/SocialBrowserPage'),
   scheduled: () => import('@renderer/pages/cron/ScheduledTasksPage'),
   scheduledDetail: () => import('@renderer/pages/cron/ScheduledTasksPage/TaskDetailPage'),
   assistants: () => import('@renderer/pages/settings/AssistantSettings'),

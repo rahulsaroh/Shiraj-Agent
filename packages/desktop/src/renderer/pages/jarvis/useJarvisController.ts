@@ -1302,6 +1302,18 @@ export function useJarvisController() {
             reply(result.data?.updateInfo?.version ?? t('update.upToDateTitle'));
             break;
           }
+          case 'personalDigest': {
+            let digestRes = await ipcBridge.ecosystem.getDailyPersonalDigest();
+            if (!digestRes.success || !digestRes.data) {
+              digestRes = await ipcBridge.ecosystem.refreshDailyPersonalDigest();
+            }
+            if (digestRes.success && digestRes.data) {
+              reply(stripSpokenBrackets(digestRes.data.spokenBriefingSummary));
+              break;
+            }
+            reply('Your daily personal digest is not available yet.');
+            break;
+          }
           case 'goodMorningRoutine': {
             const ecoRes = await ipcBridge.ecosystem.refreshMorningBriefing({ kind: 'morning' });
             if (ecoRes.success) {

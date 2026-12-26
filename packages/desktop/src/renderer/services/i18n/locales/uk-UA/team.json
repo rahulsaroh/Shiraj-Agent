@@ -1110,6 +1110,8 @@
     "horizontalLayout": "Горизонтальне компонування",
     "collapseAll": "Згорнути все",
     "expandAll": "Розгорнути все",
+    "hideAllDepartments": "Приховати всі відділи",
+    "showAllDepartments": "Показати всі відділи",
     "cronMissedRunLabel": "Пропущені запуски, коли застосунок було закрито",
     "cronMissedRunOnce": "Запустити один раз при повторному відкритті",
     "cronMissedRunSkip": "Пропускати пропущені запуски",

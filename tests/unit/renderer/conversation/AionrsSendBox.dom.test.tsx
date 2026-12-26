@@ -65,6 +65,7 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
     disabled,
     sendDisabled,
     rightTools,
+    statusTools,
     sendButtonPrefix,
     topRightOverlay,
     onAddToDraft,
@@ -81,6 +82,7 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
     disabled?: boolean;
     sendDisabled?: boolean;
     rightTools?: React.ReactNode;
+    statusTools?: React.ReactNode;
     sendButtonPrefix?: React.ReactNode;
     topRightOverlay?: React.ReactNode;
     onAddToDraft?: () => void;
@@ -105,6 +107,7 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
     return (
       <div>
         {rightTools}
+        {statusTools}
         {sendButtonPrefix}
         {topRightOverlay}
         <button type='button' onClick={() => onChange?.('hello')}>

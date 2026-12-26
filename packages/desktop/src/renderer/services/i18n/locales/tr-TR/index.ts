@@ -26,6 +26,7 @@ import pipeline from './pipeline.json';
 import titlebar from './titlebar.json';
 import today from './today.json';
 import ecosystem from './ecosystem.json';
+import socialBrowser from './socialBrowser.json';
 
 export default {
   common,
@@ -55,4 +56,5 @@ export default {
   titlebar,
   today,
   ecosystem,
+  socialBrowser,
 };

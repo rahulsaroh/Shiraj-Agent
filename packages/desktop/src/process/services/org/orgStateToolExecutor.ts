@@ -62,6 +62,25 @@ import {
 import { collectOrgMembers } from './orgTargetResolver';
 import type { EcoLaunchCheckCategory } from '@/common/ecosystem/types';
 import {
+  applyLifeLayoutCommand,
+  applySidebarCardCommand,
+  type LayoutCommandReceipt,
+  type OrgCardLayoutCommand,
+  type SidebarCardCommand,
+} from '@/common/lifeos/cardCommandProtocol';
+import {
+  createDefaultLifeLayout,
+  createDefaultSidebarCards,
+  LIFE_LAYOUT_STORAGE_KEY,
+  LIFE_LAYOUT_UNDO_STORAGE_KEY,
+  reconcileLifeLayout,
+  reconcileSidebarCards,
+  resolveLifeWidgetId,
+  SIDEBAR_CARDS_STORAGE_KEY,
+  type LifeLayoutConfig,
+  type SidebarCardsConfig,
+} from '@/common/lifeos/lifeLayoutRules';
+import {
   EcosystemRepository,
   freelancePipelineService,
   growthTrackerService,
@@ -3955,6 +3974,233 @@ async function tryExecuteEcosystemMentorTool(
       const referenceDateKey = typeof args.referenceDateKey === 'string' ? args.referenceDateKey : undefined;
       const result = await habitHealthService.buildWeeklyMentorLetterContext(referenceDateKey);
       return { handled: true, result };
+    }
+
+    case 'organize_org_card_layout': {
+      return enqueueMutation(async () => {
+        const rawLayout = await orgStorageService.loadData(LIFE_LAYOUT_STORAGE_KEY);
+        let currentLayout: LifeLayoutConfig = createDefaultLifeLayout();
+        if (rawLayout) {
+          try {
+            currentLayout = reconcileLifeLayout(JSON.parse(rawLayout) as Partial<LifeLayoutConfig>);
+          } catch {
+            currentLayout = createDefaultLifeLayout();
+          }
+        }
+
+        const rawUndo = await orgStorageService.loadData(LIFE_LAYOUT_UNDO_STORAGE_KEY);
+        let undoStack: LifeLayoutConfig[] = [];
+        if (rawUndo) {
+          try {
+            const parsed: unknown = JSON.parse(rawUndo);
+            if (Array.isArray(parsed)) undoStack = parsed as LifeLayoutConfig[];
+          } catch {
+            undoStack = [];
+          }
+        }
+
+        const op = String(args.op ?? '').trim();
+        let command: OrgCardLayoutCommand | null = null;
+        if (op === 'move_before' || op === 'move_after') {
+          command = {
+            op,
+            widgetId: String(args.widgetId ?? ''),
+            targetWidgetId: String(args.targetWidgetId ?? ''),
+          };
+        } else if (op === 'move_to_index') {
+          command = { op, widgetId: String(args.widgetId ?? ''), index: Number(args.index ?? 0) };
+        } else if (op === 'set_visibility') {
+          command = { op, widgetId: String(args.widgetId ?? ''), visible: Boolean(args.visible) };
+        } else if (op === 'set_span') {
+          const span = args.span === 'full' ? 'full' : 'half';
+          command = { op, widgetId: String(args.widgetId ?? ''), span };
+        } else if (op === 'set_density') {
+          const density = args.density === 'compact' || args.density === 'collapsed' ? args.density : 'expanded';
+          command = { op, widgetId: String(args.widgetId ?? ''), density };
+        } else if (op === 'set_bulk_density') {
+          const keepExpanded = Array.isArray(args.keepExpanded) ? args.keepExpanded.map(String) : [];
+          const othersDensity =
+            args.othersDensity === 'compact' || args.othersDensity === 'expanded' ? args.othersDensity : 'collapsed';
+          command = { op, keepExpanded, othersDensity };
+        } else if (op === 'apply_preset') {
+          const preset =
+            args.preset === 'morning_focus' || args.preset === 'creator_studio' || args.preset === 'executive_org'
+              ? args.preset
+              : 'default';
+          command = { op, preset };
+        } else if (op === 'set_focus_filter') {
+          const focusFilter =
+            args.focusFilter === 'health' ||
+            args.focusFilter === 'plans' ||
+            args.focusFilter === 'social' ||
+            args.focusFilter === 'org'
+              ? args.focusFilter
+              : 'all';
+          command = { op, focusFilter };
+        } else if (op === 'set_timeframe') {
+          const timeframe =
+            args.timeframe === '7d' || args.timeframe === '90d' || args.timeframe === '2027' ? args.timeframe : '30d';
+          command = { op, timeframe };
+        } else if (op === 'toggle_summary_strip') {
+          command = { op, visible: Boolean(args.visible) };
+        } else if (op === 'open_drilldown') {
+          const kind = String(args.drilldownKind ?? '');
+          const id = String(args.drilldownId ?? '').trim();
+          const title = typeof args.drilldownTitle === 'string' ? args.drilldownTitle : undefined;
+          if (kind === 'department' && id) {
+            command = { op, drilldown: { kind: 'department', id, title } };
+          } else if (kind === 'project' && id) {
+            command = {
+              op,
+              drilldown: {
+                kind: 'project',
+                id,
+                departmentId: String(args.drilldownDepartmentId ?? ''),
+                title,
+              },
+            };
+          } else if (kind === 'goal' && id) {
+            command = { op, drilldown: { kind: 'goal', id, title } };
+          } else if (kind === 'widget' && id) {
+            const resolvedWidget = resolveLifeWidgetId(id);
+            if (!resolvedWidget) {
+              throw new Error(`Unknown widget "${id}" for open_drilldown.`);
+            }
+            command = { op, drilldown: { kind: 'widget', id: resolvedWidget, title } };
+          } else {
+            throw new Error('open_drilldown requires valid drilldownKind and drilldownId.');
+          }
+        } else if (op === 'close_drilldown' || op === 'undo' || op === 'reset') {
+          command = { op };
+        }
+
+        if (!command) {
+          throw new Error(`Unsupported organize_org_card_layout operation "${op}".`);
+        }
+
+        const previousLayout = command.op === 'undo' ? (undoStack[undoStack.length - 1] ?? null) : null;
+        const applied = applyLifeLayoutCommand(currentLayout, command, {
+          actor: 'agent',
+          previousLayout,
+        });
+        if (!applied.ok) {
+          return {
+            handled: true,
+            result: { ok: false, error: applied.error ?? 'Layout update rejected.' },
+          };
+        }
+
+        const nextUndoStack =
+          command.op === 'undo'
+            ? undoStack.slice(0, -1)
+            : command.op === 'open_drilldown' || command.op === 'close_drilldown'
+              ? undoStack
+              : [...undoStack.slice(-19), currentLayout];
+
+        await orgStorageService.saveData(LIFE_LAYOUT_STORAGE_KEY, JSON.stringify(applied.layout));
+        await orgStorageService.saveData(LIFE_LAYOUT_UNDO_STORAGE_KEY, JSON.stringify(nextUndoStack));
+
+        const receipt: LayoutCommandReceipt = {
+          id: `layout-rcpt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          target: 'life',
+          summary: applied.summary,
+          affectedIds: applied.affectedWidgetIds,
+          drilldownAction: applied.drilldownAction ?? null,
+          undoable: command.op !== 'undo' && command.op !== 'open_drilldown' && command.op !== 'close_drilldown',
+          timestamp: Date.now(),
+          actor: 'agent',
+        };
+
+        emitOrgEvent('org.layoutChanged', {
+          target: 'life',
+          layout: applied.layout,
+          receipt,
+          timestamp: receipt.timestamp,
+        });
+
+        return {
+          handled: true,
+          result: {
+            ok: true,
+            summary: applied.summary,
+            affectedWidgetIds: applied.affectedWidgetIds,
+            receipt,
+          },
+        };
+      });
+    }
+
+    case 'organize_sidebar_cards': {
+      return enqueueMutation(async () => {
+        const rawSidebar = await orgStorageService.loadData(SIDEBAR_CARDS_STORAGE_KEY);
+        let currentConfig: SidebarCardsConfig = createDefaultSidebarCards();
+        if (rawSidebar) {
+          try {
+            currentConfig = reconcileSidebarCards(JSON.parse(rawSidebar) as Partial<SidebarCardsConfig>);
+          } catch {
+            currentConfig = createDefaultSidebarCards();
+          }
+        }
+
+        const op = String(args.op ?? '').trim();
+        let command: SidebarCardCommand | null = null;
+        if (op === 'move_before' || op === 'move_after') {
+          command = {
+            op,
+            cardId: String(args.cardId ?? ''),
+            targetCardId: String(args.targetCardId ?? ''),
+          };
+        } else if (op === 'move_to_index') {
+          command = { op, cardId: String(args.cardId ?? ''), index: Number(args.index ?? 0) };
+        } else if (op === 'set_visibility') {
+          command = { op, cardId: String(args.cardId ?? ''), visible: Boolean(args.visible) };
+        } else if (op === 'toggle_more_views') {
+          command = { op, expanded: Boolean(args.expanded) };
+        } else if (op === 'reset') {
+          command = { op };
+        }
+
+        if (!command) {
+          throw new Error(`Unsupported organize_sidebar_cards operation "${op}".`);
+        }
+
+        const applied = applySidebarCardCommand(currentConfig, command, { actor: 'agent' });
+        if (!applied.ok) {
+          return {
+            handled: true,
+            result: { ok: false, error: applied.error ?? 'Sidebar card update rejected.' },
+          };
+        }
+
+        await orgStorageService.saveData(SIDEBAR_CARDS_STORAGE_KEY, JSON.stringify(applied.config));
+
+        const receipt: LayoutCommandReceipt = {
+          id: `sidebar-rcpt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          target: 'sidebar',
+          summary: applied.summary,
+          affectedIds: applied.affectedCardIds,
+          undoable: true,
+          timestamp: Date.now(),
+          actor: 'agent',
+        };
+
+        emitOrgEvent('org.layoutChanged', {
+          target: 'sidebar',
+          sidebarCards: applied.config,
+          receipt,
+          timestamp: receipt.timestamp,
+        });
+
+        return {
+          handled: true,
+          result: {
+            ok: true,
+            summary: applied.summary,
+            affectedCardIds: applied.affectedCardIds,
+            receipt,
+          },
+        };
+      });
     }
 
     default:

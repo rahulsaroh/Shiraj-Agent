@@ -581,4 +581,4 @@ export function setDatabaseVersion(db: ISqliteDriver, version: number): void {
  * Must equal the highest version in ALL_MIGRATIONS, otherwise
  * runLegacyDatabaseMigrations() stops short and silently skips the tail.
  */
-export const CURRENT_DB_VERSION = 51;
+export const CURRENT_DB_VERSION = 52;

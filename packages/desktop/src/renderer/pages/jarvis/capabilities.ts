@@ -53,7 +53,8 @@ export type JarvisCommand =
   | { kind: 'goodMorningRoutine' }
   | { kind: 'goodNightRoutine' }
   | { kind: 'logHabit'; habitName: string; completed: boolean }
-  | { kind: 'mentorOverview' };
+  | { kind: 'mentorOverview' }
+  | { kind: 'personalDigest' };
 
 const WAKE_WORD_PREFIX =
   /^(?:(?:hey|ok(?:ay)?|yo|hi|hello)[\s,]+)?jarvis[\s,.:!?-]*|^(?:(?:हे|ओके|हाय|हेलो)[\s,]+)?जार्विस[\s,.:!?।-]*/i;
@@ -298,6 +299,13 @@ export function resolveJarvisCommand(prompt: string): JarvisCommand | null {
     )
   ) {
     return { kind: 'goodNightRoutine' };
+  }
+  if (
+    /^(?:(?:check|read|show|give\s+me)\s+(?:my\s+)?)?(?:personal|mail|email|inbox|social|daily\s+inbox|instagram|facebook|whatsapp)\s+digest$|^how\s+many\s+(?:unread\s+)?(?:messages|emails|notifications|dms)\s+(?:do\s+i\s+have|on\s+(?:instagram|facebook|whatsapp|mail|gmail))$/.test(
+      normalized
+    )
+  ) {
+    return { kind: 'personalDigest' };
   }
   if (
     /^(?:mentor\s+(?:overview|status|report|briefing)|how\s+many\s+(?:youtube\s+)?channels\s+(?:am\s+i|are\s+we)\s+working\s+on|status\s+of\s+all\s+(?:my\s+)?departments)$/.test(

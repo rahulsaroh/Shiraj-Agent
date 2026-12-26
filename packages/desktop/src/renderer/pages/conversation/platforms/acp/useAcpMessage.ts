@@ -27,7 +27,7 @@ import { beginConversationTurn, endConversationTurn } from '@/renderer/pages/con
 import { ensureConversationRuntime } from '@/renderer/pages/conversation/utils/ensureConversationRuntime';
 import type { ThoughtData } from '@/renderer/components/chat/ThoughtDisplay';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { recordTokenUsageTurn } from '@/common/costs';
+import { recordTokenUsageTurn, resolveConversationCostMode } from '@/common/costs';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('useAcpMessage');
 
@@ -495,7 +495,11 @@ export const useAcpMessage = (
                         'default';
                       recordTokenUsageTurn({
                         conversationId: conversation_id,
-                        owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+                        owner: costOwner ?? {
+                          chat_title: conv?.name,
+                          project_id: conv?.project_id,
+                          mode: resolveConversationCostMode(conv),
+                        },
                         turnId: message.msg_id,
                         provider: convExtra?.backend || traceBackend || 'acp',
                         model: resolvedModel,
@@ -700,7 +704,11 @@ export const useAcpMessage = (
                     'default';
                   recordTokenUsageTurn({
                     conversationId: conversation_id,
-                    owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+                    owner: costOwner ?? {
+                      chat_title: conv?.name,
+                      project_id: conv?.project_id,
+                      mode: resolveConversationCostMode(conv),
+                    },
                     turnId: message.msg_id,
                     provider: convExtra?.backend || traceBackend || 'acp',
                     model: resolvedModel,
@@ -912,7 +920,11 @@ export const useAcpMessage = (
               if (turnUsage && turnUsage.total_tokens > 0) {
                 recordTokenUsageTurn({
                   conversationId: conversation_id,
-                  owner: costOwner ?? { chat_title: res?.name, project_id: res?.project_id },
+                  owner: costOwner ?? {
+                    chat_title: res?.name,
+                    project_id: res?.project_id,
+                    mode: resolveConversationCostMode(res),
+                  },
                   hydrated: true,
                   turnId,
                   provider: hydratedProvider,
@@ -927,7 +939,11 @@ export const useAcpMessage = (
             if (fallbackUsage && fallbackUsage.total_tokens > 0) {
               recordTokenUsageTurn({
                 conversationId: conversation_id,
-                owner: costOwner ?? { chat_title: res?.name, project_id: res?.project_id },
+                owner: costOwner ?? {
+                  chat_title: res?.name,
+                  project_id: res?.project_id,
+                  mode: resolveConversationCostMode(res),
+                },
                 hydrated: true,
                 turnId: '__hydrated__',
                 provider: hydratedProvider,
@@ -1010,7 +1026,11 @@ export const useAcpMessage = (
           if (!convExtra?.turns_token_usage || Object.keys(convExtra.turns_token_usage).length === 0) {
             recordTokenUsageTurn({
               conversationId: conversation_id,
-              owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+              owner: costOwner ?? {
+                chat_title: conv?.name,
+                project_id: conv?.project_id,
+                mode: resolveConversationCostMode(conv),
+              },
               hydrated: true,
               turnId: '__hydrated__',
               provider: convExtra?.backend || 'acp',

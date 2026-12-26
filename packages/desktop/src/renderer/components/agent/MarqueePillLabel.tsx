@@ -92,17 +92,8 @@ const MarqueePillLabel: React.FC<{
       >
         {children}
       </span>
-      {/* Static text: visible by default, hidden when marquee is active.
-          On mobile we clip with ellipsis since hover marquee never fires. */}
-      <span
-        className={
-          active
-            ? 'leading-none invisible'
-            : isMobile
-              ? 'leading-none block overflow-hidden text-ellipsis'
-              : 'leading-none'
-        }
-      >
+      {/* Static text: visible by default with ellipsis when constrained, hidden while hover marquee is active. */}
+      <span className={active ? 'leading-none invisible' : 'leading-none block overflow-hidden text-ellipsis'}>
         {children}
       </span>
       {/* Marquee track: overlaid via absolute, visible only when active */}

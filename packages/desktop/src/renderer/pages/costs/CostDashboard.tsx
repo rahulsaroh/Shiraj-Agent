@@ -1,9 +1,21 @@
-import React, { useState } from 'react';
-import { Button, Drawer, Empty, Input, Progress, Radio, Table, Tooltip } from '@arco-design/web-react';
+import React, { useMemo, useState } from 'react';
+import { Button, Drawer, Empty, Input, Progress, Table, Tooltip } from '@arco-design/web-react';
 import { FolderOpen, MessageOne, Peoples, BuildingOne, Right, Search } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
-import { formatCost, formatTokens } from '@/common/costs';
+import {
+  aggregateCostSummary,
+  createEmptyCostTotals,
+  formatCost,
+  formatTokens,
+  resolveCostPeriodRange,
+  validateCostRange,
+  type CostDateRange,
+  type CostPeriodPreset,
+  type CostSummaryResult,
+  type CostUsageScope,
+} from '@/common/costs';
 import type { AutomationRoiWaterfall, ProfitCostMonthPoint } from '@/common/ecosystem';
+import { CostUsageCard, createDefaultCustomRange } from '@/renderer/components/costs';
 import { MetricCardShell } from '@renderer/pages/organization/ecosystem/charts/MetricCardShell';
 import { ProfitCostWaterfall } from '@renderer/pages/organization/ecosystem/charts/ProfitCostWaterfall';
 import { useRoiAnalytics } from '@renderer/pages/organization/ecosystem/store';
@@ -13,11 +25,42 @@ import styles from './CostDashboard.module.css';
 const icons = { project: FolderOpen, chat: MessageOne, team: Peoples, department: BuildingOne };
 const cards = ['project', 'chat', 'team', 'department'] as const;
 
+export type CostDashboardProps = {
+  items: CostItem[];
+  onRun: (id: string) => void;
+  scope?: CostUsageScope;
+  preset?: CostPeriodPreset;
+  onPresetChange?: (preset: CostPeriodPreset) => void;
+  customRange?: CostDateRange;
+  onCustomRangeChange?: (range: CostDateRange) => void;
+  summary?: CostSummaryResult;
+  range?: CostDateRange;
+  rangeError?: string | null;
+  loading?: boolean;
+  error?: string | null;
+  onRefresh?: () => void;
+};
+
 /** Interactive summary and event drill-down for the durable ledger. */
-export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id: string) => void }) {
+export function CostDashboard({
+  items,
+  onRun,
+  scope = 'organization',
+  preset: controlledPreset,
+  onPresetChange,
+  customRange: controlledCustomRange,
+  onCustomRangeChange,
+  summary: controlledSummary,
+  range: controlledRange,
+  rangeError: controlledRangeError,
+  loading = false,
+  error = null,
+  onRefresh,
+}: CostDashboardProps) {
   const { t, i18n } = useTranslation();
   const [dimension, setDimension] = useState<Dimension>('project');
-  const [range, setRange] = useState(0);
+  const [internalPreset, setInternalPreset] = useState<CostPeriodPreset>('all');
+  const [internalCustomRange, setInternalCustomRange] = useState<CostDateRange>(() => createDefaultCustomRange());
   const [day, setDay] = useState<number>();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string>();
@@ -35,6 +78,34 @@ export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id:
     Math.round(((roiPayload.waterfall?.totalAiCostUsd ?? 0) / monthlyBudgetCapUsd) * 100)
   );
   const locale = i18n.language;
+
+  const preset = controlledPreset ?? internalPreset;
+  const customRange = controlledCustomRange ?? internalCustomRange;
+
+  const handlePresetChange = (next: CostPeriodPreset) => {
+    setDay(undefined);
+    if (onPresetChange) onPresetChange(next);
+    else setInternalPreset(next);
+  };
+
+  const handleCustomRangeChange = (next: CostDateRange) => {
+    setDay(undefined);
+    if (onCustomRangeChange) onCustomRangeChange(next);
+    else setInternalCustomRange(next);
+  };
+
+  const resolvedRange = useMemo<CostDateRange>(
+    () => controlledRange ?? resolveCostPeriodRange(preset, customRange),
+    [controlledRange, preset, customRange]
+  );
+
+  const localValidation = useMemo(
+    () => validateCostRange(resolvedRange.startMs, resolvedRange.endMs),
+    [resolvedRange.startMs, resolvedRange.endMs]
+  );
+  const rangeError =
+    controlledRangeError !== undefined ? controlledRangeError : localValidation.valid ? null : localValidation.error;
+
   const labels = {
     project: t('common.orgStates.networkFilters.project'),
     chat: t('costs.dashboard.chats'),
@@ -49,16 +120,53 @@ export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id:
   const midnight = (offset: number) =>
     new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset).getTime();
   const date = (time: number) => new Date(time).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
-  const start = range ? midnight(1 - range) : 0;
-  const end = day === undefined ? midnight(1) : new Date(day).setDate(new Date(day).getDate() + 1);
-  const scope = items.filter(({ entry }) => entry.created_at >= (day ?? start) && entry.created_at < end);
-  const total = summarize(scope);
+
+  const rangeFilteredItems = useMemo(() => {
+    if (rangeError) return [];
+    if (controlledSummary) {
+      // Upstream `useCostSummary` has already filtered `items` to the chosen range & scope.
+      return items;
+    }
+    return items.filter(({ entry }) => {
+      if (resolvedRange.startMs !== null && entry.created_at < resolvedRange.startMs) return false;
+      if (resolvedRange.endMs !== null && entry.created_at > resolvedRange.endMs) return false;
+      return true;
+    });
+  }, [controlledSummary, items, rangeError, resolvedRange.startMs, resolvedRange.endMs]);
+
+  const scopeItems = useMemo(() => {
+    if (day === undefined) return rangeFilteredItems;
+    const dayEnd = new Date(day).setDate(new Date(day).getDate() + 1);
+    return rangeFilteredItems.filter(({ entry }) => entry.created_at >= day && entry.created_at < dayEnd);
+  }, [day, rangeFilteredItems]);
+
+  const effectiveSummary = useMemo<CostSummaryResult>(() => {
+    if (rangeError) {
+      return {
+        scope,
+        startMs: resolvedRange.startMs,
+        endMs: resolvedRange.endMs,
+        totals: createEmptyCostTotals(),
+        byMode: { organization: createEmptyCostTotals(), workplace: createEmptyCostTotals() },
+        byModel: {},
+        entries: [],
+        runs: [],
+      };
+    }
+    if (controlledSummary && day === undefined) {
+      return controlledSummary;
+    }
+    const entries = scopeItems.map((item) => item.entry);
+    return aggregateCostSummary(entries, controlledSummary?.runs ?? [], { scope: 'all' });
+  }, [controlledSummary, day, rangeError, resolvedRange.endMs, resolvedRange.startMs, scope, scopeItems]);
+
+  const total = summarize(scopeItems);
   const groups = {
-    project: breakdown(scope, 'project'),
-    chat: breakdown(scope, 'chat'),
-    team: breakdown(scope, 'team'),
-    department: breakdown(scope, 'department'),
-    model: breakdown(scope, 'model'),
+    project: breakdown(scopeItems, 'project'),
+    chat: breakdown(scopeItems, 'chat'),
+    team: breakdown(scopeItems, 'team'),
+    department: breakdown(scopeItems, 'department'),
+    model: breakdown(scopeItems, 'model'),
   };
   const name = (row: { name: string }) => row.name || t('costs.dashboard.unassigned');
   const rows = groups[dimension];
@@ -68,45 +176,64 @@ export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id:
     setQuery('');
     setSelected(undefined);
   };
-  const days = range === 30 ? 30 : 7;
-  const buckets = Array.from({ length: days }, (_, index) => ({
-    time: midnight(index - days + 1),
-    items: [] as CostItem[],
-  }));
+  const dayMs = 24 * 60 * 60 * 1000;
+  const { days, buckets } = useMemo(() => {
+    if (preset === 'custom' && !rangeError && resolvedRange.startMs !== null && resolvedRange.endMs !== null) {
+      const startDay = new Date(resolvedRange.startMs);
+      startDay.setHours(0, 0, 0, 0);
+      const endDay = new Date(resolvedRange.endMs);
+      endDay.setHours(0, 0, 0, 0);
+      const spanDays = Math.max(1, Math.floor((endDay.getTime() - startDay.getTime()) / dayMs) + 1);
+      const count = Math.max(7, Math.min(30, spanDays));
+      const firstDayMs = endDay.getTime() - (count - 1) * dayMs;
+      return {
+        days: count,
+        buckets: Array.from({ length: count }, (_, index) => ({
+          time: firstDayMs + index * dayMs,
+          items: [] as CostItem[],
+        })),
+      };
+    }
+    const count = preset === 'monthly' ? 30 : 7;
+    return {
+      days: count,
+      buckets: Array.from({ length: count }, (_, index) => ({
+        time: midnight(index - count + 1),
+        items: [] as CostItem[],
+      })),
+    };
+  }, [preset, rangeError, resolvedRange.startMs, resolvedRange.endMs]);
   const indexByDate = new Map(buckets.map((bucket) => [bucket.time, bucket]));
-  for (const item of items) indexByDate.get(new Date(item.entry.created_at).setHours(0, 0, 0, 0))?.items.push(item);
+  for (const item of rangeFilteredItems) {
+    indexByDate.get(new Date(item.entry.created_at).setHours(0, 0, 0, 0))?.items.push(item);
+  }
   const bars = buckets.map((bucket) => ({ ...summarize(bucket.items), time: bucket.time }));
+  const lastBar = bars[bars.length - 1];
+  const lastBarIsToday = lastBar?.time === midnight(0);
   const peak = Math.max(...bars.map((bar) => bar.amount), 0.000001);
   const top = rows.slice(0, 5);
   const percent = (amount: number) => (total.amount ? (amount / total.amount) * 100 : 0);
   const visibleRows = rows.filter((row) => name(row).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const open = (id: string) => setSelected(id);
-  const label = day === undefined ? t('costs.settings.totalSpend') : date(day);
   return (
     <section className={styles.dashboard}>
-      <div className={styles.toolbar}>
-        <div>
-          <div className={styles.muted}>{label}</div>
-          <strong className={styles.total}>{cost(total)}</strong>
-        </div>
-        <div className={styles.filters}>
-          {day !== undefined && <Button onClick={() => setDay(undefined)}>{t('team.configModal.reset')}</Button>}
-          <Radio.Group
-            type='button'
-            value={day === undefined ? range : -1}
-            onChange={(value: number) => {
-              setDay(undefined);
-              setRange(value);
-            }}
-          >
-            {[0, 7, 30].map((value) => (
-              <Radio key={value} value={value}>
-                {value ? t('costs.dashboard.days', { count: value }) : t('costs.dashboard.all')}
-              </Radio>
-            ))}
-          </Radio.Group>
-        </div>
-      </div>
+      <CostUsageCard
+        scope={scope}
+        preset={preset}
+        onPresetChange={handlePresetChange}
+        customRange={customRange}
+        onCustomRangeChange={handleCustomRangeChange}
+        summary={effectiveSummary}
+        range={resolvedRange}
+        rangeError={rangeError}
+        error={error}
+        loading={loading}
+        onRefresh={onRefresh}
+        showBreakdownCharts={false}
+        activeDayLabel={day !== undefined ? date(day) : null}
+        onResetActiveDay={() => setDay(undefined)}
+        testId='org-cost-usage-card'
+      />
       <div className={styles.cards}>
         {cards.map((key) => {
           const Icon = icons[key];
@@ -141,7 +268,7 @@ export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id:
           <div className={styles.heading}>
             {t('costs.dashboard.trend')}
             <span>
-              {date(bars[0].time)} – {date(midnight(0))}
+              {date(bars[0].time)} – {date(lastBar.time)}
             </span>
           </div>
           <div className={styles.plot}>
@@ -171,8 +298,8 @@ export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id:
             })}
           </div>
           <div className={styles.footer}>
-            {t('costs.todaySpend')}
-            <b>{cost(bars[days - 1])}</b>
+            {lastBarIsToday ? t('costs.todaySpend') : date(lastBar.time)}
+            <b>{cost(lastBar)}</b>
           </div>
         </div>
         <div className={styles.panel}>
@@ -212,7 +339,7 @@ export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id:
           />
         </div>
         <Table
-          key={dimension + range + day + query}
+          key={`${dimension}-${preset}-${resolvedRange.startMs ?? ''}-${resolvedRange.endMs ?? ''}-${day ?? ''}-${query}`}
           rowKey='id'
           border={false}
           scroll={{ x: dimension === 'model' ? 950 : 580 }}
@@ -260,7 +387,7 @@ export function CostDashboard({ items, onRun }: { items: CostItem[]; onRun: (id:
       </div>
 
       {/* 2027 Ecosystem Automation ROI Waterfall & Solid Profit vs. Hatched Cost */}
-      <div className='grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4'>
+      <div className={styles.roiGrid}>
         <MetricCardShell
           title={t('ecosystem.costs.roiWaterfallTitle', { defaultValue: '30-Day Automation Impact ROI Waterfall' })}
           verdict={

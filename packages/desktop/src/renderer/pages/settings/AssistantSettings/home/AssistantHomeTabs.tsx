@@ -95,9 +95,9 @@ const AssistantHomeTabs: React.FC<AssistantHomeTabsProps> = ({
   return (
     <div data-testid='assistant-home-shell' className='flex h-full min-h-0 flex-col overflow-hidden bg-transparent'>
       <div
-        className={`border-b border-border-2 bg-bg-0 ${isMobile ? 'px-16px pt-14px' : 'px-12px pt-24px md:px-40px md:pt-32px'}`}
+        className={`border-b border-border-2 bg-bg-0 ${isMobile ? 'px-16px pt-14px' : 'px-16px pt-18px md:px-24px md:pt-24px xl:px-32px'}`}
       >
-        <div className='mx-auto w-full max-w-800px'>
+        <div className='w-full'>
           <SettingsPageHeader
             data-testid='assistants-header'
             title={t('settings.assistants', { defaultValue: 'Assistants' })}
@@ -156,9 +156,9 @@ const AssistantHomeTabs: React.FC<AssistantHomeTabsProps> = ({
 
       <div
         data-testid='assistant-home-body'
-        className={`min-h-0 flex-1 overflow-auto ${isMobile ? 'px-16px pb-14px pt-14px' : 'px-12px pb-24px pt-18px md:px-40px'}`}
+        className={`min-h-0 flex-1 overflow-auto ${isMobile ? 'px-16px pb-14px pt-14px' : 'px-16px pb-24px pt-18px md:px-24px xl:px-32px'}`}
       >
-        <div className='mx-auto w-full max-w-800px'>
+        <div className='w-full'>
           {tab === 'enabled' ? (
             <EnabledAssistantsList
               assistants={filteredAssistants}

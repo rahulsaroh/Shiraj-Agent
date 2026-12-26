@@ -5,6 +5,12 @@
  */
 
 export { ConnectorsHubView } from './ConnectorsHubView';
+export { ConnectedAccountsHub, type ConnectedAccountsHubProps } from './ConnectedAccountsHub';
+export {
+  AddConnectedAccountModal,
+  type AddConnectedAccountModalProps,
+  type AddAccountProviderChoice,
+} from './AddConnectedAccountModal';
 export { SheetMappingWizard, type SheetMappingWizardProps } from './SheetMappingWizard';
 export { DeviceQrPairingModal, type DeviceQrPairingModalProps } from './DeviceQrPairingModal';
 export { TemplateExportPanel, type TemplateExportPanelProps, type TemplateKind } from './TemplateExportPanel';

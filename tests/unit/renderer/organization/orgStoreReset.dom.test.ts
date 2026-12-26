@@ -133,13 +133,16 @@ describe('useOrgStore.resetToDefault', () => {
       expect(snapshot.hierarchy.departments[0].departmentCeoAgent.permanentCli).toEqual(choice);
       expect(snapshot.members[1].permanentCli).toBeUndefined();
       expect(snapshot.hierarchy.departments[1].departmentCeoAgent.permanentCli).toEqual(choice);
-      const clone = vi.mocked(createTeamChatBackend).mockResolvedValueOnce('fresh');
+      vi.mocked(createProjectBackendTeam).mockResolvedValueOnce('fresh');
       await act(async () => {
         await result.current.openProjectTeamChat('two', true);
       });
-      expect(clone).toHaveBeenCalledWith(
-        'two-team',
-        undefined,
+      expect(createProjectBackendTeam).toHaveBeenCalledWith(expect.objectContaining({ leaderName: 'two' }));
+      expect(syncProjectRoster).toHaveBeenCalledWith(
+        { id: 'fresh' },
+        expect.objectContaining({ memberIds: ['person'] }),
+        expect.objectContaining({ id: a.id }),
+        expect.any(Array),
         expect.objectContaining({ byMemberName: { reviewer: { ...choice, sessionMode: 'plan' } } })
       );
       const create = vi.mocked(createProjectBackendTeam).mockResolvedValueOnce('dept-fresh');
@@ -203,9 +206,86 @@ describe('Organization chat retention', () => {
 });
 
 describe('Organization parallel team defaults', () => {
-  it('clones the existing project team with lead assistant overrides in a new team chat', async () => {
+  it.each([false, true])(
+    'starts a leader-only project chat without replacing history (overrides %s)',
+    async (configure) => {
+      const original = getOrgStoreSnapshot();
+      const dept = createDepartmentShell('Engineering');
+      setOrgStoreSnapshot({
+        activeScope: 'organization',
+        hierarchy: { ...original.hierarchy, departments: [dept] },
+        projects: [
+          {
+            id: 'project-cli',
+            name: 'Project',
+            departmentId: dept.id,
+            teamIds: [],
+            status: 'active',
+            leadAssistantId: 'bare:codex',
+            backendTeamId: 'old-team',
+          },
+        ],
+        conversations: [
+          {
+            id: 'previous',
+            mode: 'organization',
+            title: 'Previous',
+            type: 'team_execution',
+            backendTeamId: 'old-team',
+            projectId: 'project-cli',
+            timestamp: 1,
+            messages: [],
+            sourceNodeId: 'project-cli',
+            targetNodeId: 'project-cli',
+          },
+        ],
+        selectedConversationId: 'previous',
+      });
+      const previous = structuredClone(getOrgStoreSnapshot().conversations[0]);
+      const { result, unmount } = renderHook(() => useOrgStore());
+      try {
+        vi.mocked(createTeamChatBackend).mockClear();
+        const create = vi.mocked(createProjectBackendTeam).mockResolvedValueOnce('fresh-team');
+        await act(async () => {
+          await result.current.openProjectTeamChat(
+            'project-cli',
+            true,
+            configure ? { leaderAssistantId: 'bare:agy' } : undefined
+          );
+        });
+        expect(createTeamChatBackend).not.toHaveBeenCalled();
+        expect(create).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            leaderName: 'Project',
+            preferredAssistantId: configure ? 'bare:agy' : 'bare:codex',
+          })
+        );
+        expect(getOrgStoreSnapshot().conversations).toEqual([
+          expect.objectContaining({ id: 'project-team-chat-fresh-team', backendTeamId: 'fresh-team' }),
+          previous,
+        ]);
+      } finally {
+        unmount();
+        setOrgStoreSnapshot(original);
+      }
+    }
+  );
+
+  it('leaves the selected chat and its history intact when a project assignment fails', async () => {
     const original = getOrgStoreSnapshot();
     const dept = createDepartmentShell('Engineering');
+    const saved = {
+      id: 'previous',
+      title: 'History',
+      backendTeamId: 'old-team',
+      projectId: 'project-cli',
+      type: 'team_execution' as const,
+      mode: 'organization' as const,
+      timestamp: 1,
+      sourceNodeId: 'project-cli',
+      targetNodeId: 'project-cli',
+      messages: [{ id: 'message', sender: 'User', role: 'user' as const, content: 'Keep this', timestamp: 1 }],
+    };
     setOrgStoreSnapshot({
       activeScope: 'organization',
       hierarchy: { ...original.hierarchy, departments: [dept] },
@@ -216,19 +296,23 @@ describe('Organization parallel team defaults', () => {
           departmentId: dept.id,
           teamIds: [],
           status: 'active',
-          leadAssistantId: 'bare:codex',
           backendTeamId: 'old-team',
         },
       ],
-      conversations: [],
+      conversations: [structuredClone(saved)],
+      selectedConversationId: saved.id,
     });
     const { result, unmount } = renderHook(() => useOrgStore());
     try {
-      const clone = vi.mocked(createTeamChatBackend).mockResolvedValueOnce('cloned-team');
+      vi.mocked(createProjectBackendTeam).mockResolvedValueOnce('failed-team');
+      vi.mocked(syncProjectRoster).mockRejectedValueOnce(new Error('Assigned CLI unavailable'));
       await act(async () => {
-        await result.current.openProjectTeamChat('project-cli', true);
+        await expect(result.current.openProjectTeamChat('project-cli', true)).rejects.toThrow(
+          'Assigned CLI unavailable'
+        );
       });
-      expect(clone).toHaveBeenCalledWith('old-team', undefined, { leaderAssistantId: 'bare:codex' });
+      expect(getOrgStoreSnapshot()).toMatchObject({ conversations: [saved], selectedConversationId: saved.id });
+      expect(getOrgStoreSnapshot().projects[0].backendTeamId).toBe('old-team');
     } finally {
       unmount();
       setOrgStoreSnapshot(original);
@@ -258,7 +342,7 @@ describe('Organization parallel team defaults', () => {
         const open = project ? result.current.openProjectTeamChat : result.current.openDepartmentTeamChat;
         const id = project ? 'gym' : dept.id;
         const create = vi.mocked(createProjectBackendTeam).mockReset().mockResolvedValueOnce('first');
-        if (!project) create.mockResolvedValueOnce('second');
+        create.mockResolvedValueOnce('second');
         await act(async () => {
           await open(id, true, { ...defaults, leaderModel: 'initial' });
         });
@@ -275,21 +359,18 @@ describe('Organization parallel team defaults', () => {
         expect(after.conversations).toEqual(before.conversations);
         expect(after.selectedConversationId).toBe(before.selectedConversationId);
         expect((project ? after.projects[0] : after.hierarchy.departments[0]).backendTeamId).toBe('first');
-        const clone = vi.mocked(createTeamChatBackend).mockReset().mockResolvedValueOnce('second');
+        vi.mocked(createTeamChatBackend).mockClear();
         await act(async () => {
           await open(id, true);
         });
-        if (project) {
-          expect(clone).toHaveBeenLastCalledWith('first', undefined, defaults);
-        } else {
-          expect(create).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-              preferredAssistantId: 'bare:antigravity',
-              explicitModel: 'medium',
-              sessionMode: 'default',
-            })
-          );
-        }
+        expect(createTeamChatBackend).not.toHaveBeenCalled();
+        expect(create).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            preferredAssistantId: 'bare:antigravity',
+            explicitModel: 'medium',
+            sessionMode: 'default',
+          })
+        );
         expect(vi.mocked(sync).mock.calls.at(-1)?.at(-1)).toEqual(defaults);
         const snapshot = getOrgStoreSnapshot();
         expect(snapshot.conversations.map((chat) => chat.backendTeamId)).toEqual(['second', 'first']);

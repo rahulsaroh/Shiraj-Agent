@@ -80,7 +80,7 @@ export const OrgTeamsView: React.FC<OrgTeamsViewProps> = ({ onOpenTeamChat }) =>
   };
 
   return (
-    <div className='flex flex-col gap-16px'>
+    <div className={styles.gridWide}>
       {hierarchy.departments.map((dept) => {
         const flattenedTeams = flattenTeamsWithDepth(dept.teams);
         return (

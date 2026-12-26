@@ -5,12 +5,12 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Empty, Grid, Spin, Tag, Typography } from '@arco-design/web-react';
+import { Alert, Button, Card, Empty, Spin, Tag, Typography } from '@arco-design/web-react';
 import { Attention, CheckOne, CloseOne, Refresh } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { ecosystem as ecosystemIpc } from '@/common/adapter/ipcBridge';
+import { OrgCardShell } from './rightSidebar/DockedOrgChat';
 
-const { Row, Col } = Grid;
 const { Title, Text } = Typography;
 
 export type HealthStatus = 'ok' | 'warn' | 'error';
@@ -182,7 +182,13 @@ function statusIcon(status: HealthStatus): React.ReactNode {
   }
 }
 
-export function OrgHealthDashboard({ report }: { report?: HealthReport }): React.ReactNode {
+export function OrgHealthDashboard({
+  report,
+  embedded = false,
+}: {
+  report?: HealthReport;
+  embedded?: boolean;
+}): React.ReactNode {
   const { t } = useTranslation();
   const [data, setData] = useState<HealthReport | null>(report ?? null);
   const [loading, setLoading] = useState<boolean>(!report);
@@ -221,89 +227,110 @@ export function OrgHealthDashboard({ report }: { report?: HealthReport }): React
     return 'ok';
   }, [data, error]);
 
-  return (
-    <Card className='p-6 mb-4 bg-1 border-b-light' style={{ minHeight: 420 }}>
-      <Row>
-        <Col span={20}>
-          <Title style={{ marginBottom: 12 }}>
-            {t('ecosystem.health.dashboardTitle', { defaultValue: 'Org Health Dashboard' })}
-          </Title>
-          <div className='flex items-center gap-3 mb-4'>
-            {statusIcon(overall)}
-            <Text>
-              <strong>
-                {overall === 'ok'
-                  ? t('team.healthy', { defaultValue: 'All systems operational' })
-                  : overall === 'warn'
-                    ? t('ecosystem.health.degraded', { defaultValue: 'Degraded' })
-                    : t('common.error', { defaultValue: 'Unhealthy' })}
-              </strong>
-            </Text>
-            {data && <Text type='secondary'>{new Date(data.generatedAt).toLocaleString()}</Text>}
+  const content = (
+    <div
+      className={
+        embedded
+          ? 'w-full min-h-0 box-border bg-1'
+          : 'w-full h-full min-h-0 overflow-y-auto box-border p-16px md:p-24px bg-1'
+      }
+    >
+      <Card className='w-full bg-1 border-b-light' style={{ minHeight: embedded ? 220 : 420 }}>
+        <div className='flex flex-wrap items-start justify-between gap-12px mb-16px'>
+          <div className='min-w-0 flex-1'>
+            <Title style={{ marginBottom: 12 }}>
+              {t('ecosystem.health.dashboardTitle', { defaultValue: 'Org Health Dashboard' })}
+            </Title>
+            <div className='flex flex-wrap items-center gap-3'>
+              {statusIcon(overall)}
+              <Text>
+                <strong>
+                  {overall === 'ok'
+                    ? t('team.healthy', { defaultValue: 'All systems operational' })
+                    : overall === 'warn'
+                      ? t('ecosystem.health.degraded', { defaultValue: 'Degraded' })
+                      : t('common.error', { defaultValue: 'Unhealthy' })}
+                </strong>
+              </Text>
+              {data && <Text type='secondary'>{new Date(data.generatedAt).toLocaleString()}</Text>}
+            </div>
           </div>
-        </Col>
-        <Col span={4} style={{ textAlign: 'right' }}>
           <Button
             icon={<Refresh />}
             loading={loading}
             aria-label={t('common.refresh', { defaultValue: 'Refresh' })}
             onClick={() => void loadLiveHealth()}
-            style={{ marginBottom: 12 }}
           />
-        </Col>
-      </Row>
-
-      {error && <Alert type='error' title={error} showIcon className='mb-4' />}
-
-      {!error && overall !== 'ok' && data && (
-        <Alert
-          type={overall === 'error' ? 'error' : 'warning'}
-          title={
-            overall === 'error'
-              ? t('ecosystem.health.unhealthyBanner', { defaultValue: 'One or more subsystems are unhealthy.' })
-              : t('ecosystem.health.attentionBanner', { defaultValue: 'One or more subsystems need attention.' })
-          }
-          showIcon
-          className='mb-4'
-        />
-      )}
-
-      {loading && !data ? (
-        <div className='flex items-center justify-center py-12'>
-          <Spin />
         </div>
-      ) : data && data.checks.length > 0 ? (
-        <Row gutter={[16, 16]}>
-          {data.checks.map((check) => (
-            <Col key={check.subsystem} span={8}>
-              <Card className='bg-2 border-b-light' style={{ height: 170, display: 'flex', flexDirection: 'column' }}>
-                <Row style={{ marginBottom: 8 }}>
-                  <Col span={16}>
+
+        {error && <Alert type='error' title={error} showIcon className='mb-4' />}
+
+        {!error && overall !== 'ok' && data && (
+          <Alert
+            type={overall === 'error' ? 'error' : 'warning'}
+            title={
+              overall === 'error'
+                ? t('ecosystem.health.unhealthyBanner', { defaultValue: 'One or more subsystems are unhealthy.' })
+                : t('ecosystem.health.attentionBanner', { defaultValue: 'One or more subsystems need attention.' })
+            }
+            showIcon
+            className='mb-4'
+          />
+        )}
+
+        {loading && !data ? (
+          <div className='flex items-center justify-center py-12'>
+            <Spin />
+          </div>
+        ) : data && data.checks.length > 0 ? (
+          <div
+            className='grid gap-16px w-full'
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' }}
+          >
+            {data.checks.map((check) => (
+              <Card
+                key={check.subsystem}
+                className='bg-2 border-b-light h-full'
+                bodyStyle={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 8 }}
+                style={{ minHeight: 160 }}
+              >
+                <div className='flex items-start justify-between gap-8px'>
+                  <div className='min-w-0'>
                     <Text>
                       <strong>{check.subsystem}</strong>
                     </Text>{' '}
                     <Text type='secondary'>{check.latencyMs != null ? `${check.latencyMs}ms` : ''}</Text>
-                  </Col>
-                  <Col span={8} style={{ textAlign: 'right' }}>
-                    {statusBadge(check.status)}
-                  </Col>
-                </Row>
-                <Text type='secondary' className='mb-2' style={{ flex: 1 }}>
+                  </div>
+                  <div className='shrink-0'>{statusBadge(check.status)}</div>
+                </div>
+                <Text type='secondary' className='flex-1'>
                   {check.message}
                 </Text>
-                <div style={{ marginTop: 'auto' }}>
+                <div className='mt-auto'>
                   <Text type='secondary'>
                     <strong>{t('org.health.remediation', { defaultValue: 'Remediation' })}:</strong> {check.remediation}
                   </Text>
                 </div>
               </Card>
-            </Col>
-          ))}
-        </Row>
-      ) : (
-        <Empty description={t('org.health.noData', { defaultValue: 'No live health telemetry available yet.' })} />
-      )}
-    </Card>
+            ))}
+          </div>
+        ) : (
+          <Empty description={t('org.health.noData', { defaultValue: 'No live health telemetry available yet.' })} />
+        )}
+      </Card>
+    </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <OrgCardShell
+      cardId='health'
+      cardTitle={t('ecosystem.health.dashboardTitle', { defaultValue: 'Org Health Dashboard' })}
+      routePath='/org-health'
+    >
+      {content}
+    </OrgCardShell>
   );
 }
 

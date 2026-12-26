@@ -573,7 +573,7 @@ const WebuiModalContent: React.FC = () => {
 
   const webuiPanel = (
     <AionScrollArea className='flex-1 min-h-0 pb-16px' disableOverflow={isPageMode}>
-      <div className='space-y-12px px-[12px] md:px-[28px]'>
+      <div className={isPageMode ? 'space-y-16px' : 'space-y-12px px-[12px] md:px-[28px]'}>
         {/* 标题 / Title */}
         <h2 className='text-20px font-500 text-t-primary m-0'>WebUI</h2>
 
@@ -612,198 +612,204 @@ const WebuiModalContent: React.FC = () => {
           </div>
         */}
 
-        {/* WebUI 服务卡片 / WebUI Service Card */}
-        <div className='px-[12px] md:px-[28px] py-14px bg-2 rd-16px'>
-          {/* WebUI 引导提示 / WebUI hint */}
-          <div className='mb-8px rd-10px border border-line bg-fill-1 px-10px py-8px flex items-start gap-6px'>
-            <Earth theme='outline' size='16' className='mt-1px text-[rgb(var(--primary-6))]' />
-            <div className='text-12px text-t-secondary leading-relaxed'>{t('settings.webui.featureRemoteDesc')}</div>
-          </div>
+        <div
+          className={
+            isPageMode ? 'grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-16px items-start' : 'space-y-12px'
+          }
+        >
+          {/* WebUI 服务卡片 / WebUI Service Card */}
+          <div className='px-[12px] md:px-[24px] py-14px bg-2 rd-16px'>
+            {/* WebUI 引导提示 / WebUI hint */}
+            <div className='mb-8px rd-10px border border-line bg-fill-1 px-10px py-8px flex items-start gap-6px'>
+              <Earth theme='outline' size='16' className='mt-1px text-[rgb(var(--primary-6))]' />
+              <div className='text-12px text-t-secondary leading-relaxed'>{t('settings.webui.featureRemoteDesc')}</div>
+            </div>
 
-          {/* 启用 WebUI / Enable WebUI */}
-          <PreferenceRow
-            label={t('settings.webui.enable')}
-            extra={
-              startLoading ? (
-                <span className='text-12px text-warning'>{t('settings.webui.starting')}</span>
-              ) : status?.running ? (
-                <span className='text-12px text-success'>✓ {t('settings.webui.running')}</span>
-              ) : null
-            }
-          >
-            <Switch checked={webuiEnabled} loading={startLoading} onChange={handleToggle} />
-          </PreferenceRow>
-
-          {/* 访问地址（启用 WebUI 后即显示，不依赖后端 running 状态）/ Access URL (shown whenever WebUI is enabled, not tied to backend running state) */}
-          {webuiEnabled && (
-            <PreferenceRow label={t('settings.webui.accessUrl')}>
-              <div className='flex items-center gap-8px min-w-0'>
-                <button
-                  className='text-14px text-primary font-mono hover:underline cursor-pointer bg-transparent border-none p-0 truncate'
-                  onClick={() => shell.openExternal.invoke(getDisplayUrl()).catch(console.error)}
-                >
-                  {getDisplayUrl()}
-                </button>
-                <Tooltip content={t('common.copy')}>
-                  <button
-                    className='p-4px text-t-tertiary hover:text-t-primary cursor-pointer bg-transparent border-none'
-                    onClick={() => handleCopy(getDisplayUrl())}
-                  >
-                    <Copy size={16} />
-                  </button>
-                </Tooltip>
-              </div>
+            {/* 启用 WebUI / Enable WebUI */}
+            <PreferenceRow
+              label={t('settings.webui.enable')}
+              extra={
+                startLoading ? (
+                  <span className='text-12px text-warning'>{t('settings.webui.starting')}</span>
+                ) : status?.running ? (
+                  <span className='text-12px text-success'>✓ {t('settings.webui.running')}</span>
+                ) : null
+              }
+            >
+              <Switch checked={webuiEnabled} loading={startLoading} onChange={handleToggle} />
             </PreferenceRow>
-          )}
 
-          {/* 允许局域网访问 / Allow LAN Access */}
-          <PreferenceRow
-            label={t('settings.webui.allowRemote')}
-            description={
-              <span className='text-t-secondary'>
-                {t('settings.webui.allowRemoteDesc')}
-                {'  '}
-                <button
-                  className='text-primary hover:underline cursor-pointer bg-transparent border-none p-0 text-12px'
-                  onClick={() =>
-                    void talkToButler({
-                      prompt: t('settings.talkToButler.prompt.setupRemote', {
-                        defaultValue:
-                          'Help me set up remote access so I can open Shiraj Agent from my phone or over the internet.',
-                      }),
-                    })
-                  }
-                >
-                  {t('settings.webui.letButlerSetup', { defaultValue: 'Let the butler set it up' })}
-                </button>
-              </span>
-            }
-          >
-            <Switch checked={allowRemotePreference} onChange={handleAllowRemoteChange} />
-          </PreferenceRow>
-        </div>
-
-        {/* 登录信息卡片 / Login Info Card */}
-        <div className='px-[12px] md:px-[28px] py-14px bg-2 rd-16px'>
-          <div className='text-14px font-500 mb-8px text-t-primary'>{t('settings.webui.loginInfo')}</div>
-
-          {/* 账号 / Account */}
-          <div className='flex items-center justify-between gap-12px py-12px'>
-            <span className='text-14px text-t-secondary shrink-0'>{t('settings.webui.username')}:</span>
-            <div className='inline-flex items-center gap-8px rd-100px border border-line bg-fill-1 px-10px py-4px min-w-0'>
-              <span className='text-14px text-t-primary truncate'>{displayUsername}</span>
-              <Tooltip content={t('common.copy')}>
-                <Button
-                  type='text'
-                  size='mini'
-                  className='rd-100px !px-6px inline-flex items-center !h-24px'
-                  onClick={() => handleCopy(displayUsername)}
-                >
-                  <Copy size={14} />
-                </Button>
-              </Tooltip>
-              <Tooltip content={t('settings.webui.editUsernameTooltip')}>
-                <Button
-                  type='text'
-                  size='mini'
-                  className='rd-100px !px-6px inline-flex items-center !h-24px'
-                  onClick={handleResetUsername}
-                >
-                  <EditTwo size={14} />
-                </Button>
-              </Tooltip>
-            </div>
-          </div>
-
-          {/* 密码 / Password */}
-          <div className='flex items-center justify-between gap-12px py-12px'>
-            <span className='text-14px text-t-secondary shrink-0'>{t('settings.webui.initialPassword')}:</span>
-            <div className='inline-flex items-center gap-8px rd-100px border border-line bg-fill-1 px-10px py-4px min-w-0'>
-              <span className='text-14px text-t-primary truncate'>{displayPassword}</span>
-              <Tooltip content={t('settings.webui.resetPasswordTooltip')}>
-                <Button
-                  type='text'
-                  size='mini'
-                  className='rd-100px !px-6px inline-flex items-center !h-24px'
-                  onClick={handleResetPassword}
-                >
-                  <EditTwo size={14} />
-                </Button>
-              </Tooltip>
-            </div>
-          </div>
-
-          {/* 二维码登录（仅服务器运行且允许远程访问时显示）/ QR Code Login (only when server running and remote access allowed) */}
-          {status?.running && status.allowRemote && (
-            <>
-              <div className='border-t border-line my-12px' />
-              <div className='text-14px font-500 mb-4px text-t-primary'>{t('settings.webui.qrLogin')}</div>
-              <div className='text-12px text-t-tertiary mb-12px'>{t('settings.webui.qrLoginHint')}</div>
-
-              <div className='flex flex-col items-center gap-12px'>
-                {/* 二维码显示区域 / QR Code display area */}
-                <div className='p-12px bg-fill-1 border border-line rd-10px'>
-                  {qrLoading ? (
-                    <div className='w-140px h-140px flex items-center justify-center'>
-                      <span className='text-14px text-t-tertiary'>{t('common.loading')}</span>
-                    </div>
-                  ) : qrUrl ? (
-                    <div className='p-8px bg-white rd-8px'>
-                      <Suspense
-                        fallback={
-                          <div className='w-140px h-140px flex items-center justify-center'>
-                            <span className='text-14px text-t-tertiary'>{t('common.loading')}</span>
-                          </div>
-                        }
-                      >
-                        <QRCodeSVGLazy value={qrUrl} size={140} level='M' />
-                      </Suspense>
-                    </div>
-                  ) : (
-                    <div className='w-140px h-140px flex items-center justify-center'>
-                      <span className='text-14px text-t-tertiary'>{t('settings.webui.qrGenerateFailed')}</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* 过期时间、复制链接和刷新按钮 / Expiration time, copy link and refresh button */}
-                <div className='flex items-center gap-8px'>
-                  {qrExpiresAt && (
-                    <span className='text-12px text-t-tertiary'>
-                      {t('settings.webui.qrExpires', { time: formatExpiresAt(qrExpiresAt) })}
-                    </span>
-                  )}
-                  {qrUrl && (
-                    <Tooltip content={t('settings.webui.copyQrLink')}>
-                      <button
-                        className='p-4px bg-transparent border-none text-t-tertiary hover:text-t-primary cursor-pointer'
-                        onClick={() => handleCopy(qrUrl)}
-                      >
-                        <Copy size={16} />
-                      </button>
-                    </Tooltip>
-                  )}
-                  <Tooltip content={t('settings.webui.refreshQr')}>
+            {/* 访问地址（启用 WebUI 后即显示，不依赖后端 running 状态）/ Access URL (shown whenever WebUI is enabled, not tied to backend running state) */}
+            {webuiEnabled && (
+              <PreferenceRow label={t('settings.webui.accessUrl')}>
+                <div className='flex items-center gap-8px min-w-0'>
+                  <button
+                    className='text-14px text-primary font-mono hover:underline cursor-pointer bg-transparent border-none p-0 truncate'
+                    onClick={() => shell.openExternal.invoke(getDisplayUrl()).catch(console.error)}
+                  >
+                    {getDisplayUrl()}
+                  </button>
+                  <Tooltip content={t('common.copy')}>
                     <button
-                      className='p-4px bg-transparent border-none text-t-tertiary hover:text-t-primary cursor-pointer'
-                      onClick={() => void generateQRCode()}
-                      disabled={qrLoading}
+                      className='p-4px text-t-tertiary hover:text-t-primary cursor-pointer bg-transparent border-none'
+                      onClick={() => handleCopy(getDisplayUrl())}
                     >
-                      <Refresh size={16} className={qrLoading ? 'animate-spin' : ''} />
+                      <Copy size={16} />
                     </button>
                   </Tooltip>
                 </div>
-              </div>
-            </>
-          )}
-        </div>
+              </PreferenceRow>
+            )}
 
-        {/* Tailscale VPN Section */}
-        <Suspense
-          fallback={<div className='px-[12px] md:px-[28px] text-13px text-t-secondary'>{t('common.loading')}</div>}
-        >
-          <TailscaleSection />
-        </Suspense>
+            {/* 允许局域网访问 / Allow LAN Access */}
+            <PreferenceRow
+              label={t('settings.webui.allowRemote')}
+              description={
+                <span className='text-t-secondary'>
+                  {t('settings.webui.allowRemoteDesc')}
+                  {'  '}
+                  <button
+                    className='text-primary hover:underline cursor-pointer bg-transparent border-none p-0 text-12px'
+                    onClick={() =>
+                      void talkToButler({
+                        prompt: t('settings.talkToButler.prompt.setupRemote', {
+                          defaultValue:
+                            'Help me set up remote access so I can open Shiraj Agent from my phone or over the internet.',
+                        }),
+                      })
+                    }
+                  >
+                    {t('settings.webui.letButlerSetup', { defaultValue: 'Let the butler set it up' })}
+                  </button>
+                </span>
+              }
+            >
+              <Switch checked={allowRemotePreference} onChange={handleAllowRemoteChange} />
+            </PreferenceRow>
+          </div>
+
+          {/* 登录信息卡片 / Login Info Card */}
+          <div className='px-[12px] md:px-[28px] py-14px bg-2 rd-16px'>
+            <div className='text-14px font-500 mb-8px text-t-primary'>{t('settings.webui.loginInfo')}</div>
+
+            {/* 账号 / Account */}
+            <div className='flex items-center justify-between gap-12px py-12px'>
+              <span className='text-14px text-t-secondary shrink-0'>{t('settings.webui.username')}:</span>
+              <div className='inline-flex items-center gap-8px rd-100px border border-line bg-fill-1 px-10px py-4px min-w-0'>
+                <span className='text-14px text-t-primary truncate'>{displayUsername}</span>
+                <Tooltip content={t('common.copy')}>
+                  <Button
+                    type='text'
+                    size='mini'
+                    className='rd-100px !px-6px inline-flex items-center !h-24px'
+                    onClick={() => handleCopy(displayUsername)}
+                  >
+                    <Copy size={14} />
+                  </Button>
+                </Tooltip>
+                <Tooltip content={t('settings.webui.editUsernameTooltip')}>
+                  <Button
+                    type='text'
+                    size='mini'
+                    className='rd-100px !px-6px inline-flex items-center !h-24px'
+                    onClick={handleResetUsername}
+                  >
+                    <EditTwo size={14} />
+                  </Button>
+                </Tooltip>
+              </div>
+            </div>
+
+            {/* 密码 / Password */}
+            <div className='flex items-center justify-between gap-12px py-12px'>
+              <span className='text-14px text-t-secondary shrink-0'>{t('settings.webui.initialPassword')}:</span>
+              <div className='inline-flex items-center gap-8px rd-100px border border-line bg-fill-1 px-10px py-4px min-w-0'>
+                <span className='text-14px text-t-primary truncate'>{displayPassword}</span>
+                <Tooltip content={t('settings.webui.resetPasswordTooltip')}>
+                  <Button
+                    type='text'
+                    size='mini'
+                    className='rd-100px !px-6px inline-flex items-center !h-24px'
+                    onClick={handleResetPassword}
+                  >
+                    <EditTwo size={14} />
+                  </Button>
+                </Tooltip>
+              </div>
+            </div>
+
+            {/* 二维码登录（仅服务器运行且允许远程访问时显示）/ QR Code Login (only when server running and remote access allowed) */}
+            {status?.running && status.allowRemote && (
+              <>
+                <div className='border-t border-line my-12px' />
+                <div className='text-14px font-500 mb-4px text-t-primary'>{t('settings.webui.qrLogin')}</div>
+                <div className='text-12px text-t-tertiary mb-12px'>{t('settings.webui.qrLoginHint')}</div>
+
+                <div className='flex flex-col items-center gap-12px'>
+                  {/* 二维码显示区域 / QR Code display area */}
+                  <div className='p-12px bg-fill-1 border border-line rd-10px'>
+                    {qrLoading ? (
+                      <div className='w-140px h-140px flex items-center justify-center'>
+                        <span className='text-14px text-t-tertiary'>{t('common.loading')}</span>
+                      </div>
+                    ) : qrUrl ? (
+                      <div className='p-8px bg-white rd-8px'>
+                        <Suspense
+                          fallback={
+                            <div className='w-140px h-140px flex items-center justify-center'>
+                              <span className='text-14px text-t-tertiary'>{t('common.loading')}</span>
+                            </div>
+                          }
+                        >
+                          <QRCodeSVGLazy value={qrUrl} size={140} level='M' />
+                        </Suspense>
+                      </div>
+                    ) : (
+                      <div className='w-140px h-140px flex items-center justify-center'>
+                        <span className='text-14px text-t-tertiary'>{t('settings.webui.qrGenerateFailed')}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 过期时间、复制链接和刷新按钮 / Expiration time, copy link and refresh button */}
+                  <div className='flex items-center gap-8px'>
+                    {qrExpiresAt && (
+                      <span className='text-12px text-t-tertiary'>
+                        {t('settings.webui.qrExpires', { time: formatExpiresAt(qrExpiresAt) })}
+                      </span>
+                    )}
+                    {qrUrl && (
+                      <Tooltip content={t('settings.webui.copyQrLink')}>
+                        <button
+                          className='p-4px bg-transparent border-none text-t-tertiary hover:text-t-primary cursor-pointer'
+                          onClick={() => handleCopy(qrUrl)}
+                        >
+                          <Copy size={16} />
+                        </button>
+                      </Tooltip>
+                    )}
+                    <Tooltip content={t('settings.webui.refreshQr')}>
+                      <button
+                        className='p-4px bg-transparent border-none text-t-tertiary hover:text-t-primary cursor-pointer'
+                        onClick={() => void generateQRCode()}
+                        disabled={qrLoading}
+                      >
+                        <Refresh size={16} className={qrLoading ? 'animate-spin' : ''} />
+                      </button>
+                    </Tooltip>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Tailscale VPN Section */}
+          <Suspense
+            fallback={<div className='px-[12px] md:px-[24px] text-13px text-t-secondary'>{t('common.loading')}</div>}
+          >
+            <TailscaleSection />
+          </Suspense>
+        </div>
       </div>
     </AionScrollArea>
   );

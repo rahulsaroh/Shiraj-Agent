@@ -5,8 +5,9 @@
  */
 
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { Message } from '@arco-design/web-react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
@@ -54,8 +55,14 @@ async function renderPanel() {
 
 describe('TokenOptimizationPanel', () => {
   beforeEach(() => {
+    localStorage.clear();
     clearCostLedgerForTesting();
     _resetTokenOptimizationStoreForTests();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
   });
 
   it('displays actual measured usage and estimated savings in separate cards', async () => {
@@ -99,5 +106,54 @@ describe('TokenOptimizationPanel', () => {
 
     const protectSwitch = screen.getByTestId('token-opt-protect-errors-switch');
     expect(protectSwitch).toBeDisabled();
+  });
+
+  it('allows clearing and retyping keepRecentToolResults and commits on Enter/blur', async () => {
+    const user = userEvent.setup();
+    await renderPanel();
+
+    const input = screen.getByRole('spinbutton', { name: costs.optimization.keepRecentLabel });
+    await user.clear(input);
+    expect(input).toHaveValue('');
+    await user.type(input, '12{Enter}');
+    expect(input).toHaveValue('12');
+
+    // Clearing to empty and blurring restores the last committed value (allowEmpty=false).
+    await user.clear(input);
+    fireEvent.blur(input);
+    expect(screen.getByRole('spinbutton', { name: costs.optimization.keepRecentLabel })).toHaveValue('12');
+
+    // Out-of-range high/negative values clamp to [1, 25] on blur.
+    const inputAfterRestore = screen.getByRole('spinbutton', { name: costs.optimization.keepRecentLabel });
+    await user.clear(inputAfterRestore);
+    await user.type(inputAfterRestore, '99');
+    fireEvent.blur(inputAfterRestore);
+    expect(screen.getByRole('spinbutton', { name: costs.optimization.keepRecentLabel })).toHaveValue('25');
+
+    const inputAfterClampHigh = screen.getByRole('spinbutton', { name: costs.optimization.keepRecentLabel });
+    await user.clear(inputAfterClampHigh);
+    await user.type(inputAfterClampHigh, '-4');
+    fireEvent.blur(inputAfterClampHigh);
+    expect(screen.getByRole('spinbutton', { name: costs.optimization.keepRecentLabel })).toHaveValue('1');
+
+    // Arrow stepping still updates value and persists across remount.
+    const inputAfterClampLow = screen.getByRole('spinbutton', { name: costs.optimization.keepRecentLabel });
+    await user.click(inputAfterClampLow);
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByRole('spinbutton', { name: costs.optimization.keepRecentLabel })).toHaveValue('2');
+
+    // Reset Defaults externally resyncs the displayed value back to default (5).
+    vi.spyOn(Message, 'info').mockImplementation(() => undefined);
+    await user.click(screen.getByRole('button', { name: costs.settings.resetDefaults }));
+    expect(screen.getByRole('spinbutton', { name: costs.optimization.keepRecentLabel })).toHaveValue('5');
+  });
+
+  it('places the responsive 2-column grid inside a dedicated query container rather than self-querying', async () => {
+    await renderPanel();
+    const container = screen.getByTestId('token-optimization-panel');
+    expect(container.children).toHaveLength(1);
+    const grid = container.firstElementChild as HTMLElement;
+    expect(grid.children).toHaveLength(2);
+    expect(grid.className).toContain('panelGrid');
   });
 });

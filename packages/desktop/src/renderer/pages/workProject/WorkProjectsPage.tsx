@@ -134,9 +134,15 @@ export default function WorkProjectsPage() {
         </Button>
       </div>
       {failed && !draft && !deleting && <Alert type='error' content={t('common.loadFailed')} />}
-      <ul className='m-0 list-none p-0'>
+      <ul
+        className='m-0 mt-16px list-none p-0 grid gap-12px'
+        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(420px, 100%), 1fr))' }}
+      >
         {projects.map((project) => (
-          <li key={project.id} className='mb-12px flex flex-wrap items-center gap-12px'>
+          <li
+            key={project.id}
+            className='flex flex-wrap items-start gap-12px rounded-10px border border-solid border-b-base bg-2 p-16px'
+          >
             <div className='flex-1 min-w-0 break-all'>
               <strong>{project.name}</strong>
               <Button disabled={busy} onClick={() => void launch(project)}>

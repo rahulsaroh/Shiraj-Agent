@@ -13,6 +13,7 @@ import type {
   OrgTelegramTurnRequest,
   OrgTelegramTurnResult,
 } from '@/common/types/orgTelegram';
+import { stripTriageSpokenBrackets } from '@/common/triage/triageDigestRules';
 import type { OrgStorageBundle } from '@/types/organization';
 import { orgStorageService } from './orgStorageService';
 import { orgTaskService } from './orgTaskService';
@@ -22,6 +23,16 @@ import {
   type CompanionEventInput,
   type CompanionSyncService,
 } from '../ecosystem/companionSyncService';
+import {
+  personalDigestService,
+  triageKillSwitchService,
+  triageRepository,
+  triageSendService,
+  type PersonalDigestService,
+  type TriageKillSwitchService,
+  type TriageRepository,
+  type TriageSendService,
+} from '../triage';
 import { getOrgAutomationPauseState, pauseAllOrgAutomation, resumeAllOrgAutomation } from './orgMainScheduler';
 
 const STORAGE_KEY = 'aionui:org-telegram-config';
@@ -37,12 +48,9 @@ export type WatchCommandDeps = {
   getPauseState?: () => Promise<{ paused: boolean; reason: string | null }>;
 };
 
-/** Strip brackets for TTS / smartwatch glance readability. */
+/** Strip bracketed words (including nested (), [], {}) for TTS / smartwatch glance readability. */
 function stripBrackets(text: string): string {
-  return text
-    .replace(/[()[\]{}]/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+  return stripTriageSpokenBrackets(text);
 }
 
 /** Parse wrist-friendly `/log` subcommands (`habit`, `mood`, `steps`, `workout`). */
@@ -233,6 +241,177 @@ export async function executeWatchTelegramCommand(
   }
 
   return { handled: false };
+}
+
+export type TriageCommandDeps = {
+  repo?: Pick<TriageRepository, 'listReplyOutbox' | 'getReplyOutbox'>;
+  digestService?: Pick<PersonalDigestService, 'getCachedDailyDigest' | 'buildAndSaveDailyDigest'>;
+  killSwitches?: Pick<TriageKillSwitchService, 'getSnapshot' | 'setAutoReplyKillSwitch'>;
+  sendService?: Pick<TriageSendService, 'approveOutbox' | 'rejectOutbox'>;
+};
+
+/**
+ * Execute Telegram `/triage` subcommands (`digest`, `pending`, `approve`, `reject`, `pause`, `resume`, `status`).
+ * Strictly respects L1 (`globalPauseAll`) and L2 (`triageAutoReplyPaused`) kill-switch states.
+ */
+export async function executeTriageTelegramCommand(
+  text: string,
+  actorName: string,
+  deps?: TriageCommandDeps
+): Promise<{ reply: string; handled: true } | { handled: false }> {
+  const trimmed = text.trim();
+  if (trimmed !== '/triage' && !trimmed.startsWith('/triage ')) {
+    return { handled: false };
+  }
+
+  const repo = deps?.repo ?? triageRepository;
+  const digestSvc = deps?.digestService ?? personalDigestService;
+  const killSwitches = deps?.killSwitches ?? triageKillSwitchService;
+  const sendSvc = deps?.sendService ?? triageSendService;
+
+  const rest = trimmed.slice('/triage'.length).trim();
+  const [subRaw = 'status', ...argParts] = rest ? rest.split(/\s+/) : ['status'];
+  const sub = subRaw.toLowerCase();
+  const ks = await killSwitches.getSnapshot();
+
+  if (sub === 'pause') {
+    const reason = argParts.join(' ').trim() || `Paused via Telegram by ${actorName}`;
+    const res = await killSwitches.setAutoReplyKillSwitch({
+      paused: true,
+      reason,
+      actor: `telegram:${actorName}`,
+    });
+    return {
+      handled: true,
+      reply: `Triage auto-reply paused. Cancelled ${res.cancelledAutoCount} queued auto-reply item(s). Read-only digest stays active.`,
+    };
+  }
+
+  if (sub === 'resume') {
+    await killSwitches.setAutoReplyKillSwitch({
+      paused: false,
+      actor: `telegram:${actorName}`,
+    });
+    return {
+      handled: true,
+      reply: ks.globalPauseAll
+        ? 'Triage auto-reply switch cleared, but global PAUSE_ALL is still active. Run /resume to resume all automation.'
+        : 'Triage auto-reply resumed.',
+    };
+  }
+
+  if (sub === 'digest') {
+    const today = new Date().toISOString().slice(0, 10);
+    const digest =
+      (await digestSvc.getCachedDailyDigest(today)) ??
+      (await digestSvc.buildAndSaveDailyDigest({ dateKey: today, runClassifier: false, notifyIfFirstPush: false }));
+    const pauseNote = ks.globalPauseAll
+      ? 'Global pause is active.'
+      : ks.triageAutoReplyPaused
+        ? 'Auto-reply is paused.'
+        : 'Auto-reply switch active.';
+    const mailTotal = digest.mailSummary.totalMessages;
+    const msgTotal = digest.messagingSummary.totalMessages;
+    const socialTotal = digest.socialDigest.totalMessages + digest.socialDigest.totalNotifications;
+    const pending = digest.approvalsSummary.pendingApprovalCount;
+    const spoken = stripBrackets(digest.spokenBriefingSummary || '');
+    return {
+      handled: true,
+      reply: stripBrackets(
+        `Daily Triage Digest ${digest.dateKey}: Mail ${mailTotal}, Messaging ${msgTotal}, Social ${socialTotal}, Pending approvals ${pending}. ${pauseNote}` +
+          (spoken ? ` ${spoken}` : '')
+      ),
+    };
+  }
+
+  if (sub === 'pending') {
+    const pending = await repo.listReplyOutbox({ status: 'pending_approval', limit: 10 });
+    const pauseBanner = ks.globalPauseAll
+      ? 'Global PAUSE_ALL is active.\n'
+      : ks.triageAutoReplyPaused
+        ? 'Triage auto-reply is paused.\n'
+        : '';
+    if (pending.length === 0) {
+      return { handled: true, reply: `${pauseBanner}No pending triage reply approvals.` };
+    }
+    const lines = pending.map(
+      (item, idx) => `${idx + 1}. ${item.id} · ${item.channel} -> ${item.recipientId}: "${item.draftBody.slice(0, 80)}"`
+    );
+    return {
+      handled: true,
+      reply: `${pauseBanner}Pending Triage Approvals (${pending.length}):\n${lines.join('\n')}\n\nUse /triage approve <id> or /triage reject <id> [reason].`,
+    };
+  }
+
+  if (sub === 'approve') {
+    if (ks.globalPauseAll || ks.triageAutoReplyPaused) {
+      return {
+        handled: true,
+        reply: ks.globalPauseAll
+          ? 'Cannot approve/send while global PAUSE_ALL is active. Run /resume first.'
+          : 'Cannot approve/send while triage auto-reply pause is active. Run /triage resume first.',
+      };
+    }
+    const outboxId = argParts[0]?.trim();
+    if (!outboxId) {
+      return { handled: true, reply: 'Usage: /triage approve <outboxId>' };
+    }
+    const existing = await repo.getReplyOutbox(outboxId);
+    if (!existing) {
+      return { handled: true, reply: `Triage outbox item not found: ${outboxId}` };
+    }
+    const res = await sendSvc.approveOutbox({
+      outboxId: existing.id,
+      expectedBindingHash: existing.previewBindingHash,
+      approvedBy: `telegram:${actorName}`,
+      approvedChannel: 'telegram',
+      dispatchNow: true,
+    });
+    if (!res.ok) {
+      return {
+        handled: true,
+        reply: `Could not approve/send ${existing.id}: ${res.error || res.dispatchResult?.reason || 'blocked'}`,
+      };
+    }
+    const statusLabel = res.dispatchResult?.status ?? res.outbox?.status ?? 'approved';
+    return {
+      handled: true,
+      reply: `Approved ${existing.id} for ${existing.recipientId}. Status: ${statusLabel}.`,
+    };
+  }
+
+  if (sub === 'reject') {
+    const outboxId = argParts[0]?.trim();
+    if (!outboxId) {
+      return { handled: true, reply: 'Usage: /triage reject <outboxId> [reason]' };
+    }
+    const reason = argParts.slice(1).join(' ').trim() || `Rejected via Telegram by ${actorName}`;
+    const res = await sendSvc.rejectOutbox({
+      outboxId,
+      reason,
+      actor: `telegram:${actorName}`,
+    });
+    if (!res.ok) {
+      return { handled: true, reply: `Could not reject ${outboxId}: ${res.error || 'failed'}` };
+    }
+    return {
+      handled: true,
+      reply: res.ruleAutoDisabled
+        ? `Rejected ${outboxId}. Associated whitelist rule was auto-disabled after 3 consecutive rejections.`
+        : `Rejected ${outboxId}.`,
+    };
+  }
+
+  // status / help
+  const pending = await repo.listReplyOutbox({ status: 'pending_approval', limit: 50 });
+  const l1Text = ks.globalPauseAll ? 'PAUSED' : 'active';
+  const l2Text = ks.triageAutoReplyPaused ? 'PAUSED' : 'active';
+  return {
+    handled: true,
+    reply:
+      `Triage Status: Global=${l1Text}, AutoReply=${l2Text}, PendingApprovals=${pending.length}, PausedAccounts=${ks.pausedAccountIds.length}.\n` +
+      'Commands: /triage digest | /triage pending | /triage approve <id> | /triage reject <id> [reason] | /triage pause [reason] | /triage resume',
+  };
 }
 
 /**
@@ -868,6 +1047,13 @@ class OrgTelegramService {
     if (text === '/tasks') {
       this.awaitingTaskChatIds.delete(chatId);
       await this.sendTaskList(chatId);
+      return;
+    }
+
+    const triageCmd = await executeTriageTelegramCommand(text, user.displayName);
+    if (triageCmd.handled) {
+      this.awaitingTaskChatIds.delete(chatId);
+      await this.sendMessage(chatId, triageCmd.reply);
       return;
     }
 

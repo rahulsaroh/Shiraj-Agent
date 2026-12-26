@@ -25,6 +25,9 @@ export const STORAGE_KEYS = {
 
   /** Language preference / 语言偏好 */
   LANGUAGE: 'aionui_language',
+
+  /** Non-sensitive mirror of onboarding v2 progress flags (never stores secrets) */
+  ONBOARDING_STATE: 'aionui_onboarding_state_v2',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

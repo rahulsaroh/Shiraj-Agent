@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fromBackendTeam } from '@/common/adapter/teamMapper';
+import type { TeamCliChange } from '@/common/team/teamAdmin';
+import { orgBackendJson } from '../orgBackendClient';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { getDataPath } from '@process/utils';
@@ -253,6 +256,141 @@ export async function updateBackendTeamMetadata({
   } catch (err) {
     if (inTransaction) db.run('ROLLBACK');
     throw err;
+  } finally {
+    db.close();
+  }
+}
+
+/** Switch an idle Organization roster in place. Removing a slot would delete its conversation. */
+export async function changeMemberClis(id: string, changes: TeamCliChange[]): Promise<void> {
+  if (
+    !/^[a-z0-9-]+$/i.test(id) ||
+    !Array.isArray(changes) ||
+    !changes.length ||
+    new Set(changes.map((c) => c.slotId)).size !== changes.length ||
+    (await readBackendTeamMetadata([id]))[id]?.mode !== 'organization'
+  )
+    throw new Error('scope');
+  const url = '/api/teams/' + encodeURIComponent(id);
+  const team = fromBackendTeam(await orgBackendJson(url));
+  if (
+    team.id !== id ||
+    team.assistants.some(
+      (m) =>
+        m.status === 'active' ||
+        m.pending_confirmations ||
+        ['busy', 'initializing', 'removing'].includes(m.context_reset.availability)
+    )
+  )
+    throw new Error('busy');
+  const db = await openBackendDb();
+  if (!db) throw new Error('database');
+  try {
+    const targets = changes.map(({ slotId, from, cli, model }) => {
+      const member = team.assistants.find((m) => m.slot_id === slotId && m.role === 'teammate');
+      if (
+        !member ||
+        member.assistant_backend !== from ||
+        typeof model !== 'string' ||
+        !model ||
+        typeof cli !== 'string' ||
+        !/^[a-z0-9-]+$/.test(cli)
+      )
+        throw new Error('scope');
+      const agent = db.get<{ agent_id: string; agent_type: string; assistant_id: string; definition: string }>(
+        `SELECT a.agent_id, a.agent_type, d.assistant_id, d.id AS definition
+         FROM agent_metadata a JOIN assistant_definitions d ON d.agent_id=a.agent_id
+         WHERE a.backend=? AND a.enabled=1 AND a.last_check_status='online' AND a.agent_source='builtin'
+         AND a.agent_type IN ('acp','antigravity') AND d.assistant_id='bare:'||a.agent_id
+         AND d.user_id=(SELECT user_id FROM teams WHERE id=?) AND d.deleted_at IS NULL
+         AND EXISTS(SELECT 1 FROM json_each(a.available_models,'$.available_models') WHERE json_extract(value,'$.id')=?)`,
+        cli,
+        id,
+        model
+      );
+      if (!agent) throw new Error('catalog');
+      return { member, agent, cli, model };
+    });
+    // Release idle cached runtimes before changing the backend. The next send attaches the new CLI.
+    if (targets.some(({ member }) => member.context_reset.availability !== 'session_stopped'))
+      await orgBackendJson(url + '/session', { method: 'DELETE' });
+    db.run('BEGIN IMMEDIATE');
+    try {
+      const row = db.get<{ agents: string; user_id: string }>(
+        'SELECT agents,user_id FROM teams WHERE id=? AND archived_at IS NULL',
+        id
+      );
+      if (!row) throw new Error('scope');
+      const slots = JSON.parse(row.agents) as Array<{
+        slot_id: string;
+        role: string;
+        conversation_id: string;
+        backend: string;
+        assistant_id: string;
+        model: string;
+      }>;
+      const now = Date.now();
+      for (const { member, agent, cli, model } of targets) {
+        const cid = member.conversation_id;
+        const slot = slots.find(
+          (s) => s.slot_id === member.slot_id && s.role === 'teammate' && s.conversation_id === cid
+        );
+        if (
+          !slot ||
+          slot.backend !== member.assistant_backend ||
+          slot.assistant_id !== member.assistant_id ||
+          slot.model !== member.model ||
+          !db.get(
+            `SELECT 1 FROM conversations c JOIN conversation_assistant_snapshots s ON c.id=s.conversation_id
+               WHERE c.id=? AND c.user_id=? AND c.status!='running' AND json_extract(c.extra,'$.teamId')=?
+               AND json_extract(c.extra,'$.slot_id')=?`,
+            cid,
+            row.user_id,
+            id,
+            member.slot_id
+          )
+        )
+          throw new Error('stale');
+        Object.assign(slot, { backend: cli, assistant_id: agent.assistant_id, model });
+        db.run(
+          `UPDATE conversations SET type=?,model=NULL,updated_at=?,extra=json_set(
+          json_remove(extra,'$.current_mode_id','$.thought_level','$.session_id','$.team_mcp_stdio_config'),
+          '$.backend',?,'$.assistant_id',?,'$.agent_id',?,'$.agent_source','builtin','$.provider_id',?,'$.current_model_id',?)
+          WHERE id=?`,
+          agent.agent_type,
+          now,
+          cli,
+          agent.assistant_id,
+          agent.agent_id,
+          cli,
+          model,
+          cid
+        );
+        db.run(
+          `UPDATE conversation_assistant_snapshots SET assistant_definition_id=?, assistant_id=?, assistant_source='generated',
+          agent_id=?,resolved_model_id=?,updated_at=? WHERE conversation_id=?`,
+          agent.definition,
+          agent.assistant_id,
+          agent.agent_id,
+          model,
+          now,
+          cid
+        );
+        db.run(
+          `INSERT INTO acp_session(conversation_id,agent_source,agent_id,session_config)
+          VALUES (?,'builtin',?,?) ON CONFLICT(conversation_id) DO UPDATE SET agent_source='builtin',agent_id=excluded.agent_id,
+          session_id=NULL,session_status='idle',session_config=excluded.session_config,suspended_at=NULL`,
+          cid,
+          agent.agent_id,
+          JSON.stringify({ runtime: { current_model_id: model, config_selections: { model } } })
+        );
+      }
+      db.run('UPDATE teams SET agents=?,updated_at=? WHERE id=?', JSON.stringify(slots), now, id);
+      db.run('COMMIT');
+    } catch (error) {
+      db.run('ROLLBACK');
+      throw error;
+    }
   } finally {
     db.close();
   }

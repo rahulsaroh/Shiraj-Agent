@@ -10,17 +10,22 @@ import {
   resetPriceTableToDefault,
   savePriceTable,
   useCostLedger,
+  type CostDateRange,
+  type CostModeClassificationContext,
+  type CostPeriodPreset,
   type PriceTable,
   type QuotaWindowKey,
   type RunRecord,
 } from '@/common/costs';
 import { formatTokenCount } from '@/renderer/components/agent/ContextUsageIndicator';
+import { EditableNumberInput } from '@/renderer/components/settings/EditableNumberInput';
+import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
+import { flattenTeams } from '@/renderer/pages/organization/utils/orgCoherence';
 import { formatNumber } from '@/renderer/services/i18n/format';
 import {
   Button,
   Card,
   Input,
-  InputNumber,
   Message,
   Modal,
   Progress,
@@ -33,7 +38,10 @@ import {
 import { Delete, SettingConfig } from '@icon-park/react';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createDefaultCustomRange } from './CostPeriodSelector';
+import { CostUsageCard } from './CostUsageCard';
 import { TokenOptimizationPanel } from './TokenOptimizationPanel';
+import { useCostSummary } from './useCostSummary';
 
 const { Title, Text } = Typography;
 const TabPane = Tabs.TabPane;
@@ -53,32 +61,79 @@ export const CostsModalContent: React.FC = () => {
   const { t, i18n } = useTranslation();
   const locale = i18n?.language ?? 'en-US';
   const {
-    runs,
-    todaySpend,
+    runs: localRuns,
     allTimeSpend,
-    modelSpend,
     quotaLimits,
     quotaWindows,
-    getSpendForRun,
     setQuotaLimits,
     clearUsageHistory,
   } = useCostLedger();
+  const { hierarchy, projects, conversations } = useOrgStore();
 
+  const [preset, setPreset] = useState<CostPeriodPreset>('all');
+  const [customRange, setCustomRange] = useState<CostDateRange>(() => createDefaultCustomRange());
   const [activeTab, setActiveTab] = useState('models');
   const [priceModalOpen, setPriceModalOpen] = useState(false);
   const [priceTableJson, setPriceTableJson] = useState('');
 
-  const totalTokens =
-    allTimeSpend.totalInputTokens +
-    allTimeSpend.totalOutputTokens +
-    allTimeSpend.totalCachedTokens +
-    allTimeSpend.totalThoughtTokens;
+  const modeContext = useMemo<CostModeClassificationContext>(() => {
+    const orgConversationIds = new Set<string>();
+    for (const chat of conversations) {
+      orgConversationIds.add(chat.id);
+      if (chat.backendConversationId) orgConversationIds.add(chat.backendConversationId);
+    }
+    const orgProjectIds = new Set(projects.map((p) => p.id));
+    const orgTeamIds = new Set<string>();
+    for (const dept of hierarchy.departments) {
+      for (const team of flattenTeams(dept.teams)) {
+        orgTeamIds.add(team.id);
+        if (team.backendTeamId) orgTeamIds.add(team.backendTeamId);
+      }
+    }
+    return { orgConversationIds, orgProjectIds, orgTeamIds };
+  }, [conversations, projects, hierarchy.departments]);
+
+  const summary = useCostSummary({
+    scope: 'all',
+    preset,
+    customRange,
+    modeContext,
+  });
 
   const modelRows = useMemo<ModelRow[]>(() => {
-    return Object.entries(modelSpend)
+    return Object.entries(summary.data.byModel)
       .map(([model, stat]) => Object.assign({ model }, stat))
       .toSorted((a, b) => b.totalSpend - a.totalSpend || b.callCount - a.callCount);
-  }, [modelSpend]);
+  }, [summary.data.byModel]);
+
+  const spendByRunId = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        totalSpend: number;
+        totalInputTokens: number;
+        totalOutputTokens: number;
+        totalCachedTokens: number;
+        totalThoughtTokens: number;
+      }
+    >();
+    for (const entry of summary.data.entries) {
+      const current = map.get(entry.run_id) ?? {
+        totalSpend: 0,
+        totalInputTokens: 0,
+        totalOutputTokens: 0,
+        totalCachedTokens: 0,
+        totalThoughtTokens: 0,
+      };
+      current.totalSpend += entry.estimated_cost ?? 0;
+      current.totalInputTokens += entry.input_tokens ?? 0;
+      current.totalOutputTokens += entry.output_tokens ?? 0;
+      current.totalCachedTokens += (entry.cached_read_tokens ?? 0) + (entry.cached_write_tokens ?? 0);
+      current.totalThoughtTokens += entry.thought_tokens ?? 0;
+      map.set(entry.run_id, current);
+    }
+    return map;
+  }, [summary.data.entries]);
 
   const handleOpenPriceModal = () => {
     setPriceTableJson(JSON.stringify(loadPriceTable(), null, 2));
@@ -177,7 +232,13 @@ export const CostsModalContent: React.FC = () => {
     {
       title: t('costs.settings.colTokens', { defaultValue: 'Tokens' }),
       render: (_: unknown, r: RunRecord) => {
-        const spend = getSpendForRun(r.id);
+        const spend = spendByRunId.get(r.id) ?? {
+          totalSpend: 0,
+          totalInputTokens: 0,
+          totalOutputTokens: 0,
+          totalCachedTokens: 0,
+          totalThoughtTokens: 0,
+        };
         const total =
           spend.totalInputTokens + spend.totalOutputTokens + spend.totalCachedTokens + spend.totalThoughtTokens;
         return `${formatTokenCount(total, locale)} (${formatTokenCount(spend.totalInputTokens, locale)} / ${formatTokenCount(spend.totalOutputTokens, locale)})`;
@@ -186,10 +247,10 @@ export const CostsModalContent: React.FC = () => {
     {
       title: t('costs.settings.colEstimatedCost', { defaultValue: 'Estimated Cost' }),
       render: (_: unknown, r: RunRecord) => {
-        const spend = getSpendForRun(r.id);
+        const spend = spendByRunId.get(r.id);
         return (
           <Tag color='arcoblue' size='small'>
-            ~{formatCost(spend.totalSpend, { locale })}
+            ~{formatCost(spend?.totalSpend ?? 0, { locale })}
           </Tag>
         );
       },
@@ -218,7 +279,7 @@ export const CostsModalContent: React.FC = () => {
             status='danger'
             type='outline'
             icon={<Delete size={14} />}
-            disabled={allTimeSpend.entryCount === 0 && runs.length === 0}
+            disabled={allTimeSpend.entryCount === 0 && localRuns.length === 0}
             onClick={handleClearHistory}
           >
             {t('costs.settings.clearHistory', { defaultValue: 'Clear History' })}
@@ -226,72 +287,29 @@ export const CostsModalContent: React.FC = () => {
         </Space>
       </div>
 
-      {/* Summary KPI cards */}
-      <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12px'>
-        <Card size='small'>
-          <Text type='secondary' className='text-12px'>
-            {t('costs.settings.totalSpend', { defaultValue: 'Total Estimated Cost' })}
-          </Text>
-          <div className='text-20px font-semibold text-t-primary mt-4px tabular-nums'>
-            ~{formatCost(allTimeSpend.totalSpend, { locale })}
-          </div>
-          <Text type='secondary' className='text-11px'>
-            {t('costs.settings.callsRecorded', {
-              defaultValue: '{{count}} turns recorded',
-              count: allTimeSpend.entryCount,
-            })}
-          </Text>
-        </Card>
-
-        <Card size='small'>
-          <Text type='secondary' className='text-12px'>
-            {t('costs.todaySpend', { defaultValue: "Today's Total Spend" })}
-          </Text>
-          <div className='text-20px font-semibold text-t-primary mt-4px tabular-nums'>
-            ~{formatCost(todaySpend.totalSpend, { locale })}
-          </div>
-          <Text type='secondary' className='text-11px'>
-            {t('costs.settings.sessionsCount', {
-              defaultValue: '{{count}} sessions tracked',
-              count: runs.length,
-            })}
-          </Text>
-        </Card>
-
-        <Card size='small'>
-          <Text type='secondary' className='text-12px'>
-            {t('costs.settings.totalTokens', { defaultValue: 'Total Tokens' })}
-          </Text>
-          <div className='text-20px font-semibold text-t-primary mt-4px tabular-nums'>
-            {formatTokenCount(totalTokens, locale)}
-          </div>
-          <Text type='secondary' className='text-11px'>
-            {t('conversation.contextUsage.input', { defaultValue: 'Input' })}{' '}
-            {formatTokenCount(allTimeSpend.totalInputTokens, locale)} ·{' '}
-            {t('conversation.contextUsage.output', { defaultValue: 'Output' })}{' '}
-            {formatTokenCount(allTimeSpend.totalOutputTokens, locale)}
-          </Text>
-        </Card>
-
-        <Card size='small'>
-          <Text type='secondary' className='text-12px'>
-            {t('costs.settings.cacheAndThinking', { defaultValue: 'Cache & Thinking' })}
-          </Text>
-          <div className='text-20px font-semibold text-t-primary mt-4px tabular-nums'>
-            {formatTokenCount(allTimeSpend.totalCachedTokens + allTimeSpend.totalThoughtTokens, locale)}
-          </div>
-          <Text type='secondary' className='text-11px'>
-            {t('conversation.contextUsage.cache', { defaultValue: 'Cache' })}{' '}
-            {formatTokenCount(allTimeSpend.totalCachedTokens, locale)} ·{' '}
-            {t('conversation.contextUsage.thought', { defaultValue: 'Thinking' })}{' '}
-            {formatTokenCount(allTimeSpend.totalThoughtTokens, locale)}
-          </Text>
-        </Card>
-      </div>
+      {/* Unified Cost & Token Usage Card (Organization + Workplace + Combined Total) */}
+      <CostUsageCard
+        scope='all'
+        preset={preset}
+        onPresetChange={setPreset}
+        customRange={customRange}
+        onCustomRangeChange={setCustomRange}
+        summary={summary.data}
+        range={summary.range}
+        rangeError={summary.rangeError}
+        error={summary.error}
+        loading={summary.loading}
+        onRefresh={summary.refresh}
+        showBreakdownCharts
+        testId='settings-cost-usage-card'
+      />
 
       {/* Quota Limits & Remaining (5h / Daily / Weekly / Monthly) */}
       <Card size='small' title={t('costs.quota.cardTitle', { defaultValue: 'Quota Limits & Remaining (USD)' })}>
-        <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12px'>
+        <div
+          className='grid gap-12px'
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))' }}
+        >
           {quotaWindows.map((win) => {
             const labelMap: Record<QuotaWindowKey, string> = {
               fiveHour: t('costs.quota.fiveHour', { defaultValue: '5h Window' }),
@@ -314,17 +332,19 @@ export const CostsModalContent: React.FC = () => {
                       : `${formatCost(win.usedSpend, { locale })} ${t('costs.quota.used', { defaultValue: 'used' })}`}
                   </Text>
                 </div>
-                <InputNumber
+                <EditableNumberInput
+                  aria-label={labelMap[win.key]}
                   size='small'
                   min={0}
                   step={1}
                   precision={2}
                   prefix='$'
+                  allowEmpty
+                  allowZero={false}
                   placeholder={t('costs.quota.noLimitPlaceholder', { defaultValue: 'No limit' })}
                   value={currentLimit}
                   onChange={(val) => {
-                    const nextVal = typeof val === 'number' && val > 0 ? val : null;
-                    setQuotaLimits({ [win.key]: nextVal });
+                    setQuotaLimits({ [win.key]: val ?? null });
                   }}
                 />
                 {pct !== null && (
@@ -349,6 +369,7 @@ export const CostsModalContent: React.FC = () => {
               columns={modelColumns}
               data={modelRows}
               rowKey='model'
+              scroll={{ x: true }}
               pagination={{ pageSize: 10, hideOnSinglePage: true }}
               noDataElement={
                 <div className='py-24px text-t-secondary text-12px'>
@@ -362,8 +383,9 @@ export const CostsModalContent: React.FC = () => {
           <TabPane key='sessions' title={t('costs.settings.tabBySession', { defaultValue: 'By Session' })}>
             <Table
               columns={sessionColumns}
-              data={runs}
+              data={summary.data.runs}
               rowKey='id'
+              scroll={{ x: true }}
               pagination={{ pageSize: 10, hideOnSinglePage: true }}
               noDataElement={
                 <div className='py-24px text-t-secondary text-12px'>

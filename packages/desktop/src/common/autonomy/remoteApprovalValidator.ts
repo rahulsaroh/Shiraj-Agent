@@ -64,3 +64,65 @@ export function validateRemoteApproval(params: RemoteValidationParams): {
 
   return { allowed: true };
 }
+
+export type RemoteTriageApprovalParams = {
+  sourceChannel: 'desktop_ui' | 'life_card' | 'mobile_pwa' | 'telegram' | 'watch';
+  remoteTriageApprovalOptIn: boolean;
+  submittedBindingHash?: string | null;
+  expectedBindingHash: string;
+  killSwitches: {
+    globalPauseAll: boolean;
+    triageAutoReplyPaused: boolean;
+  };
+};
+
+/**
+ * Validates remote approvals for outbound triage replies:
+ * - Smartwatch (`watch`) is ALWAYS blocked (`offWristPublishLocked: true`).
+ * - Active L1 global pause blocks all remote approvals.
+ * - Remote channels (`mobile_pwa`, `telegram`) require explicit opt-in AND exact `previewBindingHash` match.
+ */
+export function validateRemoteTriageApproval(params: RemoteTriageApprovalParams): {
+  allowed: boolean;
+  statusCode?: number;
+  reason?: string;
+} {
+  if (params.sourceChannel === 'watch') {
+    return {
+      allowed: false,
+      statusCode: 403,
+      reason: 'Smartwatch 1-tap reply approval is locked (offWristPublishLocked). Review on desktop or mobile.',
+    };
+  }
+
+  if (params.killSwitches.globalPauseAll) {
+    return {
+      allowed: false,
+      statusCode: 423,
+      reason: 'Global PAUSE_ALL is active; remote reply approvals are suspended.',
+    };
+  }
+
+  if (params.sourceChannel === 'desktop_ui' || params.sourceChannel === 'life_card') {
+    return { allowed: true };
+  }
+
+  if (!params.remoteTriageApprovalOptIn) {
+    return {
+      allowed: false,
+      statusCode: 403,
+      reason: 'Remote triage reply approval is disabled by default. Enable it in Settings first.',
+    };
+  }
+
+  const submitted = (params.submittedBindingHash ?? '').trim();
+  if (!submitted || submitted !== params.expectedBindingHash) {
+    return {
+      allowed: false,
+      statusCode: 409,
+      reason: 'Remote approval rejected: previewBindingHash missing or does not match current draft.',
+    };
+  }
+
+  return { allowed: true };
+}

@@ -881,6 +881,11 @@ const handleAppReady = async (): Promise<void> => {
     logger.info(`[DesktopControl] Bridge listening on 127.0.0.1:${desktopBridge.port} (token required)`);
     app.once('will-quit', () => {
       getDesktopControlService().disposeHotkeys();
+      void import('./process/services/desktopControl')
+        .then(({ getSkyDiveLoopService }) => {
+          getSkyDiveLoopService().dispose();
+        })
+        .catch(() => {});
       void stopDesktopControlBridgeServer();
     });
     mark('desktopControlBridge');
@@ -1142,11 +1147,12 @@ const handleAppReady = async (): Promise<void> => {
     mark('createWindow');
 
     void import('./process/services/desktopControl')
-      .then(({ getDesktopControlService }) => {
+      .then(({ getDesktopControlService, getSkyDiveLoopService }) => {
         getDesktopControlService().syncEmergencyHotkey();
+        getSkyDiveLoopService().syncSummonHotkey();
       })
       .catch((err) => {
-        console.warn('[DesktopControl] Failed to sync emergency hotkey:', err);
+        console.warn('[DesktopControl] Failed to sync emergency/Sky Dive hotkeys:', err);
       });
 
     // Initialize desktop pet (delayed to not block main window)

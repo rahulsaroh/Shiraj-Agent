@@ -7,8 +7,13 @@
 import crypto from 'node:crypto';
 import type { EcoFreelanceLead, EcoFreelancePlatform, EcoFreelanceProposal } from '@/common/ecosystem/types';
 import { EcosystemRepository } from '../ecosystem/ecosystemRepository';
-import { connectorCredentialVault, type ConnectorCredentialVault } from './connectorCredentialVault';
+import {
+  connectorCredentialVault,
+  type ConnectorCredentialRecord,
+  type ConnectorCredentialVault,
+} from './connectorCredentialVault';
 import { connectorRuntime, createConnectorHttpError, type ConnectorRuntime } from './connectorRuntime';
+import { resolveGmailVaultAccessToken } from './mail/gmailTokenResolver';
 
 const FREELANCER_API_BASE = 'https://www.freelancer.com/api/projects/0.1';
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -330,6 +335,45 @@ export class FreelanceConnector {
   }
 
   /**
+   * Resolve a valid Gmail access token from `ConnectorCredentialVault` for multi-account
+   * JSON credentials (`gmail:<email>`) or legacy raw bearer string (`gmail:default`),
+   * refreshing via `refreshToken` automatically when expired.
+   */
+  private async resolveGmailAccessToken(params?: {
+    accessToken?: string;
+    credentialId?: string;
+    accountEmail?: string;
+    now?: number;
+  }): Promise<string> {
+    if (params?.accessToken?.trim()) {
+      return params.accessToken.trim();
+    }
+    const now = params?.now ?? Date.now();
+
+    const candidateIds: string[] = [];
+    if (params?.credentialId?.trim()) {
+      candidateIds.push(params.credentialId.trim());
+    } else if (params?.accountEmail?.trim()) {
+      candidateIds.push(`gmail:${params.accountEmail.trim().toLowerCase()}`);
+    } else {
+      const metas = await this.vault.listMetadata('gmail').catch((): ConnectorCredentialRecord[] => []);
+      for (const m of metas) {
+        if (m.hasSecret) candidateIds.push(m.id);
+      }
+      if (!candidateIds.includes('gmail:default')) {
+        candidateIds.push('gmail:default');
+      }
+    }
+
+    return resolveGmailVaultAccessToken({
+      vault: this.vault,
+      candidateIds,
+      fetchImpl: this.fetchImpl,
+      nowMs: now,
+    });
+  }
+
+  /**
    * Fetch recent freelance job alert emails using the official Gmail REST API (`gmail.readonly`).
    */
   public async fetchGmailJobAlertLeads(params?: {
@@ -337,6 +381,8 @@ export class FreelanceConnector {
     skills?: string[];
     maxResults?: number;
     accessToken?: string;
+    credentialId?: string;
+    accountEmail?: string;
     autoSubmit?: boolean;
     now?: number;
   }): Promise<FreelanceIngestionResult> {
@@ -347,10 +393,12 @@ export class FreelanceConnector {
       'from:(upwork.com OR freelancer.com OR fiverr.com OR contra.com) (job OR invite OR project) newer_than:7d';
     const maxResults = Math.min(25, Math.max(1, params?.maxResults ?? 15));
 
-    const token = params?.accessToken ?? (await this.vault.getCredential('gmail:default'))?.secret ?? '';
-    if (!token) {
-      throw createConnectorHttpError('Gmail OAuth token missing in ConnectorCredentialVault.', { httpStatus: 401 });
-    }
+    const token = await this.resolveGmailAccessToken({
+      accessToken: params?.accessToken,
+      credentialId: params?.credentialId,
+      accountEmail: params?.accountEmail,
+      now,
+    });
 
     const headers = { Authorization: `Bearer ${token}` };
     const list = await this.fetchJson<{ messages?: Array<{ id: string }> }>(

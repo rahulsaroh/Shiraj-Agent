@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { getHorizonDateBounds, humanizeEntityId, isTaskCompleted, type PlannerTaskInput } from '@/common/ecosystem';
 import { ECOSYSTEM_PALETTE_VARS } from '../charts/echartsSetup';
 import { MetricCardShell } from '../charts/MetricCardShell';
+import hubStyles from '../EcosystemHub.module.css';
 
 export type WeekMonthHorizonViewProps = {
   mode: 'week' | 'month';
@@ -42,7 +43,7 @@ export const WeekMonthHorizonView: React.FC<WeekMonthHorizonViewProps> = ({
   if (mode === 'month') {
     const activeMonthIdx = Math.max(0, Math.min(11, Number(referenceDateKey.slice(5, 7)) - 1));
     return (
-      <div className='flex flex-col gap-4'>
+      <div className='flex flex-col gap-4 w-full min-w-0'>
         <MetricCardShell
           title={t('ecosystem.planner.monthHorizonTitle', {
             defaultValue: `Month Horizon (${bounds.label})`,
@@ -67,7 +68,7 @@ export const WeekMonthHorizonView: React.FC<WeekMonthHorizonViewProps> = ({
             ))}
           </div>
 
-          <div className='grid grid-cols-1 md:grid-cols-2 gap-3'>
+          <div className={hubStyles.fluidTwoColGrid}>
             <div className='p-3 rounded-lg bg-2 border border-b-light'>
               <div className='text-xs font-semibold text-t-primary mb-2 inline-flex items-center gap-1.5'>
                 <Flag size={14} />
@@ -137,7 +138,7 @@ export const WeekMonthHorizonView: React.FC<WeekMonthHorizonViewProps> = ({
   }
 
   return (
-    <div className='flex flex-col gap-4'>
+    <div className='flex flex-col gap-4 w-full min-w-0'>
       {/* Proportional "This week: Events by kind" bar + Sunday Reset trigger */}
       <MetricCardShell
         title={t('ecosystem.planner.weekOverviewTitle', {
@@ -168,8 +169,8 @@ export const WeekMonthHorizonView: React.FC<WeekMonthHorizonViewProps> = ({
       </MetricCardShell>
 
       {/* 7-Day Grid + Unscheduled Inbox Parking Column */}
-      <div className='grid grid-cols-1 xl:grid-cols-8 gap-2.5'>
-        <Card bordered className='rounded-xl bg-2 border-b-light xl:col-span-1' bodyStyle={{ padding: '10px 12px' }}>
+      <div className={hubStyles.fluidWeekGrid}>
+        <Card bordered className='rounded-xl bg-2 border-b-light' bodyStyle={{ padding: '10px 12px' }}>
           <div className='text-xs font-semibold text-t-primary mb-2'>
             {t('ecosystem.planner.weekInbox', { defaultValue: 'Inbox' })}
           </div>
@@ -197,12 +198,7 @@ export const WeekMonthHorizonView: React.FC<WeekMonthHorizonViewProps> = ({
         {WEEKDAY_LABELS.map((day, idx) => {
           const dayTasks = tasks.filter((_, tIdx) => tIdx % 7 === idx);
           return (
-            <Card
-              key={day}
-              bordered
-              className='rounded-xl bg-1 border-b-light xl:col-span-1'
-              bodyStyle={{ padding: '10px 12px' }}
-            >
+            <Card key={day} bordered className='rounded-xl bg-1 border-b-light' bodyStyle={{ padding: '10px 12px' }}>
               <div className='text-xs font-semibold text-t-primary mb-2'>{day}</div>
               {dayTasks.length === 0 ? (
                 <div className='text-[11px] text-t-tertiary'>—</div>

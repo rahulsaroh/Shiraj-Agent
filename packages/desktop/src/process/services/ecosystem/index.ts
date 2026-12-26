@@ -47,3 +47,11 @@ export {
   type FreelanceScoringProfile,
   type GreenZoneProposalWorkflowStatus,
 } from './freelancePipelineService';
+export {
+  OnboardingService,
+  onboardingService,
+  toConnectorCredentialSummary,
+  validateGoogleWorkspaceServices,
+  validateSaveConnectorCredentialInput,
+  type OnboardingServiceDeps,
+} from './onboardingService';

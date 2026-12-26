@@ -123,6 +123,10 @@ export type EcoHealthDailyLog = {
   steps: number;
   activeCalories: number;
   sleepHours: number | null;
+  restingHr?: number | null;
+  hrvMs?: number | null;
+  weightKg?: number | null;
+  bodyFatPct?: number | null;
   waterGlasses: number;
   moodScore: number | null;
   energyScore: number | null;
@@ -176,7 +180,7 @@ export type EcoStepsDaily = {
 
 // ─── Social & YouTube Multi-Channel Growth ──────────────────────────────────
 
-export type EcoSocialPlatform = 'youtube' | 'instagram' | 'x' | 'linkedin';
+export type EcoSocialPlatform = 'youtube' | 'instagram' | 'facebook' | 'x' | 'linkedin';
 
 export type EcoSocialChannel = {
   id: string;

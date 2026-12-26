@@ -8,3 +8,4 @@ export { SocialGrowthDashboard } from './SocialGrowthDashboard';
 export { AppDevDashboard } from './AppDevDashboard';
 export { FreelanceCrmDashboard } from './FreelanceCrmDashboard';
 export { LifeHealthDashboard } from './LifeHealthDashboard';
+export { LifeEcosystemView } from './Life';

@@ -83,6 +83,120 @@ describe('chat pane resizing', () => {
     fireEvent.doubleClick(separator);
     expect(pane).toHaveStyle({ flex: '1 1 360px' });
   });
+
+  it('places the resize handle in a dedicated in-flow gutter sibling so it does not cover the pane scrollbar', () => {
+    render(
+      <ResizableChatPane initialWidth={360} minWidth={320} resizable data-testid='chat-pane' className='flex flex-col'>
+        <div data-testid='scrollable-messages' className='h-full overflow-y-auto'>
+          Messages
+        </div>
+      </ResizableChatPane>
+    );
+
+    const pane = screen.getByTestId('chat-pane');
+    const scroller = screen.getByTestId('scrollable-messages');
+    const separator = screen.getByRole('separator', { name: 'Resize chat pane' });
+
+    // Outer pane lays out [contentWrapper, gutterHandle] side by side in a flex row.
+    expect(pane).toHaveClass('flex', 'flex-row');
+    expect(pane.children).toHaveLength(2);
+
+    const contentWrapper = pane.children[0] as HTMLElement;
+    expect(contentWrapper).toContainElement(scroller);
+    expect(contentWrapper).not.toContainElement(separator);
+    expect(contentWrapper).toHaveClass('h-full', 'min-h-0', 'min-w-0', 'flex-1');
+
+    // Handle sits in normal flex flow (not absolute overlay), preserving gutter width and hover affordance.
+    expect(pane.children[1]).toBe(separator);
+    expect(separator).toHaveClass('relative', 'shrink-0', 'cursor-col-resize');
+    expect(separator).not.toHaveClass('absolute', 'end-0');
+
+    const indicator = separator.firstElementChild as HTMLElement;
+    expect(indicator).toHaveClass('pointer-events-none', 'group-hover:bg-aou-6', 'group-active:bg-aou-6');
+  });
+
+  it('supports pointer dragging from the gutter handle and omits the gutter when not resizable', () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+
+    try {
+      const { rerender } = render(
+        <ResizableChatPane initialWidth={360} minWidth={320} resizable data-testid='chat-pane'>
+          <div>Pane content</div>
+        </ResizableChatPane>
+      );
+
+      const pane = screen.getByTestId('chat-pane');
+      vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 500));
+      const separator = screen.getByRole('separator', { name: 'Resize chat pane' });
+
+      act(() => {
+        fireEvent.pointerDown(separator, { clientX: 400, button: 0, pointerType: 'mouse', pointerId: 1 });
+      });
+      act(() => {
+        window.dispatchEvent(new MouseEvent('pointermove', { clientX: 480, buttons: 1 }));
+      });
+      act(() => {
+        window.dispatchEvent(new MouseEvent('pointerup', { clientX: 480 }));
+      });
+
+      expect(pane).toHaveStyle({ flex: '0 0 480px' });
+
+      rerender(
+        <ResizableChatPane initialWidth={360} minWidth={320} resizable={false} data-testid='chat-pane'>
+          <div>Pane content</div>
+        </ResizableChatPane>
+      );
+
+      expect(screen.queryByRole('separator', { name: 'Resize chat pane' })).toBeNull();
+      expect(screen.getByTestId('chat-pane').children).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('supports RTL keyboard resizing and Home reset from the gutter handle', () => {
+    render(
+      <div dir='rtl'>
+        <ResizableChatPane initialWidth={360} minWidth={320} resizable data-testid='chat-pane' />
+      </div>
+    );
+    const pane = screen.getByTestId('chat-pane');
+    vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 500, 400));
+    const separator = screen.getByRole('separator', { name: 'Resize chat pane' });
+    const originalGetComputedStyle = window.getComputedStyle;
+    const styleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+      const base = originalGetComputedStyle(el);
+      return new Proxy(base, {
+        get(target, prop, receiver) {
+          if (prop === 'direction') return 'rtl';
+          const value = Reflect.get(target, prop, receiver);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+
+    try {
+      // In RTL, ArrowLeft widens the leading pane (opposite of LTR) and Home resets to flexible layout.
+      fireEvent.keyDown(separator, { key: 'ArrowLeft' });
+      expect(pane).toHaveStyle({ flex: '0 0 524px' });
+
+      fireEvent.keyDown(separator, { key: 'Home' });
+      expect(pane).toHaveStyle({ flex: '1 1 360px' });
+    } finally {
+      styleSpy.mockRestore();
+    }
+  });
+
+  it('keeps default overlay positioning untouched for existing useResizableSplit callers', () => {
+    const { container } = render(<Harness withCollapse={false} />);
+    const handle = getHandle(container);
+    expect(handle).toHaveClass('absolute', 'top-0', 'bottom-0', 'z-20');
+    expect(handle).toHaveStyle({ width: '12px' });
+  });
 });
 
 describe('useResizableSplit collapse extension', () => {

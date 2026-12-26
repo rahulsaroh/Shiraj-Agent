@@ -8,7 +8,7 @@ import { ipcBridge } from '@/common';
 import { isErrorTipMessage, transformMessage } from '@/common/chat/chatLib';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
 import { isContextOnlyUsage, sumTokenUsages } from '@/common/chat/tokenUsage';
-import { recordTokenUsageTurn } from '@/common/costs';
+import { recordTokenUsageTurn, resolveConversationCostMode } from '@/common/costs';
 import type { TChatConversation, TokenUsageBreakdown, TokenUsageData } from '@/common/config/storage';
 import { uuid } from '@/common/utils';
 import type { ThoughtData } from '@/renderer/components/chat/ThoughtDisplay';
@@ -261,7 +261,11 @@ export const useAionrsMessage = (
                 'default';
               recordTokenUsageTurn({
                 conversationId: conversation_id,
-                owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+                owner: costOwner ?? {
+                  chat_title: conv?.name,
+                  project_id: conv?.project_id,
+                  mode: resolveConversationCostMode(conv),
+                },
                 turnId: SESSION_LEDGER_TURN_ID,
                 provider: snapshot.provider || 'aionrs',
                 model: convModel,
@@ -543,7 +547,11 @@ export const useAionrsMessage = (
                         'default';
                       recordTokenUsageTurn({
                         conversationId: conversation_id,
-                        owner: costOwner ?? { chat_title: conv?.name, project_id: conv?.project_id },
+                        owner: costOwner ?? {
+                          chat_title: conv?.name,
+                          project_id: conv?.project_id,
+                          mode: resolveConversationCostMode(conv),
+                        },
                         turnId: message.msg_id,
                         provider: 'aionrs',
                         model: aionrsModel,
@@ -851,7 +859,11 @@ export const useAionrsMessage = (
               if (turnUsage && turnUsage.total_tokens > 0) {
                 recordTokenUsageTurn({
                   conversationId: conversation_id,
-                  owner: costOwner ?? { chat_title: res?.name, project_id: res?.project_id },
+                  owner: costOwner ?? {
+                    chat_title: res?.name,
+                    project_id: res?.project_id,
+                    mode: resolveConversationCostMode(res),
+                  },
                   hydrated: true,
                   turnId,
                   provider: 'aionrs',
@@ -865,7 +877,11 @@ export const useAionrsMessage = (
             if (fallbackUsage && fallbackUsage.total_tokens > 0) {
               recordTokenUsageTurn({
                 conversationId: conversation_id,
-                owner: costOwner ?? { chat_title: res?.name, project_id: res?.project_id },
+                owner: costOwner ?? {
+                  chat_title: res?.name,
+                  project_id: res?.project_id,
+                  mode: resolveConversationCostMode(res),
+                },
                 hydrated: true,
                 turnId: '__hydrated__',
                 provider: 'aionrs',

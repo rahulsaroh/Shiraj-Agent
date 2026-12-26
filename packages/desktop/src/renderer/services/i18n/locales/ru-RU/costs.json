@@ -86,7 +86,21 @@
     "missing": "Записи без цены исключены из суммы ({{count}}).",
     "month": "Этот месяц",
     "budget": "Бюджет",
-    "edit": "Задать бюджет"
+    "edit": "Задать бюджет",
+    "custom": "Произвольный",
+    "customStartPlaceholder": "Дата и время начала",
+    "customEndPlaceholder": "Дата и время окончания",
+    "invalidRange": "Дата и время начала должны быть раньше или равны дате и времени окончания.",
+    "scopeOrganization": "Только организация",
+    "scopeAll": "Организация + Рабочее пространство",
+    "combinedTotal": "Общий итог",
+    "organizationTotal": "Организация",
+    "workplaceTotal": "Рабочее пространство",
+    "ofTotal": "{{percent}}% от итога",
+    "topModels": "Топ моделей",
+    "noUsageInRange": "За выбранный период использование не зафиксировано.",
+    "refresh": "Обновить",
+    "spendTrend": "Динамика расходов"
   },
   "optimization": {
     "tabLabel": "Token Optimization",

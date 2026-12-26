@@ -19,98 +19,107 @@ vi.mock('react-i18next', () => ({
 
 const mockGetLiveSubsystemHealth = vi.fn();
 
-vi.mock('@/common/adapter/ipcBridge', () => ({
-  ecosystem: {
-    getLiveSubsystemHealth: () => mockGetLiveSubsystemHealth(),
-  },
-}));
+vi.mock('@/common/adapter/ipcBridge', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/common/adapter/ipcBridge')>();
+  return {
+    ...actual,
+    ecosystem: {
+      ...actual.ecosystem,
+      getLiveSubsystemHealth: () => mockGetLiveSubsystemHealth(),
+    },
+  };
+});
 
-vi.mock('@renderer/pages/organization/ecosystem/store', () => ({
-  useEcosystemOverview: () => ({
-    data: {
-      socialChannelsCount: 4,
-      appProductsCount: 6,
-      freelanceLeadsActiveCount: 3,
-      dailySpendUsd: 1.35,
-    },
-    loading: false,
-    error: null,
-    refresh: vi.fn(),
-  }),
-  useMorningBriefing: () => ({
-    data: {
-      snapshot: {
-        verdictHeadline: 'Overnight agents finished 3 jobs cleanly.',
-        autoActionsCount: 3,
-        waitingApprovalsCount: 1,
-        overnightSpendUsd: 1.35,
-        nightlyBudgetUsd: 5.0,
-        yesterdaySteps: 9400,
-        yesterdayGymMinutes: 45,
-        morningEnergyPct: 80,
-        spokenSummary: 'Good morning. Overnight agents finished 3 jobs.',
+vi.mock('@renderer/pages/organization/ecosystem/store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@renderer/pages/organization/ecosystem/store')>();
+  return {
+    ...actual,
+    useEcosystemOverview: () => ({
+      data: {
+        socialChannelsCount: 4,
+        appProductsCount: 6,
+        freelanceLeadsActiveCount: 3,
+        dailySpendUsd: 1.35,
       },
-      waitingForYou: [
-        {
-          id: 'pub-yt-1',
-          kind: 'publish_record',
-          title: 'Publish YouTube Tutorial Draft',
-          platform: 'youtube',
-          previewBindingHash: 'sha256:yt-preview-99',
-        },
-      ],
-      todaySplit: {
-        humanTop3: [{ id: 't1', title: 'Ship Gym Mentor v2.2', status: 'todo' }],
-      },
-    },
-    loading: false,
-    error: null,
-    refresh: vi.fn(),
-    setMorningEnergy: vi.fn().mockResolvedValue({ success: true, data: {} }),
-    closeTheDay: vi.fn(),
-    refreshSnapshotOnly: vi.fn(),
-  }),
-  useLifeHealthDashboard: () => ({
-    dashboard: { data: null, loading: false, error: null, refresh: vi.fn() },
-    mountainHabits: {
-      data: [
-        {
-          habitId: 'h-walk',
-          name: 'Morning Walk',
-          category: 'Fitness',
-          goalId: null,
-          altitudeSteps: 12,
-          peakMilestone: 7,
-          nextMilestone: 14,
-          progressToNextMilestonePct: 71,
-          lastAction: 'held_ground',
-          completedToday: false,
-          completionRate30dPct: 80,
-          recent7d: [],
-          encouragementNote: 'Holding steady at step 12.',
-        },
-      ],
       loading: false,
       error: null,
       refresh: vi.fn(),
-    },
-    logHabitCompletion: vi.fn().mockResolvedValue({ success: true, data: {} }),
-    recordDailyCheckin: vi.fn(),
-    loadWeeklyMentorLetter: vi.fn(),
-  }),
-  useEcosystemConnectorsAndJobs: () => ({
-    sheetBindings: [],
-    devices: [],
-    connectors: [],
-    jobs: [],
-    pauseAll: false,
-    loading: false,
-    error: null,
-    refresh: vi.fn(),
-    togglePauseAll: vi.fn().mockResolvedValue({ success: true, data: true }),
-    runJobNow: vi.fn(),
-  }),
-}));
+    }),
+    useMorningBriefing: () => ({
+      data: {
+        snapshot: {
+          verdictHeadline: 'Overnight agents finished 3 jobs cleanly.',
+          autoActionsCount: 3,
+          waitingApprovalsCount: 1,
+          overnightSpendUsd: 1.35,
+          nightlyBudgetUsd: 5.0,
+          yesterdaySteps: 9400,
+          yesterdayGymMinutes: 45,
+          morningEnergyPct: 80,
+          spokenSummary: 'Good morning. Overnight agents finished 3 jobs.',
+        },
+        waitingForYou: [
+          {
+            id: 'pub-yt-1',
+            kind: 'publish_record',
+            title: 'Publish YouTube Tutorial Draft',
+            platform: 'youtube',
+            previewBindingHash: 'sha256:yt-preview-99',
+          },
+        ],
+        todaySplit: {
+          humanTop3: [{ id: 't1', title: 'Ship Gym Mentor v2.2', status: 'todo' }],
+        },
+      },
+      loading: false,
+      error: null,
+      refresh: vi.fn(),
+      setMorningEnergy: vi.fn().mockResolvedValue({ success: true, data: {} }),
+      closeTheDay: vi.fn(),
+      refreshSnapshotOnly: vi.fn(),
+    }),
+    useLifeHealthDashboard: () => ({
+      dashboard: { data: null, loading: false, error: null, refresh: vi.fn() },
+      mountainHabits: {
+        data: [
+          {
+            habitId: 'h-walk',
+            name: 'Morning Walk',
+            category: 'Fitness',
+            goalId: null,
+            altitudeSteps: 12,
+            peakMilestone: 7,
+            nextMilestone: 14,
+            progressToNextMilestonePct: 71,
+            lastAction: 'held_ground',
+            completedToday: false,
+            completionRate30dPct: 80,
+            recent7d: [],
+            encouragementNote: 'Holding steady at step 12.',
+          },
+        ],
+        loading: false,
+        error: null,
+        refresh: vi.fn(),
+      },
+      logHabitCompletion: vi.fn().mockResolvedValue({ success: true, data: {} }),
+      recordDailyCheckin: vi.fn(),
+      loadWeeklyMentorLetter: vi.fn(),
+    }),
+    useEcosystemConnectorsAndJobs: () => ({
+      sheetBindings: [],
+      devices: [],
+      connectors: [],
+      jobs: [],
+      pauseAll: false,
+      loading: false,
+      error: null,
+      refresh: vi.fn(),
+      togglePauseAll: vi.fn().mockResolvedValue({ success: true, data: true }),
+      runJobNow: vi.fn(),
+    }),
+  };
+});
 
 describe('Phase 4C/5C/6C UI — MobileCompanionApp, FocusMindMap2027 & Live OrgHealthDashboard', () => {
   beforeEach(() => {

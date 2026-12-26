@@ -86,7 +86,21 @@
     "missing": "{{count}} registros sem preço foram excluídos.",
     "month": "Este mês",
     "budget": "Orçamento",
-    "edit": "Definir orçamento"
+    "edit": "Definir orçamento",
+    "custom": "Personalizado",
+    "customStartPlaceholder": "Data e hora de início",
+    "customEndPlaceholder": "Data e hora de término",
+    "invalidRange": "A data e hora de início deve ser anterior ou igual à data e hora de término.",
+    "scopeOrganization": "Somente Organização",
+    "scopeAll": "Organização + Espaço de trabalho",
+    "combinedTotal": "Total combinado",
+    "organizationTotal": "Organização",
+    "workplaceTotal": "Espaço de trabalho",
+    "ofTotal": "{{percent}}% do total",
+    "topModels": "Principais modelos",
+    "noUsageInRange": "Nenhum uso registrado no período selecionado.",
+    "refresh": "Atualizar",
+    "spendTrend": "Tendência de gastos"
   },
   "optimization": {
     "tabLabel": "Token Optimization",

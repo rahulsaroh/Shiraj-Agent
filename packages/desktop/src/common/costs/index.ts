@@ -6,6 +6,7 @@
 
 export * from './types';
 export * from './priceTable';
+export * from './costAggregation';
 export * from './costLedgerStore';
 export * from './budgetEvaluator';
 export * from './optimization';

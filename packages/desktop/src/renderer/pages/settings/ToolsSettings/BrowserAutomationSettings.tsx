@@ -239,13 +239,16 @@ export const BrowserAutomationSettings: React.FC = () => {
             restrict embedded webviews (e.g. Google Flow).
           </Paragraph>
 
-          <div className='flex flex-col gap-2'>
+          <div
+            className='grid gap-3'
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))' }}
+          >
             {profiles.map((profile) => (
               <div
                 key={profile.id}
-                className='p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)] flex items-center justify-between'
+                className='p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)] flex flex-wrap items-center justify-between gap-2'
               >
-                <div className='flex items-center gap-3'>
+                <div className='flex flex-wrap items-center gap-2'>
                   <Text bold className='text-sm'>
                     {profile.name}
                   </Text>
@@ -300,24 +303,75 @@ export const BrowserAutomationSettings: React.FC = () => {
         </div>
       </Card>
 
-      {/* 2. Download Routing */}
-      <Card
-        title={
-          <Space>
-            <FolderDownload size='18' />
-            <Text bold>Download Storage</Text>
-          </Space>
-        }
-      >
-        <div className='flex flex-col gap-2'>
-          <Text type='secondary' className='text-xs'>
-            Downloads intercepted during browser workflows are routed automatically into workspace date folders:
-          </Text>
-          <Text code className='text-xs'>
-            {'<workspace>/browser-downloads/<profile>/<YYYY-MM-DD>/<filename>'}
-          </Text>
-        </div>
-      </Card>
+      <div className='grid grid-cols-1 xl:grid-cols-2 gap-6 items-start'>
+        {/* 2. Download Routing */}
+        <Card
+          title={
+            <Space>
+              <FolderDownload size='18' />
+              <Text bold>Download Storage</Text>
+            </Space>
+          }
+        >
+          <div className='flex flex-col gap-2'>
+            <Text type='secondary' className='text-xs'>
+              Downloads intercepted during browser workflows are routed automatically into workspace date folders:
+            </Text>
+            <Text code className='text-xs'>
+              {'<workspace>/browser-downloads/<profile>/<YYYY-MM-DD>/<filename>'}
+            </Text>
+          </div>
+        </Card>
+
+        {/* 4. Social Posting Protection */}
+        <Card
+          title={
+            <Space>
+              <ShareSys size='18' />
+              <Text bold>Social Posting Protection & Rate Limits</Text>
+            </Space>
+          }
+        >
+          <div className='flex flex-col gap-4'>
+            <div className='flex items-center justify-between gap-3 p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
+              <div className='min-w-0'>
+                <Text bold className='text-xs block'>
+                  Daily Post Cap
+                </Text>
+                <Text type='secondary' className='text-[10px]'>
+                  Maximum allowed posts per platform per day to prevent account flags
+                </Text>
+              </div>
+              <InputNumber
+                min={1}
+                max={100}
+                value={dailyCap}
+                onChange={(val) => handleUpdateDailyCap(val || 10)}
+                style={{ width: 100 }}
+              />
+            </div>
+
+            <div className='flex flex-wrap items-center gap-6 px-3'>
+              <div className='flex items-center gap-2'>
+                <Text type='secondary' className='text-xs'>
+                  Today's Instagram Posts:
+                </Text>
+                <Tag size='small'>
+                  {todayIgCount} / {dailyCap}
+                </Tag>
+              </div>
+              <div className='flex items-center gap-2'>
+                <Text type='secondary' className='text-xs'>
+                  Today's Facebook Posts:
+                </Text>
+                <Tag size='small'>
+                  {todayFbCount} / {dailyCap}
+                </Tag>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
 
       {/* 3. Safety Approval Gates */}
       <Card
@@ -334,9 +388,12 @@ export const BrowserAutomationSettings: React.FC = () => {
             before executing.
           </Paragraph>
 
-          <div className='grid grid-cols-2 gap-4'>
-            <div className='flex items-center justify-between p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
-              <div>
+          <div
+            className='grid gap-4'
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))' }}
+          >
+            <div className='flex min-w-0 items-center justify-between gap-3 p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
+              <div className='min-w-0'>
                 <Text bold className='text-xs block'>
                   Auto-Approve Publish
                 </Text>
@@ -347,8 +404,8 @@ export const BrowserAutomationSettings: React.FC = () => {
               <Switch checked={autoApprovePublish} onChange={(v) => handleToggleAutoApprove('publish', v)} />
             </div>
 
-            <div className='flex items-center justify-between p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
-              <div>
+            <div className='flex min-w-0 items-center justify-between gap-3 p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
+              <div className='min-w-0'>
                 <Text bold className='text-xs block'>
                   Auto-Approve Send
                 </Text>
@@ -359,8 +416,8 @@ export const BrowserAutomationSettings: React.FC = () => {
               <Switch checked={autoApproveSend} onChange={(v) => handleToggleAutoApprove('send', v)} />
             </div>
 
-            <div className='flex items-center justify-between p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
-              <div>
+            <div className='flex min-w-0 items-center justify-between gap-3 p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
+              <div className='min-w-0'>
                 <Text bold className='text-xs block'>
                   Auto-Approve Delete
                 </Text>
@@ -371,8 +428,8 @@ export const BrowserAutomationSettings: React.FC = () => {
               <Switch checked={autoApproveDelete} onChange={(v) => handleToggleAutoApprove('delete', v)} />
             </div>
 
-            <div className='flex items-center justify-between p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
-              <div>
+            <div className='flex min-w-0 items-center justify-between gap-3 p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
+              <div className='min-w-0'>
                 <Text bold className='text-xs block'>
                   Auto-Approve Spend
                 </Text>
@@ -381,55 +438,6 @@ export const BrowserAutomationSettings: React.FC = () => {
                 </Text>
               </div>
               <Switch checked={autoApproveSpend} onChange={(v) => handleToggleAutoApprove('spend', v)} />
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {/* 4. Social Posting Protection */}
-      <Card
-        title={
-          <Space>
-            <ShareSys size='18' />
-            <Text bold>Social Posting Protection & Rate Limits</Text>
-          </Space>
-        }
-      >
-        <div className='flex flex-col gap-4'>
-          <div className='flex items-center justify-between p-3 bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
-            <div>
-              <Text bold className='text-xs block'>
-                Daily Post Cap
-              </Text>
-              <Text type='secondary' className='text-[10px]'>
-                Maximum allowed posts per platform per day to prevent account flags
-              </Text>
-            </div>
-            <InputNumber
-              min={1}
-              max={100}
-              value={dailyCap}
-              onChange={(val) => handleUpdateDailyCap(val || 10)}
-              style={{ width: 100 }}
-            />
-          </div>
-
-          <div className='flex items-center gap-6 px-3'>
-            <div className='flex items-center gap-2'>
-              <Text type='secondary' className='text-xs'>
-                Today's Instagram Posts:
-              </Text>
-              <Tag size='small'>
-                {todayIgCount} / {dailyCap}
-              </Tag>
-            </div>
-            <div className='flex items-center gap-2'>
-              <Text type='secondary' className='text-xs'>
-                Today's Facebook Posts:
-              </Text>
-              <Tag size='small'>
-                {todayFbCount} / {dailyCap}
-              </Tag>
             </div>
           </div>
         </div>

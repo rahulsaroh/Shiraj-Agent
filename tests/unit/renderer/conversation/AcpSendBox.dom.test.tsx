@@ -107,6 +107,7 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
     onSend,
     onChange,
     rightTools,
+    statusTools,
     sendButtonPrefix,
     topRightOverlay,
     active,
@@ -124,6 +125,7 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
     onSend: (message: string) => Promise<void>;
     onChange?: (value: string) => void;
     rightTools?: React.ReactNode;
+    statusTools?: React.ReactNode;
     sendButtonPrefix?: React.ReactNode;
     topRightOverlay?: React.ReactNode;
     active?: boolean;
@@ -153,6 +155,7 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
     return (
       <div>
         {rightTools}
+        {statusTools}
         {sendButtonPrefix}
         {topRightOverlay}
         <button type='button' onClick={() => onChange?.('hello')}>

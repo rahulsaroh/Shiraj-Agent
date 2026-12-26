@@ -13,6 +13,7 @@ import {
   CheckOne,
   Heart,
   Lightning,
+  Mail,
   Moon,
   PauseOne,
   PlayOne,
@@ -36,12 +37,14 @@ import {
   type OvernightClockGeometry,
   type TodayTaskSplit,
 } from '@/common/ecosystem';
+import type { EcoDailyPersonalDigest } from '@/common/triage/types';
 import { MetricCardShell } from '../charts/MetricCardShell';
 import { OvernightRadialClock } from '../charts/OvernightRadialClock';
 import { PaceVelocityGauge } from '../charts/PaceVelocityGauge';
 import { useEcosystemConnectorsAndJobs, useEntityNameMaps, useMorningBriefing } from '../store';
 import { ApprovalGuardrailDrawer, type ApprovalQueueItemView } from './ApprovalGuardrailDrawer';
 import { CloseTheDayModal } from './CloseTheDayModal';
+import hubStyles from '../EcosystemHub.module.css';
 
 type RawBriefingPayload = {
   snapshot?: MorningBriefingSnapshot;
@@ -49,6 +52,7 @@ type RawBriefingPayload = {
   waitingForYou?: ApprovalQueueItemView[];
   todaySplit?: TodayTaskSplit;
   dailyExecutionScore?: DailyExecutionScoreResult;
+  personalDigest?: EcoDailyPersonalDigest | null;
 };
 
 export type MorningBriefingViewProps = {
@@ -124,6 +128,7 @@ export const MorningBriefingView: React.FC<MorningBriefingViewProps> = ({
   const payload = (briefing.data ?? {}) as RawBriefingPayload;
   const snapshot = payload.snapshot ?? null;
   const waitingForYou = payload.waitingForYou ?? [];
+  const personalDigest = payload.personalDigest ?? null;
   const todaySplit = payload.todaySplit ?? {
     humanTop3: [],
     humanLater: [],
@@ -240,7 +245,7 @@ export const MorningBriefingView: React.FC<MorningBriefingViewProps> = ({
   }
 
   return (
-    <div className='flex flex-col gap-4 w-full'>
+    <div className='flex flex-col gap-4 w-full min-w-0'>
       {messageContextHolder}
       {/* Living Time-of-Day Header + AI 1-Line Narrative Verdict + Safety Pause */}
       <Card bordered className='rounded-xl bg-1 border-b-light'>
@@ -319,7 +324,7 @@ export const MorningBriefingView: React.FC<MorningBriefingViewProps> = ({
       </Card>
 
       {/* 4-Card Overnight Status Strip */}
-      <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3'>
+      <div className={hubStyles.fluidFitGrid}>
         <MetricCardShell
           title={t('ecosystem.briefing.overnightActionsCard', { defaultValue: 'Overnight Actions' })}
           icon={<RobotOne size={15} />}
@@ -403,8 +408,89 @@ export const MorningBriefingView: React.FC<MorningBriefingViewProps> = ({
         </MetricCardShell>
       </div>
 
+      {/* Personal Daily Digest (Mail, WhatsApp/Messaging, Multi-Account FB + IG Useful vs Noise) */}
+      {personalDigest && (
+        <MetricCardShell
+          title={t('ecosystem.briefing.personalDigestTitle', { defaultValue: 'Personal Inbox & Social Digest' })}
+          icon={<Mail size={15} />}
+          provenance={{
+            sourceLabel: t('ecosystem.briefing.personalDigestSource', {
+              defaultValue: 'Mail · Messaging · Multi-Account Social',
+            }),
+            status: 'live',
+          }}
+        >
+          <div className={`${hubStyles.fluidCompactGrid} text-xs`}>
+            <div className='p-2 rounded bg-2 border border-b-light'>
+              <div className='text-[11px] text-t-tertiary'>
+                {t('ecosystem.briefing.personalDigestMail', { defaultValue: 'Mail' })}
+              </div>
+              <div className='font-semibold text-t-primary mt-0.5'>
+                {personalDigest.mailSummary.totalUnread}{' '}
+                {t('ecosystem.briefing.personalDigestUnread', { defaultValue: 'unread' })}
+              </div>
+              <div className='text-[11px] text-t-secondary'>
+                {personalDigest.mailSummary.urgentCount + personalDigest.mailSummary.needsReplyCount}{' '}
+                {t('ecosystem.briefing.personalDigestActionable', { defaultValue: 'actionable' })} ·{' '}
+                {personalDigest.mailSummary.noiseCount}{' '}
+                {t('ecosystem.briefing.personalDigestNoise', { defaultValue: 'noise' })}
+              </div>
+            </div>
+
+            <div className='p-2 rounded bg-2 border border-b-light'>
+              <div className='text-[11px] text-t-tertiary'>
+                {t('ecosystem.briefing.personalDigestMessaging', { defaultValue: 'WhatsApp & Messaging' })}
+              </div>
+              <div className='font-semibold text-t-primary mt-0.5'>
+                {personalDigest.messagingSummary.totalUnread}{' '}
+                {t('ecosystem.briefing.personalDigestUnread', { defaultValue: 'unread' })}
+              </div>
+              <div className='text-[11px] text-t-secondary'>
+                {personalDigest.messagingSummary.urgentCount + personalDigest.messagingSummary.needsReplyCount}{' '}
+                {t('ecosystem.briefing.personalDigestActionable', { defaultValue: 'actionable' })} ·{' '}
+                {personalDigest.messagingSummary.noiseCount}{' '}
+                {t('ecosystem.briefing.personalDigestNoise', { defaultValue: 'noise' })}
+              </div>
+            </div>
+
+            <div className='p-2 rounded bg-2 border border-b-light'>
+              <div className='text-[11px] text-t-tertiary'>
+                {t('ecosystem.briefing.personalDigestSocial', { defaultValue: 'Facebook & Instagram' })}
+              </div>
+              <div className='font-semibold text-t-primary mt-0.5'>
+                {personalDigest.socialDigest.totalNotifications}{' '}
+                {t('ecosystem.briefing.personalDigestNotifications', { defaultValue: 'alerts' })} ·{' '}
+                {personalDigest.socialDigest.totalUnread}{' '}
+                {t('ecosystem.briefing.personalDigestDms', { defaultValue: 'DMs' })}
+              </div>
+              <div className='text-[11px] text-t-secondary'>
+                {personalDigest.socialDigest.urgentCount +
+                  personalDigest.socialDigest.needsReplyCount +
+                  personalDigest.socialDigest.usefulCount}{' '}
+                {t('ecosystem.briefing.personalDigestUseful', { defaultValue: 'useful' })} ·{' '}
+                {personalDigest.socialDigest.noiseCount}{' '}
+                {t('ecosystem.briefing.personalDigestNoise', { defaultValue: 'noise' })}
+              </div>
+            </div>
+          </div>
+
+          {personalDigest.socialDigest.byAccount.length > 0 && (
+            <div className='flex flex-wrap gap-1.5 mt-2'>
+              {personalDigest.socialDigest.byAccount.map((acct) => (
+                <Tag key={acct.accountId} size='small'>
+                  {acct.displayName}: {acct.urgentCount + acct.needsReplyCount + acct.usefulCount}{' '}
+                  {t('ecosystem.briefing.personalDigestUseful', { defaultValue: 'useful' })} / {acct.noiseCount}{' '}
+                  {t('ecosystem.briefing.personalDigestNoise', { defaultValue: 'noise' })} · {acct.messagesUnread}{' '}
+                  {t('ecosystem.briefing.personalDigestDms', { defaultValue: 'DMs' })}
+                </Tag>
+              ))}
+            </div>
+          )}
+        </MetricCardShell>
+      )}
+
       {/* Kestrel Concentric Overnight Radial Clock + Synced Activity Feed */}
-      <div className='grid grid-cols-1 lg:grid-cols-2 gap-4'>
+      <div className={hubStyles.fluidTwoColGrid}>
         <MetricCardShell
           title={t('ecosystem.briefing.radialClockTitle', { defaultValue: 'Overnight Agent Clock' })}
           icon={<AlarmClock size={15} />}
@@ -472,7 +558,7 @@ export const MorningBriefingView: React.FC<MorningBriefingViewProps> = ({
       </div>
 
       {/* Waiting for You Approval Queue + Morning Energy + Today AI-vs-Human Plan */}
-      <div className='grid grid-cols-1 lg:grid-cols-2 gap-4'>
+      <div className={hubStyles.fluidTwoColGrid}>
         <MetricCardShell
           title={t('ecosystem.briefing.waitingForYouTitle', { defaultValue: 'Waiting for you' })}
           icon={<Shield size={15} />}
@@ -564,7 +650,7 @@ export const MorningBriefingView: React.FC<MorningBriefingViewProps> = ({
           </div>
 
           {/* Human Top 3 vs AI Autonomous Split */}
-          <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+          <div className={hubStyles.fluidCompactGrid}>
             <div className='flex flex-col gap-1.5'>
               <div className='text-xs font-semibold text-t-primary'>
                 {t('ecosystem.briefing.yourTop3', {
@@ -614,7 +700,7 @@ export const MorningBriefingView: React.FC<MorningBriefingViewProps> = ({
             {t('ecosystem.briefing.aiTeamHint', { defaultValue: 'Click any specialist to brief or delegate' })}
           </span>
         </div>
-        <div className='grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2'>
+        <div className={hubStyles.fluidCompactGrid}>
           {SPECIALIST_STRIP.map((agent) => (
             <Button
               key={agent.id}

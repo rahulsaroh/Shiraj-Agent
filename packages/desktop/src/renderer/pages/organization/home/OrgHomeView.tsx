@@ -5,11 +5,12 @@
  */
 
 import React, { useEffect, useMemo } from 'react';
-import { Button, Message, Radio, Tag } from '@arco-design/web-react';
+import { Button, Drawer, Message, Radio, Tag } from '@arco-design/web-react';
 import { Home, Lightning, NetworkTree, ChartHistogram, Mail, SunOne } from '@icon-park/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { OrgProject } from '@/types/organization';
+import { OnboardingChatPanel, OnboardingResumeBanner, useOnboardingChat } from '@/renderer/components/onboarding';
 import { useOrgStore } from '../store/useOrgStore';
 import { reconcilePins } from './homeDataUtils';
 import { OrgHomeDepartmentsTab } from './OrgHomeDepartmentsTab';
@@ -51,6 +52,7 @@ export const OrgHomeView: React.FC = () => {
 
   const { socialSnapshots, freelanceMessages, markMessageRead, dismissMessage, reprocessFreelanceFixture } =
     useDashboardsStore();
+  const onboarding = useOnboardingChat();
 
   const urlEcosystemTab = useMemo((): EcosystemHubTabKey | null => {
     const params = new URLSearchParams(location.search);
@@ -154,10 +156,10 @@ export const OrgHomeView: React.FC = () => {
 
   return (
     <div className={styles.shell} data-testid='org-home-view'>
-      <header className={styles.header}>
-        <div className='flex items-center gap-10px min-w-0'>
-          <Home size={16} />
-          <h1 className='text-15px font-semibold text-t-primary m-0'>
+      <header className={styles.header} data-testid='org-home-header'>
+        <div className={styles.headerNav}>
+          <Home size={16} className='shrink-0' />
+          <h1 className='text-15px font-semibold text-t-primary m-0 shrink-0'>
             {t('team.organization.home.title', { defaultValue: 'Home' })}
           </h1>
           <Radio.Group
@@ -165,6 +167,9 @@ export const OrgHomeView: React.FC = () => {
             size='small'
             value={extraTab !== 'none' ? extraTab : route.level === 'home' ? resolvedTab : ''}
             onChange={(value) => {
+              if (onboarding.showHero) {
+                void onboarding.pauseAndExplore();
+              }
               if (value === 'ecosystem' || value === 'social' || value === 'inbox') {
                 setExtraTab(value);
                 return;
@@ -215,103 +220,142 @@ export const OrgHomeView: React.FC = () => {
             </Radio>
           </Radio.Group>
         </div>
-        <Button size='small' type='text' onClick={() => setOrgViewMode('canvas')}>
-          {t('team.organization.home.viewCanvas', { defaultValue: 'Org chart' })}
-        </Button>
+        <div className='flex items-center gap-8px shrink-0'>
+          {onboarding.state.status === 'completed' && (
+            <Button
+              size='small'
+              type='outline'
+              icon={<SunOne size={13} />}
+              data-testid='org-home-guided-setup-btn'
+              onClick={() => void onboarding.openDrawer()}
+            >
+              {t('common.onboarding.guidedSetup')}
+            </Button>
+          )}
+          <Button size='small' type='text' className='shrink-0' onClick={() => setOrgViewMode('canvas')}>
+            {t('team.organization.home.viewCanvas', { defaultValue: 'Org chart' })}
+          </Button>
+        </div>
       </header>
 
       <div className={styles.scrollBody}>
-        <div className={styles.container}>
-          {extraTab === 'ecosystem' ? (
-            <EcosystemCommandHub
-              initialTab={ecosystemInitialTab}
-              onAskJarvis={(prompt) => {
-                void navigate(`/jarvis?prompt=${encodeURIComponent(prompt)}`);
-              }}
-            />
-          ) : extraTab === 'social' ? (
-            <SocialAnalyticsView
-              snapshots={socialSnapshots}
-              onPinChannel={(ch) => {
-                const targetDept = hierarchy.departments[0]?.id ?? '';
-                const targetProj = projects[0]?.id ?? '';
-                if (!targetDept || !targetProj) return;
-                pinItem({
-                  id: `social:${ch.channelId}`,
-                  kind: 'panel',
-                  departmentId: targetDept,
-                  projectId: targetProj,
-                  panelKey: 'social',
-                  title: `${ch.channelName} (${ch.windowDays}d)`,
-                  subtitle: `${ch.views?.toLocaleString() ?? 'N/A'} views`,
-                });
-                Message.success(`Pinned ${ch.channelName} to Active.`);
-              }}
-            />
-          ) : extraTab === 'inbox' ? (
-            <FreelanceInboxView
-              messages={freelanceMessages}
-              onMarkRead={markMessageRead}
-              onDismiss={dismissMessage}
-              onReprocess={reprocessFreelanceFixture}
-            />
-          ) : route.level === 'project' && activeDepartment && activeProject ? (
-            <OrgProjectDashboard
-              department={activeDepartment}
-              project={activeProject}
-              departments={hierarchy.departments}
-              projects={projects}
-              conversations={conversations}
-              dateRange={dateRange}
-              focusPanel={route.focusPanel}
-              connectionOverride={connectionsByProject[activeProject.id]}
-              onUpdateConnection={setProjectConnection}
-              onRecordEvents={recordSourceEvents}
-              onBackHome={() => setActiveTab('departments')}
-              onBackDepartment={(departmentId) => openDepartment(departmentId)}
-              onOpenProjectChat={handleOpenProjectChat}
-              onOpenConversation={handleOpenConversation}
-              isPinned={isPinned}
-              onTogglePinProject={handleTogglePinProject}
-              onTogglePinPanel={handleTogglePinPanel}
-            />
-          ) : route.level === 'department' && activeDepartment ? (
-            <OrgDepartmentOverview
-              department={activeDepartment}
-              departments={hierarchy.departments}
-              projects={projects}
-              conversations={conversations}
-              nodeStatuses={nodeStatuses}
-              dateRange={dateRange}
-              onChangeDateRange={setDateRange}
-              onBackHome={() => setActiveTab('departments')}
-              onOpenProject={(departmentId, projectId) => openProject(departmentId, projectId)}
-              onOpenDepartmentChat={handleOpenDepartmentChat}
-              onOpenConversation={handleOpenConversation}
-              isPinned={isPinned}
-              onTogglePinProject={handleTogglePinProject}
-            />
-          ) : resolvedTab === 'active' ? (
-            <OrgHomeActiveTab
-              pins={reconciledPins}
-              events={events}
-              departments={hierarchy.departments}
-              projects={projects}
-              onOpenProject={openProject}
-              onReorderPin={reorderPins}
-              onUnpin={unpinItem}
-            />
+        <div className={styles.container} data-testid='org-home-container'>
+          {onboarding.showHero ? (
+            <OnboardingChatPanel variant='hero' />
           ) : (
-            <OrgHomeDepartmentsTab
-              departments={hierarchy.departments}
-              projects={projects}
-              conversations={conversations}
-              nodeStatuses={nodeStatuses}
-              onOpenDepartment={openDepartment}
-            />
+            <>
+              {onboarding.showResumeBanner && (
+                <OnboardingResumeBanner
+                  percent={onboarding.progress.percent}
+                  currentStepId={onboarding.currentStep.id}
+                  onResume={() => void onboarding.openDrawer()}
+                />
+              )}
+              {extraTab === 'ecosystem' ? (
+                <EcosystemCommandHub
+                  initialTab={ecosystemInitialTab}
+                  onAskJarvis={(prompt) => {
+                    void navigate(`/jarvis?prompt=${encodeURIComponent(prompt)}`);
+                  }}
+                />
+              ) : extraTab === 'social' ? (
+                <SocialAnalyticsView
+                  snapshots={socialSnapshots}
+                  onPinChannel={(ch) => {
+                    const targetDept = hierarchy.departments[0]?.id ?? '';
+                    const targetProj = projects[0]?.id ?? '';
+                    if (!targetDept || !targetProj) return;
+                    pinItem({
+                      id: `social:${ch.channelId}`,
+                      kind: 'panel',
+                      departmentId: targetDept,
+                      projectId: targetProj,
+                      panelKey: 'social',
+                      title: `${ch.channelName} (${ch.windowDays}d)`,
+                      subtitle: `${ch.views?.toLocaleString() ?? 'N/A'} views`,
+                    });
+                    Message.success(`Pinned ${ch.channelName} to Active.`);
+                  }}
+                />
+              ) : extraTab === 'inbox' ? (
+                <FreelanceInboxView
+                  messages={freelanceMessages}
+                  onMarkRead={markMessageRead}
+                  onDismiss={dismissMessage}
+                  onReprocess={reprocessFreelanceFixture}
+                />
+              ) : route.level === 'project' && activeDepartment && activeProject ? (
+                <OrgProjectDashboard
+                  department={activeDepartment}
+                  project={activeProject}
+                  departments={hierarchy.departments}
+                  projects={projects}
+                  conversations={conversations}
+                  dateRange={dateRange}
+                  focusPanel={route.focusPanel}
+                  connectionOverride={connectionsByProject[activeProject.id]}
+                  onUpdateConnection={setProjectConnection}
+                  onRecordEvents={recordSourceEvents}
+                  onBackHome={() => setActiveTab('departments')}
+                  onBackDepartment={(departmentId) => openDepartment(departmentId)}
+                  onOpenProjectChat={handleOpenProjectChat}
+                  onOpenConversation={handleOpenConversation}
+                  isPinned={isPinned}
+                  onTogglePinProject={handleTogglePinProject}
+                  onTogglePinPanel={handleTogglePinPanel}
+                />
+              ) : route.level === 'department' && activeDepartment ? (
+                <OrgDepartmentOverview
+                  department={activeDepartment}
+                  departments={hierarchy.departments}
+                  projects={projects}
+                  conversations={conversations}
+                  nodeStatuses={nodeStatuses}
+                  dateRange={dateRange}
+                  onChangeDateRange={setDateRange}
+                  onBackHome={() => setActiveTab('departments')}
+                  onOpenProject={(departmentId, projectId) => openProject(departmentId, projectId)}
+                  onOpenDepartmentChat={handleOpenDepartmentChat}
+                  onOpenConversation={handleOpenConversation}
+                  isPinned={isPinned}
+                  onTogglePinProject={handleTogglePinProject}
+                />
+              ) : resolvedTab === 'active' ? (
+                <OrgHomeActiveTab
+                  pins={reconciledPins}
+                  events={events}
+                  departments={hierarchy.departments}
+                  projects={projects}
+                  onOpenProject={openProject}
+                  onReorderPin={reorderPins}
+                  onUnpin={unpinItem}
+                />
+              ) : (
+                <OrgHomeDepartmentsTab
+                  departments={hierarchy.departments}
+                  projects={projects}
+                  conversations={conversations}
+                  nodeStatuses={nodeStatuses}
+                  onOpenDepartment={openDepartment}
+                />
+              )}
+            </>
           )}
         </div>
       </div>
+
+      <Drawer
+        visible={onboarding.drawerOpen}
+        title={t('common.onboarding.drawerTitle')}
+        placement='right'
+        width='min(560px, 100vw)'
+        footer={null}
+        unmountOnExit
+        bodyStyle={{ padding: 0, height: '100%', display: 'flex', flexDirection: 'column' }}
+        onCancel={() => void onboarding.closeDrawer()}
+      >
+        <OnboardingChatPanel variant='drawer' />
+      </Drawer>
     </div>
   );
 };

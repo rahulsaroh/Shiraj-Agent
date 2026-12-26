@@ -1380,8 +1380,9 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                           }}
                           data-slot-id={assistant.slot_id}
                           data-role={isLeaderSlot ? 'leader' : 'member'}
-                          // 列间灰色隔离线：除最后一列外，右侧加一条分隔线，避免多列浅底粘连看不清边界。
-                          className={`relative h-full ${isLastColumn ? '' : 'border-e border-solid border-[color:var(--border-base)]'}`}
+                          // In-flow gutter handle inside ResizableChatPane renders the divider between columns
+                          // without overlapping the pane's vertical scrollbar.
+                          className='relative h-full'
                           style={
                             // Always flex-grow to fill available space; each slot starts at 400px
                             // basis so the layout is stable, but spare room is distributed evenly

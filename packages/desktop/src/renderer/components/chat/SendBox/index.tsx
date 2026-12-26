@@ -46,8 +46,8 @@ import { copyText } from '@/renderer/utils/ui/clipboard';
 import { blurActiveElement, shouldBlockMobileInputFocus } from '@/renderer/utils/ui/focus';
 import { isPlatformPrimaryModifier } from '@/renderer/utils/ui/keyboardShortcuts';
 import { isMacOS } from '@/renderer/utils/platform';
-import { Button, Input, Message, Tag, Tooltip } from '@arco-design/web-react';
-import { CloseSmall, Plus, Quote, Send } from '@icon-park/react';
+import { Button, Input, Message, Popover, Tag, Tooltip } from '@arco-design/web-react';
+import { CloseSmall, More, Plus, Quote, Send } from '@icon-park/react';
 import { chatFileRefKey } from '@/common/types/chatFile';
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import { buildSkillSlashCommands, mergeSlashCommands } from '@/common/chat/slash/mergeSlashCommands';
@@ -77,6 +77,8 @@ import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
 import { appendSpeechTranscript } from '@/renderer/hooks/system/useSpeechInput';
 import { createChainedDispatch, useLiveTranscriptInsertion } from '@/renderer/hooks/system/useLiveTranscriptInsertion';
 import { getConversationInputHistory, isCaretOnFirstLine } from '@/renderer/utils/chat/messageHistory';
+import { hasOverflowMenuMode } from './toolbarLayout';
+import { useToolbarLayout } from './useToolbarLayout';
 import './sendbox.css';
 
 const constVoid = (): void => undefined;
@@ -249,6 +251,8 @@ const SendBox: React.FC<{
   className?: string;
   tools?: React.ReactNode;
   rightTools?: React.ReactNode;
+  /** Trailing status chip(s) (e.g. token/cost estimator) rendered before voice & send actions, or inside the narrow overflow menu. */
+  statusTools?: React.ReactNode;
   prefix?: React.ReactNode;
   placeholder?: string;
   onFilesAdded?: (files: FileMetadata[]) => void;
@@ -306,6 +310,7 @@ const SendBox: React.FC<{
   loading,
   tools,
   rightTools,
+  statusTools,
   disabled,
   sendDisabled = false,
   placeholder,
@@ -353,7 +358,18 @@ const SendBox: React.FC<{
   const [isLoading, setIsLoading] = useState(false);
   const [isSingleLine, setIsSingleLine] = useState(!effectiveDefaultMultiLine);
   const [isInputFocused, setIsInputFocused] = useState(false);
+  const [isOverflowMenuOpen, setIsOverflowMenuOpen] = useState(false);
+  const { containerRef: toolbarContainerRef, mode: toolbarLayoutMode } = useToolbarLayout(
+    !isSingleLine && !isMobileCompact
+  );
+  const isNarrowOverflow = !isMobileCompact && hasOverflowMenuMode(toolbarLayoutMode);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isNarrowOverflow && isOverflowMenuOpen) {
+      setIsOverflowMenuOpen(false);
+    }
+  }, [isNarrowOverflow, isOverflowMenuOpen]);
   const singleLineWidthRef = useRef<number>(0);
   const measurementCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mobileUserFocusIntentUntilRef = useRef(0);
@@ -1988,9 +2004,53 @@ const SendBox: React.FC<{
   ) : null;
 
   // On mobile compact mode, the parent supplies the action sheet — collapse
-  // tools/rightTools into the `+` launcher while keeping voice input accessible.
+  // tools/rightTools/statusTools into the `+` launcher while keeping voice input accessible.
   const renderedTools = isMobileCompact ? mobilePlusButton : tools;
   const renderedRightTools = isMobileCompact ? null : rightTools;
+  const renderedStatusTools = isMobileCompact ? null : statusTools;
+  const hasOverflowItems = Boolean(renderedStatusTools || hasDraftAction || sendButtonPrefix);
+  const moreActionsLabel = t('conversation.commandQueue.moreActions', { defaultValue: 'More actions' });
+  const overflowMenuButton = hasOverflowItems ? (
+    <Popover
+      trigger='click'
+      position='top'
+      popupVisible={isOverflowMenuOpen}
+      onVisibleChange={setIsOverflowMenuOpen}
+      content={
+        <div className='sendbox-overflow-menu' data-testid='sendbox-toolbar-overflow-menu'>
+          {renderedStatusTools && <div className='sendbox-overflow-menu__item'>{renderedStatusTools}</div>}
+          {hasDraftAction && (
+            <Button
+              type='secondary'
+              size='small'
+              disabled={isDraftActionDisabled}
+              className='sendbox-overflow-menu__action'
+              icon={<DraftBoxActionIcon size={16} strokeWidth={1.3} />}
+              onClick={() => {
+                handleAddToDraftClick();
+                setIsOverflowMenuOpen(false);
+              }}
+              data-testid='sendbox-overflow-draft-btn'
+            >
+              {addToDraftLabel}
+            </Button>
+          )}
+          {sendButtonPrefix && <div className='sendbox-overflow-menu__item'>{sendButtonPrefix}</div>}
+        </div>
+      }
+    >
+      <Tooltip content={moreActionsLabel} position='top' disabled={isOverflowMenuOpen}>
+        <Button
+          shape='circle'
+          type='secondary'
+          className='sendbox-overflow-btn'
+          icon={<More theme='outline' size='16' />}
+          aria-label={moreActionsLabel}
+          data-testid='sendbox-toolbar-overflow-btn'
+        />
+      </Tooltip>
+    </Popover>
+  ) : null;
   const renderedSpeechButton = (
     <div className='flex items-center gap-1'>
       <JarvisVoiceButton
@@ -2348,7 +2408,12 @@ const SendBox: React.FC<{
           )}
         </div>
         {!isSingleLine && (
-          <div className='sendbox-toolbar-container w-full min-w-0'>
+          <div
+            ref={toolbarContainerRef}
+            className='sendbox-toolbar-container w-full min-w-0'
+            data-toolbar-layout={isMobileCompact ? 'mobile' : toolbarLayoutMode}
+            data-testid='sendbox-toolbar-container'
+          >
             <div className='sendbox-toolbar'>
               <div
                 className={
@@ -2361,13 +2426,17 @@ const SendBox: React.FC<{
               >
                 <span className='sendbox-left-tool-group'>
                   {renderedTools}
-                  {draftActionButton}
+                  {!isNarrowOverflow && draftActionButton}
+                  {isNarrowOverflow && overflowMenuButton}
                 </span>
               </div>
               {renderedRightTools && <div className='sendbox-right-tools'>{renderedRightTools}</div>}
               <div className='sendbox-actions flex items-center gap-1'>
+                {!isNarrowOverflow && renderedStatusTools && (
+                  <div className='sendbox-status-tools'>{renderedStatusTools}</div>
+                )}
                 {renderedSpeechButton}
-                {sendButtonPrefix}
+                {!isNarrowOverflow && sendButtonPrefix}
                 {renderActionButtons()}
               </div>
             </div>

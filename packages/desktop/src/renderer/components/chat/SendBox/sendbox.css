@@ -471,8 +471,7 @@ body[arco-theme='dark'] .sendbox-panel .sendbox-draft-tool-action--disabled.arco
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 10px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
 }
@@ -480,6 +479,7 @@ body[arco-theme='dark'] .sendbox-panel .sendbox-draft-tool-action--disabled.arco
 /* Keep left icon tools rigid so they never overlap sibling selector pills */
 .sendbox-tools {
   min-width: 0;
+  flex: 0 0 auto;
   flex-shrink: 0;
 }
 
@@ -487,37 +487,147 @@ body[arco-theme='dark'] .sendbox-panel .sendbox-draft-tool-action--disabled.arco
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 6px 8px;
-  margin-inline-end: auto;
+  gap: 6px;
   min-width: 0;
   max-width: 100%;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
 }
 
 .sendbox-right-tools .sendbox-selector-group {
+  display: flex;
   flex-wrap: nowrap;
-  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
-.sendbox-selector-group > .sendbox-model-control,
-.sendbox-selector-group > .sendbox-permission-control {
-  flex: 0 1 auto;
-  min-width: 52px;
+.sendbox-right-tools .sendbox-selector-group::-webkit-scrollbar {
+  display: none;
 }
 
-.sendbox-actions {
-  flex: 0 0 auto;
+.sendbox-selector-group > * {
+  min-width: 0;
   max-width: 100%;
 }
 
-/* Parallel teammate panes always reserve a separate row for selectors. */
-[data-chat-composer-layout='parallel'] {
+.sendbox-selector-group > .sendbox-agent-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 160px;
+}
+
+/* Model picker always sizes to content with a max-width cap and ellipsis — never stretches */
+.sendbox-selector-group > .sendbox-model-control {
+  flex: 0 1 auto;
+  min-width: 72px;
+  max-width: 240px;
+}
+
+.sendbox-model-control .sendbox-model-btn {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sendbox-selector-group > .sendbox-permission-control {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 180px;
+}
+
+.sendbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+.sendbox-status-tools {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.sendbox-token-estimator-pill .tabular-nums {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sendbox-overflow-btn,
+.sendbox-overflow-btn.arco-btn,
+.sendbox-overflow-btn.arco-btn-secondary {
+  width: 32px !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 32px !important;
+}
+
+.sendbox-overflow-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 180px;
+  padding: 2px;
+}
+
+.sendbox-overflow-menu__item {
+  display: flex;
+  align-items: center;
+}
+
+.sendbox-overflow-menu__action {
+  justify-content: flex-start !important;
+  gap: 8px !important;
+}
+
+/* Stage (a) compact: stay single-row; collapse Agent and Permission Mode pills to icon-only with tooltips */
+.sendbox-toolbar-container[data-toolbar-layout='compact'] {
+  .sendbox-selector-group > .sendbox-model-control {
+    max-width: 200px;
+  }
+
+  .sendbox-right-tools .sendbox-agent-pill {
+    padding-inline: 8px !important;
+    gap: 4px !important;
+  }
+
+  .sendbox-right-tools .sendbox-agent-pill .sendbox-pill-label {
+    display: none !important;
+  }
+
+  .sendbox-right-tools .sendbox-permission-control .sendbox-model-btn {
+    padding-inline: 8px !important;
+  }
+
+  .sendbox-right-tools .sendbox-permission-control .sendbox-pill-label {
+    display: none !important;
+  }
+}
+
+/* Stage (b) stacked & Stage (c) narrow: wrap pickers onto Row 1; keep tools + Send/Stop on Row 2 */
+.sendbox-toolbar-container[data-toolbar-layout='stacked'],
+.sendbox-toolbar-container[data-toolbar-layout='narrow'] {
   .sendbox-toolbar:has(.sendbox-right-tools) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 8px;
   }
 
   .sendbox-right-tools {
@@ -531,62 +641,56 @@ body[arco-theme='dark'] .sendbox-panel .sendbox-draft-tool-action--disabled.arco
   .sendbox-right-tools .sendbox-selector-group {
     width: 100%;
     flex-wrap: nowrap;
-    gap: 4px;
+    gap: 6px;
   }
 
-  .sendbox-selector-group > * {
-    min-width: 0;
-    max-width: 100%;
+  .sendbox-actions {
+    justify-self: end;
+    margin-inline-start: 0;
   }
+}
 
-  .sendbox-selector-group > .sendbox-token-estimator-pill {
-    flex: 0 1 auto;
-    max-width: 40%;
-    padding-inline: 6px !important;
-  }
-
-  .sendbox-token-estimator-pill .tabular-nums {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
+.sendbox-toolbar-container[data-toolbar-layout='stacked'] {
   .sendbox-selector-group > .sendbox-model-control {
-    flex: 1 1 0;
-    min-width: 52px;
+    max-width: 220px;
   }
 
-  .sendbox-selector-group > .sendbox-permission-control {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 29%;
-  }
-
-  .sendbox-right-tools .sendbox-model-btn {
-    min-width: 0;
-    max-width: 100% !important;
-    padding-inline: 6px !important;
-  }
-
-  .sendbox-selector-group:has(> .sendbox-model-btn) > .sendbox-token-estimator-pill {
-    max-width: 30%;
-  }
-
-  .sendbox-selector-group > .sendbox-model-btn {
-    flex: 0 1 auto;
-    max-width: 22% !important;
-  }
-
-  .sendbox-model-control .sendbox-model-btn {
-    width: 100%;
-  }
-
-  .sendbox-right-tools .sendbox-full-label {
+  .sendbox-right-tools .sendbox-permission-control .sendbox-full-label {
     display: none !important;
   }
 
-  .sendbox-right-tools .sendbox-narrow-label {
+  .sendbox-right-tools .sendbox-permission-control .sendbox-narrow-label {
     display: inline-flex !important;
+  }
+
+  .sendbox-token-estimator-pill,
+  .sendbox-token-estimator-pill.arco-btn {
+    padding-inline: 8px !important;
+  }
+}
+
+/* Stage (c) narrow: icon-only Agent/Mode on Row 1; secondary tools move into the overflow popover */
+.sendbox-toolbar-container[data-toolbar-layout='narrow'] {
+  .sendbox-selector-group > .sendbox-model-control {
+    max-width: min(200px, 100%);
+    min-width: 64px;
+  }
+
+  .sendbox-right-tools .sendbox-agent-pill {
+    padding-inline: 8px !important;
+    gap: 4px !important;
+  }
+
+  .sendbox-right-tools .sendbox-agent-pill .sendbox-pill-label {
+    display: none !important;
+  }
+
+  .sendbox-right-tools .sendbox-permission-control .sendbox-model-btn {
+    padding-inline: 8px !important;
+  }
+
+  .sendbox-right-tools .sendbox-permission-control .sendbox-pill-label {
+    display: none !important;
   }
 }
 

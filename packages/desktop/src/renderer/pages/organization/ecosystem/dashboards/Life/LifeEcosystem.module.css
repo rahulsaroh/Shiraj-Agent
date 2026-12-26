@@ -1,0 +1,189 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-1);
+  color: var(--color-text-1);
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.stickyHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--color-border-2);
+  background: var(--color-bg-1);
+  flex-shrink: 0;
+  z-index: 4;
+}
+
+.headerTopRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.headerControlsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.scrollBody {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  padding: 16px 20px 28px;
+}
+
+.contentStack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.summaryStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.summaryPill {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-bg-2);
+  border: 1px solid var(--color-border-2);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.summaryPill:hover,
+.summaryPill:focus-visible {
+  border-color: rgb(var(--primary-6));
+  background: var(--color-fill-1);
+  outline: none;
+}
+
+.widgetGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  align-items: start;
+}
+
+.widgetCell {
+  min-width: 0;
+  grid-column: span 1;
+}
+
+@container (min-width: 780px) {
+  .widgetGrid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .widgetCellHalf {
+    grid-column: span 6;
+  }
+
+  .widgetCellFull {
+    grid-column: span 12;
+  }
+}
+
+.widgetCard {
+  border-radius: 12px;
+  background: var(--color-bg-1);
+  border: 1px solid var(--color-border-2);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+  overflow: hidden;
+}
+
+.widgetHighlighted {
+  border-color: rgb(var(--primary-6));
+  box-shadow: 0 0 0 2px rgba(var(--primary-6), 0.28);
+}
+
+.widgetDragging {
+  opacity: 0.65;
+  border-style: dashed;
+}
+
+.widgetHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border-1);
+  background: var(--color-bg-2);
+  min-width: 0;
+}
+
+.widgetBodyCompact {
+  padding: 12px 14px;
+  max-height: 440px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.widgetBodyExpanded {
+  padding: 14px;
+  min-width: 0;
+}
+
+.dragHandle {
+  cursor: grab;
+  color: var(--color-text-3);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summaryPill,
+  .widgetCard {
+    transition: none;
+  }
+}
+
+@container (max-width: 640px) {
+  .stickyHeader {
+    padding: 10px 12px;
+  }
+
+  .scrollBody {
+    padding: 12px 12px 24px;
+  }
+}

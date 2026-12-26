@@ -86,7 +86,21 @@
     "missing": "已排除 {{count}} 筆無價格的記錄。",
     "month": "本月",
     "budget": "預算",
-    "edit": "設定預算"
+    "edit": "設定預算",
+    "custom": "自訂",
+    "customStartPlaceholder": "開始日期與時間",
+    "customEndPlaceholder": "結束日期與時間",
+    "invalidRange": "開始時間必須早於或等於結束時間。",
+    "scopeOrganization": "僅組織模式",
+    "scopeAll": "組織 + 工作區合計",
+    "combinedTotal": "總計",
+    "organizationTotal": "組織模式",
+    "workplaceTotal": "工作區模式",
+    "ofTotal": "佔總計 {{percent}}%",
+    "topModels": "熱門模型",
+    "noUsageInRange": "所選時間範圍內暫無用量記錄。",
+    "refresh": "重新整理",
+    "spendTrend": "費用趨勢"
   },
   "optimization": {
     "tabLabel": "Token 最佳化",

@@ -86,7 +86,21 @@
     "missing": "{{count}} entrées sans tarif sont exclues.",
     "month": "Ce mois-ci",
     "budget": "Budget",
-    "edit": "Définir le budget"
+    "edit": "Définir le budget",
+    "custom": "Personnalisé",
+    "customStartPlaceholder": "Date et heure de début",
+    "customEndPlaceholder": "Date et heure de fin",
+    "invalidRange": "La date et l’heure de début doivent être antérieures ou égales à celles de fin.",
+    "scopeOrganization": "Organisation uniquement",
+    "scopeAll": "Organisation + Espace de travail",
+    "combinedTotal": "Total combiné",
+    "organizationTotal": "Organisation",
+    "workplaceTotal": "Espace de travail",
+    "ofTotal": "{{percent}}% du total",
+    "topModels": "Modèles principaux",
+    "noUsageInRange": "Aucune utilisation enregistrée pour la période sélectionnée.",
+    "refresh": "Actualiser",
+    "spendTrend": "Tendance des dépenses"
   },
   "optimization": {
     "tabLabel": "Token Optimization",

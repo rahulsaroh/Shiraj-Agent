@@ -5,7 +5,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dropdown, Menu } from '@arco-design/web-react';
+import { Button, Dropdown, Menu, Tooltip } from '@arco-design/web-react';
 import { Brain, Check, Down, Robot } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -194,18 +194,21 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
   const displayLabel = label ?? composeRuntimeSelectorLabel({ modelLabel: activeDisplayLabel, thoughtLevel });
   const showThoughtLevels = Boolean(onSelectThoughtLevel && thoughtLevel?.options.length);
   if (disabled || (runtimeModels && modelGroups.length === 0 && !showThoughtLevels)) {
+    const disabledTooltip = t('conversation.modelDisabled', { defaultValue: 'Model selection disabled' });
     return (
-      <Button
-        disabled
-        title={t('conversation.modelDisabled', { defaultValue: 'Model selection disabled' })}
-        size='small'
-        shape='round'
-        className={classNames('chatbox-3d-pill !text-xs !h-30px !px-12px flex items-center gap-6px', className)}
-        style={{ cursor: 'default' }}
-      >
-        <Brain theme='outline' size='14' fill={iconColors.secondary} className='shrink-0' />
-        <span className='truncate max-w-160px'>{displayLabel}</span>
-      </Button>
+      <Tooltip content={disabledTooltip} position='top'>
+        <Button
+          disabled
+          title={disabledTooltip}
+          size='small'
+          shape='round'
+          className={classNames('chatbox-3d-pill !text-xs !h-30px !px-12px flex items-center gap-6px', className)}
+          style={{ cursor: 'default' }}
+        >
+          <Brain theme='outline' size='14' fill={iconColors.secondary} className='shrink-0' />
+          <span className='truncate max-w-160px'>{displayLabel}</span>
+        </Button>
+      </Tooltip>
     );
   }
 
@@ -331,18 +334,21 @@ export const OrgModelSelector: React.FC<OrgModelSelectorProps> = ({
       }
       position='tl'
     >
-      <Button
-        size='small'
-        shape='round'
-        className={classNames(
-          'chatbox-3d-pill !text-xs !h-30px !px-12px flex items-center gap-6px hover:!border-primary transition-colors',
-          className
-        )}
-      >
-        <Brain theme='outline' size='14' fill={iconColors.secondary} className='shrink-0 text-t-secondary' />
-        <span className='truncate max-w-180px font-medium text-t-primary'>{displayLabel}</span>
-        <Down theme='outline' size='11' className='shrink-0 text-t-tertiary' />
-      </Button>
+      <Tooltip content={displayLabel} position='top'>
+        <Button
+          size='small'
+          shape='round'
+          title={displayLabel}
+          className={classNames(
+            'chatbox-3d-pill !text-xs !h-30px !px-12px flex items-center gap-6px hover:!border-primary transition-colors',
+            className
+          )}
+        >
+          <Brain theme='outline' size='14' fill={iconColors.secondary} className='shrink-0 text-t-secondary' />
+          <span className='truncate max-w-180px font-medium text-t-primary'>{displayLabel}</span>
+          <Down theme='outline' size='11' className='shrink-0 text-t-tertiary' />
+        </Button>
+      </Tooltip>
     </Dropdown>
   );
 };
@@ -450,23 +456,30 @@ export const OrgCliSelector: React.FC<OrgCliSelectorProps> = ({
     </div>
   );
 
+  const cliLabel = label ?? activeLabel;
+  const cliTooltip = disabled
+    ? t('team.organization.cliDisabledWhileRunning')
+    : `${t('team.organization.switchCli')} · ${cliLabel}`;
+
   return (
     <Dropdown trigger='click' droplist={menu} position='tl' disabled={disabled}>
-      <Button
-        size='small'
-        shape='round'
-        disabled={disabled}
-        aria-label={label ?? t('team.organization.switchCli')}
-        title={disabled ? t('team.organization.cliDisabledWhileRunning') : t('team.organization.switchCli')}
-        className={classNames(
-          'chatbox-3d-pill !text-xs !h-30px !px-12px flex items-center gap-6px hover:!border-primary transition-colors',
-          className
-        )}
-      >
-        <Robot theme='outline' size='14' fill={iconColors.secondary} className='shrink-0 text-t-secondary' />
-        <span className='truncate max-w-150px font-semibold text-t-primary'>{label ?? activeLabel}</span>
-        <Down theme='outline' size='11' className='shrink-0 text-t-tertiary' />
-      </Button>
+      <Tooltip content={cliTooltip} position='top'>
+        <Button
+          size='small'
+          shape='round'
+          disabled={disabled}
+          aria-label={label ?? t('team.organization.switchCli')}
+          title={cliTooltip}
+          className={classNames(
+            'chatbox-3d-pill sendbox-agent-pill !text-xs !h-30px !px-12px flex items-center gap-6px hover:!border-primary transition-colors',
+            className
+          )}
+        >
+          <Robot theme='outline' size='14' fill={iconColors.secondary} className='shrink-0 text-t-secondary' />
+          <span className='sendbox-pill-label truncate max-w-150px font-semibold text-t-primary'>{cliLabel}</span>
+          <Down theme='outline' size='11' className='shrink-0 text-t-tertiary' />
+        </Button>
+      </Tooltip>
     </Dropdown>
   );
 };

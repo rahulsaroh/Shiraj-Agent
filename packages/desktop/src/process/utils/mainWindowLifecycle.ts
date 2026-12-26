@@ -7,6 +7,8 @@
 import type { BrowserWindow } from 'electron';
 import { setApplicationMainWindow } from '../bridge/applicationBridge';
 import { setNotificationMainWindow } from '../bridge/notificationBridge';
+import { setSocialBrowserMainWindow } from '../services/socialBrowser';
+import { setOrgCardWindowMainWindow } from '../services/lifeos/orgCardWindowService';
 import { setDeepLinkMainWindow } from './deepLink';
 import { setTrayMainWindow } from './tray';
 
@@ -15,6 +17,8 @@ export const bindMainWindowReferences = (window: BrowserWindow): void => {
   setDeepLinkMainWindow(window);
   setApplicationMainWindow(window);
   setNotificationMainWindow(window);
+  setSocialBrowserMainWindow(window);
+  setOrgCardWindowMainWindow(window);
 };
 
 export const showAndFocusMainWindow = (window: BrowserWindow): void => {

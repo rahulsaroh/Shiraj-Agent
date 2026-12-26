@@ -125,7 +125,7 @@ const ExtensionSettingsPage: React.FC = () => {
               partition={`persist:ext-settings-${tab.id}`}
               style={{
                 minHeight: '400px',
-                height: 'calc(100vh - 200px)',
+                height: 'calc(100vh - 140px)',
               }}
             />
           ) : (
@@ -144,7 +144,7 @@ const ExtensionSettingsPage: React.FC = () => {
                 className='w-full border-none'
                 style={{
                   minHeight: '400px',
-                  height: 'calc(100vh - 200px)',
+                  height: 'calc(100vh - 140px)',
                   opacity: loading ? 0 : 1,
                   transition: 'opacity 150ms ease-in',
                 }}

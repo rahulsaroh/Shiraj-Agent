@@ -1,6 +1,7 @@
 import React from 'react';
 import { Message } from '@arco-design/web-react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ipcBridge } from '@/common';
 import { AccountModal } from '@renderer/pages/settings/GatewaySettings/AccountModal';
@@ -103,5 +104,78 @@ describe('Hub API key entry', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Account' }));
     await waitFor(() => expect(document.querySelector('.arco-form-item-status-error')).not.toBeNull());
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('allows freely typing large TPM and RPM token limits without clamping mid-keystroke', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<AccountModal visible initialPlatform='openrouter' onClose={vi.fn()} onSave={onSave} />);
+
+    const rpmInput = screen.getByPlaceholderText('e.g. 15');
+    const tpmInput = screen.getByPlaceholderText('e.g. 1000000');
+
+    await user.type(rpmInput, '60');
+    expect(rpmInput).toHaveValue('60');
+    fireEvent.blur(rpmInput);
+
+    await user.type(tpmInput, '500000');
+    expect(tpmInput).toHaveValue('500000');
+    fireEvent.blur(tpmInput);
+
+    await user.click(screen.getByRole('button', { name: 'Save Account' }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          quotaLimit: {
+            requestsPerMinute: 60,
+            tokensPerMinute: 500000,
+          },
+        })
+      )
+    );
+  });
+
+  it('reloads existing RPM/TPM limits, clamps below-min TPM, allows clearing RPM, and commits on direct save click', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const existingAccount = {
+      id: 'acc-1',
+      name: 'OpenRouter Main',
+      platform: 'openrouter' as const,
+      baseUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-test',
+      authType: 'apiKey' as const,
+      models: ['deepseek/deepseek-r1'],
+      enabled: true,
+      quotaLimit: {
+        requestsPerMinute: 30,
+        tokensPerMinute: 250000,
+      },
+    };
+
+    render(<AccountModal visible account={existingAccount} onClose={vi.fn()} onSave={onSave} />);
+
+    const rpmInput = screen.getByPlaceholderText('e.g. 15');
+    const tpmInput = screen.getByPlaceholderText('e.g. 1000000');
+    expect(rpmInput).toHaveValue('30');
+    expect(tpmInput).toHaveValue('250000');
+
+    // Clearing RPM removes the optional limit.
+    await user.clear(rpmInput);
+    // Typing below TPM min (1000) and clicking Save directly (blur via button click) clamps to 1000 and saves.
+    await user.clear(tpmInput);
+    await user.type(tpmInput, '500');
+
+    await user.click(screen.getByRole('button', { name: 'Save Account' }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          quotaLimit: {
+            requestsPerMinute: undefined,
+            tokensPerMinute: 1000,
+          },
+        })
+      )
+    );
   });
 });

@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { OrgHierarchy, OrgProject } from '@/types/organization';
+import { resetLifeLayoutStoreForTest } from '@/renderer/pages/organization/ecosystem/store';
+import { resetOrgCardPopoutStoreForTest } from '@/renderer/pages/organization/popout';
 
 vi.mock('@arco-design/web-react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@arco-design/web-react')>();
@@ -169,6 +171,8 @@ const renderSider = () =>
 describe('OrganizationSiderContent openChat wiring', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetLifeLayoutStoreForTest();
+    resetOrgCardPopoutStoreForTest();
     resetSplitPanesForTest();
     openChatMock.mockClear();
     storeState = {
@@ -547,59 +551,76 @@ describe('OrganizationSiderContent openChat wiring', () => {
     expect(openChatMock).not.toHaveBeenCalled();
   });
 
-  it('switches org view mode to canvas when clicking Organization Canvas in the sidebar', () => {
+  it('pops out Organization Canvas on click by default and switches inline on Alt+Click', async () => {
     const setOrgViewMode = vi.fn();
     storeState.setOrgViewMode = setOrgViewMode;
     renderSider();
     fireEvent.click(screen.getByTestId('sider-org-quick-links-more-toggle'));
     const canvasBtn = screen.getByRole('button', { name: 'Organization Canvas' });
+
+    // Default click opens pop-out window without changing main window view mode
     fireEvent.click(canvasBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('sider-popout-status-canvas')).toHaveAttribute('data-popout-status', 'open');
+    });
+    expect(setOrgViewMode).not.toHaveBeenCalled();
+
+    // Alt+Click opens inline in main window
+    fireEvent.click(canvasBtn, { altKey: true });
     expect(setOrgViewMode).toHaveBeenCalledWith('canvas');
   });
 
-  it('shows usage-sorted Top-4 quick-link cards by default, expands to all 8 via +4 More, and promotes clicked cards', () => {
+  it('renders the primary Life card (pop-out by default + inline button) and expands secondary org views on demand', async () => {
+    const setOrgViewMode = vi.fn();
+    storeState.setOrgViewMode = setOrgViewMode;
     renderSider();
+
+    const lifeCard = screen.getByTestId('sider-org-life-card');
+    expect(lifeCard).toBeInTheDocument();
+    fireEvent.click(lifeCard);
+    await waitFor(() => {
+      expect(screen.getByTestId('sider-popout-status-life')).toHaveAttribute('data-popout-status', 'open');
+    });
+    expect(setOrgViewMode).not.toHaveBeenCalled();
+
+    // Secondary inline button opens Life directly inside the main window
+    fireEvent.click(screen.getByTestId('sider-org-life-inline-btn'));
+    expect(setOrgViewMode).toHaveBeenCalledWith('life');
+
+    // Secondary views start collapsed behind "More views"
+    expect(document.getElementById('org-sider-quick-links-grid')).not.toBeInTheDocument();
+    const moreToggle = screen.getByTestId('sider-org-quick-links-more-toggle');
+    expect(moreToggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(moreToggle);
+    expect(moreToggle).toHaveAttribute('aria-expanded', 'true');
     const grid = document.getElementById('org-sider-quick-links-grid');
     expect(grid).toBeInTheDocument();
     expect(
       within(grid!)
         .getAllByRole('button')
         .map((btn) => btn.textContent?.trim())
-    ).toEqual(['Home', 'Planner 2027', 'Jarvis', 'Automation']);
-    // Only one Jarvis entry should exist in the expanded sidebar (inside the grid).
-    expect(screen.getAllByText('Jarvis')).toHaveLength(1);
+    ).toEqual([
+      'Canvas',
+      'Jarvis',
+      'Automation',
+      'Costs',
+      'Health',
+      'Command Center',
+      'Connected Accounts',
+      'Social Browser',
+    ]);
     expect(screen.getByTestId('sider-org-jarvis-btn')).toBeInTheDocument();
-    expect(screen.queryByTestId('sider-org-health-btn')).not.toBeInTheDocument();
-
-    const moreToggle = screen.getByTestId('sider-org-quick-links-more-toggle');
-    expect(moreToggle).toHaveTextContent('+4 More');
-    expect(moreToggle).toHaveAttribute('aria-expanded', 'false');
-
-    fireEvent.click(moreToggle);
-    expect(moreToggle).toHaveAttribute('aria-expanded', 'true');
-    expect(moreToggle).toHaveTextContent('Show less');
-    expect(
-      within(grid!)
-        .getAllByRole('button')
-        .map((btn) => btn.textContent?.trim())
-    ).toEqual(['Home', 'Planner 2027', 'Jarvis', 'Automation', 'Canvas', 'Digest', 'Costs', 'Health']);
     expect(screen.getByTestId('sider-org-health-btn')).toBeInTheDocument();
-
-    // Clicking a lower-ranked card persists usage and promotes it into the Top 4.
-    fireEvent.click(screen.getByTestId('sider-org-canvas-btn'));
-    const storedUsage = JSON.parse(localStorage.getItem('aionui:org-quick-link-usage-v1') || '{}');
-    expect(storedUsage.canvas?.count).toBe(1);
-    expect(typeof storedUsage.canvas?.lastUsedAt).toBe('number');
+    expect(screen.getByTestId('sider-org-command-center-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('sider-org-connected-accounts-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('sider-org-social-browser-btn')).toBeInTheDocument();
 
     fireEvent.click(moreToggle);
-    expect(
-      within(grid!)
-        .getAllByRole('button')
-        .map((btn) => btn.textContent?.trim())
-    ).toEqual(['Canvas', 'Home', 'Planner 2027', 'Jarvis']);
+    expect(document.getElementById('org-sider-quick-links-grid')).not.toBeInTheDocument();
   });
 
-  it('uses a split-scroll layout with bounded Root CEO chats, independent Departments scroll, and docked Recent Chats', () => {
+  it('uses a content-sized flowing scroll layout with no fixed reserved section heights', () => {
     localStorage.setItem('aionui:org-ui', JSON.stringify({ showRecentChats: true }));
     storeState.conversations = [
       {
@@ -615,38 +636,120 @@ describe('OrganizationSiderContent openChat wiring', () => {
 
     renderSider();
 
+    const scrollContainer = screen.getByTestId('org-sider-scroll-container');
+    expect(scrollContainer.className).toContain('flex-col');
+    expect(scrollContainer.className).toContain('overflow-y-auto');
+    expect(scrollContainer).toHaveClass(siderStyles.customScrollbar);
+
     const ceoChats = screen.getByTestId('org-sider-ceo-chats');
-    expect(ceoChats.className).toContain('max-h-[108px]');
-    expect(ceoChats.className).toContain('overflow-y-auto');
+    expect(ceoChats.className).not.toContain('max-h-[108px]');
 
     const departmentsScroll = screen.getByTestId('org-sider-departments-scroll');
-    expect(departmentsScroll.className).toContain('flex-1');
-    expect(departmentsScroll.className).toContain('overflow-y-auto');
+    expect(departmentsScroll.className).toContain('shrink-0');
+    expect(departmentsScroll.className).not.toContain('flex-1');
+    expect(departmentsScroll.className).not.toContain('min-h-[110px]');
+
+    // Expanded department body flows inside the single outer scroll container without a nested 192px scroll trap.
+    const deptBody = screen.getByTestId('org-sider-dept-body-dept-1');
+    expect(deptBody).not.toHaveClass(siderStyles.deptCardScroll);
+    expect(deptBody.className).not.toContain('overflow-y-auto');
 
     const recentSection = screen.getByTestId('org-sider-recent-chats');
     expect(recentSection.className).toContain('shrink-0');
     expect(departmentsScroll.contains(recentSection)).toBe(false);
 
     const recentScroll = screen.getByTestId('org-sider-recent-chats-scroll');
-    expect(recentScroll.className).toContain('max-h-[210px]');
-    expect(recentScroll.className).toContain('overflow-y-auto');
+    expect(recentScroll.className).not.toContain('max-h-[210px]');
 
     // Verify exact top-to-bottom section order:
-    // Root CEO -> Quick-Link Cards -> Search & Filters -> Departments -> Recent Chats
+    // Root CEO -> Primary Life Card -> Search & Filters -> Departments -> Recent Chats
     const rootCeoSection = screen.getByTestId('org-sider-root-ceo');
-    const quickLinksGrid = document.getElementById('org-sider-quick-links-grid')!;
+    const lifeCard = screen.getByTestId('sider-org-life-card');
     const searchFilters = screen.getByTestId('org-sider-search-filters');
     const filterGroup = within(searchFilters).getByRole('group', { name: 'Filter departments, teams, projects' });
     const departmentsSection = screen.getByTestId('org-sider-departments');
 
-    expect(rootCeoSection.compareDocumentPosition(quickLinksGrid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(quickLinksGrid.compareDocumentPosition(filterGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rootCeoSection.compareDocumentPosition(lifeCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(lifeCard.compareDocumentPosition(filterGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(filterGroup.compareDocumentPosition(departmentsSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(departmentsSection.compareDocumentPosition(recentSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('hides and shows all six quick-link cards and persists the preference', () => {
+  it('hides and shows all departments from the Departments header button and persists the state', () => {
     renderSider();
+
+    const toggleBtn = screen.getByTestId('org-sider-toggle-all-departments');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Hide all departments');
+    expect(document.getElementById('org-sider-departments-list')).toBeInTheDocument();
+    expect(screen.getByLabelText('Open overview for Engineering')).toBeInTheDocument();
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Show all departments');
+    expect(document.getElementById('org-sider-departments-list')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Open overview for Engineering')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('aionui:org-ui') || '{}')).toMatchObject({ showDepartments: false });
+
+    // Recent Chats remains directly following the collapsed Departments wrapper with no flex-1 gap.
+    const departmentsWrapper = screen.getByTestId('org-sider-departments-scroll');
+    const recentSection = screen.getByTestId('org-sider-recent-chats');
+    expect(departmentsWrapper.nextElementSibling).toBe(recentSection);
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Hide all departments');
+    expect(document.getElementById('org-sider-departments-list')).toBeInTheDocument();
+    expect(screen.getByLabelText('Open overview for Engineering')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('aionui:org-ui') || '{}')).toMatchObject({ showDepartments: true });
+  });
+
+  it('opens with all departments hidden when persisted as false in localStorage', () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showDepartments: false }));
+    renderSider();
+
+    const toggleBtn = screen.getByTestId('org-sider-toggle-all-departments');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Show all departments');
+    expect(document.getElementById('org-sider-departments-list')).not.toBeInTheDocument();
+  });
+
+  it('defaults to showing departments when legacy persisted org-ui omits showDepartments', () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showRecentChats: true, showQuickLinks: false }));
+    renderSider();
+
+    expect(screen.getByTestId('org-sider-toggle-all-departments')).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('org-sider-departments-list')).toBeInTheDocument();
+  });
+
+  it('falls back to showing departments when persisted org-ui JSON is malformed and recovers persistence on toggle', () => {
+    localStorage.setItem('aionui:org-ui', '{invalid-json');
+    renderSider();
+
+    const toggleBtn = screen.getByTestId('org-sider-toggle-all-departments');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('org-sider-departments-list')).toBeInTheDocument();
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(JSON.parse(localStorage.getItem('aionui:org-ui') || '{}')).toMatchObject({ showDepartments: false });
+  });
+
+  it('keeps collapsed sidebar mode unaffected by expanded scroll layout and department visibility', () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showDepartments: false }));
+    render(
+      <MemoryRouter>
+        <OrganizationSiderContent collapsed={true} siderTooltipProps={{}} />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId('org-sider-scroll-container')).toBeNull();
+    expect(screen.queryByTestId('org-sider-toggle-all-departments')).toBeNull();
+  });
+
+  it('hides and shows secondary quick-link cards and persists the preference', () => {
+    renderSider();
+    fireEvent.click(screen.getByTestId('sider-org-quick-links-more-toggle'));
     const toggle = screen.getByTestId('sider-org-quick-links-toggle');
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById('org-sider-quick-links-grid')).toBeInTheDocument();
@@ -656,7 +759,6 @@ describe('OrganizationSiderContent openChat wiring', () => {
     expect(document.getElementById('org-sider-quick-links-grid')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Organization Canvas' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('sider-org-jarvis-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('sider-org-home-btn')).not.toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem('aionui:org-ui') || '{}')).toMatchObject({ showQuickLinks: false });
 
     fireEvent.click(toggle);
@@ -1083,6 +1185,49 @@ describe('OrganizationSiderContent openChat wiring', () => {
     expect(setActiveScopeMock).toHaveBeenCalledWith('organization');
     expect(getSplitSiderScopeOverride()).toBeNull();
     expect(setSelectedConversationIdMock).toHaveBeenCalledWith('conv-org-1');
+  });
+
+  it('P0 regression: clicking Life pop-out preserves active non-CEO chat, side-by-side split chats, and sidebar scope override', async () => {
+    const setActiveScopeMock = vi.fn();
+    const setOrgViewModeMock = vi.fn();
+    const setSelectedConversationIdMock = vi.fn();
+    const clearOrgSelectionMock = vi.fn();
+
+    setSplitSiderScopeOverride('organization');
+    openSplitPane({
+      scope: 'workplace',
+      conversationId: 'wp-side-chat-1',
+      name: 'Workplace Side Chat',
+    });
+
+    storeState.activeScope = 'workplace';
+    storeState.orgViewMode = 'chat';
+    storeState.selectedConversationId = 'conv-dept-eng';
+    storeState.openConversationIds = ['conv-dept-eng', 'conv-proj-app'];
+    storeState.setActiveScope = setActiveScopeMock;
+    storeState.setOrgViewMode = setOrgViewModeMock;
+    storeState.setSelectedConversationId = setSelectedConversationIdMock;
+    storeState.clearOrgSelection = clearOrgSelectionMock;
+
+    renderSider('/conversation/wp-primary-chat');
+
+    fireEvent.click(screen.getByTestId('sider-org-life-card'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('sider-popout-status-life')).toHaveAttribute('data-popout-status', 'open');
+    });
+
+    // Background main window chat, side-by-side split chats, and scope must remain 100% untouched
+    expect(setSelectedConversationIdMock).not.toHaveBeenCalled();
+    expect(setOrgViewModeMock).not.toHaveBeenCalled();
+    expect(setActiveScopeMock).not.toHaveBeenCalled();
+    expect(clearOrgSelectionMock).not.toHaveBeenCalled();
+    expect(openChatMock).not.toHaveBeenCalled();
+    expect(getSplitSiderScopeOverride()).toBe('organization');
+
+    // Verify split panes were not cleared
+    const { getSplitPanes } = await import('@/renderer/pages/conversation/splitViewStore');
+    expect(getSplitPanes().map((p) => p.conversationId)).toEqual(['wp-side-chat-1']);
   });
 });
 

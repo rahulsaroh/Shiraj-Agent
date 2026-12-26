@@ -17,6 +17,7 @@ import {
 import { ActivityHeatmap } from '../charts/ActivityHeatmap';
 import { MetricCardShell } from '../charts/MetricCardShell';
 import { PolarBalanceWheel } from '../charts/PolarBalanceWheel';
+import hubStyles from '../EcosystemHub.module.css';
 
 export type WeeklyMentorLetterView = {
   weekStartDate: string;
@@ -93,26 +94,24 @@ export const Year2027HorizonView: React.FC<Year2027HorizonViewProps> = ({
   ];
 
   return (
-    <div className='flex flex-col gap-4'>
+    <div className={`flex flex-col gap-4 ${hubStyles.viewRoot}`}>
       {/* 52-Week Energy Matrix + Polar Life & Business Balance Wheel */}
-      <div className='grid grid-cols-1 xl:grid-cols-3 gap-4'>
-        <div className='xl:col-span-2'>
-          <MetricCardShell
-            title={t('ecosystem.planner.energyMatrixTitle', {
-              defaultValue: `52-Week Energy Matrix · ${countdown.weeksLeft} WEEKS LEFT`,
-            })}
-            icon={<Fire size={15} />}
-            verdict={countdown.footerLabel}
-            provenance={{ sourceLabel: 'Unified Habit & Workout Activity', status: 'live' }}
-          >
-            <ActivityHeatmap
-              mode='weeks'
-              heatmap={heatmap52w}
-              unitLabel={t('ecosystem.charts.points', { defaultValue: 'points' })}
-              accent='success'
-            />
-          </MetricCardShell>
-        </div>
+      <div className={hubStyles.fluidSplit21}>
+        <MetricCardShell
+          title={t('ecosystem.planner.energyMatrixTitle', {
+            defaultValue: `52-Week Energy Matrix · ${countdown.weeksLeft} WEEKS LEFT`,
+          })}
+          icon={<Fire size={15} />}
+          verdict={countdown.footerLabel}
+          provenance={{ sourceLabel: 'Unified Habit & Workout Activity', status: 'live' }}
+        >
+          <ActivityHeatmap
+            mode='weeks'
+            heatmap={heatmap52w}
+            unitLabel={t('ecosystem.charts.points', { defaultValue: 'points' })}
+            accent='success'
+          />
+        </MetricCardShell>
 
         <MetricCardShell
           title={t('ecosystem.planner.balanceWheelTitle', { defaultValue: '2027 Balance Wheel' })}
@@ -139,7 +138,7 @@ export const Year2027HorizonView: React.FC<Year2027HorizonViewProps> = ({
         <div className='text-xs font-semibold uppercase tracking-wider text-t-tertiary mb-3'>
           {t('ecosystem.planner.inNumbersHeading', { defaultValue: '2027 IN NUMBERS' })}
         </div>
-        <div className='grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5'>
+        <div className={hubStyles.fluidWeekGrid}>
           {numberMosaic.map((tile) => (
             <div key={tile.label} className='p-3 rounded-lg bg-2 border border-b-light text-center'>
               <div className='text-xl font-bold text-t-primary'>{tile.value}</div>

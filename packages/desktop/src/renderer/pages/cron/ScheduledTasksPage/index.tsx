@@ -122,10 +122,10 @@ const ScheduledTasksPage: React.FC = () => {
       <div
         className={classNames(
           'shrink-0 bg-1',
-          isMobile ? 'px-16px pt-14px pb-14px' : 'px-12px pt-14px pb-14px md:px-40px md:pt-32px md:pb-16px'
+          isMobile ? 'px-16px pt-14px pb-14px' : 'px-16px pt-16px pb-14px md:px-28px md:pt-24px md:pb-16px'
         )}
       >
-        <div className='mx-auto w-full max-w-800px box-border'>
+        <div className='w-full box-border'>
           <SettingsPageHeader
             sticky={false}
             data-testid='scheduled-tasks-header'
@@ -158,15 +158,10 @@ const ScheduledTasksPage: React.FC = () => {
       <div
         className={classNames(
           'min-h-0 flex-1 overflow-y-auto overscroll-contain',
-          isMobile ? 'px-16px pb-14px' : 'px-12px pb-24px md:px-40px md:pb-32px'
+          isMobile ? 'px-16px pb-14px' : 'px-16px pb-24px md:px-28px md:pb-32px'
         )}
       >
-        <div
-          className={classNames(
-            'mx-auto flex w-full max-w-800px box-border flex-col',
-            isMobile ? 'gap-14px' : 'gap-16px'
-          )}
-        >
+        <div className={classNames('flex w-full box-border flex-col', isMobile ? 'gap-14px' : 'gap-16px')}>
           <div className='grid w-full box-border grid-cols-[minmax(0,1fr)_auto] items-center gap-x-12px gap-y-10px rounded-12px border border-solid border-[var(--color-border-2)] bg-fill-2 px-14px py-12px sm:rounded-14px sm:px-16px max-[520px]:grid-cols-1'>
             <span
               className={classNames(
@@ -202,8 +197,11 @@ const ScheduledTasksPage: React.FC = () => {
               <Empty description={t('cron.page.noSearchResults', { defaultValue: 'No matching scheduled tasks.' })} />
             </div>
           ) : (
-            <div className='w-full'>
-              {filteredJobs.map((job, index) => {
+            <div
+              className='grid w-full gap-12px'
+              style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(420px, 100%), 1fr))' }}
+            >
+              {filteredJobs.map((job) => {
                 const agentMeta = getJobAgentMeta(job, presetAssistants, logos);
                 const isManualOnly = job.schedule.kind === 'cron' && !job.schedule.expr;
                 const hasError = job.state.last_status === 'error' || job.state.last_status === 'missed';
@@ -220,10 +218,9 @@ const ScheduledTasksPage: React.FC = () => {
                   <div
                     key={job.id}
                     className={classNames(
-                      'group flex cursor-pointer items-center justify-between gap-12px rounded-12px border border-solid border-transparent bg-transparent px-12px py-6px transition-colors duration-180 hover:bg-fill-2',
-                      isMobile ? '' : 'min-h-48px'
+                      'group flex min-w-0 cursor-pointer items-center justify-between gap-12px rounded-12px border border-solid border-[var(--color-border-2)] bg-fill-1 px-14px py-10px transition-colors duration-180 hover:bg-fill-2',
+                      isMobile ? '' : 'min-h-56px'
                     )}
-                    style={{ marginBottom: index === filteredJobs.length - 1 ? 0 : 12 }}
                     onClick={() => handleGoToDetail(job)}
                   >
                     <div className='flex min-w-0 flex-1 items-center gap-8px'>

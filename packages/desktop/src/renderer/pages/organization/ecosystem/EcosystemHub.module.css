@@ -1,0 +1,120 @@
+.viewRoot {
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.fluidCardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 12px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.fluidFitGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 12px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.fluidTwoColGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+  gap: 16px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.fluidCompactGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.fluidWideCardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 12px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.fluidWeekGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.fluidMiniStatsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(68px, 100%), 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.fluidSplit57,
+.fluidSplit75,
+.fluidSplit48,
+.fluidSplit21 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.fluidGaugeHero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  align-items: center;
+}
+
+.fluidCardGrid > *,
+.fluidFitGrid > *,
+.fluidTwoColGrid > *,
+.fluidCompactGrid > *,
+.fluidWideCardGrid > *,
+.fluidWeekGrid > *,
+.fluidMiniStatsGrid > *,
+.fluidSplit57 > *,
+.fluidSplit75 > *,
+.fluidSplit48 > *,
+.fluidSplit21 > *,
+.fluidGaugeHero > * {
+  min-width: 0;
+}
+
+@container (min-width: 560px) {
+  .fluidGaugeHero {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+}
+
+@container (min-width: 900px) {
+  .fluidSplit57 {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+
+  .fluidSplit75 {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+
+  .fluidSplit48 {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+}
+
+@container (min-width: 960px) {
+  .fluidSplit21 {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}

@@ -24,8 +24,8 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ecosystem as ecosystemIpc } from '@/common/adapter/ipcBridge';
 import {
+  aggregateCostSummary,
   useCostLedger,
-  getLedgerEntries,
   formatCost,
   formatTokens,
   loadPriceTable,
@@ -34,6 +34,9 @@ import {
   setBudget,
   type BudgetRecord,
   type BudgetScopeType,
+  type CostDateRange,
+  type CostModeClassificationContext,
+  type CostPeriodPreset,
   type RunRecord,
   type RunStatus,
   type RunTrigger,
@@ -46,8 +49,9 @@ import { costItems, breakdown } from './costReport';
 import { useTeamList } from '../team/hooks/useTeamList';
 import { flattenTeams } from '../organization/utils/orgCoherence';
 import { SkeletonRows } from '@/renderer/components/org-states';
-import { TokenOptimizationPanel } from '@/renderer/components/costs';
+import { createDefaultCustomRange, TokenOptimizationPanel, useCostSummary } from '@/renderer/components/costs';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
+import { OrgCardShell } from '@/renderer/pages/organization/rightSidebar/DockedOrgChat';
 
 const { Title, Text, Paragraph } = Typography;
 const TabPane = Tabs.TabPane;
@@ -88,26 +92,55 @@ export function mapSqliteCostLedgerRow(row: Record<string, unknown>): UsageLedge
 export const CostsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { runs: localRuns, budgets: localBudgets, getSpendForRun, loaded: ledgerLoaded } = useCostLedger();
+  const { budgets: localBudgets, getSpendForRun, loaded: ledgerLoaded } = useCostLedger();
   const { hierarchy, projects, conversations } = useOrgStore();
   const { teams } = useTeamList();
-  const [sqliteEntries, setSqliteEntries] = useState<UsageLedgerEntry[]>([]);
-  const [sqliteRuns, setSqliteRuns] = useState<RunRecord[]>([]);
+  const [preset, setPreset] = useState<CostPeriodPreset>('all');
+  const [customRange, setCustomRange] = useState<CostDateRange>(() => createDefaultCustomRange());
+  const [legacySqliteEntries, setLegacySqliteEntries] = useState<UsageLedgerEntry[]>([]);
+  const [legacySqliteRuns, setLegacySqliteRuns] = useState<RunRecord[]>([]);
   const [sqliteBudgets, setSqliteBudgets] = useState<BudgetRecord[]>([]);
+
+  const modeContext = useMemo<CostModeClassificationContext>(() => {
+    const orgConversationIds = new Set<string>();
+    for (const chat of conversations) {
+      orgConversationIds.add(chat.id);
+      if (chat.backendConversationId) orgConversationIds.add(chat.backendConversationId);
+    }
+    const orgProjectIds = new Set(projects.map((p) => p.id));
+    const orgTeamIds = new Set<string>();
+    for (const dept of hierarchy.departments) {
+      for (const team of flattenTeams(dept.teams)) {
+        orgTeamIds.add(team.id);
+        if (team.backendTeamId) orgTeamIds.add(team.backendTeamId);
+      }
+    }
+    return { orgConversationIds, orgProjectIds, orgTeamIds };
+  }, [conversations, projects, hierarchy.departments]);
+
+  const summary = useCostSummary({
+    scope: 'organization',
+    preset,
+    customRange,
+    modeContext,
+  });
 
   useEffect(() => {
     let active = true;
+    const hasScopedSummaryIpc =
+      typeof window !== 'undefined' && typeof window.electronAPI?.costQuerySummary === 'function';
+
     void Promise.all([
-      ecosystemIpc.listCostLedgerEntries(500),
-      ecosystemIpc.listCostRuns(200),
+      hasScopedSummaryIpc ? Promise.resolve({ success: true, data: [] }) : ecosystemIpc.listCostLedgerEntries(500),
+      hasScopedSummaryIpc ? Promise.resolve({ success: true, data: [] }) : ecosystemIpc.listCostRuns(200),
       ecosystemIpc.getBudgets(),
     ]).then(([entriesRes, runsRes, budgetsRes]) => {
       if (!active) return;
-      if (entriesRes.success && Array.isArray(entriesRes.data)) {
+      if (entriesRes.success && Array.isArray(entriesRes.data) && entriesRes.data.length > 0) {
         const mapped: UsageLedgerEntry[] = entriesRes.data.map(mapSqliteCostLedgerRow);
-        setSqliteEntries(mapped.filter((e) => e.id));
+        setLegacySqliteEntries(mapped.filter((e) => e.id));
       }
-      if (runsRes.success && Array.isArray(runsRes.data)) {
+      if (runsRes.success && Array.isArray(runsRes.data) && runsRes.data.length > 0) {
         const mappedRuns: RunRecord[] = runsRes.data.map((row) => ({
           id: String(row.id ?? ''),
           chat_id: row.chatId ? String(row.chatId) : undefined,
@@ -120,7 +153,7 @@ export const CostsPage: React.FC = () => {
           ended_at: typeof row.endedAt === 'number' ? row.endedAt : undefined,
           status: (String(row.status ?? 'completed') as RunStatus) || 'completed',
         }));
-        setSqliteRuns(mappedRuns.filter((r) => r.id));
+        setLegacySqliteRuns(mappedRuns.filter((r) => r.id));
       }
       if (budgetsRes.success && Array.isArray(budgetsRes.data)) {
         const mappedBudgets: BudgetRecord[] = budgetsRes.data.map((b) => {
@@ -148,37 +181,32 @@ export const CostsPage: React.FC = () => {
     };
   }, []);
 
-  const localEntries = getLedgerEntries();
-  const entries = useMemo(() => {
-    const map = new Map<string, UsageLedgerEntry>();
-    for (const entry of localEntries) map.set(entry.id, entry);
-    for (const entry of sqliteEntries) map.set(entry.id, entry);
-    return Array.from(map.values()).toSorted((a, b) => b.created_at - a.created_at);
-  }, [localEntries, sqliteEntries]);
-
-  const runs = useMemo(() => {
-    const map = new Map<string, RunRecord>();
-    for (const run of localRuns) map.set(run.id, run);
-    for (const run of sqliteRuns) map.set(run.id, run);
-    // Synthesize run rows for SQLite usage_ledger entries whose run_id is not in runs table
-    for (const entry of entries) {
-      if (entry.run_id && !map.has(entry.run_id)) {
-        map.set(entry.run_id, {
-          id: entry.run_id,
-          department_id: entry.department_id,
-          project_id: entry.project_id,
-          team_id: entry.team_id,
-          chat_id: entry.chat_id,
-          chat_title: entry.chat_title,
-          trigger: 'cron',
-          started_at: entry.created_at,
-          ended_at: entry.created_at,
-          status: 'completed',
-        });
-      }
+  const effectiveSummary = useMemo(() => {
+    if (summary.rangeError || (legacySqliteEntries.length === 0 && legacySqliteRuns.length === 0)) {
+      return summary.data;
     }
-    return Array.from(map.values()).toSorted((a, b) => b.started_at - a.started_at);
-  }, [localRuns, sqliteRuns, entries]);
+    return aggregateCostSummary(
+      [...summary.data.entries, ...legacySqliteEntries],
+      [...summary.data.runs, ...legacySqliteRuns],
+      {
+        startMs: summary.range.startMs,
+        endMs: summary.range.endMs,
+        scope: 'organization',
+      },
+      modeContext
+    );
+  }, [
+    summary.data,
+    summary.range.startMs,
+    summary.range.endMs,
+    summary.rangeError,
+    legacySqliteEntries,
+    legacySqliteRuns,
+    modeContext,
+  ]);
+
+  const entries = effectiveSummary.entries;
+  const runs = effectiveSummary.runs;
 
   const budgets = useMemo(() => {
     const map = new Map<string, BudgetRecord>();
@@ -395,197 +423,226 @@ export const CostsPage: React.FC = () => {
   const departmentColumns = budgetColumns('department_monthly');
 
   return (
-    <div className={styles.page}>
-      {/* Header */}
-      <div className='flex flex-wrap gap-12px items-center justify-between'>
-        <div className='flex items-center gap-12px'>
-          <Button aria-label={t('common.back')} icon={<Left size={16} />} size='small' onClick={() => navigate(-1)} />
-          <div className='flex items-center gap-8px'>
-            <Wallet size={24} className='text-primary' />
-            <Title heading={4} style={{ margin: 0 }}>
-              {t('costs.title', { defaultValue: 'Cost Tracking & Budgets' })}
-            </Title>
-          </div>
-        </div>
-
-        <Space>
-          <Button icon={<SettingConfig size={14} />} onClick={handleOpenPriceTable}>
-            {t('costs.priceTable', { defaultValue: 'Edit Price Table' })}
-          </Button>
-        </Space>
-      </div>
-
-      {!ledgerLoaded ? (
-        <Card className='rounded-12px shadow-sm' data-testid='costs-skeleton'>
-          <SkeletonRows rows={4} />
-        </Card>
-      ) : null}
-
-      <CostDashboard
-        items={items}
-        onRun={(id) => {
-          const run = runs.find((item) => item.id === id);
-          if (run) handleOpenTimeline(run);
-        }}
-      />
-      <Card className='rounded-12px shadow-sm'>
-        <Tabs
-          extra={
-            <Text type='secondary'>
-              {t('costs.activeBudgets')} · {budgets.length}
-            </Text>
-          }
-          activeTab={activeTab}
-          onChange={setActiveTab}
-        >
-          <TabPane key='runs' title={t('costs.byRun') + ' · ' + runs.length}>
-            <Table
-              rowKey='id'
-              columns={runColumns}
-              data={runs}
-              scroll={{ x: 1080 }}
-              pagination={{ pageSize: 10 }}
-              noDataElement={<div>No execution runs recorded yet.</div>}
-            />
-          </TabPane>
-
-          <TabPane key='teams' title={t('costs.byTeam') + ' · ' + t('costs.dashboard.budget')}>
-            <Table
-              rowKey='id'
-              columns={teamColumns}
-              data={allTeams}
-              pagination={{ pageSize: 10 }}
-              noDataElement={<div>No teams configured.</div>}
-            />
-          </TabPane>
-
-          <TabPane key='departments' title={t('costs.byDepartment') + ' · ' + t('costs.dashboard.budget')}>
-            <Table
-              rowKey='id'
-              columns={departmentColumns}
-              data={hierarchy.departments}
-              pagination={{ pageSize: 10 }}
-              noDataElement={<div>No departments configured.</div>}
-            />
-          </TabPane>
-
-          <TabPane key='optimization' title={t('costs.optimization.tabLabel')}>
-            <TokenOptimizationPanel />
-          </TabPane>
-        </Tabs>
-      </Card>
-
-      {/* Run Detail Timeline Drawer */}
-      <Drawer
-        title={`Run Timeline: ${selectedRun?.id ?? ''}`}
-        visible={timelineDrawerOpen}
-        onOk={() => setTimelineDrawerOpen(false)}
-        onCancel={() => setTimelineDrawerOpen(false)}
-        width='min(540px, 95vw)'
-        footer={null}
-      >
-        {selectedRun && (
-          <div className='flex flex-col gap-12px'>
-            <div className='p-12px rounded-8px bg-fill-2 flex flex-col gap-4px'>
-              <div className='flex justify-between'>
-                <Text bold>Trigger:</Text> <Tag>{selectedRun.trigger}</Tag>
+    <OrgCardShell
+      cardId='costs'
+      cardTitle={t('costs.title', { defaultValue: 'Cost Tracking & Budgets' })}
+      routePath='/costs'
+    >
+      <div className='h-full overflow-y-auto'>
+        <div className={styles.page}>
+          {/* Header */}
+          <div className='flex flex-wrap gap-12px items-center justify-between'>
+            <div className='flex items-center gap-12px'>
+              <Button
+                aria-label={t('common.back')}
+                icon={<Left size={16} />}
+                size='small'
+                onClick={() => navigate(-1)}
+              />
+              <div className='flex items-center gap-8px'>
+                <Wallet size={24} className='text-primary' />
+                <Title heading={4} style={{ margin: 0 }}>
+                  {t('costs.title', { defaultValue: 'Cost Tracking & Budgets' })}
+                </Title>
               </div>
-              <div className='flex justify-between'>
-                <Text bold>Status:</Text> <Tag>{selectedRun.status}</Tag>
-              </div>
-              <div className='flex justify-between'>
-                <Text bold>Started:</Text> <Text>{new Date(selectedRun.started_at).toLocaleString()}</Text>
-              </div>
-              {selectedRun.ended_at && (
-                <div className='flex justify-between'>
-                  <Text bold>Duration:</Text>{' '}
-                  <Text>{Math.round((selectedRun.ended_at - selectedRun.started_at) / 1000)}s</Text>
-                </div>
-              )}
             </div>
 
-            <Title heading={6}>LLM Usage Events ({runLedgerEntries.length})</Title>
-            {runLedgerEntries.length === 0 ? (
-              <Text type='secondary'>No LLM calls recorded for this run.</Text>
-            ) : (
-              <div className='flex flex-col gap-8px'>
-                {runLedgerEntries.map((e) => (
-                  <div
-                    key={e.id}
-                    className='p-10px border border-[var(--color-border-2)] rounded-8px flex flex-col gap-4px'
-                  >
-                    <div className='flex justify-between items-center'>
-                      <Space>
-                        <Robot size={14} />
-                        <Text bold>{e.agent_role}</Text>
-                      </Space>
-                      <Text type='secondary' className='text-11px'>
-                        {new Date(e.created_at).toLocaleTimeString()}
-                      </Text>
-                    </div>
-                    <div className='flex justify-between text-12px'>
-                      <Text code>{e.model}</Text>
-                      <Text bold className='text-primary'>
-                        {e.estimated_cost !== null
-                          ? formatCost(e.estimated_cost, { locale: i18n.language, currency: 'USD' })
-                          : 'unknown'}
-                      </Text>
-                    </div>
-                    <div className='text-11px text-t-tertiary flex justify-between'>
-                      <span>Input: {formatTokens(e.input_tokens)}</span>
-                      <span>Output: {formatTokens(e.output_tokens)}</span>
-                      <span>Provider: {e.provider}</span>
-                    </div>
+            <Space>
+              <Button icon={<SettingConfig size={14} />} onClick={handleOpenPriceTable}>
+                {t('costs.priceTable', { defaultValue: 'Edit Price Table' })}
+              </Button>
+            </Space>
+          </div>
+
+          {!ledgerLoaded ? (
+            <Card className='rounded-12px shadow-sm' data-testid='costs-skeleton'>
+              <SkeletonRows rows={4} />
+            </Card>
+          ) : null}
+
+          <CostDashboard
+            items={items}
+            scope='organization'
+            preset={preset}
+            onPresetChange={setPreset}
+            customRange={customRange}
+            onCustomRangeChange={setCustomRange}
+            summary={effectiveSummary}
+            range={summary.range}
+            rangeError={summary.rangeError}
+            loading={summary.loading}
+            error={summary.error}
+            onRefresh={summary.refresh}
+            onRun={(id) => {
+              const run = runs.find((item) => item.id === id);
+              if (run) handleOpenTimeline(run);
+            }}
+          />
+          <Card className='rounded-12px shadow-sm'>
+            <Tabs
+              extra={
+                <Text type='secondary'>
+                  {t('costs.activeBudgets')} · {budgets.length}
+                </Text>
+              }
+              activeTab={activeTab}
+              onChange={setActiveTab}
+            >
+              <TabPane key='runs' title={t('costs.byRun') + ' · ' + runs.length}>
+                <Table
+                  rowKey='id'
+                  columns={runColumns}
+                  data={runs}
+                  scroll={{ x: 1080 }}
+                  pagination={{ pageSize: 10 }}
+                  noDataElement={<div>No execution runs recorded yet.</div>}
+                />
+              </TabPane>
+
+              <TabPane key='teams' title={t('costs.byTeam') + ' · ' + t('costs.dashboard.budget')}>
+                <Table
+                  rowKey='id'
+                  columns={teamColumns}
+                  data={allTeams}
+                  pagination={{ pageSize: 10 }}
+                  noDataElement={<div>No teams configured.</div>}
+                />
+              </TabPane>
+
+              <TabPane key='departments' title={t('costs.byDepartment') + ' · ' + t('costs.dashboard.budget')}>
+                <Table
+                  rowKey='id'
+                  columns={departmentColumns}
+                  data={hierarchy.departments}
+                  pagination={{ pageSize: 10 }}
+                  noDataElement={<div>No departments configured.</div>}
+                />
+              </TabPane>
+
+              <TabPane key='optimization' title={t('costs.optimization.tabLabel')}>
+                <TokenOptimizationPanel />
+              </TabPane>
+            </Tabs>
+          </Card>
+
+          {/* Run Detail Timeline Drawer */}
+          <Drawer
+            title={`Run Timeline: ${selectedRun?.id ?? ''}`}
+            visible={timelineDrawerOpen}
+            onOk={() => setTimelineDrawerOpen(false)}
+            onCancel={() => setTimelineDrawerOpen(false)}
+            width='min(540px, 95vw)'
+            footer={null}
+          >
+            {selectedRun && (
+              <div className='flex flex-col gap-12px'>
+                <div className='p-12px rounded-8px bg-fill-2 flex flex-col gap-4px'>
+                  <div className='flex justify-between'>
+                    <Text bold>Trigger:</Text> <Tag>{selectedRun.trigger}</Tag>
                   </div>
-                ))}
+                  <div className='flex justify-between'>
+                    <Text bold>Status:</Text> <Tag>{selectedRun.status}</Tag>
+                  </div>
+                  <div className='flex justify-between'>
+                    <Text bold>Started:</Text> <Text>{new Date(selectedRun.started_at).toLocaleString()}</Text>
+                  </div>
+                  {selectedRun.ended_at && (
+                    <div className='flex justify-between'>
+                      <Text bold>Duration:</Text>{' '}
+                      <Text>{Math.round((selectedRun.ended_at - selectedRun.started_at) / 1000)}s</Text>
+                    </div>
+                  )}
+                </div>
+
+                <Title heading={6}>LLM Usage Events ({runLedgerEntries.length})</Title>
+                {runLedgerEntries.length === 0 ? (
+                  <Text type='secondary'>No LLM calls recorded for this run.</Text>
+                ) : (
+                  <div className='flex flex-col gap-8px'>
+                    {runLedgerEntries.map((e) => (
+                      <div
+                        key={e.id}
+                        className='p-10px border border-[var(--color-border-2)] rounded-8px flex flex-col gap-4px'
+                      >
+                        <div className='flex justify-between items-center'>
+                          <Space>
+                            <Robot size={14} />
+                            <Text bold>{e.agent_role}</Text>
+                          </Space>
+                          <Text type='secondary' className='text-11px'>
+                            {new Date(e.created_at).toLocaleTimeString()}
+                          </Text>
+                        </div>
+                        <div className='flex justify-between text-12px'>
+                          <Text code>{e.model}</Text>
+                          <Text bold className='text-primary'>
+                            {e.estimated_cost !== null
+                              ? formatCost(e.estimated_cost, { locale: i18n.language, currency: 'USD' })
+                              : 'unknown'}
+                          </Text>
+                        </div>
+                        <div className='text-11px text-t-tertiary flex justify-between'>
+                          <span>Input: {formatTokens(e.input_tokens)}</span>
+                          <span>Output: {formatTokens(e.output_tokens)}</span>
+                          <span>Provider: {e.provider}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
-      </Drawer>
+          </Drawer>
 
-      {/* Edit Price Table Modal */}
-      <Modal
-        title={t('costs.priceTableTitle', { defaultValue: 'Edit Model Price Table (JSON)' })}
-        visible={priceTableModalOpen}
-        onOk={handleSavePriceTable}
-        onCancel={() => setPriceTableModalOpen(false)}
-        style={{ width: 600 }}
-      >
-        <Paragraph type='secondary' className='text-12px mb-8px'>
-          {t('costs.priceTableDesc', {
-            defaultValue: 'Prices are in USD per 1M tokens. CLI agents without token metrics remain unknown.',
-          })}
-        </Paragraph>
-        <Input.TextArea rows={12} value={priceTableJson} onChange={setPriceTableJson} className='font-mono text-12px' />
-        <div className='mt-8px'>
-          <Button size='small' onClick={handleResetPriceTable}>
-            {t('costs.settings.resetDefaults')}
-          </Button>
-        </div>
-      </Modal>
+          {/* Edit Price Table Modal */}
+          <Modal
+            title={t('costs.priceTableTitle', { defaultValue: 'Edit Model Price Table (JSON)' })}
+            visible={priceTableModalOpen}
+            onOk={handleSavePriceTable}
+            onCancel={() => setPriceTableModalOpen(false)}
+            style={{ width: 600 }}
+          >
+            <Paragraph type='secondary' className='text-12px mb-8px'>
+              {t('costs.priceTableDesc', {
+                defaultValue: 'Prices are in USD per 1M tokens. CLI agents without token metrics remain unknown.',
+              })}
+            </Paragraph>
+            <Input.TextArea
+              rows={12}
+              value={priceTableJson}
+              onChange={setPriceTableJson}
+              className='font-mono text-12px'
+            />
+            <div className='mt-8px'>
+              <Button size='small' onClick={handleResetPriceTable}>
+                {t('costs.settings.resetDefaults')}
+              </Button>
+            </div>
+          </Modal>
 
-      {/* Set Budget Modal */}
-      <Modal
-        title={t('costs.dashboard.edit')}
-        visible={Boolean(editingBudget)}
-        onOk={handleSaveBudget}
-        onCancel={() => setEditingBudget(null)}
-      >
-        <div className='flex flex-col gap-8px'>
-          <Text>
-            {editingBudget?.scopeType === 'team_daily' ? t('costs.quota.daily') : t('costs.quota.monthly')} · USD
-          </Text>
-          <Input
-            prefix='$'
-            type='number'
-            value={newBudgetAmount}
-            onChange={setNewBudgetAmount}
-            placeholder='e.g. 25.00'
-          />
+          {/* Set Budget Modal */}
+          <Modal
+            title={t('costs.dashboard.edit')}
+            visible={Boolean(editingBudget)}
+            onOk={handleSaveBudget}
+            onCancel={() => setEditingBudget(null)}
+          >
+            <div className='flex flex-col gap-8px'>
+              <Text>
+                {editingBudget?.scopeType === 'team_daily' ? t('costs.quota.daily') : t('costs.quota.monthly')} · USD
+              </Text>
+              <Input
+                prefix='$'
+                type='number'
+                value={newBudgetAmount}
+                onChange={setNewBudgetAmount}
+                placeholder='e.g. 25.00'
+              />
+            </div>
+          </Modal>
         </div>
-      </Modal>
-    </div>
+      </div>
+    </OrgCardShell>
   );
 };
 

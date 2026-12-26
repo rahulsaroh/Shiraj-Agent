@@ -26,6 +26,9 @@ export type HealthConnectPayload = {
   hourlySteps?: number[];
   sleepHours?: number | null;
   restingHr?: number | null;
+  hrvMs?: number | null;
+  weightKg?: number | null;
+  bodyFatPct?: number | null;
   moodScore?: number | null;
   energyScore?: number | null;
   stressScore?: number | null;
@@ -261,6 +264,10 @@ export class HealthSyncConnector {
       ),
       activeCalories: Math.max(existingHealth?.activeCalories ?? 0, Math.round(payload.calories ?? 0)),
       sleepHours: payload.sleepHours !== undefined ? payload.sleepHours : (existingHealth?.sleepHours ?? null),
+      restingHr: payload.restingHr !== undefined ? payload.restingHr : (existingHealth?.restingHr ?? null),
+      hrvMs: payload.hrvMs !== undefined ? payload.hrvMs : (existingHealth?.hrvMs ?? null),
+      weightKg: payload.weightKg !== undefined ? payload.weightKg : (existingHealth?.weightKg ?? null),
+      bodyFatPct: payload.bodyFatPct !== undefined ? payload.bodyFatPct : (existingHealth?.bodyFatPct ?? null),
       moodScore: payload.moodScore !== undefined ? payload.moodScore : (existingHealth?.moodScore ?? null),
       energyScore: payload.energyScore !== undefined ? payload.energyScore : (existingHealth?.energyScore ?? null),
       stressScore: payload.stressScore !== undefined ? payload.stressScore : (existingHealth?.stressScore ?? null),
@@ -544,11 +551,12 @@ export class HealthSyncConnector {
   }
 
   /** Optional Fitbit OAuth daily summary sync (steps, active minutes, calories). */
-  public async syncFitbitDailySummary(options?: {
-    dateKey?: string;
-    accessToken?: string;
-    now?: number;
-  }): Promise<{ healthLog: EcoHealthDailyLog | null; sourceStatus: string; fromCache: boolean }> {
+  public async syncFitbitDailySummary(options?: { dateKey?: string; accessToken?: string; now?: number }): Promise<{
+    healthLog: EcoHealthDailyLog | null;
+    sourceStatus: string;
+    fromCache: boolean;
+    lastError: string | null;
+  }> {
     const now = options?.now ?? Date.now();
     const dateKey = options?.dateKey ?? todayKey(now);
 
@@ -593,15 +601,21 @@ export class HealthSyncConnector {
       }
     );
 
-    return { healthLog: exec.data, sourceStatus: exec.sourceStatus, fromCache: exec.fromCache };
+    return {
+      healthLog: exec.data,
+      sourceStatus: exec.sourceStatus,
+      fromCache: exec.fromCache,
+      lastError: exec.lastError,
+    };
   }
 
   /** Optional Oura Ring OAuth daily readiness & sleep sync. */
-  public async syncOuraDailyReadiness(options?: {
-    dateKey?: string;
-    accessToken?: string;
-    now?: number;
-  }): Promise<{ healthLog: EcoHealthDailyLog | null; sourceStatus: string; fromCache: boolean }> {
+  public async syncOuraDailyReadiness(options?: { dateKey?: string; accessToken?: string; now?: number }): Promise<{
+    healthLog: EcoHealthDailyLog | null;
+    sourceStatus: string;
+    fromCache: boolean;
+    lastError: string | null;
+  }> {
     const now = options?.now ?? Date.now();
     const dateKey = options?.dateKey ?? todayKey(now);
 
@@ -640,7 +654,12 @@ export class HealthSyncConnector {
       }
     );
 
-    return { healthLog: exec.data, sourceStatus: exec.sourceStatus, fromCache: exec.fromCache };
+    return {
+      healthLog: exec.data,
+      sourceStatus: exec.sourceStatus,
+      fromCache: exec.fromCache,
+      lastError: exec.lastError,
+    };
   }
 
   /**

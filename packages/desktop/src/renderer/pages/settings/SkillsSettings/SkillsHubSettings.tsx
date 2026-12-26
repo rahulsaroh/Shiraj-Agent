@@ -595,7 +595,10 @@ const SkillsHubSettings: React.FC<SkillsHubSettingsProps> = ({ withWrapper = tru
               {t('settings.skillsHub.importHistoryEmpty', { defaultValue: 'No import records yet.' })}
             </div>
           ) : (
-            <div className='flex flex-col gap-8px'>
+            <div
+              className='grid gap-8px items-start'
+              style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))' }}
+            >
               {importHistoryGroups.map((group) => {
                 const failedRecords = group.records.filter((record) => record.status === 'failed');
                 const importedNames = group.records
@@ -756,11 +759,14 @@ const SkillsHubSettings: React.FC<SkillsHubSettingsProps> = ({ withWrapper = tru
         ) : null}
         <span className={`text-12px px-10px py-2px rd-[100px] font-medium ${countClass}`}>{count}</span>
       </div>
-      <div className='flex flex-col gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'>
+      <div
+        className='grid gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'
+        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))' }}
+      >
         {skills.length > 0 ? (
           skills.map((skill) => renderReadonlySkillCard(skill, variant))
         ) : (
-          <div className='text-center text-t-secondary text-13px py-32px bg-fill-1 rd-12px border border-border-2 border-dashed'>
+          <div className='col-span-full text-center text-t-secondary text-13px py-32px bg-fill-1 rd-12px border border-border-2 border-dashed'>
             {t('settings.skillsHub.noSearchResults', { defaultValue: 'No matching skills.' })}
           </div>
         )}
@@ -859,9 +865,12 @@ const SkillsHubSettings: React.FC<SkillsHubSettingsProps> = ({ withWrapper = tru
         </div>
       )}
       {mySkills.length > 0 ? (
-        <div className='flex flex-col gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'>
+        <div
+          className='grid gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))' }}
+        >
           {filteredSkills.length === 0 && (
-            <div className='text-center text-t-secondary text-13px py-32px bg-fill-1 rd-12px border border-border-2 border-dashed'>
+            <div className='col-span-full text-center text-t-secondary text-13px py-32px bg-fill-1 rd-12px border border-border-2 border-dashed'>
               {t('settings.skillsHub.noSearchResults', { defaultValue: 'No matching skills.' })}
             </div>
           )}
@@ -982,9 +991,12 @@ const SkillsHubSettings: React.FC<SkillsHubSettingsProps> = ({ withWrapper = tru
           })}
         </p>
         {officialSkills.length > 0 ? (
-          <div className='flex flex-col gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'>
+          <div
+            className='grid gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))' }}
+          >
             {filteredOfficialSkills.length === 0 && (
-              <div className='text-center text-t-secondary text-13px py-32px bg-fill-1 rd-12px border border-border-2 border-dashed'>
+              <div className='col-span-full text-center text-t-secondary text-13px py-32px bg-fill-1 rd-12px border border-border-2 border-dashed'>
                 {t('settings.skillsHub.noSearchResults', { defaultValue: 'No matching skills.' })}
               </div>
             )}

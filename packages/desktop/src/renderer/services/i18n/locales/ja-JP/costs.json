@@ -86,7 +86,21 @@
     "missing": "金額不明の{{count}}件を除外しています。",
     "month": "今月",
     "budget": "予算",
-    "edit": "予算を設定"
+    "edit": "予算を設定",
+    "custom": "カスタム",
+    "customStartPlaceholder": "開始日時",
+    "customEndPlaceholder": "終了日時",
+    "invalidRange": "開始日時は終了日時以前である必要があります。",
+    "scopeOrganization": "組織モードのみ",
+    "scopeAll": "組織 + ワークプレイス合計",
+    "combinedTotal": "合計",
+    "organizationTotal": "組織",
+    "workplaceTotal": "ワークプレイス",
+    "ofTotal": "全体の {{percent}}%",
+    "topModels": "主要モデル",
+    "noUsageInRange": "選択した期間の使用記録はありません。",
+    "refresh": "更新",
+    "spendTrend": "支出推移"
   },
   "optimization": {
     "tabLabel": "トークン最適化",

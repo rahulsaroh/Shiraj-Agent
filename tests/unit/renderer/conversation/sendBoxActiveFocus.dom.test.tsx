@@ -5,8 +5,8 @@
  */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import React, { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import React, { StrictMode, useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { layoutState } = vi.hoisted(() => ({
   layoutState: { isMobile: false },
@@ -134,6 +134,11 @@ const SendBoxHarness = ({
   initialValue = '',
   onSend = vi.fn().mockResolvedValue(undefined),
   onAddToDraft,
+  defaultMultiLine,
+  lockMultiLine,
+  rightTools,
+  statusTools,
+  sendButtonPrefix,
 }: {
   active?: boolean;
   onFocused?: () => void;
@@ -141,6 +146,11 @@ const SendBoxHarness = ({
   initialValue?: string;
   onSend?: (message: string) => Promise<void | false>;
   onAddToDraft?: () => void;
+  defaultMultiLine?: boolean;
+  lockMultiLine?: boolean;
+  rightTools?: React.ReactNode;
+  statusTools?: React.ReactNode;
+  sendButtonPrefix?: React.ReactNode;
 }) => {
   const [value, setValue] = useState(initialValue);
   return (
@@ -152,6 +162,11 @@ const SendBoxHarness = ({
       onFocused={onFocused}
       disabled={disabled}
       onAddToDraft={onAddToDraft}
+      defaultMultiLine={defaultMultiLine}
+      lockMultiLine={lockMultiLine}
+      rightTools={rightTools}
+      statusTools={statusTools}
+      sendButtonPrefix={sendButtonPrefix}
     />
   );
 };
@@ -295,5 +310,153 @@ describe('SendBox selection→focus downward effect', () => {
     screen.getByRole('button', { name: 'outside' }).focus();
     await waitFor(() => expect(screen.getByRole('button', { name: 'outside' })).toHaveFocus());
     expect(textarea).not.toHaveFocus();
+  });
+});
+
+describe('SendBox adaptive toolbar layout', () => {
+  const originalResizeObserver = globalThis.ResizeObserver;
+
+  afterEach(() => {
+    globalThis.ResizeObserver = originalResizeObserver;
+    layoutState.isMobile = false;
+    vi.restoreAllMocks();
+  });
+
+  const installMockResizeObserver = () => {
+    const callbacks = new Map<Element, ResizeObserverCallback>();
+    const disconnect = vi.fn();
+
+    class MockResizeObserver {
+      private callback: ResizeObserverCallback;
+
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+      }
+
+      observe = vi.fn((target: Element) => {
+        callbacks.set(target, this.callback);
+      });
+
+      unobserve = vi.fn((target: Element) => {
+        callbacks.delete(target);
+      });
+
+      disconnect = disconnect;
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    const triggerWidth = (element: Element, width: number) => {
+      const cb = callbacks.get(element);
+      expect(cb).toBeDefined();
+      act(() => {
+        cb?.(
+          [
+            {
+              target: element,
+              contentRect: { width } as DOMRectReadOnly,
+            } as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver
+        );
+      });
+    };
+
+    return { triggerWidth, disconnect };
+  };
+
+  it('transitions across wide, compact, stacked, and narrow tiers with hysteresis, 0px guard, and ResizeObserver cleanup', async () => {
+    layoutState.isMobile = false;
+    const { triggerWidth, disconnect } = installMockResizeObserver();
+    const onAddToDraft = vi.fn();
+
+    const { unmount } = render(
+      <SendBoxHarness
+        initialValue='hello toolbar'
+        defaultMultiLine
+        lockMultiLine
+        onAddToDraft={onAddToDraft}
+        rightTools={<div data-testid='mock-pickers'>pickers</div>}
+        statusTools={<span data-testid='mock-status-chip'>1.2k · $0.01</span>}
+      />
+    );
+
+    const container = screen.getByTestId('sendbox-toolbar-container');
+
+    triggerWidth(container, 900);
+    expect(container).toHaveAttribute('data-toolbar-layout', 'wide');
+    expect(screen.getByTestId('mock-status-chip')).toBeInTheDocument();
+    expect(screen.getByTestId('sendbox-add-to-draft-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('sendbox-toolbar-overflow-btn')).not.toBeInTheDocument();
+
+    // Inside ±12px deadband below 840 holds 'wide'
+    triggerWidth(container, 830);
+    expect(container).toHaveAttribute('data-toolbar-layout', 'wide');
+
+    // Crossing below 840 - 12 transitions to 'compact'
+    triggerWidth(container, 820);
+    expect(container).toHaveAttribute('data-toolbar-layout', 'compact');
+
+    // Crossing below 620 - 12 transitions to 'stacked'
+    triggerWidth(container, 500);
+    expect(container).toHaveAttribute('data-toolbar-layout', 'stacked');
+
+    // Hidden tab (0px) preserves current mode
+    triggerWidth(container, 0);
+    expect(container).toHaveAttribute('data-toolbar-layout', 'stacked');
+
+    // Crossing below 360 - 12 transitions to 'narrow' with overflow popover
+    triggerWidth(container, 320);
+    expect(container).toHaveAttribute('data-toolbar-layout', 'narrow');
+    expect(screen.queryByTestId('sendbox-add-to-draft-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-status-chip')).not.toBeInTheDocument();
+
+    const overflowBtn = screen.getByTestId('sendbox-toolbar-overflow-btn');
+    fireEvent.click(overflowBtn);
+
+    const overflowMenu = await screen.findByTestId('sendbox-toolbar-overflow-menu');
+    expect(overflowMenu).toBeInTheDocument();
+    expect(screen.getByTestId('mock-status-chip')).toBeInTheDocument();
+    // Without sendButtonPrefix, only statusTools renders inside .sendbox-overflow-menu__item
+    expect(overflowMenu.querySelectorAll('.sendbox-overflow-menu__item')).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('sendbox-overflow-draft-btn'));
+    expect(onAddToDraft).toHaveBeenCalledTimes(1);
+
+    // Send button stays inside trailing actions container at narrow width
+    expect(screen.getByTestId('sendbox-send-btn').closest('.sendbox-actions')).not.toBeNull();
+
+    // Widening back above 360 + 12 restores inline status & draft controls
+    triggerWidth(container, 400);
+    expect(container).toHaveAttribute('data-toolbar-layout', 'stacked');
+    expect(screen.getByTestId('mock-status-chip')).toBeInTheDocument();
+    expect(screen.getByTestId('sendbox-add-to-draft-btn')).toBeInTheDocument();
+
+    unmount();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves initial deadband width accurately under React StrictMode', () => {
+    layoutState.isMobile = false;
+    installMockResizeObserver();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 835,
+      height: 40,
+      top: 0,
+      left: 0,
+      bottom: 40,
+      right: 835,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    render(
+      <StrictMode>
+        <SendBoxHarness defaultMultiLine lockMultiLine rightTools={<div>pickers</div>} />
+      </StrictMode>
+    );
+
+    expect(screen.getByTestId('sendbox-toolbar-container')).toHaveAttribute('data-toolbar-layout', 'compact');
   });
 });

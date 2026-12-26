@@ -1108,6 +1108,8 @@
     "horizontalLayout": "Yatay düzen",
     "collapseAll": "Tümünü daralt",
     "expandAll": "Tümünü genişlet",
+    "hideAllDepartments": "Tüm departmanları gizle",
+    "showAllDepartments": "Tüm departmanları göster",
     "cronMissedRunLabel": "Uygulama kapalıyken kaçırılan çalıştırmalar",
     "cronMissedRunOnce": "Uygulama yeniden açıldığında bir kez çalıştır",
     "cronMissedRunSkip": "Kaçırılanları atla",

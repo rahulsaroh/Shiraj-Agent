@@ -170,7 +170,7 @@ export class DesktopControlService extends EventEmitter {
   private readonly configPath: string;
   private readonly platform: string;
   private readonly driver: IDesktopOsDriver | null;
-  private readonly captureScreen: DesktopScreenCaptureProvider;
+  private readonly screenCapturer: DesktopScreenCaptureProvider;
   private readonly hotkeyRegistrar: DesktopHotkeyRegistrar;
 
   private config: DesktopControlConfig;
@@ -194,7 +194,7 @@ export class DesktopControlService extends EventEmitter {
     this.configPath = options?.configPath ?? this.resolveConfigPath();
     this.driver =
       options?.driver !== undefined ? options.driver : this.platform === 'win32' ? new WindowsDesktopDriver() : null;
-    this.captureScreen = options?.captureScreen ?? createElectronScreenCapturer();
+    this.screenCapturer = options?.captureScreen ?? createElectronScreenCapturer();
     this.hotkeyRegistrar = options?.hotkeyRegistrar ?? defaultHotkeyRegistrar;
     this.config = this.loadConfig();
   }
@@ -245,6 +245,30 @@ export class DesktopControlService extends EventEmitter {
 
   public isSupported(): boolean {
     return this.driver !== null;
+  }
+
+  public getDriver(): IDesktopOsDriver | null {
+    return this.driver;
+  }
+
+  public async captureScreen(
+    displayIndex = 0,
+    options?: Pick<DesktopScreenCaptureOptions, 'gridOverlay' | 'gridSpacing'>
+  ): Promise<DesktopScreenshotResult> {
+    return await this.screenCapturer(displayIndex, options);
+  }
+
+  public recordExternalAudit(entry: Omit<DesktopAuditEntry, 'id' | 'timestamp'>): void {
+    this.recordAudit(entry);
+  }
+
+  public onEmergencyStop(
+    listener: (event: { source: 'hotkey' | 'ui'; status: DesktopControlStatus }) => void
+  ): () => void {
+    this.on('emergencyStopped', listener);
+    return () => {
+      this.off('emergencyStopped', listener);
+    };
   }
 
   public setBridgePort(port: number | null): void {
@@ -331,6 +355,7 @@ export class DesktopControlService extends EventEmitter {
       clearTimeout(pending.timer);
       pending.resolve(false);
       this.pendingApprovals.delete(id);
+      this.emit('approvalResolved', { id, approved: false, alwaysAllow: false });
     }
     const status = this.getStatus();
     this.emit('emergencyStopped', { source, status });
@@ -375,6 +400,7 @@ export class DesktopControlService extends EventEmitter {
       this.updateConfig({ requireConfirmation: false });
     }
     pending.resolve(approved);
+    this.emit('approvalResolved', { id, approved, alwaysAllow });
     return true;
   }
 
@@ -453,6 +479,7 @@ export class DesktopControlService extends EventEmitter {
     return await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
         this.pendingApprovals.delete(req.id);
+        this.emit('approvalResolved', { id: req.id, approved: false, alwaysAllow: false });
         resolve(false);
       }, DESKTOP_APPROVAL_TIMEOUT_MS);
 
@@ -465,7 +492,7 @@ export class DesktopControlService extends EventEmitter {
     if (!this.isSupported()) {
       throw new Error(`OS-level desktop control is currently supported on Windows only (current: ${this.platform}).`);
     }
-    return await this.captureScreen(displayIndex);
+    return await this.screenCapturer(displayIndex);
   }
 
   public async executeTool(
@@ -519,7 +546,7 @@ export class DesktopControlService extends EventEmitter {
       let data: unknown;
       switch (tool) {
         case 'desktop_screenshot':
-          data = await this.captureScreen(typeof args.displayIndex === 'number' ? args.displayIndex : 0, {
+          data = await this.screenCapturer(typeof args.displayIndex === 'number' ? args.displayIndex : 0, {
             gridOverlay: Boolean(args.gridOverlay),
             gridSpacing: typeof args.gridSpacing === 'number' ? args.gridSpacing : undefined,
           });

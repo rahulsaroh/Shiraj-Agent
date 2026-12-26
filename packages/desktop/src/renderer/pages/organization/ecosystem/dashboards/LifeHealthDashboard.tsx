@@ -21,6 +21,7 @@ import { ECOSYSTEM_PALETTE_VARS } from '../charts/echartsSetup';
 import { MetricCardShell, type MetricTimeframe } from '../charts/MetricCardShell';
 import { PaceVelocityGauge } from '../charts/PaceVelocityGauge';
 import { useLifeHealthDashboard } from '../store';
+import hubStyles from '../EcosystemHub.module.css';
 
 type LifeHealthPayloadShape = {
   dateKey: string;
@@ -187,7 +188,7 @@ export const LifeHealthDashboard: React.FC = () => {
   const currentBreath = BREATH_CYCLE[breathStepIdx];
 
   return (
-    <div className='flex flex-col gap-4 w-full'>
+    <div className={`flex flex-col gap-4 ${hubStyles.viewRoot}`}>
       {/* Header */}
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <div className='flex items-center gap-2'>
@@ -222,7 +223,7 @@ export const LifeHealthDashboard: React.FC = () => {
           status: payload?.todayHealth || payload?.todaySteps ? 'live' : 'unconnected',
         }}
       >
-        <div className='grid grid-cols-1 md:grid-cols-[150px_1fr] gap-4 items-center'>
+        <div className={hubStyles.fluidGaugeHero}>
           <PaceVelocityGauge
             variant='ring'
             score={readiness.score}
@@ -261,59 +262,57 @@ export const LifeHealthDashboard: React.FC = () => {
       </MetricCardShell>
 
       {/* Exercise Minutes & Steps Chart + 10-Dot Steps Progress Row */}
-      <div className='grid grid-cols-1 lg:grid-cols-12 gap-4'>
-        <div className='lg:col-span-7'>
-          <MetricCardShell
-            title={t('ecosystem.life.movementChart', { defaultValue: 'Exercise Minutes & Steps Correlation' })}
-            icon={<Sport size={15} />}
-            timeframe={timeframe}
-            onCycleTimeframe={setTimeframe}
-            provenance={{
-              sourceLabel: 'Gym Mentor Sheet · Watch Steps',
-              status: todaySteps > 0 || exerciseMinutes > 0 ? 'live' : 'unconnected',
-            }}
-          >
-            <div className='flex flex-col gap-3'>
-              <DualOverlayChart
-                labels={weeklyActivitySeries.labels}
-                barSeries={{
-                  name: t('ecosystem.life.exerciseMinSeries', { defaultValue: 'Exercise (min)' }),
-                  data: weeklyActivitySeries.minutes,
-                }}
-                lineSeries={{
-                  name: t('ecosystem.life.stepsSeries', { defaultValue: 'Steps' }),
-                  data: weeklyActivitySeries.steps,
-                }}
-                goalTarget={{ label: '45m', value: 45 }}
-                height={210}
-                ariaLabel='Exercise minutes and daily steps overlay chart'
-              />
+      <div className={hubStyles.fluidSplit75}>
+        <MetricCardShell
+          title={t('ecosystem.life.movementChart', { defaultValue: 'Exercise Minutes & Steps Correlation' })}
+          icon={<Sport size={15} />}
+          timeframe={timeframe}
+          onCycleTimeframe={setTimeframe}
+          provenance={{
+            sourceLabel: 'Gym Mentor Sheet · Watch Steps',
+            status: todaySteps > 0 || exerciseMinutes > 0 ? 'live' : 'unconnected',
+          }}
+        >
+          <div className='flex flex-col gap-3'>
+            <DualOverlayChart
+              labels={weeklyActivitySeries.labels}
+              barSeries={{
+                name: t('ecosystem.life.exerciseMinSeries', { defaultValue: 'Exercise (min)' }),
+                data: weeklyActivitySeries.minutes,
+              }}
+              lineSeries={{
+                name: t('ecosystem.life.stepsSeries', { defaultValue: 'Steps' }),
+                data: weeklyActivitySeries.steps,
+              }}
+              goalTarget={{ label: '45m', value: 45 }}
+              height={210}
+              ariaLabel='Exercise minutes and daily steps overlay chart'
+            />
 
-              {/* 10-Dot Steps Progress Row */}
-              <div className='flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-2 border border-b-light'>
-                <div className='flex items-center gap-1.5' aria-label={`Steps progress: ${todaySteps} of ${stepsGoal}`}>
-                  {Array.from({ length: 10 }, (_, idx) => (
-                    <span
-                      key={idx}
-                      className='inline-block w-3 h-3 rounded-full'
-                      style={{
-                        backgroundColor:
-                          idx < filledStepDots ? ECOSYSTEM_PALETTE_VARS.success : ECOSYSTEM_PALETTE_VARS.bgTrack,
-                      }}
-                    />
-                  ))}
-                </div>
-                <span className='text-xs font-medium text-t-primary'>
-                  {todaySteps.toLocaleString()} / {stepsGoal.toLocaleString()}{' '}
-                  {t('ecosystem.life.stepsUnit', { defaultValue: 'steps' })}
-                </span>
+            {/* 10-Dot Steps Progress Row */}
+            <div className='flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-2 border border-b-light'>
+              <div className='flex items-center gap-1.5' aria-label={`Steps progress: ${todaySteps} of ${stepsGoal}`}>
+                {Array.from({ length: 10 }, (_, idx) => (
+                  <span
+                    key={idx}
+                    className='inline-block w-3 h-3 rounded-full'
+                    style={{
+                      backgroundColor:
+                        idx < filledStepDots ? ECOSYSTEM_PALETTE_VARS.success : ECOSYSTEM_PALETTE_VARS.bgTrack,
+                    }}
+                  />
+                ))}
               </div>
+              <span className='text-xs font-medium text-t-primary'>
+                {todaySteps.toLocaleString()} / {stepsGoal.toLocaleString()}{' '}
+                {t('ecosystem.life.stepsUnit', { defaultValue: 'steps' })}
+              </span>
             </div>
-          </MetricCardShell>
-        </div>
+          </div>
+        </MetricCardShell>
 
         {/* Tactile 5-Point Mood & Energy + Sleep + Hydration + 4-7-8 Breathing Pacer */}
-        <div className='lg:col-span-5 flex flex-col gap-4'>
+        <div className='flex flex-col gap-4 min-w-0'>
           <MetricCardShell
             title={t('ecosystem.life.checkinTitle', { defaultValue: 'Mood, Energy, Sleep & Hydration' })}
             provenance={{
@@ -484,7 +483,7 @@ export const LifeHealthDashboard: React.FC = () => {
             {t('ecosystem.life.aiTeamStrip', { defaultValue: 'Embedded Life AI Team Specialists' })}
           </span>
         </div>
-        <div className='grid grid-cols-1 md:grid-cols-3 gap-3'>
+        <div className={hubStyles.fluidFitGrid}>
           {AI_SPECIALISTS.map((spec) => (
             <div key={spec.id} className='p-2.5 rounded-lg bg-2 border border-b-light flex flex-col gap-1'>
               <div className='flex items-center justify-between'>

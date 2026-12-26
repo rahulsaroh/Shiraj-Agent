@@ -1108,6 +1108,8 @@
     "horizontalLayout": "چیدمان افقی",
     "collapseAll": "جمع کردن همه",
     "expandAll": "گسترش همه",
+    "hideAllDepartments": "پنهان کردن همه بخش‌ها",
+    "showAllDepartments": "نمایش همه بخش‌ها",
     "cronMissedRunLabel": "اجراهای از دست رفته وقتی برنامه بسته بود",
     "cronMissedRunOnce": "هنگام بازگشایی یک بار اجرا کن",
     "cronMissedRunSkip": "اجراهای از دست رفته را رد کن",

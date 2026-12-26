@@ -311,6 +311,7 @@ export const useResizableSplit = (options: UseResizableSplitOptions = {}) => {
     lineClassName,
     lineStyle,
     label,
+    positioning = 'overlay',
   }: {
     className?: string;
     style?: CSSProperties;
@@ -319,61 +320,71 @@ export const useResizableSplit = (options: UseResizableSplitOptions = {}) => {
     lineClassName?: string;
     lineStyle?: CSSProperties;
     label?: string;
-  } = {}) => (
-    <div
-      className={classNames(
-        'group absolute top-0 bottom-0 z-20 cursor-col-resize flex items-center',
-        linePlacement
-          ? linePlacement === 'start'
-            ? 'justify-start'
-            : 'justify-end'
-          : reverse
-            ? 'justify-start'
-            : 'justify-end',
-        className
-      )}
-      style={{ width: '12px', touchAction: 'none', ...style }}
-      role={label ? 'separator' : undefined}
-      aria-label={label}
-      aria-orientation={label ? 'vertical' : undefined}
-      tabIndex={label ? 0 : undefined}
-      onClick={label ? (event) => event.stopPropagation() : undefined}
-      onKeyDown={
-        label
-          ? (event) => {
-              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
-              const measured = measureStartWidth
-                ? event.currentTarget.parentElement?.getBoundingClientRect().width
-                : undefined;
-              const direction = event.key === 'ArrowLeft' ? -1 : 1;
-              const rtl = measureStartWidth && getComputedStyle(event.currentTarget).direction === 'rtl';
-              const delta = direction * (Boolean(reverse) !== rtl ? -1 : 1) * (isPx ? 24 : 2);
-              event.preventDefault();
-              event.stopPropagation();
-              setSplitRatio(
-                event.key === 'Home'
-                  ? defaultWidth
-                  : Math.min(maxWidth, Math.max(minWidth, (measured ?? splitRatio) + delta))
-              );
-            }
-          : undefined
-      }
-      onPointerDown={handleDragStart(reverse)}
-      onDoubleClick={(event) => {
-        if (label) event.stopPropagation();
-        setSplitRatio(defaultWidth);
-        onCollapsedChange?.(false);
-      }}
-    >
-      <span
+    positioning?: 'overlay' | 'gutter';
+  } = {}) => {
+    const isGutter = positioning === 'gutter';
+    return (
+      <div
         className={classNames(
-          'pointer-events-none block h-full w-2px bg-bg-3 opacity-90 rd-full transition-all duration-150 group-hover:w-6px group-hover:bg-aou-6 group-active:w-6px group-active:bg-aou-6',
-          lineClassName
+          isGutter
+            ? 'group relative self-stretch shrink-0 cursor-col-resize flex items-center justify-center select-none'
+            : [
+                'group absolute top-0 bottom-0 z-20 cursor-col-resize flex items-center',
+                linePlacement
+                  ? linePlacement === 'start'
+                    ? 'justify-start'
+                    : 'justify-end'
+                  : reverse
+                    ? 'justify-start'
+                    : 'justify-end',
+              ],
+          className
         )}
-        style={lineStyle}
-      />
-    </div>
-  );
+        style={{ width: isGutter ? '8px' : '12px', touchAction: 'none', ...style }}
+        role={label ? 'separator' : undefined}
+        aria-label={label}
+        aria-orientation={label ? 'vertical' : undefined}
+        tabIndex={label ? 0 : undefined}
+        onClick={label ? (event) => event.stopPropagation() : undefined}
+        onKeyDown={
+          label
+            ? (event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
+                const measured = measureStartWidth
+                  ? event.currentTarget.parentElement?.getBoundingClientRect().width
+                  : undefined;
+                const direction = event.key === 'ArrowLeft' ? -1 : 1;
+                const rtl = measureStartWidth && getComputedStyle(event.currentTarget).direction === 'rtl';
+                const delta = direction * (Boolean(reverse) !== rtl ? -1 : 1) * (isPx ? 24 : 2);
+                event.preventDefault();
+                event.stopPropagation();
+                setSplitRatio(
+                  event.key === 'Home'
+                    ? defaultWidth
+                    : Math.min(maxWidth, Math.max(minWidth, (measured ?? splitRatio) + delta))
+                );
+              }
+            : undefined
+        }
+        onPointerDown={handleDragStart(reverse)}
+        onDoubleClick={(event) => {
+          if (label) event.stopPropagation();
+          setSplitRatio(defaultWidth);
+          onCollapsedChange?.(false);
+        }}
+      >
+        <span
+          className={classNames(
+            isGutter
+              ? 'pointer-events-none block h-full w-2px bg-3 opacity-70 rd-full transition-all duration-150 group-hover:w-4px group-hover:bg-aou-6 group-hover:opacity-100 group-active:w-4px group-active:bg-aou-6 group-active:opacity-100'
+              : 'pointer-events-none block h-full w-2px bg-bg-3 opacity-90 rd-full transition-all duration-150 group-hover:w-6px group-hover:bg-aou-6 group-active:w-6px group-active:bg-aou-6',
+            lineClassName
+          )}
+          style={lineStyle}
+        />
+      </div>
+    );
+  };
 
   return {
     splitRatio,
@@ -413,18 +424,17 @@ export const ResizableChatPane: React.FC<ResizableChatPaneProps> = ({
     <div
       {...props}
       ref={paneRef}
-      className={classNames('relative', className)}
+      className='relative flex h-full min-h-0 flex-row'
       style={{
         minWidth,
         flex: resizable && splitRatio !== initialWidth ? `0 0 ${splitRatio}px` : `1 1 ${initialWidth}px`,
         ...style,
       }}
     >
-      {children}
+      <div className={classNames('h-full min-h-0 min-w-0 flex-1', className)}>{children}</div>
       {resizable &&
         createDragHandle({
-          className: 'end-0 justify-center',
-          lineClassName: 'opacity-40',
+          positioning: 'gutter',
           label: t('conversation.resizeChatPane', { defaultValue: 'Resize chat pane' }),
         })}
     </div>

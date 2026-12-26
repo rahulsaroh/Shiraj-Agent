@@ -102,7 +102,7 @@ export const MetricCardShell: React.FC<MetricCardShellProps> = ({
   return (
     <Card
       bordered
-      className={`rounded-xl bg-1 border-b-light ${className ?? ''}`}
+      className={`rounded-xl bg-1 border-b-light w-full min-w-0 ${className ?? ''}`}
       bodyStyle={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}
     >
       {/* Header Row */}
@@ -151,7 +151,7 @@ export const MetricCardShell: React.FC<MetricCardShellProps> = ({
       )}
 
       {/* Main Chart / Content Slot */}
-      <div className='w-full'>{children}</div>
+      <div className='w-full min-w-0'>{children}</div>
 
       {/* Standardized 1-Line Provenance Footer */}
       {provenance && (

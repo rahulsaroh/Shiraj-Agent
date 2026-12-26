@@ -1096,6 +1096,84 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
     async (args) => formatToolResponse(await callBridgeTool('generate_weekly_mentor_letter', args))
   );
 
+  server.tool(
+    'organize_org_card_layout',
+    'Reorganizes the user’s unified Life ecosystem card layout (move widgets above/below, show/hide widgets, change half/full width span, change compact/expanded/collapsed density, apply presets, filter focus/timeframe, open/close in-place drill-down, undo, or reset). Only mutates personal UI layout preferences; never deletes domain data.',
+    {
+      op: z
+        .enum([
+          'move_before',
+          'move_after',
+          'move_to_index',
+          'set_visibility',
+          'set_span',
+          'set_density',
+          'set_bulk_density',
+          'apply_preset',
+          'set_focus_filter',
+          'set_timeframe',
+          'toggle_summary_strip',
+          'open_drilldown',
+          'close_drilldown',
+          'undo',
+          'reset',
+        ])
+        .describe('Layout operation to execute'),
+      widgetId: z
+        .string()
+        .optional()
+        .describe(
+          'Widget ID or alias (e.g. health_readiness, planner_today, goals_milestones, youtube_social, departments_projects, briefing_approvals, apps_freelance, daily_inbox_digest, org_ops_health, connectors_sync)'
+        ),
+      targetWidgetId: z.string().optional().describe('Reference widget ID or alias for move_before / move_after'),
+      index: z.number().int().min(0).optional().describe('0-based index for move_to_index'),
+      visible: z.boolean().optional().describe('Visibility flag for set_visibility or toggle_summary_strip'),
+      span: z.enum(['half', 'full']).optional().describe('Grid span for set_span'),
+      density: z.enum(['compact', 'expanded', 'collapsed']).optional().describe('Density for set_density'),
+      keepExpanded: z.array(z.string()).optional().describe('Widget IDs to keep expanded for set_bulk_density'),
+      othersDensity: z
+        .enum(['compact', 'expanded', 'collapsed'])
+        .optional()
+        .describe('Density for non-kept widgets in set_bulk_density'),
+      preset: z
+        .enum(['default', 'morning_focus', 'creator_studio', 'executive_org'])
+        .optional()
+        .describe('Preset name for apply_preset'),
+      focusFilter: z
+        .enum(['all', 'health', 'plans', 'social', 'org'])
+        .optional()
+        .describe('Focus filter for set_focus_filter'),
+      timeframe: z.enum(['7d', '30d', '90d', '2027']).optional().describe('Timeframe for set_timeframe'),
+      drilldownKind: z
+        .enum(['department', 'project', 'goal', 'widget'])
+        .optional()
+        .describe('Drill-down kind for open_drilldown'),
+      drilldownId: z.string().optional().describe('Target ID for open_drilldown'),
+      drilldownDepartmentId: z.string().optional().describe('Parent department ID when opening a project drill-down'),
+      drilldownTitle: z.string().optional().describe('Optional title label for open_drilldown'),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('organize_org_card_layout', args))
+  );
+
+  server.tool(
+    'organize_sidebar_cards',
+    'Reorders or shows/hides secondary Organization sidebar cards (canvas, jarvis, automation, costs, health, digest, planner, home). The primary Life card always remains visible.',
+    {
+      op: z
+        .enum(['move_before', 'move_after', 'move_to_index', 'set_visibility', 'toggle_more_views', 'reset'])
+        .describe('Sidebar card operation'),
+      cardId: z
+        .string()
+        .optional()
+        .describe('Sidebar card ID or alias (canvas, jarvis, automation, costs, health, digest, planner, home)'),
+      targetCardId: z.string().optional().describe('Reference card ID for move_before / move_after'),
+      index: z.number().int().min(0).optional().describe('0-based index for move_to_index'),
+      visible: z.boolean().optional().describe('Visibility flag for set_visibility'),
+      expanded: z.boolean().optional().describe('Expanded state for toggle_more_views'),
+    },
+    async (args) => formatToolResponse(await callBridgeTool('organize_sidebar_cards', args))
+  );
+
   return server;
 }
 

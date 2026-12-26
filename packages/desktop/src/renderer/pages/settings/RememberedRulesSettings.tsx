@@ -35,7 +35,7 @@ export const RememberedRulesContent: React.FC = () => {
   };
 
   return (
-    <div className='flex flex-col gap-16px w-full max-w-900px' data-testid='remembered-rules-page'>
+    <div className='flex flex-col gap-16px w-full' data-testid='remembered-rules-page'>
       <div className='flex items-center justify-between pb-12px border-b border-border-1'>
         <div>
           <Title heading={5} style={{ margin: 0 }}>

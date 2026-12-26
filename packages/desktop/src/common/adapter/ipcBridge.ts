@@ -1732,7 +1732,7 @@ export const tailscale = {
   stop: bridge.buildProvider<boolean, void>('tailscale.stop'),
   openAuth: bridge.buildProvider<void, void>('tailscale.open-auth'),
   downloadInstaller: bridge.buildProvider<string | null, void>('tailscale.download-installer'),
-  runInstaller: bridge.buildProvider<boolean, { path: string }>('tailscale.run-installer'),
+  runInstaller: bridge.buildProvider<boolean, { path?: string } | void>('tailscale.run-installer'),
   checkInstalled: bridge.buildProvider<boolean, void>('tailscale.check-installed'),
   getPeers: bridge.buildProvider<ITailscalePeer[], void>('tailscale.get-peers'),
 };
@@ -2408,6 +2408,10 @@ async function mergeTeamMetadata(teams: TTeam[]): Promise<TTeam[]> {
 }
 
 export const team = {
+  changeMemberClis: bridge.buildProvider<
+    void,
+    { id: string; changes: import('@/common/team/teamAdmin').TeamCliChange[] }
+  >('team.change-member-clis'),
   getMetadata: {
     ...getTeamMetadataBridge,
     invoke: async ({ ids }: { ids: string[] }): Promise<Record<string, TeamMetadata>> => {
@@ -5251,5 +5255,400 @@ export const ecosystem = {
       return window.electronAPI.ecosystemGetEntityNameMaps();
     }
     return { success: true, data: { departments: {}, goals: {} } };
+  },
+  getOnboardingState: async (
+    legacyHint?: import('../ecosystem/onboardingTypes').LegacyOnboardingHint | null
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/onboardingTypes').OnboardingSnapshot>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetOnboardingState) {
+      return window.electronAPI.ecosystemGetOnboardingState(legacyHint);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  saveOnboardingState: async (
+    patch: import('../ecosystem/onboardingTypes').OnboardingStatePatch
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/onboardingTypes').OnboardingSnapshot>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemSaveOnboardingState) {
+      return window.electronAPI.ecosystemSaveOnboardingState(patch);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  resetOnboardingState: async (
+    options?: import('../ecosystem/onboardingTypes').OnboardingResetOptions
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../ecosystem/onboardingTypes').OnboardingSnapshot>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemResetOnboardingState) {
+      return window.electronAPI.ecosystemResetOnboardingState(options);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  saveConnectorCredential: async (
+    input: import('../ecosystem/onboardingTypes').SaveConnectorCredentialInput
+  ): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/onboardingTypes').ConnectorCredentialSummary>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemSaveConnectorCredential) {
+      return window.electronAPI.ecosystemSaveConnectorCredential(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  deleteConnectorCredential: async (id: string): Promise<import('../ecosystem/types').EcoIpcResult<boolean>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemDeleteConnectorCredential) {
+      return window.electronAPI.ecosystemDeleteConnectorCredential(id);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  connectGoogleWorkspace: async (
+    input: import('../ecosystem/onboardingTypes').ConnectGoogleWorkspaceInput
+  ): Promise<
+    import('../ecosystem/types').EcoIpcResult<import('../ecosystem/onboardingTypes').ConnectGoogleWorkspaceResult>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemConnectGoogleWorkspace) {
+      return window.electronAPI.ecosystemConnectGoogleWorkspace(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  getDailyPersonalDigest: async (
+    dateKey?: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoDailyPersonalDigest | null>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemGetDailyPersonalDigest) {
+      return window.electronAPI.ecosystemGetDailyPersonalDigest(dateKey);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  refreshDailyPersonalDigest: async (
+    dateKey?: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoDailyPersonalDigest>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemRefreshDailyPersonalDigest) {
+      return window.electronAPI.ecosystemRefreshDailyPersonalDigest(dateKey);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listConnectedAccounts: async (filter?: {
+    domain?: import('../triage/types').PersonalAccountDomain;
+    channel?: import('../triage/types').PersonalAccountChannel;
+    enabledOnly?: boolean;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoConnectedAccount[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListConnectedAccounts) {
+      return window.electronAPI.ecosystemListConnectedAccounts(filter);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  listInboxEvents: async (filter?: {
+    accountId?: string;
+    channel?: import('../triage/types').TriageChannel;
+    dateKey?: string;
+    category?: import('../triage/types').TriageCategory;
+    unreadOnly?: boolean;
+    limit?: number;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoInboxEvent[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemListInboxEvents) {
+      return window.electronAPI.ecosystemListInboxEvents(filter);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  recordInboxFeedback: async (
+    eventId: string,
+    category: Exclude<import('../triage/types').TriageCategory, 'pending'>
+  ): Promise<import('../ecosystem/types').EcoIpcResult<boolean>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemRecordInboxFeedback) {
+      return window.electronAPI.ecosystemRecordInboxFeedback({ eventId, category });
+    }
+    return ECO_UNAVAILABLE;
+  },
+  syncConnectedAccount: async (
+    accountId: string
+  ): Promise<
+    import('../ecosystem/types').EcoIpcResult<{
+      accountId: string;
+      ingestedCount: number;
+      dedupedCount: number;
+      sourceStatus: string;
+      lastError: string | null;
+    }>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemSyncConnectedAccount) {
+      return window.electronAPI.ecosystemSyncConnectedAccount(accountId);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  setConnectedAccountEnabled: async (
+    accountId: string,
+    enabled: boolean
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoConnectedAccount | null>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemSetConnectedAccountEnabled) {
+      return window.electronAPI.ecosystemSetConnectedAccountEnabled({ accountId, enabled });
+    }
+    return ECO_UNAVAILABLE;
+  },
+  removeConnectedAccount: async (
+    accountId: string
+  ): Promise<import('../ecosystem/types').EcoIpcResult<{ removed: boolean }>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemRemoveConnectedAccount) {
+      return window.electronAPI.ecosystemRemoveConnectedAccount(accountId);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  connectImapAccount: async (
+    input: import('../triage/types').ConnectImapAccountInput
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoConnectedAccount>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemConnectImapAccount) {
+      return window.electronAPI.ecosystemConnectImapAccount(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  connectOutlookAccount: async (
+    input?: import('../triage/types').ConnectOutlookAccountInput
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoConnectedAccount>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemConnectOutlookAccount) {
+      return window.electronAPI.ecosystemConnectOutlookAccount(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  connectFacebookPageAccount: async (
+    input: import('../triage/types').ConnectFacebookPageInput
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoConnectedAccount>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemConnectFacebookPageAccount) {
+      return window.electronAPI.ecosystemConnectFacebookPageAccount(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  connectInstagramAccount: async (
+    input: import('../triage/types').ConnectInstagramAccountInput
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoConnectedAccount>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemConnectInstagramAccount) {
+      return window.electronAPI.ecosystemConnectInstagramAccount(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  connectHealthAccount: async (
+    input: import('../triage/types').ConnectHealthAccountInput
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../triage/types').EcoConnectedAccount>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemConnectHealthAccount) {
+      return window.electronAPI.ecosystemConnectHealthAccount(input);
+    }
+    return ECO_UNAVAILABLE;
+  },
+};
+
+export const costs = {
+  querySummary: async (
+    query?: import('../costs/types').CostSummaryQuery
+  ): Promise<import('../ecosystem/types').EcoIpcResult<import('../costs/types').CostSummaryResult>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.costQuerySummary) {
+      return window.electronAPI.costQuerySummary(query);
+    }
+    return ECO_UNAVAILABLE;
+  },
+  recordUsage: async (payload: {
+    entry: import('../costs/types').UsageLedgerEntry;
+    run?: Partial<import('../costs/types').RunRecord>;
+  }): Promise<import('../ecosystem/types').EcoIpcResult<import('../costs/types').UsageLedgerEntry>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.costRecordUsage) {
+      return window.electronAPI.costRecordUsage(payload);
+    }
+    return ECO_UNAVAILABLE;
+  },
+};
+
+const TRIAGE_UNAVAILABLE = { success: false as const, error: 'Triage IPC bridge unavailable' };
+
+export const triage = {
+  listOutbox: async (
+    filter?: import('../triage/ipcContract').TriageListOutboxFilter
+  ): Promise<
+    import('../triage/ipcContract').TriageIpcResult<import('../triage/ipcContract').TriageApprovalQueueItem[]>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageListOutbox) {
+      return window.electronAPI.triageListOutbox(filter);
+    }
+    return { success: true, data: [] };
+  },
+  draftReply: async (
+    req: import('../triage/ipcContract').TriageDraftRequest
+  ): Promise<import('../triage/ipcContract').TriageIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageDraftReply) {
+      return window.electronAPI.triageDraftReply(req);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  approveOutbox: async (
+    req: import('../triage/ipcContract').TriageApproveRequest
+  ): Promise<import('../triage/ipcContract').TriageIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageApproveOutbox) {
+      return window.electronAPI.triageApproveOutbox(req);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  editAndApproveOutbox: async (
+    req: import('../triage/ipcContract').TriageEditAndApproveRequest
+  ): Promise<import('../triage/ipcContract').TriageIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageEditAndApproveOutbox) {
+      return window.electronAPI.triageEditAndApproveOutbox(req);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  rejectOutbox: async (
+    req: import('../triage/ipcContract').TriageRejectRequest
+  ): Promise<import('../triage/ipcContract').TriageIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageRejectOutbox) {
+      return window.electronAPI.triageRejectOutbox(req);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  cancelOutboxInGrace: async (
+    outboxId: string
+  ): Promise<import('../triage/ipcContract').TriageIpcResult<Record<string, unknown>>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageCancelOutboxInGrace) {
+      return window.electronAPI.triageCancelOutboxInGrace(outboxId);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  dispatchOutbox: async (
+    outboxId: string
+  ): Promise<import('../triage/ipcContract').TriageIpcResult<import('../triage/ipcContract').TriageDispatchResult>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageDispatchOutbox) {
+      return window.electronAPI.triageDispatchOutbox(outboxId);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  getKillSwitchState: async (): Promise<
+    import('../triage/ipcContract').TriageIpcResult<import('../triage/ipcContract').TriageKillSwitchSnapshot>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageGetKillSwitchState) {
+      return window.electronAPI.triageGetKillSwitchState();
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  setAutoReplyKillSwitch: async (
+    input: import('../triage/ipcContract').TriageSetAutoReplyKillSwitchInput
+  ): Promise<
+    import('../triage/ipcContract').TriageIpcResult<import('../triage/ipcContract').TriageKillSwitchSnapshot>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageSetAutoReplyKillSwitch) {
+      return window.electronAPI.triageSetAutoReplyKillSwitch(input);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  setAccountAutonomy: async (
+    input: import('../triage/ipcContract').TriageSetAccountAutonomyInput
+  ): Promise<
+    import('../triage/ipcContract').TriageIpcResult<import('../triage/ipcContract').TriageKillSwitchSnapshot>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageSetAccountAutonomy) {
+      return window.electronAPI.triageSetAccountAutonomy(input);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  listPolicyRules: async (
+    filter?: import('../triage/ipcContract').TriagePolicyRuleFilter
+  ): Promise<import('../triage/ipcContract').TriageIpcResult<import('../triage/types').TriagePolicyRule[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageListPolicyRules) {
+      return window.electronAPI.triageListPolicyRules(filter);
+    }
+    return { success: true, data: [] };
+  },
+  upsertPolicyRule: async (
+    input: import('../triage/ipcContract').TriageUpsertPolicyRuleInput
+  ): Promise<import('../triage/ipcContract').TriageIpcResult<import('../triage/types').TriagePolicyRule>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageUpsertPolicyRule) {
+      return window.electronAPI.triageUpsertPolicyRule(input);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  listAuditLog: async (
+    filter?: import('../triage/ipcContract').TriageListAuditFilter
+  ): Promise<import('../triage/ipcContract').TriageIpcResult<import('../triage/types').TriageAuditRecord[]>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageListAuditLog) {
+      return window.electronAPI.triageListAuditLog(filter);
+    }
+    return { success: true, data: [] };
+  },
+  createBrowserApproval: async (
+    req: import('../triage/ipcContract').TriageCreateBrowserApprovalRequest
+  ): Promise<
+    import('../triage/ipcContract').TriageIpcResult<import('../triage/ipcContract').TriageCreateBrowserApprovalResult>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.triageCreateBrowserApproval) {
+      return window.electronAPI.triageCreateBrowserApproval(req);
+    }
+    return TRIAGE_UNAVAILABLE;
+  },
+  onOutboxChanged: (
+    callback: (payload: import('../triage/ipcContract').TriageOutboxChangedPayload) => void
+  ): (() => void) => {
+    if (typeof window !== 'undefined' && window.electronAPI?.onTriageOutboxChanged) {
+      return window.electronAPI.onTriageOutboxChanged(callback);
+    }
+    return () => {};
+  },
+};
+
+const ORG_CARD_WINDOW_UNAVAILABLE = {
+  success: false as const,
+  error: 'Pop-out card windows are only available in the AionUi Desktop app.',
+};
+
+export const orgCardWindow = {
+  open: async (
+    input: import('../lifeos/orgCardWindowTypes').OpenOrgCardWindowInput
+  ): Promise<
+    import('../lifeos/orgCardWindowTypes').OrgCardWindowIpcResult<
+      import('../lifeos/orgCardWindowTypes').OrgCardWindowInfo
+    >
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgCardWindowOpen) {
+      return window.electronAPI.orgCardWindowOpen(input);
+    }
+    return ORG_CARD_WINDOW_UNAVAILABLE;
+  },
+  action: async (
+    cardKey: string,
+    action: import('../lifeos/orgCardWindowTypes').OrgCardWindowAction
+  ): Promise<
+    import('../lifeos/orgCardWindowTypes').OrgCardWindowIpcResult<
+      import('../lifeos/orgCardWindowTypes').OrgCardWindowInfo | null
+    >
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgCardWindowAction) {
+      return window.electronAPI.orgCardWindowAction({ cardKey, action });
+    }
+    return ORG_CARD_WINDOW_UNAVAILABLE;
+  },
+  list: async (): Promise<
+    import('../lifeos/orgCardWindowTypes').OrgCardWindowIpcResult<
+      import('../lifeos/orgCardWindowTypes').OrgCardWindowInfo[]
+    >
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgCardWindowList) {
+      return window.electronAPI.orgCardWindowList();
+    }
+    return { success: true, data: [] };
+  },
+  get: async (
+    cardKey: string
+  ): Promise<
+    import('../lifeos/orgCardWindowTypes').OrgCardWindowIpcResult<
+      import('../lifeos/orgCardWindowTypes').OrgCardWindowInfo | null
+    >
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.orgCardWindowGet) {
+      return window.electronAPI.orgCardWindowGet(cardKey);
+    }
+    return { success: true, data: null };
+  },
+  onStateChanged: (
+    callback: (payload: import('../lifeos/orgCardWindowTypes').OrgCardWindowStateEvent) => void
+  ): (() => void) => {
+    if (typeof window !== 'undefined' && window.electronAPI?.onOrgCardWindowStateChanged) {
+      return window.electronAPI.onOrgCardWindowStateChanged(callback);
+    }
+    return () => {};
+  },
+  onDockNavigate: (
+    callback: (payload: import('../lifeos/orgCardWindowTypes').OrgCardWindowDockNavigatePayload) => void
+  ): (() => void) => {
+    if (typeof window !== 'undefined' && window.electronAPI?.onOrgCardWindowDockNavigate) {
+      return window.electronAPI.onOrgCardWindowDockNavigate(callback);
+    }
+    return () => {};
   },
 };

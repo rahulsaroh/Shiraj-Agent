@@ -14,6 +14,7 @@ import { DualOverlayChart } from '../charts/DualOverlayChart';
 import { MetricCardShell, type MetricTimeframe } from '../charts/MetricCardShell';
 import { PaceVelocityGauge } from '../charts/PaceVelocityGauge';
 import { useAppDevReadiness } from '../store';
+import hubStyles from '../EcosystemHub.module.css';
 
 type AppSummaryItem = {
   product: EcoAppProduct;
@@ -86,7 +87,7 @@ export const AppDevDashboard: React.FC = () => {
   };
 
   return (
-    <div className='flex flex-col gap-4 w-full'>
+    <div className={`flex flex-col gap-4 ${hubStyles.viewRoot}`}>
       {/* Header */}
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <div className='flex items-center gap-2'>
@@ -122,7 +123,7 @@ export const AppDevDashboard: React.FC = () => {
             status: 'live',
           }}
         >
-          <div className='grid grid-cols-1 md:grid-cols-[160px_1fr] gap-4 items-center'>
+          <div className={hubStyles.fluidGaugeHero}>
             <PaceVelocityGauge
               variant='ring'
               score={activeSummary.readiness.score}
@@ -161,7 +162,7 @@ export const AppDevDashboard: React.FC = () => {
                     {activeSummary.readiness.methodologySummary && (
                       <div className='text-[11px] text-t-secondary'>{activeSummary.readiness.methodologySummary}</div>
                     )}
-                    <div className='grid grid-cols-2 sm:grid-cols-3 gap-2'>
+                    <div className={hubStyles.fluidCompactGrid}>
                       {activeSummary.readiness.breakdown.map((cat) => (
                         <div key={cat.category} className='p-2 rounded bg-2 border border-b-light text-xs'>
                           <div className='flex items-center justify-between'>
@@ -213,8 +214,8 @@ export const AppDevDashboard: React.FC = () => {
       )}
 
       {/* Active Apps Grid + Downloads Trend */}
-      <div className='grid grid-cols-1 lg:grid-cols-12 gap-4'>
-        <div className='lg:col-span-5 flex flex-col gap-2.5'>
+      <div className={hubStyles.fluidSplit57}>
+        <div className='flex flex-col gap-2.5 min-w-0'>
           <div className='text-xs font-semibold uppercase tracking-wide text-t-tertiary'>
             {t('ecosystem.appDev.activeApps', { defaultValue: 'Active Apps & Websites' })} ({summaries.length})
           </div>
@@ -261,7 +262,7 @@ export const AppDevDashboard: React.FC = () => {
           })}
         </div>
 
-        <div className='lg:col-span-7 flex flex-col gap-4'>
+        <div className='flex flex-col gap-4 min-w-0'>
           <MetricCardShell
             title={t('ecosystem.appDev.downloadsTrendTitle', { defaultValue: 'Downloads & Active Users by Product' })}
             timeframe={timeframe}

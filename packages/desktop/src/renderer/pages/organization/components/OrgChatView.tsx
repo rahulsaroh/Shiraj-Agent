@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { isTeamProposal, parseTeamAdmin } from '@/common/team/teamAdmin';
-import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
+import { type AdminRequest, isTeamConfigRetry, isTeamProposal, parseTeamAdmin } from '@/common/team/teamAdmin';
+import { useTeamList } from '@renderer/pages/team/hooks/useTeamList';
+import { applyCliPrompt, showAdmin } from '@renderer/pages/team/admin/showAdmin';
 import { resolveLocaleKey } from '@/common/utils';
 import AssistantSelectionArea from '@renderer/pages/guid/components/AssistantSelectionArea';
 import {
@@ -16,7 +17,7 @@ import {
   resolveProjectHead,
 } from '../utils/openOrgChat';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
-import { Button, Input, Message, Dropdown, Menu, Popover, Radio, Tooltip } from '@arco-design/web-react';
+import { Button, Input, Message, Modal, Dropdown, Menu, Popover, Radio, Tooltip } from '@arco-design/web-react';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
 import {
   Send,
@@ -100,7 +101,7 @@ import {
 import { OrgMasterFolderModal } from './OrgMasterFolderModal';
 import { OrgProposalCard, type StructureProposalData } from './OrgProposalCard';
 import { OrgTeamChatHeader } from './teamChat/OrgTeamChatHeader';
-import { OrgTeamConfigModal } from '@/renderer/components/TeamConfigModal';
+import { OrgTeamConfigModal, TeamPageConfigModal } from '@/renderer/components/TeamConfigModal';
 import { OrgMemberBoard } from './teamChat/OrgMemberBoard';
 import { OrgTeamChatSlot } from './teamChat/OrgTeamChatSlot';
 import { OrgChatHistoryPopover } from './teamChat/OrgChatHistoryPopover';
@@ -184,9 +185,35 @@ export const OrgChatErrorPanel: React.FC<OrgChatErrorPanelProps> = ({ error, onD
   );
 };
 
+function CeoTeamEditor({ proposal, onClose }: { proposal: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { teams, isLoading } = useTeamList('organization');
+  const [selected, setSelected] = useState<string>();
+  const team = teams.find((item) => item.id === selected);
+  if (team) {
+    return (
+      <TeamPageConfigModal visible team={team} assistants={team.assistants} proposal={proposal} onClose={onClose} />
+    );
+  }
+  return (
+    <Modal visible title={t('team.configModal.openButtonTooltip')} footer={null} onCancel={onClose}>
+      <div className='flex flex-col gap-2 max-h-60vh overflow-auto'>
+        {teams.length === 0 && t(isLoading ? 'common.loading' : 'team.configModal.capacity.scope')}
+        {teams.map((item) => (
+          <Button key={item.id} onClick={() => setSelected(item.id)}>
+            {item.name}
+          </Button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
 type OrgChatViewProps = {
   conversationId?: string;
   isSideBySidePane?: boolean;
+  variant?: 'full' | 'docked';
+  extraSystemContext?: string;
 };
 
 type ActiveChatTurn = {
@@ -220,7 +247,11 @@ function publishChatTurn(threadId: string, turn?: ActiveChatTurn) {
 export const OrgChatView: React.FC<OrgChatViewProps> = ({
   conversationId: conversationIdProp,
   isSideBySidePane = false,
+  variant = 'full',
+  extraSystemContext,
 }) => {
+  const isDocked = variant === 'docked';
+  const effectiveSideBySide = isSideBySidePane || isDocked;
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const {
@@ -272,6 +303,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const [changingModelIds, setChangingModelIds] = useState<string[]>([]);
   const [isMasterModalOpen, setIsMasterModalOpen] = useState(false);
   const [teamProposal, setTeamProposal] = useState<string>();
+  const [ceoProposal, setCeoProposal] = useState<string>();
   const [errorState, setErrorState] = useState<{ message: string; threadId: string } | null>(null);
   const [draftsByThreadId, setDraftsByThreadId] = useState<Record<string, string>>({});
   const [activeProposal, setActiveProposal] = useState<StructureProposalData | null>(null);
@@ -470,8 +502,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
   const activeTeam = useMemo(() => {
     if (activeProject) return undefined;
-    if (isSideBySidePane && activeConversation?.type === 'agent_direct') return undefined;
-    if (selectedTeamId && !isSideBySidePane) {
+    if (effectiveSideBySide && activeConversation?.type === 'agent_direct') return undefined;
+    if (selectedTeamId && !effectiveSideBySide) {
       for (const dept of hierarchy.departments) {
         const team = dept.teams.find((tm) => tm.id === selectedTeamId);
         if (team) return team;
@@ -501,7 +533,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     return undefined;
   }, [
     selectedTeamId,
-    isSideBySidePane,
+    effectiveSideBySide,
     activeConversation?.teamId,
     activeTargetAgent,
     activeProject,
@@ -1021,7 +1053,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         hierarchy.rootCeo.workspacePath ||
         'workspace';
 
-      const systemContext = buildAgentSystemContext({
+      const baseSystemContext = buildAgentSystemContext({
         agent: targetAgent,
         projectName: activeProject?.name,
         projectGoal: activeProject?.goal || activeProject?.description,
@@ -1031,6 +1063,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         departmentId: reportDept?.id ?? activeDept?.id,
         roleLabel: targetAgent.title || targetAgent.role,
       });
+      const systemContext = extraSystemContext?.trim()
+        ? `${baseSystemContext}\n\n${extraSystemContext.trim()}`
+        : baseSystemContext;
 
       let accumulatedText = '';
       let finalSynthesis = '';
@@ -1540,6 +1575,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     return sections.join('\n\n') || null;
   }, [activeTurn?.activityLines, activeTurn?.thoughtText, liveStepText]);
   const selectConversationInView = (id: string) => {
+    if (isDocked) return;
     if (isSideBySidePane) setSelectedConversationId(id, conversationIdProp);
     else setSelectedConversationId(id);
   };
@@ -1580,6 +1616,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
   const handleSelectCreatedEntity = useCallback(
     (ref: OrgCreatedEntityRef) => {
+      if (isDocked) return;
       if (ref.type === 'department') {
         setSelectedDepartment(ref.id);
         setSelectedTeam(null);
@@ -1597,7 +1634,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       setOrgViewMode('canvas');
       void navigate('/organization');
     },
-    [navigate, setOrgViewMode, setSelectedDepartment, setSelectedProject, setSelectedTeam]
+    [isDocked, navigate, setOrgViewMode, setSelectedDepartment, setSelectedProject, setSelectedTeam]
   );
 
   const handleSelectChatModel = useCallback(
@@ -1853,7 +1890,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         hierarchy.rootCeo.workspacePath ||
         'workspace';
 
-      const systemContext = isCeoDirective
+      const baseSystemContext = isCeoDirective
         ? ''
         : buildAgentSystemContext({
             agent: targetAgent,
@@ -1865,6 +1902,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
             departmentId: activeDept?.id,
             roleLabel: targetAgent.title || targetAgent.role,
           });
+      const systemContext = extraSystemContext?.trim()
+        ? [baseSystemContext, extraSystemContext.trim()].filter(Boolean).join('\n\n')
+        : baseSystemContext;
 
       const initialStep = isCeoDirective
         ? t('team.organization.evaluatingDirective', {
@@ -2017,7 +2057,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         setDraftAssistantModel(undefined);
         setDraftThoughtLevel(undefined);
       }
-      if (!isSideBySidePane && !isAutoResume && selectedConversationId !== targetConvId) {
+      if (!effectiveSideBySide && !isAutoResume && selectedConversationId !== targetConvId) {
         setSelectedConversationId(targetConvId);
       }
       setConversationWorking(targetConvId, true);
@@ -2293,6 +2333,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
               : (turnConversation?.teamId ??
                 interimConversation.teamId ??
                 (activeProject?.teamIds?.length === 1 ? activeProject.teamIds[0] : undefined)),
+            mode: 'organization',
           },
           provider: turnAssistantId || targetAgent.assistant_backend || 'organization',
           model: turnAssistantModel?.modelId || resolvedModel?.modelId || targetAgent.model?.modelId || 'default',
@@ -2367,6 +2408,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       draftAssistantId,
       draftAssistantModel,
       draftThoughtLevel,
+      effectiveSideBySide,
       isSideBySidePane,
       selectedConversationId,
       activeConversation,
@@ -2503,8 +2545,32 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       const memberKey = `org:${currentTargetAgent.id}`;
       const memberName = currentTargetAgent.name;
 
-      const request = !attachments.files.length && parseTeamAdmin(prompt);
+      const previous = activeConversation?.messages.at(-1);
+      const retry =
+        (previous?.role === 'assistant' || previous?.role === 'ceo') && isTeamConfigRetry(prompt, previous.content);
+      const request: AdminRequest | false | undefined =
+        !attachments.files.length && (retry ? { review: true, teamEditor: 'open' } : parseTeamAdmin(prompt));
       if (request) {
+        if (isCeoChat && request.assignments) {
+          const result = await applyCliPrompt(t, request).catch(() => t('team.configModal.capacity.failed'));
+          const now = Date.now();
+          if (activeConversation) {
+            addOrgConversation({
+              ...activeConversation,
+              timestamp: now,
+              messages: [
+                ...activeConversation.messages,
+                { id: 'msg-' + now + '-u', sender: 'User', role: 'user', content: prompt, timestamp: now },
+                { id: 'msg-' + now + '-a', sender: memberName, role: 'assistant', content: result, timestamp: now },
+              ],
+            });
+          } else Message.info(result);
+          return;
+        }
+        if (isCeoChat && request.teamEditor) {
+          setCeoProposal(request.proposal ?? '');
+          return;
+        }
         const id =
           activeConversation?.backendTeamId ||
           activeProject?.backendTeamId ||
@@ -2605,6 +2671,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       isCeoChat,
       hierarchy,
       activeConversation,
+      addOrgConversation,
       clearActiveOrgConversation,
       teamMembers.length,
       getMemberConversation,
@@ -2754,11 +2821,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       return;
     }
     if (activeProject) {
+      if (isDocked) return;
       void openProjectTeamChat(
         activeProject.id,
         true,
         undefined,
-        isSideBySidePane ? activeConversation?.id : undefined
+        effectiveSideBySide ? activeConversation?.id : undefined
       ).catch((error: unknown) => {
         Message.error(t('team.organization.openChatFailed', { error: String(error) }));
       });
@@ -2854,6 +2922,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   }, []);
 
   useEffect(() => {
+    if (isDocked) return;
     const handleWorkspaceToggle = (event: Event) => {
       event.preventDefault();
       togglePaneWorkspace();
@@ -2862,17 +2931,19 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     return () => {
       window.removeEventListener(WORKSPACE_TOGGLE_EVENT, handleWorkspaceToggle);
     };
-  }, [togglePaneWorkspace]);
+  }, [isDocked, togglePaneWorkspace]);
 
   useEffect(() => {
+    if (isDocked) return;
     dispatchWorkspaceStateEvent(rightSiderCollapsed);
-  }, [rightSiderCollapsed]);
+  }, [isDocked, rightSiderCollapsed]);
 
   useEffect(() => {
+    if (isDocked) return;
     return () => {
       dispatchWorkspaceStateEvent(true);
     };
-  }, []);
+  }, [isDocked]);
 
   const isTeamChat = !isCeoChat && Boolean(activeTeam) && teamMembers.length > 1;
   const memberTabsRef = useRef<HTMLDivElement>(null);
@@ -2886,7 +2957,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     if (item.left < bounds.left || item.right > bounds.right) {
       tabs.scrollLeft += item.left - bounds.left;
     }
-  }, [focusedId, isSideBySidePane, isTeamChat, unifiedSearchQuery]);
+  }, [focusedId, effectiveSideBySide, isTeamChat, unifiedSearchQuery]);
   const headerMember = directMode === 'single' ? focusedMember : currentTargetAgent;
   const headerTitle =
     activeConversation?.type === 'agent_direct' || headerMember.id !== currentTargetAgent.id
@@ -3232,416 +3303,420 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   return (
     <div ref={directShellRef} className={teamChatStyles.directShell}>
       <div className={classNames(teamChatStyles.slot, 'flex-1 select-text')}>
-        <UnifiedTeamHeader
-          paneTitle={headerTitle}
-          moveTitleToAppBar={!isSideBySidePane}
-          appTitle={
-            <>
-              <span className='truncate text-sm font-semibold' title={chatTitle}>
-                {chatTitle}
-              </span>
-              <span className='truncate text-xs font-normal text-t-secondary' title={agentRole}>
-                {agentRole}
-              </span>
-            </>
-          }
-          title={
-            <div className='flex items-center gap-6px min-w-0'>
-              <Peoples size={17} className='shrink-0' aria-hidden='true' />
-              <h2 className='m-0 text-15px truncate font-600' title={headerTitle}>
-                {headerTitle}
-              </h2>
-              {agentRole && agentRole !== headerTitle && (
-                <span className='truncate text-xs text-t-tertiary'>{agentRole}</span>
-              )}
-            </div>
-          }
-          controlsSlot={
-            <HeaderTools
-              pinned={
-                <>
-                  <TeamViewToggle
-                    showLabel
-                    value={directMode}
-                    parallelDisabled={!reports.length}
-                    onChange={(mode) => changeDirectView(mode)}
-                  />
-                  {(activeProject || activeDept) && (
-                    <Tooltip
-                      content={t('team.configModal.openButtonTooltip', {
-                        defaultValue: 'Configure models & permissions for all teammates',
-                      })}
-                    >
-                      <Button
-                        size='small'
-                        type='text'
-                        icon={<SettingConfig size={14} theme='outline' />}
-                        aria-label={t('team.configModal.openButtonTooltip', {
+        {!isDocked && (
+          <UnifiedTeamHeader
+            paneTitle={headerTitle}
+            moveTitleToAppBar={!effectiveSideBySide}
+            appTitle={
+              <>
+                <span className='truncate text-sm font-semibold' title={chatTitle}>
+                  {chatTitle}
+                </span>
+                <span className='truncate text-xs font-normal text-t-secondary' title={agentRole}>
+                  {agentRole}
+                </span>
+              </>
+            }
+            title={
+              <div className='flex items-center gap-6px min-w-0'>
+                <Peoples size={17} className='shrink-0' aria-hidden='true' />
+                <h2 className='m-0 text-15px truncate font-600' title={headerTitle}>
+                  {headerTitle}
+                </h2>
+                {agentRole && agentRole !== headerTitle && (
+                  <span className='truncate text-xs text-t-tertiary'>{agentRole}</span>
+                )}
+              </div>
+            }
+            controlsSlot={
+              <HeaderTools
+                pinned={
+                  <>
+                    <TeamViewToggle
+                      showLabel
+                      value={directMode}
+                      parallelDisabled={!reports.length}
+                      onChange={(mode) => changeDirectView(mode)}
+                    />
+                    {(activeProject || activeDept) && (
+                      <Tooltip
+                        content={t('team.configModal.openButtonTooltip', {
                           defaultValue: 'Configure models & permissions for all teammates',
                         })}
-                        onClick={() => setParallelLaunchTarget(activeProject ? 'project' : 'department')}
-                        data-testid='org-header-config-modal-btn'
-                      />
-                    </Tooltip>
-                  )}
-                </>
-              }
-              primary={
-                <>
-                  {activeConversation && (
-                    <SessionCostBadge
-                      compact
-                      conversationId={activeConversation.id}
-                      onClick={() => void navigate('/settings/costs')}
-                    />
-                  )}
-                  <Button
-                    type='text'
-                    size='small'
-                    icon={<Plus size={15} />}
-                    title={newChatLabel}
-                    aria-label={newChatLabel}
-                    onClick={handleNewConversation}
-                  />
-                </>
-              }
-            >
-              {memberActions}
-              {(activeProject || activeDept) && (
-                <Tooltip content={t('team.leader.options', { defaultValue: 'Switch leader or configure backup' })}>
-                  <Button
-                    size='small'
-                    type='text'
-                    icon={<Crown size={13} theme='outline' />}
-                    aria-label={t('team.leader.options', { defaultValue: 'Leader' })}
-                    onClick={() => setParallelLaunchTarget(activeProject ? 'project' : 'department')}
-                  >
-                    {t('team.leader.buttonLabel', { defaultValue: 'Leader' })}
-                  </Button>
-                </Tooltip>
-              )}
-              {isCeoChat && (
-                <>
-                  <SendBoxTokenEstimator {...ceoUsageProps} draftText='' position='bottom' />
-                  <span
-                    title={
-                      [ceoLinkedDept?.name, ceoLinkedProject?.name].filter(Boolean).join(' / ') ||
-                      t('team.organization.ceoNoWorkLink')
-                    }
-                  >
-                    <Dropdown
-                      trigger='click'
-                      position='br'
-                      droplist={
-                        <Menu
-                          onClickMenuItem={(key) => {
-                            if (key === 'clear') {
-                              updateCeoWorkLink(undefined, undefined);
-                              return;
-                            }
-                            if (key === 'project:none') {
-                              updateCeoWorkLink(ceoLinkedDept?.id, undefined);
-                              return;
-                            }
-                            if (key.startsWith('project:')) {
-                              const projectId = key.slice('project:'.length);
-                              const project = projects.find((p) => p.id === projectId);
-                              updateCeoWorkLink(project?.departmentId ?? ceoLinkedDept?.id, projectId);
-                              return;
-                            }
-                            if (key.startsWith('dept:')) {
-                              const deptId = key.slice('dept:'.length);
-                              const keepProject = ceoLinkedProject?.departmentId === deptId;
-                              updateCeoWorkLink(deptId, keepProject ? ceoLinkedProject?.id : undefined);
-                            }
-                          }}
-                        >
-                          <Menu.Item key='clear'>
-                            {t('team.organization.ceoClearWorkLink', { defaultValue: 'Clear work link' })}
-                          </Menu.Item>
-                          <Menu.SubMenu
-                            key='dept'
-                            title={t('team.organization.ceoChooseDepartment', { defaultValue: 'Department' })}
-                          >
-                            {hierarchy.departments.map((dept) => (
-                              <Menu.Item key={`dept:${dept.id}`}>{dept.name}</Menu.Item>
-                            ))}
-                          </Menu.SubMenu>
-                          <Menu.SubMenu
-                            key='project'
-                            title={t('team.organization.ceoChooseProject', { defaultValue: 'Project' })}
-                          >
-                            {projects
-                              .filter((project) => !ceoLinkedDept?.id || project.departmentId === ceoLinkedDept.id)
-                              .map((project) => (
-                                <Menu.Item key={`project:${project.id}`}>{project.name}</Menu.Item>
-                              ))}
-                            {ceoLinkedDept && (
-                              <Menu.Item key='project:none'>
-                                {t('team.organization.ceoNoProject', { defaultValue: 'No specific project' })}
-                              </Menu.Item>
-                            )}
-                          </Menu.SubMenu>
-                        </Menu>
-                      }
-                    >
-                      <Tooltip content={t('team.organization.ceoEditWorkLink', { defaultValue: 'Edit work link' })}>
+                      >
                         <Button
+                          size='small'
                           type='text'
-                          size='mini'
-                          icon={<Edit size={13} theme='outline' />}
-                          aria-label={t('team.organization.ceoEditWorkLink', { defaultValue: 'Edit work link' })}
-                          className='!px-4px !h-24px text-t-secondary hover:text-primary'
+                          icon={<SettingConfig size={14} theme='outline' />}
+                          aria-label={t('team.configModal.openButtonTooltip', {
+                            defaultValue: 'Configure models & permissions for all teammates',
+                          })}
+                          onClick={() => setParallelLaunchTarget(activeProject ? 'project' : 'department')}
+                          data-testid='org-header-config-modal-btn'
                         />
                       </Tooltip>
-                    </Dropdown>
-                  </span>
-                </>
-              )}
-              <Button
-                type='text'
-                size='small'
-                icon={<FolderClose size={14} />}
-                aria-label={folderLabel}
-                title={folderLabel}
-                onClick={() => void handleOpenWorkspaceFolder()}
-              />
-              {activeWorkspacePath && activeWorkspacePath === hierarchy.rootCeo.workspacePath && (
-                <Button
-                  type='text'
-                  size='mini'
-                  icon={<Close size={12} />}
-                  aria-label={t('team.organization.unbindFolder')}
-                  title={t('team.organization.unbindFolder')}
-                  onClick={handleClearWorkspaceFolder}
-                />
-              )}
-              {!isCeoChat && !activeProject && !activeTeam && activeDept && (
-                <Button
-                  type='text'
-                  size='mini'
-                  icon={<Edit size={13} />}
-                  aria-label={t('team.organization.setFolder')}
-                  title={t('team.organization.setFolder')}
-                  onClick={() => setEditingDepartment(activeDept)}
-                />
-              )}
-              <OrgChatHistoryPopover
-                conversations={
-                  isCeoChat
-                    ? conversations.filter((c) => isRootCeoConversation(c, hierarchy.rootCeo.ceoAgent?.id))
-                    : activeProject
-                      ? conversations.filter((c) => c.projectId === activeProject.id)
-                      : activeTeam
-                        ? conversations.filter((c) => c.teamId === activeTeam.id)
-                        : activeTargetAgent
-                          ? conversations.filter((c) => c.targetAgentId === activeTargetAgent.id && !c.projectId)
-                          : conversations
+                    )}
+                  </>
                 }
-                activeConversationId={activeConversation?.id}
-                onSelectConversation={(convId) => {
-                  selectConversationInView(convId);
-                  if (!isSideBySidePane && orgViewMode !== 'split') setOrgViewMode('chat');
-                }}
-              />
-              {!isCeoChat && (
-                <>
-                  <Tooltip content={t('team.knowledgeRepos.chipLabel', { defaultValue: 'Knowledge & Documents' })}>
+                primary={
+                  <>
+                    {activeConversation && (
+                      <SessionCostBadge
+                        compact
+                        conversationId={activeConversation.id}
+                        onClick={() => void navigate('/settings/costs')}
+                      />
+                    )}
                     <Button
                       type='text'
                       size='small'
-                      icon={<BookOne size={13} theme='outline' />}
-                      onClick={() => setKnowledgeMember(currentTargetAgent)}
-                      aria-label={t('team.knowledgeRepos.chipLabel')}
+                      icon={<Plus size={15} />}
+                      title={newChatLabel}
+                      aria-label={newChatLabel}
+                      onClick={handleNewConversation}
                     />
-                  </Tooltip>
-                  <Tooltip content={t('team.organization.editTeammate', { defaultValue: 'Edit teammate & knowledge' })}>
+                  </>
+                }
+              >
+                {memberActions}
+                {(activeProject || activeDept) && (
+                  <Tooltip content={t('team.leader.options', { defaultValue: 'Switch leader or configure backup' })}>
                     <Button
-                      type='text'
                       size='small'
-                      icon={<Edit size={13} theme='outline' />}
-                      onClick={() => setEditingMember(currentTargetAgent)}
-                      aria-label={t('team.organization.editTeammate')}
-                    />
+                      type='text'
+                      icon={<Crown size={13} theme='outline' />}
+                      aria-label={t('team.leader.options', { defaultValue: 'Leader' })}
+                      onClick={() => setParallelLaunchTarget(activeProject ? 'project' : 'department')}
+                    >
+                      {t('team.leader.buttonLabel', { defaultValue: 'Leader' })}
+                    </Button>
                   </Tooltip>
-                </>
-              )}
-              <Button
-                size='small'
-                type={orgViewMode === 'split' ? 'primary' : 'text'}
-                icon={<NetworkTree size={14} theme='outline' />}
-                aria-pressed={orgViewMode === 'split'}
-                title={
-                  orgViewMode === 'split'
-                    ? t('team.organization.closeSideBySideCanvas', { defaultValue: 'Close 2D Canvas' })
-                    : t('team.organization.openSideBySideCanvas', { defaultValue: 'Open 2D Canvas side by side' })
-                }
-                aria-label={
-                  orgViewMode === 'split'
-                    ? t('team.organization.closeSideBySideCanvas', { defaultValue: 'Close 2D Canvas' })
-                    : t('team.organization.openSideBySideCanvas', { defaultValue: 'Open 2D Canvas side by side' })
-                }
-                onClick={() => setOrgViewMode(orgViewMode === 'split' ? 'chat' : 'split')}
-              />
-              <Tooltip content={t('common.toggleWorkspace', { defaultValue: 'Toggle workspace' })}>
+                )}
+                {isCeoChat && (
+                  <>
+                    <SendBoxTokenEstimator {...ceoUsageProps} draftText='' position='bottom' />
+                    <span
+                      title={
+                        [ceoLinkedDept?.name, ceoLinkedProject?.name].filter(Boolean).join(' / ') ||
+                        t('team.organization.ceoNoWorkLink')
+                      }
+                    >
+                      <Dropdown
+                        trigger='click'
+                        position='br'
+                        droplist={
+                          <Menu
+                            onClickMenuItem={(key) => {
+                              if (key === 'clear') {
+                                updateCeoWorkLink(undefined, undefined);
+                                return;
+                              }
+                              if (key === 'project:none') {
+                                updateCeoWorkLink(ceoLinkedDept?.id, undefined);
+                                return;
+                              }
+                              if (key.startsWith('project:')) {
+                                const projectId = key.slice('project:'.length);
+                                const project = projects.find((p) => p.id === projectId);
+                                updateCeoWorkLink(project?.departmentId ?? ceoLinkedDept?.id, projectId);
+                                return;
+                              }
+                              if (key.startsWith('dept:')) {
+                                const deptId = key.slice('dept:'.length);
+                                const keepProject = ceoLinkedProject?.departmentId === deptId;
+                                updateCeoWorkLink(deptId, keepProject ? ceoLinkedProject?.id : undefined);
+                              }
+                            }}
+                          >
+                            <Menu.Item key='clear'>
+                              {t('team.organization.ceoClearWorkLink', { defaultValue: 'Clear work link' })}
+                            </Menu.Item>
+                            <Menu.SubMenu
+                              key='dept'
+                              title={t('team.organization.ceoChooseDepartment', { defaultValue: 'Department' })}
+                            >
+                              {hierarchy.departments.map((dept) => (
+                                <Menu.Item key={`dept:${dept.id}`}>{dept.name}</Menu.Item>
+                              ))}
+                            </Menu.SubMenu>
+                            <Menu.SubMenu
+                              key='project'
+                              title={t('team.organization.ceoChooseProject', { defaultValue: 'Project' })}
+                            >
+                              {projects
+                                .filter((project) => !ceoLinkedDept?.id || project.departmentId === ceoLinkedDept.id)
+                                .map((project) => (
+                                  <Menu.Item key={`project:${project.id}`}>{project.name}</Menu.Item>
+                                ))}
+                              {ceoLinkedDept && (
+                                <Menu.Item key='project:none'>
+                                  {t('team.organization.ceoNoProject', { defaultValue: 'No specific project' })}
+                                </Menu.Item>
+                              )}
+                            </Menu.SubMenu>
+                          </Menu>
+                        }
+                      >
+                        <Tooltip content={t('team.organization.ceoEditWorkLink', { defaultValue: 'Edit work link' })}>
+                          <Button
+                            type='text'
+                            size='mini'
+                            icon={<Edit size={13} theme='outline' />}
+                            aria-label={t('team.organization.ceoEditWorkLink', { defaultValue: 'Edit work link' })}
+                            className='!px-4px !h-24px text-t-secondary hover:text-primary'
+                          />
+                        </Tooltip>
+                      </Dropdown>
+                    </span>
+                  </>
+                )}
+                <Button
+                  type='text'
+                  size='small'
+                  icon={<FolderClose size={14} />}
+                  aria-label={folderLabel}
+                  title={folderLabel}
+                  onClick={() => void handleOpenWorkspaceFolder()}
+                />
+                {activeWorkspacePath && activeWorkspacePath === hierarchy.rootCeo.workspacePath && (
+                  <Button
+                    type='text'
+                    size='mini'
+                    icon={<Close size={12} />}
+                    aria-label={t('team.organization.unbindFolder')}
+                    title={t('team.organization.unbindFolder')}
+                    onClick={handleClearWorkspaceFolder}
+                  />
+                )}
+                {!isCeoChat && !activeProject && !activeTeam && activeDept && (
+                  <Button
+                    type='text'
+                    size='mini'
+                    icon={<Edit size={13} />}
+                    aria-label={t('team.organization.setFolder')}
+                    title={t('team.organization.setFolder')}
+                    onClick={() => setEditingDepartment(activeDept)}
+                  />
+                )}
+                <OrgChatHistoryPopover
+                  conversations={
+                    isCeoChat
+                      ? conversations.filter((c) => isRootCeoConversation(c, hierarchy.rootCeo.ceoAgent?.id))
+                      : activeProject
+                        ? conversations.filter((c) => c.projectId === activeProject.id)
+                        : activeTeam
+                          ? conversations.filter((c) => c.teamId === activeTeam.id)
+                          : activeTargetAgent
+                            ? conversations.filter((c) => c.targetAgentId === activeTargetAgent.id && !c.projectId)
+                            : conversations
+                  }
+                  activeConversationId={activeConversation?.id}
+                  onSelectConversation={(convId) => {
+                    selectConversationInView(convId);
+                    if (!effectiveSideBySide && orgViewMode !== 'split') setOrgViewMode('chat');
+                  }}
+                />
+                {!isCeoChat && (
+                  <>
+                    <Tooltip content={t('team.knowledgeRepos.chipLabel', { defaultValue: 'Knowledge & Documents' })}>
+                      <Button
+                        type='text'
+                        size='small'
+                        icon={<BookOne size={13} theme='outline' />}
+                        onClick={() => setKnowledgeMember(currentTargetAgent)}
+                        aria-label={t('team.knowledgeRepos.chipLabel')}
+                      />
+                    </Tooltip>
+                    <Tooltip
+                      content={t('team.organization.editTeammate', { defaultValue: 'Edit teammate & knowledge' })}
+                    >
+                      <Button
+                        type='text'
+                        size='small'
+                        icon={<Edit size={13} theme='outline' />}
+                        onClick={() => setEditingMember(currentTargetAgent)}
+                        aria-label={t('team.organization.editTeammate')}
+                      />
+                    </Tooltip>
+                  </>
+                )}
                 <Button
                   size='small'
-                  type='text'
-                  icon={<Browser size={14} theme='outline' />}
-                  aria-label={t('common.toggleWorkspace', { defaultValue: 'Toggle workspace' })}
-                  onClick={togglePaneWorkspace}
-                  aria-pressed={!rightSiderCollapsed}
+                  type={orgViewMode === 'split' ? 'primary' : 'text'}
+                  icon={<NetworkTree size={14} theme='outline' />}
+                  aria-pressed={orgViewMode === 'split'}
+                  title={
+                    orgViewMode === 'split'
+                      ? t('team.organization.closeSideBySideCanvas', { defaultValue: 'Close 2D Canvas' })
+                      : t('team.organization.openSideBySideCanvas', { defaultValue: 'Open 2D Canvas side by side' })
+                  }
+                  aria-label={
+                    orgViewMode === 'split'
+                      ? t('team.organization.closeSideBySideCanvas', { defaultValue: 'Close 2D Canvas' })
+                      : t('team.organization.openSideBySideCanvas', { defaultValue: 'Open 2D Canvas side by side' })
+                  }
+                  onClick={() => setOrgViewMode(orgViewMode === 'split' ? 'chat' : 'split')}
                 />
-              </Tooltip>
-            </HeaderTools>
-          }
-          tabsSlot={
-            <div className={teamChatStyles.memberStrip}>
-              <div ref={memberTabsRef} className={teamChatStyles.memberPills}>
-                <Button
-                  type='text'
-                  aria-pressed={focusedId === currentTargetAgent.id}
-                  onClick={() => focusColumn(currentTargetAgent.id)}
-                  className={teamChatStyles.memberPill}
-                  title={currentTargetAgent.name}
-                  data-testid='unified-leader-tab'
-                >
-                  <span className={teamChatStyles.pillAvatar}>
-                    <AgentLogoIcon backend={pinnedBackend || currentTargetAgent.assistant_backend} />
-                    <span
-                      className={classNames(teamChatStyles.pillStatus, {
-                        'bg-success': runStatus === 'idle' || runStatus === 'running',
-                        'animate-pulse': runStatus === 'running',
-                        'bg-danger': runStatus === 'error',
-                      })}
-                      aria-label={`${t('team.organization.status', { defaultValue: 'Status' })}: ${runStatusLabel}`}
-                    />
-                  </span>
-                  <span className='truncate'>{currentTargetAgent.name}</span>
-                  <Crown size={14} theme='filled' className='text-warning shrink-0' />
-                </Button>
-                {reports.map((entry, index) => {
-                  if (
-                    unifiedSearchQuery.trim() &&
-                    !entry.agent.name.toLowerCase().includes(unifiedSearchQuery.trim().toLowerCase())
-                  )
-                    return null;
-                  return (
-                    <Button
-                      key={entry.nodeId}
-                      title={entry.agent.name}
-                      aria-pressed={focusedId === entry.agent.id}
-                      style={
-                        {
-                          '--member-accent': TEAM_MEMBER_PALETTE[1 + (index % (TEAM_MEMBER_PALETTE.length - 1))],
-                        } as React.CSSProperties
-                      }
-                      type='text'
-                      onClick={() => focusColumn(entry.agent.id)}
-                      className={classNames(
-                        teamChatStyles.memberPill,
-                        directReportOpenNodeIds.includes(entry.nodeId) && teamChatStyles.openPill
-                      )}
-                    >
-                      <span className={teamChatStyles.pillAvatar}>
-                        <Robot size={14} aria-hidden='true' />
-                        <span
-                          className={classNames(
-                            teamChatStyles.pillStatus,
-                            entry.status === 'working' ? 'bg-success animate-pulse' : 'bg-fill-4'
-                          )}
-                        />
-                      </span>
-                      <span className='truncate'>{entry.agent.name}</span>
-                    </Button>
-                  );
-                })}
-              </div>
-              <div className='flex items-center gap-4px shrink-0'>
-                <Popover
-                  trigger='click'
-                  position='br'
-                  popupVisible={unifiedSearchOpen}
-                  onVisibleChange={(open) => {
-                    setUnifiedSearchOpen(open);
-                    if (!open) setUnifiedSearchQuery('');
-                  }}
-                  content={
-                    <div className='flex flex-col gap-4px w-220px'>
-                      <Input
-                        size='small'
-                        value={unifiedSearchQuery}
-                        onChange={setUnifiedSearchQuery}
-                        placeholder={t('team.filterMembers')}
-                        allowClear
+                <Tooltip content={t('common.toggleWorkspace', { defaultValue: 'Toggle workspace' })}>
+                  <Button
+                    size='small'
+                    type='text'
+                    icon={<Browser size={14} theme='outline' />}
+                    aria-label={t('common.toggleWorkspace', { defaultValue: 'Toggle workspace' })}
+                    onClick={togglePaneWorkspace}
+                    aria-pressed={!rightSiderCollapsed}
+                  />
+                </Tooltip>
+              </HeaderTools>
+            }
+            tabsSlot={
+              <div className={teamChatStyles.memberStrip}>
+                <div ref={memberTabsRef} className={teamChatStyles.memberPills}>
+                  <Button
+                    type='text'
+                    aria-pressed={focusedId === currentTargetAgent.id}
+                    onClick={() => focusColumn(currentTargetAgent.id)}
+                    className={teamChatStyles.memberPill}
+                    title={currentTargetAgent.name}
+                    data-testid='unified-leader-tab'
+                  >
+                    <span className={teamChatStyles.pillAvatar}>
+                      <AgentLogoIcon backend={pinnedBackend || currentTargetAgent.assistant_backend} />
+                      <span
+                        className={classNames(teamChatStyles.pillStatus, {
+                          'bg-success': runStatus === 'idle' || runStatus === 'running',
+                          'animate-pulse': runStatus === 'running',
+                          'bg-danger': runStatus === 'error',
+                        })}
+                        aria-label={`${t('team.organization.status', { defaultValue: 'Status' })}: ${runStatusLabel}`}
                       />
-                      <div className='max-h-240px overflow-y-auto'>
-                        {directReportRoster?.entries
-                          .filter((entry) =>
-                            entry.agent.name.toLowerCase().includes(unifiedSearchQuery.trim().toLowerCase())
-                          )
-                          .map((entry) => (
-                            <div key={entry.nodeId} className='flex items-center'>
-                              {' '}
-                              <Button
-                                type='text'
-                                className='flex-1 min-w-0 !justify-start'
-                                onClick={() => {
-                                  setUnifiedSearchOpen(false);
-                                  setUnifiedSearchQuery('');
-                                  focusColumn(entry.agent.id);
-                                }}
-                              >
-                                <span className='truncate'>{entry.agent.name}</span>
-                              </Button>
-                              {!activeProject && (
+                    </span>
+                    <span className='truncate'>{currentTargetAgent.name}</span>
+                    <Crown size={14} theme='filled' className='text-warning shrink-0' />
+                  </Button>
+                  {reports.map((entry, index) => {
+                    if (
+                      unifiedSearchQuery.trim() &&
+                      !entry.agent.name.toLowerCase().includes(unifiedSearchQuery.trim().toLowerCase())
+                    )
+                      return null;
+                    return (
+                      <Button
+                        key={entry.nodeId}
+                        title={entry.agent.name}
+                        aria-pressed={focusedId === entry.agent.id}
+                        style={
+                          {
+                            '--member-accent': TEAM_MEMBER_PALETTE[1 + (index % (TEAM_MEMBER_PALETTE.length - 1))],
+                          } as React.CSSProperties
+                        }
+                        type='text'
+                        onClick={() => focusColumn(entry.agent.id)}
+                        className={classNames(
+                          teamChatStyles.memberPill,
+                          directReportOpenNodeIds.includes(entry.nodeId) && teamChatStyles.openPill
+                        )}
+                      >
+                        <span className={teamChatStyles.pillAvatar}>
+                          <Robot size={14} aria-hidden='true' />
+                          <span
+                            className={classNames(
+                              teamChatStyles.pillStatus,
+                              entry.status === 'working' ? 'bg-success animate-pulse' : 'bg-fill-4'
+                            )}
+                          />
+                        </span>
+                        <span className='truncate'>{entry.agent.name}</span>
+                      </Button>
+                    );
+                  })}
+                </div>
+                <div className='flex items-center gap-4px shrink-0'>
+                  <Popover
+                    trigger='click'
+                    position='br'
+                    popupVisible={unifiedSearchOpen}
+                    onVisibleChange={(open) => {
+                      setUnifiedSearchOpen(open);
+                      if (!open) setUnifiedSearchQuery('');
+                    }}
+                    content={
+                      <div className='flex flex-col gap-4px w-220px'>
+                        <Input
+                          size='small'
+                          value={unifiedSearchQuery}
+                          onChange={setUnifiedSearchQuery}
+                          placeholder={t('team.filterMembers')}
+                          allowClear
+                        />
+                        <div className='max-h-240px overflow-y-auto'>
+                          {directReportRoster?.entries
+                            .filter((entry) =>
+                              entry.agent.name.toLowerCase().includes(unifiedSearchQuery.trim().toLowerCase())
+                            )
+                            .map((entry) => (
+                              <div key={entry.nodeId} className='flex items-center'>
+                                {' '}
                                 <Button
-                                  size='mini'
                                   type='text'
-                                  aria-label={t('conversation.splitView.openSideBySide', {
-                                    defaultValue: 'Open side by side',
-                                  })}
-                                  title={t('conversation.splitView.openSideBySide', {
-                                    defaultValue: 'Open side by side',
-                                  })}
-                                  icon={<OffScreen size={14} />}
+                                  className='flex-1 min-w-0 !justify-start'
                                   onClick={() => {
                                     setUnifiedSearchOpen(false);
                                     setUnifiedSearchQuery('');
-                                    openDirectReportPane(entry.target);
+                                    focusColumn(entry.agent.id);
                                   }}
-                                />
-                              )}
-                            </div>
-                          ))}
+                                >
+                                  <span className='truncate'>{entry.agent.name}</span>
+                                </Button>
+                                {!activeProject && (
+                                  <Button
+                                    size='mini'
+                                    type='text'
+                                    aria-label={t('conversation.splitView.openSideBySide', {
+                                      defaultValue: 'Open side by side',
+                                    })}
+                                    title={t('conversation.splitView.openSideBySide', {
+                                      defaultValue: 'Open side by side',
+                                    })}
+                                    icon={<OffScreen size={14} />}
+                                    onClick={() => {
+                                      setUnifiedSearchOpen(false);
+                                      setUnifiedSearchQuery('');
+                                      openDirectReportPane(entry.target);
+                                    }}
+                                  />
+                                )}
+                              </div>
+                            ))}
+                        </div>
                       </div>
-                    </div>
-                  }
-                >
-                  <Button
-                    type='text'
-                    size='small'
-                    icon={<Search size={15} />}
-                    aria-label={t('team.filterMembers')}
-                    title={t('team.filterMembers')}
-                  />
-                </Popover>
-                {(activeProject || activeDept) && (
-                  <Button
-                    className={teamChatStyles.addMember}
-                    type='text'
-                    icon={<Plus size={15} />}
-                    aria-label={t('team.addMember.title')}
-                    title={t('team.addMember.title')}
-                    onClick={() => setParallelLaunchTarget(activeProject ? 'project' : 'department')}
+                    }
                   >
-                    <span className={teamChatStyles.addMemberText}>{t('team.addMember.title')}</span>
-                  </Button>
-                )}
+                    <Button
+                      type='text'
+                      size='small'
+                      icon={<Search size={15} />}
+                      aria-label={t('team.filterMembers')}
+                      title={t('team.filterMembers')}
+                    />
+                  </Popover>
+                  {(activeProject || activeDept) && (
+                    <Button
+                      className={teamChatStyles.addMember}
+                      type='text'
+                      icon={<Plus size={15} />}
+                      aria-label={t('team.addMember.title')}
+                      title={t('team.addMember.title')}
+                      onClick={() => setParallelLaunchTarget(activeProject ? 'project' : 'department')}
+                    >
+                      <span className={teamChatStyles.addMemberText}>{t('team.addMember.title')}</span>
+                    </Button>
+                  )}
+                </div>
               </div>
-            </div>
-          }
-        />
+            }
+          />
+        )}
 
         {directMode === 'board' && (
           <OrgMemberBoard
@@ -4233,7 +4308,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
             {/* Send Box */}
             <div className={projectWelcome ? teamChatStyles.projectWelcome : teamChatStyles.composer}>
-              <div className='w-full max-w-860px mx-auto flex flex-col gap-8px'>
+              <div
+                className={classNames(
+                  'w-full mx-auto flex flex-col gap-8px',
+                  projectWelcome ? 'max-w-1120px' : 'max-w-1280px'
+                )}
+              >
                 {projectWelcome && (
                   <>
                     <div className='text-2xl font-semibold text-t-primary text-center'>
@@ -4626,6 +4706,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
             );
           })}
         </div>
+        {isCeoChat && ceoProposal !== undefined && (
+          <CeoTeamEditor proposal={ceoProposal} onClose={() => setCeoProposal(undefined)} />
+        )}
         <OrgMasterFolderModal visible={isMasterModalOpen} onClose={() => setIsMasterModalOpen(false)} />
 
         {editingMember && (
@@ -4871,20 +4954,22 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           />
         )}
       </div>
-      <OrgChatRightSidebar
-        collapsed={rightSiderCollapsed}
-        onToggle={togglePaneWorkspace}
-        workspacePath={activeWorkspacePath}
-        agentName={currentTargetAgent.name}
-        agentRole={currentTargetAgent.title || currentTargetAgent.role}
-        departmentName={activeDept?.name}
-        teamName={activeTeam?.name}
-        projectName={activeProject?.name}
-        isCeoChat={isCeoChat}
-        onOpenWorkspaceFolder={() => void handleOpenWorkspaceFolder()}
-        onOpenKnowledge={!isCeoChat ? () => setKnowledgeMember(currentTargetAgent) : undefined}
-        onEditTeammate={!isCeoChat ? () => setEditingMember(currentTargetAgent) : undefined}
-      />
+      {!isDocked && (
+        <OrgChatRightSidebar
+          collapsed={rightSiderCollapsed}
+          onToggle={togglePaneWorkspace}
+          workspacePath={activeWorkspacePath}
+          agentName={currentTargetAgent.name}
+          agentRole={currentTargetAgent.title || currentTargetAgent.role}
+          departmentName={activeDept?.name}
+          teamName={activeTeam?.name}
+          projectName={activeProject?.name}
+          isCeoChat={isCeoChat}
+          onOpenWorkspaceFolder={() => void handleOpenWorkspaceFolder()}
+          onOpenKnowledge={!isCeoChat ? () => setKnowledgeMember(currentTargetAgent) : undefined}
+          onEditTeammate={!isCeoChat ? () => setEditingMember(currentTargetAgent) : undefined}
+        />
+      )}
     </div>
   );
 };

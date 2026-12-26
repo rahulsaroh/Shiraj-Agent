@@ -10,6 +10,7 @@ import { CheckSmall, Mountain, Shield } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { humanizeEntityId, type MountainClimbHabitStatus, type ShameFreeRecoveryStats } from '@/common/ecosystem';
 import { MetricCardShell } from '../charts/MetricCardShell';
+import hubStyles from '../EcosystemHub.module.css';
 
 export type AbstinenceViewItem = {
   id: string;
@@ -43,7 +44,7 @@ export const MountainHabitsPanel: React.FC<MountainHabitsPanelProps> = ({
   };
 
   return (
-    <div className='flex flex-col gap-3'>
+    <div className='flex flex-col gap-3 w-full min-w-0'>
       <MetricCardShell
         title={t('ecosystem.planner.mountainHabitsTitle', { defaultValue: 'Mountain Climb Habits' })}
         icon={<Mountain size={15} />}
@@ -59,7 +60,7 @@ export const MountainHabitsPanel: React.FC<MountainHabitsPanelProps> = ({
             })}
           />
         ) : (
-          <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5'>
+          <div className={hubStyles.fluidCardGrid}>
             {habits.map((habit) => (
               <div
                 key={habit.habitId}
@@ -119,7 +120,7 @@ export const MountainHabitsPanel: React.FC<MountainHabitsPanelProps> = ({
           icon={<Shield size={15} />}
           provenance={{ sourceLabel: 'Lifetime clean-day focus', status: 'live' }}
         >
-          <div className='grid grid-cols-1 md:grid-cols-2 gap-2.5'>
+          <div className={hubStyles.fluidFitGrid}>
             {abstinence.map((item) => (
               <div key={item.id} className='p-2.5 rounded-lg bg-2 border border-b-light flex flex-col gap-1'>
                 <div className='flex items-center justify-between'>

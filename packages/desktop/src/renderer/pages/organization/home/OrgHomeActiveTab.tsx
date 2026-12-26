@@ -37,7 +37,7 @@ export const OrgHomeActiveTab: React.FC<OrgHomeActiveTabProps> = ({
   const projectById = new Map(projects.map((p) => [p.id, p]));
 
   return (
-    <div className='flex flex-col gap-18px' data-testid='org-home-active-tab'>
+    <div className='flex flex-col gap-18px w-full min-w-0' data-testid='org-home-active-tab'>
       <section className='flex flex-col gap-10px'>
         <div className={styles.sectionHeader}>
           <div className='flex items-center gap-6px'>
@@ -176,7 +176,7 @@ export const OrgHomeActiveTab: React.FC<OrgHomeActiveTabProps> = ({
             />
           </div>
         ) : (
-          <div className='flex flex-col gap-6px' data-testid='org-home-events-list'>
+          <div className={styles.threadGrid} data-testid='org-home-events-list'>
             {events.map((evt) => (
               <div key={evt.dedupeKey} className={styles.listRow}>
                 <div className='min-w-0 flex flex-col gap-2px'>

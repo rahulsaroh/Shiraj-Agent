@@ -8,8 +8,13 @@ import * as http from 'http';
 import { randomUUID } from 'crypto';
 import { shell } from 'electron';
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
+function getGoogleClientId(): string {
+  return process.env.GOOGLE_CLIENT_ID || '';
+}
+
+function getGoogleClientSecret(): string {
+  return process.env.GOOGLE_CLIENT_SECRET || '';
+}
 
 const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/cloud-platform',
@@ -19,7 +24,89 @@ const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/experimentsandconfigs',
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/spreadsheets',
-];
+] as const;
+
+export const GOOGLE_BASE_IDENTITY_SCOPES = [
+  'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/userinfo.profile',
+] as const;
+
+export const GOOGLE_SERVICE_SCOPE_MAP = {
+  gmail: ['https://www.googleapis.com/auth/gmail.readonly'],
+  calendar: ['https://www.googleapis.com/auth/calendar.readonly'],
+  drive: ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/spreadsheets'],
+  youtube: [
+    'https://www.googleapis.com/auth/youtube.readonly',
+    'https://www.googleapis.com/auth/yt-analytics.readonly',
+    'https://www.googleapis.com/auth/youtube.upload',
+  ],
+} as const;
+
+export type GoogleOAuthOptions = {
+  /** Override the exact OAuth scopes requested. Defaults to `GOOGLE_SCOPES`. */
+  scopes?: readonly string[];
+  /** Additional scopes merged onto `GOOGLE_SCOPES` when `scopes` is omitted. */
+  extraScopes?: readonly string[];
+  /** Optional OAuth client ID override (falls back to `process.env.GOOGLE_CLIENT_ID`). */
+  clientId?: string;
+  /** Optional OAuth client secret override (falls back to `process.env.GOOGLE_CLIENT_SECRET`). */
+  clientSecret?: string;
+};
+
+export type GoogleTokenRefreshResult = {
+  accessToken: string;
+  expiresIn?: number;
+  scope?: string;
+};
+
+/**
+ * Exchange a stored Google OAuth refresh token for a fresh access token.
+ * Runs exclusively in the Electron main process.
+ */
+export async function refreshGoogleAccessToken(params: {
+  refreshToken: string;
+  clientId?: string;
+  clientSecret?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<GoogleTokenRefreshResult> {
+  const refreshToken = params.refreshToken.trim();
+  if (!refreshToken) {
+    throw new Error('Google OAuth refresh token is required.');
+  }
+  const clientId = params.clientId?.trim() || getGoogleClientId();
+  const clientSecret = params.clientSecret?.trim() || getGoogleClientSecret();
+  const fetchFn = params.fetchImpl ?? fetch;
+
+  const tokenRes = await fetchFn('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+    }),
+  });
+
+  if (!tokenRes.ok) {
+    const errText = await tokenRes.text().catch((): string => '');
+    throw new Error(`Google token refresh failed (${tokenRes.status}): ${errText.slice(0, 240)}`);
+  }
+
+  const data = (await tokenRes.json()) as {
+    access_token?: string;
+    expires_in?: number;
+    scope?: string;
+  };
+  if (!data.access_token) {
+    throw new Error('Google token refresh returned no access_token.');
+  }
+  return {
+    accessToken: data.access_token,
+    expiresIn: typeof data.expires_in === 'number' ? data.expires_in : undefined,
+    scope: typeof data.scope === 'string' ? data.scope : undefined,
+  };
+}
 
 export type GoogleOAuthResult = {
   success: boolean;
@@ -27,10 +114,27 @@ export type GoogleOAuthResult = {
   name?: string;
   accessToken?: string;
   refreshToken?: string;
+  expiresIn?: number;
+  grantedScopes?: string[];
   error?: string;
 };
 
-export async function loginWithGoogleInBrowser(): Promise<GoogleOAuthResult> {
+/** Resolve deduplicated OAuth scopes for `loginWithGoogleInBrowser`. */
+export function resolveGoogleOAuthScopes(options?: GoogleOAuthOptions): string[] {
+  const base = options?.scopes && options.scopes.length > 0 ? options.scopes : GOOGLE_SCOPES;
+  const merged = [...base, ...(options?.extraScopes ?? [])];
+  const unique = new Set<string>();
+  for (const scope of merged) {
+    const trimmed = scope.trim();
+    if (trimmed) unique.add(trimmed);
+  }
+  return Array.from(unique);
+}
+
+export async function loginWithGoogleInBrowser(options?: GoogleOAuthOptions): Promise<GoogleOAuthResult> {
+  const requestedScopes = resolveGoogleOAuthScopes(options);
+  const effectiveClientId = options?.clientId?.trim() || getGoogleClientId();
+  const effectiveClientSecret = options?.clientSecret?.trim() || getGoogleClientSecret();
   return new Promise((resolve) => {
     let server: http.Server | null = null;
     let timeoutTimer: NodeJS.Timeout | null = null;
@@ -119,8 +223,8 @@ export async function loginWithGoogleInBrowser(): Promise<GoogleOAuthResult> {
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
             grant_type: 'authorization_code',
-            client_id: GOOGLE_CLIENT_ID,
-            client_secret: GOOGLE_CLIENT_SECRET,
+            client_id: effectiveClientId,
+            client_secret: effectiveClientSecret,
             code,
             redirect_uri: redirectUri,
           }),
@@ -135,6 +239,8 @@ export async function loginWithGoogleInBrowser(): Promise<GoogleOAuthResult> {
         const tokenData = (await tokenRes.json()) as {
           access_token: string;
           refresh_token?: string;
+          expires_in?: number;
+          scope?: string;
         };
 
         // Fetch user email and name
@@ -153,12 +259,19 @@ export async function loginWithGoogleInBrowser(): Promise<GoogleOAuthResult> {
           // ignore userinfo failure
         }
 
+        const grantedScopes =
+          typeof tokenData.scope === 'string' && tokenData.scope.trim()
+            ? tokenData.scope.trim().split(/\s+/).filter(Boolean)
+            : requestedScopes;
+
         finish({
           success: true,
           email,
           name,
           accessToken: tokenData.access_token,
           refreshToken: tokenData.refresh_token,
+          expiresIn: typeof tokenData.expires_in === 'number' ? tokenData.expires_in : undefined,
+          grantedScopes,
         });
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : String(err);
@@ -184,10 +297,10 @@ export async function loginWithGoogleInBrowser(): Promise<GoogleOAuthResult> {
       const authUrl =
         'https://accounts.google.com/o/oauth2/v2/auth?' +
         new URLSearchParams({
-          client_id: GOOGLE_CLIENT_ID,
+          client_id: effectiveClientId,
           response_type: 'code',
           redirect_uri: redirectUri,
-          scope: GOOGLE_SCOPES.join(' '),
+          scope: requestedScopes.join(' '),
           state,
           access_type: 'offline',
           prompt: 'consent',

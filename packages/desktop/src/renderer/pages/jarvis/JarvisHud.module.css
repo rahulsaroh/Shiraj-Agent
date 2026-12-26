@@ -310,7 +310,7 @@
 
 .commandInputWrap {
   width: 100%;
-  max-width: 720px;
+  max-width: min(920px, 100%);
   display: flex;
   align-items: center;
   gap: 8px;

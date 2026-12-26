@@ -104,7 +104,7 @@ export type SyncReconcileResult = {
 
 // ─── Phase 4 · YouTube & Social Channel Analytics ───────────────────────────
 
-export type SocialPlatform = 'youtube' | 'x' | 'instagram' | 'linkedin';
+export type SocialPlatform = 'youtube' | 'x' | 'instagram' | 'facebook' | 'linkedin';
 
 export type SocialRankingMetric = 'views' | 'watchHours' | 'subscriberDelta';
 

@@ -70,7 +70,7 @@ export const FreelanceInboxView: React.FC<FreelanceInboxViewProps> = ({
   };
 
   return (
-    <div className='flex flex-col gap-14px' data-testid='org-freelance-inbox-view'>
+    <div className='flex flex-col gap-14px w-full min-w-0' data-testid='org-freelance-inbox-view'>
       <div className={styles.sectionHeader}>
         <div className='flex items-center gap-6px'>
           <Mail size={15} />
@@ -116,7 +116,7 @@ export const FreelanceInboxView: React.FC<FreelanceInboxViewProps> = ({
           <Empty description={t('ecosystem.empty.freelance.filteredEmpty')} />
         </div>
       ) : (
-        <div className='flex flex-col gap-10px'>
+        <div className={styles.threadGrid} data-testid='org-freelance-threads-grid'>
           {threads.map(({ threadId, items }) => {
             const latest = items[0];
             return (

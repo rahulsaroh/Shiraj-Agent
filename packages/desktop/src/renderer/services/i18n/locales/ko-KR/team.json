@@ -1108,6 +1108,8 @@
     "horizontalLayout": "가로 레이아웃",
     "collapseAll": "모두 접기",
     "expandAll": "모두 펼치기",
+    "hideAllDepartments": "모든 부서 숨기기",
+    "showAllDepartments": "모든 부서 표시",
     "cronMissedRunLabel": "앱이 닫혀 있는 동안 놓친 실행 처리",
     "cronMissedRunOnce": "앱 재실행 시 한 번 실행",
     "cronMissedRunSkip": "놓친 실행 건너뛰기",

@@ -1108,6 +1108,8 @@
     "horizontalLayout": "Diseño horizontal",
     "collapseAll": "Contraer todo",
     "expandAll": "Expandir todo",
+    "hideAllDepartments": "Ocultar todos los departamentos",
+    "showAllDepartments": "Mostrar todos los departamentos",
     "cronMissedRunLabel": "Ejecuciones perdidas mientras la app estaba cerrada",
     "cronMissedRunOnce": "Ejecutar una vez al reabrir la app",
     "cronMissedRunSkip": "Omitir ejecuciones perdidas",

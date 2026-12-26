@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import type { EcoFreelanceLead, EcoFreelanceProposal } from '@/common/ecosystem/types';
 import { MetricCardShell } from '../charts/MetricCardShell';
 import { useFreelancePipeline } from '../store';
+import hubStyles from '../EcosystemHub.module.css';
 
 type PipelineSummaryShape = {
   totalLeads: number;
@@ -205,7 +206,7 @@ export const FreelanceCrmDashboard: React.FC = () => {
   ];
 
   return (
-    <div className='flex flex-col gap-4 w-full'>
+    <div className={`flex flex-col gap-4 ${hubStyles.viewRoot}`}>
       {/* Header + Green-Zone Compliance Tag */}
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div className='flex items-center gap-2'>
@@ -232,143 +233,138 @@ export const FreelanceCrmDashboard: React.FC = () => {
       {actionNotice && <Alert type='success' content={actionNotice} closable onClose={() => setActionNotice(null)} />}
 
       {/* Active Deal Spotlight + Side-by-Side Live Proposal Paper Preview Pane */}
-      <div className='grid grid-cols-1 lg:grid-cols-12 gap-4'>
-        <div className='lg:col-span-5'>
-          <MetricCardShell
-            title={t('ecosystem.freelance.spotlightTitle', { defaultValue: 'Active Deal Spotlight' })}
-            icon={<Briefcase size={15} />}
-            verdict={
-              activeLead
-                ? `${activeLead.platform.toUpperCase()} · Match ${activeLead.matchScore ?? '--'}/100 · Budget ${formatBudget(activeLead)}`
-                : undefined
-            }
-            provenance={{
-              sourceLabel: 'Official Freelancer API & Gmail Job Alerts',
-              status: leads.length > 0 ? 'live' : 'unconnected',
-            }}
-          >
-            {activeLead ? (
-              <div className='flex flex-col gap-3'>
-                <div>
-                  <div className='text-sm font-bold text-t-primary'>{activeLead.title}</div>
-                  <div className='flex flex-wrap items-center gap-1.5 mt-1.5'>
-                    <Tag size='small' color='arcoblue'>
-                      {activeLead.platform}
-                    </Tag>
-                    <Tag size='small'>{activeLead.stage.replace('_', ' ')}</Tag>
-                    <Tag size='small' color='green'>
-                      {formatBudget(activeLead)}
-                    </Tag>
-                  </div>
-                </div>
-
-                <div className='flex flex-wrap gap-2'>
-                  <Button
-                    type='outline'
-                    size='small'
-                    icon={<Edit size={13} />}
-                    loading={drafting}
-                    onClick={() => void handleDraftProposal(activeLead)}
-                  >
-                    {t('ecosystem.freelance.draftAiProposal', { defaultValue: 'Draft AI Proposal' })}
-                  </Button>
-                  <Button
-                    type='primary'
-                    size='small'
-                    icon={<Copy size={13} />}
-                    onClick={() => void handleCopyAndOpen(activeLead, activeProposal)}
-                  >
-                    {t('ecosystem.freelance.copyProposalAndOpenJob', { defaultValue: 'Copy Proposal & Open Job' })}
-                  </Button>
-                </div>
-
-                {activeProposal && activeProposal.status !== 'submitted' && (
-                  <Button
-                    type='secondary'
-                    size='small'
-                    icon={<CheckOne size={13} />}
-                    onClick={() => void handleMarkSubmitted()}
-                  >
-                    {t('ecosystem.freelance.markSubmittedByHuman', { defaultValue: 'Mark Submitted by Me' })}
-                  </Button>
-                )}
-
-                <div className='flex flex-col gap-1.5 pt-2 border-t border-b-light'>
-                  <span className='text-[11px] font-medium text-t-tertiary'>
-                    {t('ecosystem.freelance.quickReplies', { defaultValue: '1-Click Quick-Reply Chips' })}
-                  </span>
-                  <div className='flex flex-wrap gap-1.5'>
-                    {QUICK_REPLY_CHIPS.map((chip) => (
-                      <Button
-                        key={chip.id}
-                        size='mini'
-                        type='secondary'
-                        onClick={() => setCustomDraftText(`${paperText}${chip.snippet}`)}
-                      >
-                        + {chip.label}
-                      </Button>
-                    ))}
-                  </div>
+      <div className={hubStyles.fluidSplit57}>
+        <MetricCardShell
+          title={t('ecosystem.freelance.spotlightTitle', { defaultValue: 'Active Deal Spotlight' })}
+          icon={<Briefcase size={15} />}
+          verdict={
+            activeLead
+              ? `${activeLead.platform.toUpperCase()} · Match ${activeLead.matchScore ?? '--'}/100 · Budget ${formatBudget(activeLead)}`
+              : undefined
+          }
+          provenance={{
+            sourceLabel: 'Official Freelancer API & Gmail Job Alerts',
+            status: leads.length > 0 ? 'live' : 'unconnected',
+          }}
+        >
+          {activeLead ? (
+            <div className='flex flex-col gap-3'>
+              <div>
+                <div className='text-sm font-bold text-t-primary'>{activeLead.title}</div>
+                <div className='flex flex-wrap items-center gap-1.5 mt-1.5'>
+                  <Tag size='small' color='arcoblue'>
+                    {activeLead.platform}
+                  </Tag>
+                  <Tag size='small'>{activeLead.stage.replace('_', ' ')}</Tag>
+                  <Tag size='small' color='green'>
+                    {formatBudget(activeLead)}
+                  </Tag>
                 </div>
               </div>
-            ) : (
-              <Empty
-                description={t('ecosystem.freelance.noSpotlight', {
-                  defaultValue: 'No freelance leads captured yet. Connect Freelancer API or Gmail job alerts.',
-                })}
-              />
-            )}
-          </MetricCardShell>
-        </div>
+
+              <div className='flex flex-wrap gap-2'>
+                <Button
+                  type='outline'
+                  size='small'
+                  icon={<Edit size={13} />}
+                  loading={drafting}
+                  onClick={() => void handleDraftProposal(activeLead)}
+                >
+                  {t('ecosystem.freelance.draftAiProposal', { defaultValue: 'Draft AI Proposal' })}
+                </Button>
+                <Button
+                  type='primary'
+                  size='small'
+                  icon={<Copy size={13} />}
+                  onClick={() => void handleCopyAndOpen(activeLead, activeProposal)}
+                >
+                  {t('ecosystem.freelance.copyProposalAndOpenJob', { defaultValue: 'Copy Proposal & Open Job' })}
+                </Button>
+              </div>
+
+              {activeProposal && activeProposal.status !== 'submitted' && (
+                <Button
+                  type='secondary'
+                  size='small'
+                  icon={<CheckOne size={13} />}
+                  onClick={() => void handleMarkSubmitted()}
+                >
+                  {t('ecosystem.freelance.markSubmittedByHuman', { defaultValue: 'Mark Submitted by Me' })}
+                </Button>
+              )}
+
+              <div className='flex flex-col gap-1.5 pt-2 border-t border-b-light'>
+                <span className='text-[11px] font-medium text-t-tertiary'>
+                  {t('ecosystem.freelance.quickReplies', { defaultValue: '1-Click Quick-Reply Chips' })}
+                </span>
+                <div className='flex flex-wrap gap-1.5'>
+                  {QUICK_REPLY_CHIPS.map((chip) => (
+                    <Button
+                      key={chip.id}
+                      size='mini'
+                      type='secondary'
+                      onClick={() => setCustomDraftText(`${paperText}${chip.snippet}`)}
+                    >
+                      + {chip.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <Empty
+              description={t('ecosystem.freelance.noSpotlight', {
+                defaultValue: 'No freelance leads captured yet. Connect Freelancer API or Gmail job alerts.',
+              })}
+            />
+          )}
+        </MetricCardShell>
 
         {/* Live Proposal Paper Preview Pane (#13) */}
-        <div className='lg:col-span-7'>
-          <MetricCardShell
-            title={t('ecosystem.freelance.paperTitle', { defaultValue: 'Live Proposal Paper Preview' })}
-            icon={<Share size={15} />}
-            headerExtra={
-              activeProposal ? (
-                <Tag size='small' color={activeProposal.status === 'submitted' ? 'green' : 'orangered'}>
-                  v{activeProposal.version} · {activeProposal.status}
-                </Tag>
-              ) : null
-            }
-            provenance={{
-              sourceLabel: 'Human-Approved Proposal Sandbox (Never Auto-Submitted)',
-              status: activeLead ? 'live' : 'unconnected',
-            }}
-          >
-            {activeLead ? (
-              <div className='flex flex-col gap-2.5'>
-                <Input.TextArea
-                  value={paperText}
-                  onChange={setCustomDraftText}
-                  autoSize={{ minRows: 7, maxRows: 12 }}
-                  placeholder={t('ecosystem.freelance.paperPlaceholder', {
-                    defaultValue:
-                      'Edit your tailored cover letter here before copying and submitting on the job page...',
+        <MetricCardShell
+          title={t('ecosystem.freelance.paperTitle', { defaultValue: 'Live Proposal Paper Preview' })}
+          icon={<Share size={15} />}
+          headerExtra={
+            activeProposal ? (
+              <Tag size='small' color={activeProposal.status === 'submitted' ? 'green' : 'orangered'}>
+                v{activeProposal.version} · {activeProposal.status}
+              </Tag>
+            ) : null
+          }
+          provenance={{
+            sourceLabel: 'Human-Approved Proposal Sandbox (Never Auto-Submitted)',
+            status: activeLead ? 'live' : 'unconnected',
+          }}
+        >
+          {activeLead ? (
+            <div className='flex flex-col gap-2.5'>
+              <Input.TextArea
+                value={paperText}
+                onChange={setCustomDraftText}
+                autoSize={{ minRows: 7, maxRows: 12 }}
+                placeholder={t('ecosystem.freelance.paperPlaceholder', {
+                  defaultValue: 'Edit your tailored cover letter here before copying and submitting on the job page...',
+                })}
+              />
+              <div className='flex items-center justify-between text-[11px] text-t-tertiary'>
+                <span>
+                  {t('ecosystem.freelance.manualSubmissionHint', {
+                    defaultValue: 'ToS-safe workflow: AionUi drafts & scores, you paste and click Submit.',
                   })}
-                />
-                <div className='flex items-center justify-between text-[11px] text-t-tertiary'>
-                  <span>
-                    {t('ecosystem.freelance.manualSubmissionHint', {
-                      defaultValue: 'ToS-safe workflow: AionUi drafts & scores, you paste and click Submit.',
-                    })}
-                  </span>
-                  <span>{paperText.length} chars</span>
-                </div>
+                </span>
+                <span>{paperText.length} chars</span>
               </div>
-            ) : (
-              <Card bordered={false} className='bg-2 rounded-lg'>
-                <Empty
-                  description={t('ecosystem.freelance.selectLeadForPaper', {
-                    defaultValue: 'Select any scored lead to preview and refine its proposal.',
-                  })}
-                />
-              </Card>
-            )}
-          </MetricCardShell>
-        </div>
+            </div>
+          ) : (
+            <Card bordered={false} className='bg-2 rounded-lg'>
+              <Empty
+                description={t('ecosystem.freelance.selectLeadForPaper', {
+                  defaultValue: 'Select any scored lead to preview and refine its proposal.',
+                })}
+              />
+            </Card>
+          )}
+        </MetricCardShell>
       </div>
 
       {/* Scored Leads Table */}
@@ -384,6 +380,7 @@ export const FreelanceCrmDashboard: React.FC = () => {
           rowKey='id'
           columns={columns}
           data={leads}
+          scroll={{ x: true }}
           pagination={{ pageSize: 6, hideOnSinglePage: true }}
           noDataElement={
             <Empty

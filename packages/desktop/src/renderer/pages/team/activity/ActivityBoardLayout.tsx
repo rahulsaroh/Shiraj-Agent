@@ -57,7 +57,7 @@ const BoardColumn: React.FC<{
 
   return (
     <div
-      className='flex flex-col shrink-0 w-288px h-full rounded-8px bg-2 border border-solid border-[color:var(--border-base)]'
+      className='flex flex-col flex-1 min-w-288px h-full rounded-8px bg-2 border border-solid border-[color:var(--border-base)]'
       data-testid='activity-board-column'
       data-lane-id={lane.slotId}
     >

@@ -5,9 +5,12 @@
  */
 
 import type { AutonomyPolicy, EcoSocialChannel, EcoSocialMetricSnapshot } from '@/common/ecosystem/types';
+import type { EcoConnectedAccount, EcoInboxEvent, InsertInboxEventInput } from '@/common/triage/types';
 import type { PublishRequest } from '@/common/types/pipeline/pipelineTypes';
 import { createLogger } from '@/common/utils/logger';
 import { EcosystemRepository } from '../ecosystem/ecosystemRepository';
+import { TriageRepository } from '../triage/triageRepository';
+import type { AccountSyncResult } from './mail/types';
 import { enforceModelCallBudget } from '../org/orgBudgetGuard';
 import { computePreviewBindingHash, computePublishContentHash } from '../pipeline/artifactHasher';
 import type { PlatformPublisher } from '../pipeline/publishService';
@@ -19,6 +22,7 @@ import {
   type ConnectorRuntime,
   type ExecuteWithCacheResult,
 } from './connectorRuntime';
+import { mapRuntimeStatusToAccountStatus, redactAccessTokenFromError } from './mail/gmailTokenResolver';
 
 const logger = createLogger('instagramConnector');
 
@@ -38,6 +42,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export type InstagramOAuthSecret = {
   accessToken: string;
   igUserId?: string;
+  handle?: string;
   issuedAt?: number;
   expiresAt?: number;
   accountType?: 'BUSINESS' | 'MEDIA_CREATOR';
@@ -97,16 +102,25 @@ export class InstagramConnector {
 
   public async saveOAuthTokens(accountId: string, secret: InstagramOAuthSecret): Promise<void> {
     const now = Date.now();
+    const igUserId = (secret.igUserId?.trim() || accountId.trim()).replace(/^instagram:/i, '');
+    const vaultId = `instagram:${igUserId}`;
     const issuedAt = secret.issuedAt ?? now;
     const expiresAt = secret.expiresAt ?? issuedAt + INSTAGRAM_TOKEN_LIFETIME_DAYS * DAY_MS;
     await this.vault.setJsonSecret({
-      id: `instagram:${accountId}`,
+      id: vaultId,
       connectorType: 'instagram',
-      accountLabel: accountId,
-      scopes: ['instagram_basic', 'instagram_manage_insights', 'instagram_content_publish'],
+      accountLabel: secret.handle?.trim() || igUserId,
+      scopes: [
+        'instagram_basic',
+        'instagram_manage_insights',
+        'instagram_manage_messages',
+        'instagram_manage_comments',
+        'instagram_content_publish',
+      ],
       expiresAt,
       payload: {
         ...secret,
+        igUserId,
         issuedAt,
         expiresAt,
       },
@@ -134,10 +148,13 @@ export class InstagramConnector {
       return { accessToken: options.explicitToken.trim(), refreshed: false };
     }
 
-    const vaultId = `instagram:${accountId}`;
+    const normalizedAccountId = accountId.trim().replace(/^instagram:/i, '');
+    const vaultId = `instagram:${normalizedAccountId}`;
     const stored =
       (await this.vault.getJsonSecret<InstagramOAuthSecret>(vaultId)) ??
-      (await this.vault.getJsonSecret<InstagramOAuthSecret>('instagram:default'));
+      (normalizedAccountId === 'default'
+        ? await this.vault.getJsonSecret<InstagramOAuthSecret>('instagram:default')
+        : null);
 
     if (!stored?.accessToken) {
       throw createConnectorHttpError(`Instagram Graph token missing for account ${accountId}.`, {
@@ -178,15 +195,20 @@ export class InstagramConnector {
         },
       });
     } catch (err) {
-      throw createConnectorHttpError(err instanceof Error ? err.message : String(err), { isOffline: true });
+      throw createConnectorHttpError(redactAccessTokenFromError(err instanceof Error ? err.message : String(err)), {
+        isOffline: true,
+      });
     }
 
     if (!res.ok) {
       const body = await res.text().catch((): string => '');
-      throw createConnectorHttpError(`Instagram Graph API error ${res.status}: ${body.slice(0, 240)}`, {
-        httpStatus: res.status,
-        retryAfter: res.headers?.get?.('retry-after') ?? null,
-      });
+      throw createConnectorHttpError(
+        redactAccessTokenFromError(`Instagram Graph API error ${res.status}: ${body.slice(0, 240)}`),
+        {
+          httpStatus: res.status,
+          retryAfter: res.headers?.get?.('retry-after') ?? null,
+        }
+      );
     }
 
     return (await res.json()) as T;
@@ -224,7 +246,8 @@ export class InstagramConnector {
     const now = options?.now ?? Date.now();
     const windowDays = options?.windowDays ?? 30;
     const todayKey = new Date(now).toISOString().slice(0, 10);
-    const connectorId = `instagram:${channel.accountId}`;
+    const normalizedAccountId = channel.accountId.trim().replace(/^instagram:/i, '');
+    const connectorId = `instagram:${normalizedAccountId}`;
     let tokenRefreshed = false;
 
     const exec = await this.runtime.executeWithCache<EcoSocialMetricSnapshot>(
@@ -239,7 +262,7 @@ export class InstagramConnector {
         now,
       },
       async () => {
-        const tokenState = await this.ensureValidToken(channel.accountId, {
+        const tokenState = await this.ensureValidToken(normalizedAccountId, {
           explicitToken: options?.accessToken,
           now,
         });
@@ -251,7 +274,7 @@ export class InstagramConnector {
           followers_count?: number;
           media_count?: number;
         }>(
-          `${IG_GRAPH_API_BASE}/${encodeURIComponent(channel.accountId)}?fields=followers_count,media_count&access_token=${encodeURIComponent(token)}`
+          `${IG_GRAPH_API_BASE}/${encodeURIComponent(normalizedAccountId)}?fields=followers_count,media_count&access_token=${encodeURIComponent(token)}`
         );
 
         // 2. Recent media items (using Graph v22 unified `views` metric)
@@ -265,7 +288,7 @@ export class InstagramConnector {
             insights?: { data?: Array<{ name: string; values?: Array<{ value?: number }> }> };
           }>;
         }>(
-          `${IG_GRAPH_API_BASE}/${encodeURIComponent(channel.accountId)}/media?fields=id,caption,like_count,comments_count,timestamp,insights.metric(views,shares)&limit=25&access_token=${encodeURIComponent(token)}`
+          `${IG_GRAPH_API_BASE}/${encodeURIComponent(normalizedAccountId)}/media?fields=id,caption,like_count,comments_count,timestamp,insights.metric(views,shares)&limit=25&access_token=${encodeURIComponent(token)}`
         );
 
         const cutoffMs = now - windowDays * DAY_MS;
@@ -353,13 +376,14 @@ export class InstagramConnector {
   }): PlatformPublisher {
     return async (request: PublishRequest) => {
       const now = Date.now();
-      const accountId =
+      const rawAccountId =
         options?.accountId ??
         (typeof request.payload.igUserId === 'string'
           ? request.payload.igUserId
           : typeof request.payload.accountId === 'string'
             ? request.payload.accountId
             : 'default');
+      const accountId = rawAccountId.trim().replace(/^instagram:/i, '') || 'default';
 
       const autonomy: InstagramAutonomyOptions = options?.autonomy ?? {
         autonomyPolicy:
@@ -464,6 +488,216 @@ export class InstagramConnector {
           postsLast24h: this.getPublishCountLast24h(accountId, now),
         },
       };
+    };
+  }
+
+  /**
+   * Read-only multi-account Instagram Business/Creator inbox & activity sync per `igUserId`:
+   * - DMs via `GET /{igUserId}/conversations?platform=instagram` (`instagram_manage_messages`, 24h window)
+   * - Comments via `GET /{igUserId}/media?fields=...,comments{...}` (`instagram_manage_comments`)
+   * - Mentions via `GET /{igUserId}/mentioned_media`
+   */
+  public async syncAccountInboxActivity(params: {
+    account: EcoConnectedAccount;
+    triageRepo?: TriageRepository;
+    isBackground?: boolean;
+    accessToken?: string;
+    nowMs?: number;
+  }): Promise<AccountSyncResult> {
+    const nowMs = params.nowMs ?? Date.now();
+    const { account } = params;
+    const igUserId = account.externalAccountId.trim().replace(/^instagram:/i, '');
+    const triageRepo = params.triageRepo ?? TriageRepository.getInstance();
+    const provider = account.provider === 'instagram_creator' ? 'instagram_creator' : 'instagram_business';
+
+    const exec = await this.runtime.executeWithCache<InsertInboxEventInput[]>(
+      {
+        connectorId: account.connectorId,
+        connectorType: 'instagram',
+        label: account.displayName,
+        entityKey: 'inbox_dm_comments_mentions',
+        quotaCost: 3,
+        isBackground: params.isBackground !== false,
+        quotaPolicy: DEFAULT_CONNECTOR_QUOTA_POLICIES.instagram,
+        now: nowMs,
+      },
+      async () => {
+        const { accessToken } = await this.ensureValidToken(igUserId, {
+          explicitToken: params.accessToken,
+          now: nowMs,
+        });
+        const items: InsertInboxEventInput[] = [];
+
+        const authHeaders = { Authorization: `Bearer ${accessToken}` };
+
+        // 1. Instagram DMs (conversations)
+        const convRes = await this.fetchJson<{
+          data?: Array<{
+            id: string;
+            updated_time?: string;
+            messages?: {
+              data?: Array<{
+                id: string;
+                message?: string;
+                created_time?: string;
+                from?: { id?: string; username?: string; name?: string };
+              }>;
+            };
+          }>;
+        }>(
+          `${IG_GRAPH_API_BASE}/${encodeURIComponent(igUserId)}/conversations?platform=instagram&fields=id,updated_time,messages.limit(5){id,from,message,created_time}&limit=20`,
+          { headers: authHeaders }
+        );
+        for (const conv of convRes.data ?? []) {
+          for (const msg of conv.messages?.data ?? []) {
+            if (msg.from?.id && msg.from.id === igUserId) continue;
+            const ts = msg.created_time ? Date.parse(msg.created_time) : nowMs;
+            const receivedAt = Number.isFinite(ts) ? ts : nowMs;
+            const handle = msg.from?.username ? `@${msg.from.username}` : (msg.from?.id ?? null);
+            items.push({
+              accountId: account.id,
+              domain: 'social',
+              channel: 'instagram',
+              provider,
+              source: 'official_api',
+              itemKind: 'dm',
+              externalId: `ig_dm:${msg.id}`,
+              threadId: conv.id,
+              senderId: msg.from?.id ?? null,
+              senderName: msg.from?.name || msg.from?.username || 'Instagram User',
+              senderHandle: handle,
+              subject: null,
+              bodySnippet: msg.message ?? '',
+              receivedAt,
+              replyWindowExpiresAt: receivedAt + DAY_MS,
+              isUnread: true,
+              deepLinkUrl: 'https://www.instagram.com/direct/inbox/',
+            });
+          }
+        }
+
+        // 2. Comments on recent media
+        const mediaRes = await this.fetchJson<{
+          data?: Array<{
+            id: string;
+            caption?: string;
+            permalink?: string;
+            comments?: {
+              data?: Array<{
+                id: string;
+                text?: string;
+                username?: string;
+                timestamp?: string;
+                from?: { id?: string; username?: string };
+              }>;
+            };
+          }>;
+        }>(
+          `${IG_GRAPH_API_BASE}/${encodeURIComponent(igUserId)}/media?fields=id,caption,permalink,comments.limit(10){id,text,username,timestamp,from}&limit=10`,
+          { headers: authHeaders }
+        );
+        for (const post of mediaRes.data ?? []) {
+          const postTitle = (post.caption ?? '').slice(0, 80) || `Post ${post.id}`;
+          for (const comment of post.comments?.data ?? []) {
+            if (comment.from?.id && comment.from.id === igUserId) continue;
+            const ts = comment.timestamp ? Date.parse(comment.timestamp) : nowMs;
+            const receivedAt = Number.isFinite(ts) ? ts : nowMs;
+            const username = comment.username ?? comment.from?.username ?? null;
+            items.push({
+              accountId: account.id,
+              domain: 'social',
+              channel: 'instagram',
+              provider,
+              source: 'official_api',
+              itemKind: 'comment',
+              externalId: `ig_comment:${comment.id}`,
+              threadId: post.id,
+              senderId: comment.from?.id ?? username,
+              senderName: username || 'Instagram User',
+              senderHandle: username ? `@${username}` : null,
+              subject: postTitle,
+              bodySnippet: comment.text ?? '',
+              receivedAt,
+              isUnread: true,
+              riskFlags: ['public_comment'],
+              deepLinkUrl: post.permalink ?? 'https://www.instagram.com/',
+            });
+          }
+        }
+
+        // 3. Mentions
+        const mentionsRes = await this.fetchJson<{
+          data?: Array<{
+            id: string;
+            caption?: string;
+            username?: string;
+            timestamp?: string;
+            permalink?: string;
+          }>;
+        }>(
+          `${IG_GRAPH_API_BASE}/${encodeURIComponent(igUserId)}/mentioned_media?fields=id,caption,username,timestamp,permalink&limit=10`,
+          { headers: authHeaders }
+        );
+        for (const m of mentionsRes.data ?? []) {
+          const ts = m.timestamp ? Date.parse(m.timestamp) : nowMs;
+          const receivedAt = Number.isFinite(ts) ? ts : nowMs;
+          items.push({
+            accountId: account.id,
+            domain: 'social',
+            channel: 'instagram',
+            provider,
+            source: 'official_api',
+            itemKind: 'mention',
+            externalId: `ig_mention:${m.id}`,
+            threadId: m.id,
+            senderId: m.username ?? null,
+            senderName: m.username || 'Instagram User',
+            senderHandle: m.username ? `@${m.username}` : null,
+            subject: 'Mentioned your account',
+            bodySnippet: m.caption ?? '',
+            receivedAt,
+            isUnread: true,
+            deepLinkUrl: m.permalink ?? 'https://www.instagram.com/',
+          });
+        }
+
+        return items;
+      }
+    );
+
+    const events: EcoInboxEvent[] = [];
+    let ingestedCount = 0;
+    let dedupedCount = 0;
+
+    if (!exec.fromCache && exec.data) {
+      for (const input of exec.data) {
+        const res = await triageRepo.insertInboxEvent(input);
+        events.push(res.event);
+        if (res.inserted) ingestedCount += 1;
+        else dedupedCount += 1;
+      }
+      await triageRepo.updateAccountSyncState(account.id, {
+        status: 'live',
+        lastSyncedAt: nowMs,
+        lastError: null,
+      });
+    } else if (exec.lastError) {
+      await triageRepo.updateAccountSyncState(account.id, {
+        status: mapRuntimeStatusToAccountStatus(exec.sourceStatus, exec.lastError),
+        lastError: redactAccessTokenFromError(exec.lastError),
+      });
+    }
+
+    return {
+      accountId: account.id,
+      provider,
+      ingestedCount,
+      dedupedCount,
+      nextCursor: null,
+      sourceStatus: exec.sourceStatus,
+      fromCache: exec.fromCache,
+      lastError: exec.lastError ? redactAccessTokenFromError(exec.lastError) : null,
+      events,
     };
   }
 }

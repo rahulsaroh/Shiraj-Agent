@@ -86,7 +86,21 @@
     "missing": "Fiyatı olmayan {{count}} kayıt hariç tutuldu.",
     "month": "Bu ay",
     "budget": "Bütçe",
-    "edit": "Bütçe belirle"
+    "edit": "Bütçe belirle",
+    "custom": "Özel",
+    "customStartPlaceholder": "Başlangıç tarih ve saati",
+    "customEndPlaceholder": "Bitiş tarih ve saati",
+    "invalidRange": "Başlangıç tarih ve saati, bitiş tarih ve saatinden önce veya eşit olmalıdır.",
+    "scopeOrganization": "Yalnızca Organizasyon",
+    "scopeAll": "Organizasyon + Çalışma Alanı",
+    "combinedTotal": "Genel Toplam",
+    "organizationTotal": "Organizasyon",
+    "workplaceTotal": "Çalışma Alanı",
+    "ofTotal": "Toplamın %{{percent}} kadar",
+    "topModels": "En Çok Kullanılan Modeller",
+    "noUsageInRange": "Seçilen dönem için kullanım kaydı yok.",
+    "refresh": "Yenile",
+    "spendTrend": "Harcama eğilimi"
   },
   "optimization": {
     "tabLabel": "Token Optimization",

@@ -41,7 +41,7 @@ const PipelineRunScreen: React.FC<{ runId?: string }> = ({ runId }) => {
       </div>
     );
   return (
-    <div className='p-24px max-w-960px mx-auto w-full'>
+    <div className='w-full h-full min-h-0 overflow-y-auto box-border p-16px md:p-24px'>
       {runId && <Link to='/pipeline'>{t('common.back')}</Link>}
       {error ? (
         <Empty
@@ -55,9 +55,12 @@ const PipelineRunScreen: React.FC<{ runId?: string }> = ({ runId }) => {
         <>
           <Typography.Title heading={4}>{t('team.pipelineRuns')}</Typography.Title>
           {data.length ? (
-            <ul>
+            <ul
+              className='m-0 list-none p-0 grid gap-12px'
+              style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))' }}
+            >
               {data.map((run) => (
-                <li key={run.id}>
+                <li key={run.id} className='rounded-10px border border-solid border-b-base bg-2 p-12px'>
                   <Link to={'/pipeline/' + encodeURIComponent(run.id)}>{run.name}</Link>
                 </li>
               ))}

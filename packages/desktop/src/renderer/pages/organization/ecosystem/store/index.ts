@@ -16,3 +16,19 @@ export {
   useRoiAnalytics,
   useSocialGrowth,
 } from './useEcosystemStore';
+export {
+  dispatchLifeLayoutCommand,
+  dispatchSidebarCardCommand,
+  focusLifeWidget,
+  resetLifeLayoutStoreForTest,
+  undoSidebarCardChange,
+  useLifeLayoutStore,
+} from './useLifeLayoutStore';
+export {
+  openDockedOrgChat,
+  resetDockedOrgChatStoreForTest,
+  useDockedOrgChatStore,
+  type DockedOrgChatPrefs,
+  type DockSide,
+} from './useDockedOrgChatStore';
+export { resetOrgCardContextForTest, setActiveOrgCardContext, useActiveOrgCardContext } from './useOrgCardContextStore';

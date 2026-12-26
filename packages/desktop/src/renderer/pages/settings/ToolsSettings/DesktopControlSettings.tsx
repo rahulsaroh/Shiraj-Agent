@@ -157,59 +157,64 @@ export const DesktopControlSettings: React.FC = () => {
             {t('settings.desktopControlSettings.description')}
           </Paragraph>
 
-          <div className='flex items-center justify-between p-12px bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
-            <div className='flex flex-col gap-4px'>
-              <Text bold className='text-13px'>
-                {t('settings.desktopControlSettings.enableLabel')}
-              </Text>
-              <Text type='secondary' className='text-12px'>
-                {t('settings.desktopControlSettings.enableDesc')}
-              </Text>
-            </div>
-            <Switch
-              checked={status.enabled}
-              disabled={!status.supported}
-              onChange={(val) => void handleToggleEnabled(val)}
-            />
-          </div>
-
-          <div className='flex items-center justify-between p-12px bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
-            <div className='flex flex-col gap-4px'>
-              <Text bold className='text-13px'>
-                {t('settings.desktopControlSettings.confirmLabel')}
-              </Text>
-              <Text type='secondary' className='text-12px'>
-                {t('settings.desktopControlSettings.confirmDesc')}
-              </Text>
-            </div>
-            <Switch
-              checked={status.requireConfirmation}
-              disabled={!status.supported}
-              onChange={(val) => void handleToggleConfirmation(val)}
-            />
-          </div>
-
-          <div className='flex items-center justify-between gap-12px p-12px bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
-            <div className='flex flex-col gap-4px'>
-              <Text bold className='text-13px'>
-                {t('settings.desktopControlSettings.hotkeyLabel')}
-              </Text>
-              <Text type='secondary' className='text-12px'>
-                {t('settings.desktopControlSettings.hotkeyDesc')}
-              </Text>
-            </div>
-            <Space>
-              <Input
-                size='small'
-                style={{ width: 220 }}
-                value={effectiveHotkey}
-                onChange={setHotkeyInput}
-                placeholder='CommandOrControl+Shift+X'
+          <div
+            className='grid gap-12px'
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' }}
+          >
+            <div className='flex min-w-0 items-center justify-between gap-12px p-12px bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
+              <div className='flex min-w-0 flex-col gap-4px'>
+                <Text bold className='text-13px'>
+                  {t('settings.desktopControlSettings.enableLabel')}
+                </Text>
+                <Text type='secondary' className='text-12px'>
+                  {t('settings.desktopControlSettings.enableDesc')}
+                </Text>
+              </div>
+              <Switch
+                checked={status.enabled}
+                disabled={!status.supported}
+                onChange={(val) => void handleToggleEnabled(val)}
               />
-              <Button size='small' type='primary' onClick={() => void handleSaveHotkey()}>
-                {t('common.save')}
-              </Button>
-            </Space>
+            </div>
+
+            <div className='flex min-w-0 items-center justify-between gap-12px p-12px bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
+              <div className='flex min-w-0 flex-col gap-4px'>
+                <Text bold className='text-13px'>
+                  {t('settings.desktopControlSettings.confirmLabel')}
+                </Text>
+                <Text type='secondary' className='text-12px'>
+                  {t('settings.desktopControlSettings.confirmDesc')}
+                </Text>
+              </div>
+              <Switch
+                checked={status.requireConfirmation}
+                disabled={!status.supported}
+                onChange={(val) => void handleToggleConfirmation(val)}
+              />
+            </div>
+
+            <div className='flex min-w-0 flex-wrap items-center justify-between gap-12px p-12px bg-[var(--color-fill-2)] rounded border border-[var(--color-border-2)]'>
+              <div className='flex min-w-0 flex-col gap-4px'>
+                <Text bold className='text-13px'>
+                  {t('settings.desktopControlSettings.hotkeyLabel')}
+                </Text>
+                <Text type='secondary' className='text-12px'>
+                  {t('settings.desktopControlSettings.hotkeyDesc')}
+                </Text>
+              </div>
+              <div className='flex max-w-full flex-wrap items-center gap-8px'>
+                <Input
+                  size='small'
+                  style={{ width: 200, maxWidth: '100%' }}
+                  value={effectiveHotkey}
+                  onChange={setHotkeyInput}
+                  placeholder='CommandOrControl+Shift+X'
+                />
+                <Button size='small' type='primary' onClick={() => void handleSaveHotkey()}>
+                  {t('common.save')}
+                </Button>
+              </div>
+            </div>
           </div>
         </div>
       </Card>

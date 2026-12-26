@@ -782,6 +782,8 @@
     "horizontalLayout": "水平布局",
     "collapseAll": "全部折叠",
     "expandAll": "全部展开",
+    "hideAllDepartments": "隐藏所有部门",
+    "showAllDepartments": "显示所有部门",
     "cronMissedRunLabel": "应用关闭时错过的运行如何处理",
     "cronMissedRunOnce": "应用重新打开时运行一次",
     "cronMissedRunSkip": "跳过错过的运行",

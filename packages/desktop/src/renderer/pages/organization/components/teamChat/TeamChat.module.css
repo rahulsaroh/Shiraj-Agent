@@ -30,7 +30,7 @@
   box-sizing: border-box;
 }
 .columns {
-  gap: 12px;
+  gap: 0;
   padding: 12px 0 0;
   box-sizing: border-box;
 }

@@ -291,138 +291,146 @@ export const OrgRoutingView: React.FC<OrgRoutingViewProps> = ({ onOpenTeamChat }
         </div>
       </div>
 
-      {/* Parallel Panes */}
-      <div className={styles.card}>
-        <div className={styles.sectionHeader}>
-          <div className={styles.sectionTitle}>
-            <Peoples size={16} />
-            <span>{t('team.routing.parallelPanes', { defaultValue: 'Parallel Routing Panes' })}</span>
-            <Tag size='small'>{routingPanes.length}</Tag>
+      {/* Parallel Panes & Task Status Panels */}
+      <div className={styles.gridWide}>
+        <div className={styles.card}>
+          <div className={styles.sectionHeader}>
+            <div className={styles.sectionTitle}>
+              <Peoples size={16} />
+              <span>{t('team.routing.parallelPanes', { defaultValue: 'Parallel Routing Panes' })}</span>
+              <Tag size='small'>{routingPanes.length}</Tag>
+            </div>
           </div>
-        </div>
 
-        {routingPanes.length === 0 ? (
-          <div className='text-xs text-t-tertiary'>
-            {t('team.routing.noPanes', { defaultValue: 'No routing panes. Create one above to start routing.' })}
-          </div>
-        ) : (
-          <div className='flex flex-col gap-8px'>
-            {routingPanes.map((pane) => {
-              const senderName = pane.senderTeamId
-                ? (allTeams.find((entry) => entry.team.id === pane.senderTeamId)?.team.name ?? null)
-                : null;
-              const isActive = routingActivePaneId === pane.paneId;
-              return (
-                <div
-                  key={pane.paneId}
-                  className={`p-12px rounded-8px border ${
-                    isActive ? 'border-[var(--color-primary-6)] bg-bg-2' : 'border-[var(--color-border-2)] bg-bg-1'
-                  } flex flex-col gap-8px cursor-pointer`}
-                  onClick={() => focusRoutingPane(pane.paneId)}
-                >
-                  <div className='flex items-center justify-between gap-8px'>
-                    <div className='flex items-center gap-8px min-w-0'>
-                      <div className='flex items-center gap-4px'>
-                        <span className='text-xs text-t-tertiary'>
-                          {t('team.routing.sender', { defaultValue: 'From:' })}
-                        </span>
-                        <span className='text-sm font-semibold truncate'>{senderName || '—'}</span>
+          {routingPanes.length === 0 ? (
+            <div className='text-xs text-t-tertiary'>
+              {t('team.routing.noPanes', { defaultValue: 'No routing panes. Create one above to start routing.' })}
+            </div>
+          ) : (
+            <div className='flex flex-col gap-8px'>
+              {routingPanes.map((pane) => {
+                const senderName = pane.senderTeamId
+                  ? (allTeams.find((entry) => entry.team.id === pane.senderTeamId)?.team.name ?? null)
+                  : null;
+                const isActive = routingActivePaneId === pane.paneId;
+                return (
+                  <div
+                    key={pane.paneId}
+                    className={`p-12px rounded-8px border ${
+                      isActive ? 'border-[var(--color-primary-6)] bg-bg-2' : 'border-[var(--color-border-2)] bg-bg-1'
+                    } flex flex-col gap-8px cursor-pointer`}
+                    onClick={() => focusRoutingPane(pane.paneId)}
+                  >
+                    <div className='flex items-center justify-between gap-8px'>
+                      <div className='flex items-center gap-8px min-w-0'>
+                        <div className='flex items-center gap-4px'>
+                          <span className='text-xs text-t-tertiary'>
+                            {t('team.routing.sender', { defaultValue: 'From:' })}
+                          </span>
+                          <span className='text-sm font-semibold truncate'>{senderName || '—'}</span>
+                        </div>
+                        <span className='text-xs text-t-tertiary'>→</span>
+                        <div className='flex items-center gap-4px'>
+                          <span className='text-xs text-t-tertiary'>
+                            {t('team.routing.receiver', { defaultValue: 'To:' })}
+                          </span>
+                          <span className='text-sm font-semibold truncate'>{pane.teamName}</span>
+                        </div>
                       </div>
-                      <span className='text-xs text-t-tertiary'>→</span>
-                      <div className='flex items-center gap-4px'>
-                        <span className='text-xs text-t-tertiary'>
-                          {t('team.routing.receiver', { defaultValue: 'To:' })}
-                        </span>
-                        <span className='text-sm font-semibold truncate'>{pane.teamName}</span>
-                      </div>
-                    </div>
-                    <div className='flex items-center gap-6px shrink-0'>
-                      <Tag size='small' color={getPaneStatusColor(pane.status)}>
-                        {pane.status}
-                      </Tag>
-                      {pane.status === 'pending' && !pane.taskId && (
+                      <div className='flex items-center gap-6px shrink-0'>
+                        <Tag size='small' color={getPaneStatusColor(pane.status)}>
+                          {pane.status}
+                        </Tag>
+                        {pane.status === 'pending' && !pane.taskId && (
+                          <Button
+                            size='mini'
+                            type='primary'
+                            icon={<Send size={12} />}
+                            onClick={() => void handleExecuteRouting(pane.paneId)}
+                          >
+                            {t('team.routing.execute', { defaultValue: 'Execute' })}
+                          </Button>
+                        )}
                         <Button
                           size='mini'
-                          type='primary'
-                          icon={<Send size={12} />}
-                          onClick={() => void handleExecuteRouting(pane.paneId)}
+                          type='text'
+                          icon={<Close size={12} />}
+                          onClick={() => closeRoutingPane(pane.paneId)}
                         >
-                          {t('team.routing.execute', { defaultValue: 'Execute' })}
+                          {t('team.routing.closePane', { defaultValue: 'Close' })}
                         </Button>
-                      )}
-                      <Button
-                        size='mini'
-                        type='text'
-                        icon={<Close size={12} />}
-                        onClick={() => closeRoutingPane(pane.paneId)}
-                      >
-                        {t('team.routing.closePane', { defaultValue: 'Close' })}
-                      </Button>
+                      </div>
                     </div>
+
+                    <div className='text-xs text-t-secondary truncate'>{pane.message}</div>
+
+                    {pane.taskId && (
+                      <div className='flex items-center gap-4px text-xs'>
+                        <CheckOne size={12} />
+                        <span>
+                          {t('team.routing.taskCreated', { defaultValue: 'Task created' })}: {pane.taskId.slice(0, 8)}
+                        </span>
+                      </div>
+                    )}
                   </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
-                  <div className='text-xs text-t-secondary truncate'>{pane.message}</div>
+        {/* Task Status Panels */}
+        <div className={styles.card}>
+          <div className={styles.sectionHeader}>
+            <div className={styles.sectionTitle}>
+              <Target size={16} />
+              <span>{t('team.routing.taskStatus', { defaultValue: 'Task Status Panels' })}</span>
+            </div>
+          </div>
 
-                  {pane.taskId && (
-                    <div className='flex items-center gap-4px text-xs'>
-                      <CheckOne size={12} />
-                      <span>
-                        {t('team.routing.taskCreated', { defaultValue: 'Task created' })}: {pane.taskId.slice(0, 8)}
-                      </span>
-                    </div>
-                  )}
+          <div className='flex flex-col gap-8px'>
+            {allTasks.slice(0, 5).map((task) => {
+              // Reopen only makes sense for terminal tasks; an already in-progress
+              // task needs no reopen and the button would be misleading.
+              const isTerminal = task.status === 'completed' || task.status === 'cancelled';
+              const isReopened = isRoutingTaskReopened(task.id);
+              return (
+                <div
+                  key={task.id}
+                  className='p-8px rounded-8px border border-[var(--color-border-2)] bg-bg-1 flex items-center justify-between'
+                >
+                  <div className='flex items-center gap-8px min-w-0'>
+                    <span className='text-sm font-medium truncate'>{task.title}</span>
+                    <Tag
+                      size='small'
+                      color={
+                        task.status === 'completed' ? 'green' : task.status === 'in_progress' ? 'arcoblue' : 'gray'
+                      }
+                    >
+                      {task.status}
+                    </Tag>
+                    {isReopened && (
+                      <Tag size='small' color='orange'>
+                        {t('team.routing.reopened', { defaultValue: 'Reopened' })}
+                      </Tag>
+                    )}
+                  </div>
+                  <Button
+                    size='mini'
+                    disabled={!isTerminal || isReopened}
+                    onClick={() => void handleReopenTask(task.id)}
+                  >
+                    {t('team.routing.reopen', { defaultValue: 'Reopen' })}
+                  </Button>
                 </div>
               );
             })}
-          </div>
-        )}
-      </div>
-
-      {/* Task Status Panels */}
-      <div className={styles.card}>
-        <div className={styles.sectionHeader}>
-          <div className={styles.sectionTitle}>
-            <Target size={16} />
-            <span>{t('team.routing.taskStatus', { defaultValue: 'Task Status Panels' })}</span>
-          </div>
-        </div>
-
-        <div className='flex flex-col gap-8px'>
-          {allTasks.slice(0, 5).map((task) => {
-            // Reopen only makes sense for terminal tasks; an already in-progress
-            // task needs no reopen and the button would be misleading.
-            const isTerminal = task.status === 'completed' || task.status === 'cancelled';
-            const isReopened = isRoutingTaskReopened(task.id);
-            return (
-              <div
-                key={task.id}
-                className='p-8px rounded-8px border border-[var(--color-border-2)] bg-bg-1 flex items-center justify-between'
-              >
-                <div className='flex items-center gap-8px min-w-0'>
-                  <span className='text-sm font-medium truncate'>{task.title}</span>
-                  <Tag
-                    size='small'
-                    color={task.status === 'completed' ? 'green' : task.status === 'in_progress' ? 'arcoblue' : 'gray'}
-                  >
-                    {task.status}
-                  </Tag>
-                  {isReopened && (
-                    <Tag size='small' color='orange'>
-                      {t('team.routing.reopened', { defaultValue: 'Reopened' })}
-                    </Tag>
-                  )}
-                </div>
-                <Button size='mini' disabled={!isTerminal || isReopened} onClick={() => void handleReopenTask(task.id)}>
-                  {t('team.routing.reopen', { defaultValue: 'Reopen' })}
-                </Button>
+            {allTasks.length === 0 && (
+              <div className='text-xs text-t-tertiary'>
+                {t('team.routing.noTasks', { defaultValue: 'No tasks to display' })}
               </div>
-            );
-          })}
-          {allTasks.length === 0 && (
-            <div className='text-xs text-t-tertiary'>
-              {t('team.routing.noTasks', { defaultValue: 'No tasks to display' })}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </div>

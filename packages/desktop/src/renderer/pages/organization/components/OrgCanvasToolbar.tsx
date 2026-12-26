@@ -69,7 +69,7 @@ export const OrgCanvasToolbar: React.FC<OrgCanvasToolbarProps> = ({
   const resetSummary = resetOpen ? getOrganizationResetSummary() : null;
 
   return (
-    <div className='z-10 mx-auto box-border flex max-h-[48%] w-full max-w-960px shrink-0 flex-col gap-4px px-8px pb-8px'>
+    <div className='z-10 mx-auto box-border flex max-h-[48%] w-full max-w-1280px shrink-0 flex-col gap-4px px-8px pb-8px'>
       <div className='flex min-h-0 flex-col overflow-hidden rounded-12px border border-primary/60 bg-[var(--color-bg-2)] shadow-sm'>
         <div className='flex shrink-0 items-center justify-between gap-8px px-8px py-4px border-b border-[var(--color-border-2)]'>
           <div className='flex min-w-0 items-center gap-6px text-t-primary'>

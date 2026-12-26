@@ -1,6 +1,11 @@
 import { recommendModelCapacity, type ModelCapacityOptionLike, type ModelCapacityTier } from './modelCapacity';
 
+export type CliAssignment = { name: string; cli: string; model?: string };
+export type TeamCliChange = { slotId: string; from: string; cli: string; model: string };
+
 export type AdminRequest = {
+  assignments?: CliAssignment[];
+  teamName?: string;
   cli?: string;
   nextCli?: string;
   model?: string;
@@ -34,6 +39,74 @@ export function isTeamProposal(text: string): boolean {
   return text.includes('·') && text.split(/\r?\n/).some(parseTeamAssignment);
 }
 
+/** Check before loading history for a leader turn. */
+export const isShortRetry = (input: string) => /^(?:please )?(?:retry|try again)[.!]?$/i.test(input.trim());
+
+/** A short retry belongs to the editor only after an explicit missing-tool reply. */
+export function isTeamConfigRetry(input: string, lastReply: string): boolean {
+  return (
+    isShortRetry(input) &&
+    /\baionui-org\b/i.test(lastReply) &&
+    /\b(?:clis?|models?|get_team_capacity|update_team_config)\b/i.test(lastReply) &&
+    /\b(?:not (?:available|loaded|attached)|unavailable|missing|attach|restart)\b/i.test(lastReply)
+  );
+}
+
+/** Parse explicit commands only. Each exception must resolve to one teammate before any write. */
+export function parseCliAssignments(input: string): AdminRequest | undefined {
+  const command = input
+    .trim()
+    .replace(/^please\s+/i, '')
+    .replace(/[.!]$/, '');
+  if (/[?\n]|\b(?:not|never|preview|unless|if|before|after|instead|without|don't|excluding|except)\b/i.test(command))
+    return undefined;
+  const scope = command.match(/^in (?:team )?([^,]+),\s*(.+)$/i);
+  const text = scope?.[2] ?? command;
+  const assignments: CliAssignment[] = [];
+  for (const part of text.split(/\s*;\s*|\s+and\s+(?=(?:for|assign|switch|change|set)\s)/i)) {
+    const direct =
+      part.match(
+        /^(?:change|set|switch|update) (?:the )?cli (?:of|for) (.+?) to ([\w-]+)(?: cli)?(?: (?:with |using )?model ([\w./:+-]+))?$/i
+      ) ??
+      part.match(
+        /^(?:change|set|switch) (.+?)(?:'s)? cli to ([\w-]+)(?: cli)?(?: (?:with |using )?model ([\w./:+-]+))?$/i
+      ) ??
+      part.match(/^for (.+?) assign ([\w-]+) cli(?: (?:with |using )?model ([\w./:+-]+))?$/i);
+    const reverse = part.match(/^assign ([\w-]+) cli to (.+?)(?: (?:with |using )?model ([\w./:+-]+))?$/i);
+    if (!direct && !reverse) return undefined;
+    const name = (direct?.[1] ?? reverse![2]).trim().toLowerCase();
+    if (
+      /^(?:your|my|our|the|all|every|team ?mates?|team members?|(?:all|every) [\w-]+)$/.test(name) &&
+      name !== 'all teammates'
+    )
+      return undefined;
+    const cli = (direct?.[2] ?? reverse![1]).toLowerCase();
+    assignments.push({ name, cli, model: direct?.[3] ?? reverse?.[3] });
+  }
+  return { assignments, teamName: scope?.[1].trim() };
+}
+
+/** Require a single exact match for every named exception and never target a leader. */
+export function planCliAssignments(
+  members: import('@/common/types/team/teamTypes').TeamAssistant[],
+  assignments: CliAssignment[]
+) {
+  const workers = members.filter((m) => m.role === 'teammate');
+  const all = assignments.filter((a) => a.name === 'all teammates');
+  if (all.length > 1 || !workers.length) return undefined;
+  const named = new Map<string, CliAssignment>();
+  for (const a of assignments) {
+    if (a.name === 'all teammates') continue;
+    const matches = workers.filter((m) => m.assistant_name.trim().toLowerCase() === a.name);
+    if (matches.length !== 1 || named.has(matches[0].slot_id)) return undefined;
+    named.set(matches[0].slot_id, a);
+  }
+  return workers.flatMap((member) => {
+    const assignment = named.get(member.slot_id) ?? all[0];
+    return assignment ? [{ member, assignment }] : [];
+  });
+}
+
 /** Only complete, affirmative configuration commands may produce writes. */
 export function parseTeamAdmin(input: string): AdminRequest | undefined {
   if (
@@ -63,6 +136,8 @@ export function parseTeamAdmin(input: string): AdminRequest | undefined {
   if (/^(?:enable|set) yolo (?:for|on) (?:everyone|all teammates|the whole team)$/.test(text)) return { mode: 'yolo' };
   if (/^(?:disable yolo|restore default permissions) for (?:everyone|all teammates)$/.test(text))
     return { mode: 'default' };
+  const assignments = parseCliAssignments(input);
+  if (assignments) return assignments;
   const editTeam = text.match(
     /^(?:you )?(?:(try again|retry)(?: to)? )?(?:change|switch|set|update) (?:the )?(?:clis? (?:and|&) models?|models? (?:and|&) clis?|cli\/model) (?:of|for) (?:(?:all|our|my|the) )*(?:team ?mates|team members)$/
   );
@@ -78,6 +153,15 @@ export function parseTeamAdmin(input: string): AdminRequest | undefined {
   );
   if (switchCli && !/^(?:helium|gemini-helium)$/.test(switchCli[3]))
     return { self: switchCli[1] === 'your cli', cli: switchCli[2], nextCli: switchCli[3], model: switchCli[4] };
+  // Mixed scopes and CLI-only requests need roster and model selection before applying.
+  if (
+    /^(?:assign|set|switch|change|update)\b/.test(text) &&
+    /\bclis?\b/.test(text) &&
+    /\b(?:team ?mates?|team members?)\b/.test(text) &&
+    !/\b(?:implement|code|build|test|fix|files?|app|script|documentation)\b/.test(text) &&
+    (!/\b(?:models?|cli\/model)\b/.test(text) || text.startsWith('assign '))
+  )
+    return { review: true, teamEditor: 'open' };
   const all = text.match(
     /^(?:set|change|switch) (?:the )?(?:model (?:of|for) all teammates|all teammates|all teammate models) to ([\w./:+-]+(?: (?:low|medium|high))?)$/
   );

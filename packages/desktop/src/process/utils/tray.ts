@@ -169,6 +169,18 @@ const buildTrayContextMenu = async (): Promise<Electron.Menu> => {
     label: `🐾 ${i18n.t('pet.desktopPet')}`,
     submenu: [
       {
+        label: i18n.t('pet.skyDive.tab', { defaultValue: 'Sky Dive' }),
+        click: async () => {
+          try {
+            const petManager = await import('../pet/petManager');
+            petManager.openAssistant({ mode: 'skydive', autoListen: true });
+          } catch {
+            /* pet not available */
+          }
+        },
+      },
+      { type: 'separator' as const },
+      {
         label: i18n.t('common.restore'),
         click: async () => {
           try {

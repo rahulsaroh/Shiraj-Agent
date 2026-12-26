@@ -120,7 +120,8 @@ import {
 } from './components/layout/InstallationIntegrityDialog';
 import { createRuntimeInstallationReconciler } from './services/runtime/runtimeInstallationReconciler';
 import { CommandPalette, ShortcutCheatSheet, useCommandPalette } from './components/command-palette';
-import { OnboardingWizard } from './components/onboarding';
+import { OnboardingController } from './components/onboarding';
+import { parsePopoutQuery } from './pages/organization/popout/popoutCardCatalog';
 
 // Arco ships several locales that predate its newer components: sections such
 // as Form, ColorPicker and the Calendar month/year formats are missing there.
@@ -349,6 +350,7 @@ const Config: React.FC<PropsWithChildren> = ({ children }) => {
 };
 
 const petAssistant = Boolean(window.electronAPI) && new URLSearchParams(window.location.search).get('pet') === 'jarvis';
+const isPopoutWindowBoot = parsePopoutQuery(window.location.search, window.location.hash).isPopout;
 const PetAssistant = React.lazy(() => import('./pet/assistant/PetAssistant'));
 
 const Main = () => {
@@ -369,7 +371,7 @@ const Main = () => {
 
   useEffect(() => {
     if (!ready) return;
-    if (!petAssistant) void repairAllCronJobTimeZonesOnce();
+    if (!petAssistant && !isPopoutWindowBoot) void repairAllCronJobTimeZonesOnce();
   }, [ready]);
 
   if (!ready || !configReady) {
@@ -399,7 +401,7 @@ const Main = () => {
         onOpenShortcutCheatSheet={openShortcutCheatSheet}
       />
       <ShortcutCheatSheet visible={shortcutCheatSheetOpen} onClose={closeShortcutCheatSheet} />
-      <OnboardingWizard />
+      {!isPopoutWindowBoot && <OnboardingController />}
     </>
   );
 };

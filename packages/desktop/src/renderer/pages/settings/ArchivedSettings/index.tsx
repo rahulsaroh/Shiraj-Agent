@@ -406,12 +406,18 @@ const ArchivedSettings: React.FC = () => {
     [i18n.language]
   );
 
-  const renderRow = (row: ArchivedRow, isLast: boolean) => (
+  const renderRow = (row: ArchivedRow, isLast: boolean, isGridLayout: boolean) => (
     <div
       key={row.key}
       className={`group box-border flex h-56px items-center gap-10px px-14px py-6px transition-colors hover:bg-fill-2 ${
         selectionMode ? 'cursor-pointer' : ''
-      } ${!isLast ? 'border-0 border-b border-solid border-[var(--color-border-2)]' : ''}`}
+      } ${
+        isGridLayout
+          ? 'rounded-10px border border-solid border-[var(--color-border-2)] bg-bg-1'
+          : !isLast
+            ? 'border-0 border-b border-solid border-[var(--color-border-2)]'
+            : ''
+      }`}
       onClick={() => {
         if (selectionMode) toggleRowSelected(row);
       }}
@@ -515,12 +521,19 @@ const ArchivedSettings: React.FC = () => {
         </div>
       ) : (
         <div className='mt-18px flex flex-col gap-12px'>
-          <div className='flex flex-col gap-20px'>
+          <div
+            className={
+              archivedBlocks.length > 1
+                ? 'grid grid-cols-1 xl:grid-cols-2 gap-20px items-start'
+                : 'flex flex-col gap-20px'
+            }
+          >
             {archivedBlocks.map((block) => {
               const blockSelected = block.rows.length > 0 && block.rows.every((row) => selectedKeys.has(row.key));
               const blockPartiallySelected =
                 block.rows.some((row) => selectedKeys.has(row.key)) &&
                 !block.rows.every((row) => selectedKeys.has(row.key));
+              const useRowGrid = archivedBlocks.length === 1;
               return (
                 <section key={block.key} className='flex flex-col gap-8px'>
                   <div className='flex items-center gap-8px px-2px'>
@@ -539,9 +552,18 @@ const ArchivedSettings: React.FC = () => {
                       {t('settings.archived.chatCount', { count: block.rows.length })}
                     </span>
                   </div>
-                  <div className='overflow-hidden rd-12px border border-solid border-[var(--color-border-2)] bg-bg-1'>
-                    {block.rows.map((row, index) => renderRow(row, index === block.rows.length - 1))}
-                  </div>
+                  {useRowGrid ? (
+                    <div
+                      className='grid gap-8px'
+                      style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 400px), 1fr))' }}
+                    >
+                      {block.rows.map((row, index) => renderRow(row, index === block.rows.length - 1, true))}
+                    </div>
+                  ) : (
+                    <div className='overflow-hidden rd-12px border border-solid border-[var(--color-border-2)] bg-bg-1'>
+                      {block.rows.map((row, index) => renderRow(row, index === block.rows.length - 1, false))}
+                    </div>
+                  )}
                   {block.hasMore ? (
                     <div className='flex justify-center'>
                       <Button

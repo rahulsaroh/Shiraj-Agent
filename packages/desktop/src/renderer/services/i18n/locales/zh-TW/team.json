@@ -1108,6 +1108,8 @@
     "horizontalLayout": "水平版面",
     "collapseAll": "全部摺疊",
     "expandAll": "全部展開",
+    "hideAllDepartments": "隱藏所有部門",
+    "showAllDepartments": "顯示所有部門",
     "cronMissedRunLabel": "應用關閉時錯過的執行如何處理",
     "cronMissedRunOnce": "應用重新開啟時執行一次",
     "cronMissedRunSkip": "略過錯過的執行",

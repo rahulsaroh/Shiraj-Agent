@@ -22,8 +22,10 @@ export const TokenOptimizationPanel: React.FC = () => {
 
   return (
     <div className={styles.panel} data-testid='token-optimization-panel'>
-      <TokenOptimizationSettingsCard measuredCacheHitRatio={measuredCacheHitRatio} />
-      <TokenSavingsDashboardCard />
+      <div className={styles.panelGrid}>
+        <TokenOptimizationSettingsCard measuredCacheHitRatio={measuredCacheHitRatio} />
+        <TokenSavingsDashboardCard />
+      </div>
     </div>
   );
 };

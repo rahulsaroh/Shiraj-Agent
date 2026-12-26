@@ -14,6 +14,7 @@ import { ConnectorsHubView } from './connectors';
 import { AppDevDashboard, FreelanceCrmDashboard, LifeHealthDashboard, SocialGrowthDashboard } from './dashboards';
 import { Planner2027View } from './planner';
 import { useEcosystemOverview } from './store';
+import hubStyles from './EcosystemHub.module.css';
 
 export type EcosystemHubTabKey = 'briefing' | 'planner' | 'growth' | 'apps' | 'freelance' | 'life' | 'sync';
 
@@ -157,10 +158,10 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
   const pausedAll = Boolean(overview.data?.pauseAll);
 
   return (
-    <div className='flex flex-col gap-4 w-full' data-testid='ecosystem-command-hub'>
+    <div className={`flex flex-col gap-4 ${hubStyles.viewRoot}`} data-testid='ecosystem-command-hub'>
       {messageContextHolder}
-      {/* Unified Header with Persistent Centered "Ask Jarvis..." Omnibox (#13) */}
-      <div className='flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-xl bg-1 border border-b-light'>
+      {/* Unified Header with Persistent "Ask Jarvis..." Omnibox (#13) */}
+      <div className='flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-1 border border-b-light w-full'>
         <div className='flex items-center gap-2 shrink-0'>
           <SunOne size={18} className='text-primary' />
           <div>
@@ -178,8 +179,8 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
           )}
         </div>
 
-        {/* Centered Persistent Ask Jarvis Omnibox */}
-        <div className='flex-1 max-w-520px w-full mx-auto'>
+        {/* Fluid Persistent Ask Jarvis Omnibox */}
+        <div className='flex-1 min-w-[min(220px,100%)]'>
           <div className='flex items-center gap-2 w-full'>
             <Input
               className='flex-1 min-w-0'
@@ -222,7 +223,7 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
       </div>
 
       {/* 7-Pillar Unified Tabs */}
-      <Tabs activeTab={activeTab} onChange={handleTabSelect} type='rounded' lazyload>
+      <Tabs activeTab={activeTab} onChange={handleTabSelect} type='rounded' lazyload className='w-full min-w-0'>
         <Tabs.TabPane
           key='briefing'
           title={
@@ -233,7 +234,7 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
             </span>
           }
         >
-          <div className='pt-2'>
+          <div className='pt-2 w-full min-w-0'>
             <MorningBriefingView onAskJarvis={onAskJarvis} />
           </div>
         </Tabs.TabPane>
@@ -247,7 +248,7 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
             </span>
           }
         >
-          <div className='pt-2'>
+          <div className='pt-2 w-full min-w-0'>
             <Planner2027View onAskJarvis={onAskJarvis} />
           </div>
         </Tabs.TabPane>
@@ -261,7 +262,7 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
             </span>
           }
         >
-          <div className='pt-2'>
+          <div className='pt-2 w-full min-w-0'>
             <SocialGrowthDashboard />
           </div>
         </Tabs.TabPane>
@@ -275,7 +276,7 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
             </span>
           }
         >
-          <div className='pt-2'>
+          <div className='pt-2 w-full min-w-0'>
             <AppDevDashboard />
           </div>
         </Tabs.TabPane>
@@ -289,7 +290,7 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
             </span>
           }
         >
-          <div className='pt-2'>
+          <div className='pt-2 w-full min-w-0'>
             <FreelanceCrmDashboard />
           </div>
         </Tabs.TabPane>
@@ -303,7 +304,7 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
             </span>
           }
         >
-          <div className='pt-2'>
+          <div className='pt-2 w-full min-w-0'>
             <LifeHealthDashboard />
           </div>
         </Tabs.TabPane>
@@ -317,7 +318,7 @@ export const EcosystemCommandHub: React.FC<EcosystemCommandHubProps> = ({ initia
             </span>
           }
         >
-          <div className='pt-2'>
+          <div className='pt-2 w-full min-w-0'>
             <ConnectorsHubView />
           </div>
         </Tabs.TabPane>

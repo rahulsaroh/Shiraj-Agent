@@ -270,7 +270,10 @@ const LocalAgents: React.FC = () => {
 
       {/* Detected Agents section */}
       <div data-testid='agent-management-official-section'>
-        <div className='flex flex-col gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'>
+        <div
+          className='grid gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))' }}
+        >
           {visibleOfficialAgents.map((agent) => (
             <AgentCard
               key={agent.id}
@@ -283,7 +286,7 @@ const LocalAgents: React.FC = () => {
             />
           ))}
           {visibleOfficialAgents.length === 0 && (
-            <Typography.Text type='secondary' className='block py-16px text-center text-12px'>
+            <Typography.Text type='secondary' className='col-span-full block py-16px text-center text-12px'>
               {normalizedSearchQuery
                 ? t('settings.agentManagement.noSearchResults', { defaultValue: 'No matching agents.' })
                 : t('settings.agentManagement.localAgentsEmpty')}
@@ -342,7 +345,10 @@ const LocalAgents: React.FC = () => {
       </AionModal>
 
       <div data-testid='agent-management-custom-section'>
-        <div className='flex flex-col gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'>
+        <div
+          className='grid gap-8px rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 540px), 1fr))' }}
+        >
           {visibleCustomAgents?.map((agent) => (
             <AgentCard
               key={agent.id}
@@ -361,7 +367,7 @@ const LocalAgents: React.FC = () => {
             />
           ))}
           {visibleCustomAgents.length === 0 ? (
-            <Typography.Text type='secondary' className='block py-12px text-center text-12px'>
+            <Typography.Text type='secondary' className='col-span-full block py-12px text-center text-12px'>
               {normalizedSearchQuery
                 ? t('settings.agentManagement.noSearchResults', { defaultValue: 'No matching agents.' })
                 : t('settings.agentManagement.customEmpty')}

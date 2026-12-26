@@ -127,3 +127,28 @@ it('loads paginated running work, routes typed and spoken turns to the nested le
   view.unmount();
   vi.unstubAllGlobals();
 });
+
+it('allows switching between Teams and Sky Dive tabs from the mini-bot header', async () => {
+  api.getFullBundle.mockResolvedValue({ hierarchy: { departments: [] } });
+  api.list.mockResolvedValue({ tasks: [], total: 0, hasMore: false });
+  vi.stubGlobal('electronAPI', {
+    minimizePet: vi.fn(),
+    onPetMinimized: vi.fn(() => () => {}),
+    setPetAssistantCompact: vi.fn(),
+    setPetState: vi.fn(),
+    onPetOpenMode: vi.fn(() => () => {}),
+    onSkyDiveEvent: vi.fn(() => () => {}),
+    onSkyDiveHotkeyTriggered: vi.fn(() => () => {}),
+    skyDiveGetSettings: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { shortcutEnabled: true, autoCompact: true } }),
+  });
+
+  const view = render(<PetAssistant />);
+  fireEvent.click(screen.getByText('pet.skyDive.tab'));
+  expect(await screen.findByTestId('skydive-panel')).toBeTruthy();
+  fireEvent.click(screen.getByText('pet.skyDive.teamsTab'));
+  expect(screen.queryByTestId('skydive-panel')).toBeNull();
+  view.unmount();
+  vi.unstubAllGlobals();
+});

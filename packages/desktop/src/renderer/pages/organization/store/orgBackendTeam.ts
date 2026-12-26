@@ -671,25 +671,17 @@ export function syncProjectRoster(
     for (const teamId of project.teamIds ?? []) {
       const team = deptTeams.find((t) => t.id === teamId);
       if (!team) continue;
-      for (const spec of team.specialistMembers ?? []) {
-        if (spec && !seenIds.has(spec.id)) {
-          seenIds.add(spec.id);
-          candidates.push(spec);
-        }
-      }
-      if (team.teamLeadAgent && !seenIds.has(team.teamLeadAgent.id)) {
-        const isGeneric = team.teamLeadAgent.name.trim().toLowerCase() === 'team lead';
-        if (!isGeneric || team.repoUrl || (team.specialistMembers?.length ?? 0) === 0) {
-          seenIds.add(team.teamLeadAgent.id);
-          candidates.push(isGeneric ? { ...team.teamLeadAgent, name: `${team.name} Lead` } : team.teamLeadAgent);
-        }
+      for (const member of teamRoster(team)) {
+        if (seenIds.has(member.id)) continue;
+        seenIds.add(member.id);
+        candidates.push(member);
       }
     }
 
     for (const memberId of project.memberIds ?? []) {
       if (seenIds.has(memberId)) continue;
       const fromTeams = deptTeams
-        .flatMap((t) => [t.teamLeadAgent, ...(t.specialistMembers ?? [])])
+        .flatMap(teamRoster)
         .find((m) => m && (m.id === memberId || m.canonicalAgentId === memberId));
       const fromPool = allMembers.find((m) => m.id === memberId || m.canonicalAgentId === memberId);
       const member = fromTeams || fromPool;
@@ -708,7 +700,11 @@ export function syncProjectRoster(
     for (const member of candidates) {
       const normName = member.name.trim().toLowerCase();
       if (!normName) continue;
-      const override = cliOverrides?.byMemberId?.[member.id] ?? cliOverrides?.byMemberName?.[normName];
+      const override =
+        cliOverrides?.byMemberId?.[member.id] ??
+        cliOverrides?.byMemberId?.[member.canonicalAgentId] ??
+        cliOverrides?.byMemberName?.[normName] ??
+        member.permanentCli;
       if (seenNames.has(normName)) {
         const matches = result.assistants.filter((slot) => slot.assistant_name.trim().toLowerCase() === normName);
         if (matches.length === 1 && override) bySlot[matches[0].slot_id] = override;
@@ -727,7 +723,10 @@ export function syncProjectRoster(
       const resolvedBackend = teamRuntimeKey(resolvedAssistant);
       const resolvedModel =
         override?.model?.trim() ||
-        (resolvedBackend === 'aionrs' ? member.model?.modelId || fallbackModel : undefined) ||
+        (!override?.assistantId || override.assistantId === member.linkedAssistantId
+          ? member.model?.modelId
+          : undefined) ||
+        (resolvedBackend === 'aionrs' ? fallbackModel : undefined) ||
         (await resolveDefaultTeamAgentModel({
           assistant_id: resolvedAssistant.id,
           assistant_backend: resolvedBackend,

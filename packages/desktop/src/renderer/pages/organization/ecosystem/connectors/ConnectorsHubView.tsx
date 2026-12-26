@@ -6,15 +6,29 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Progress, Switch, Tag } from '@arco-design/web-react';
-import { AddOne, Copy, DataSheet, Iphone, LinkCloud, Refresh, Telegram, VideoTwo, Watch } from '@icon-park/react';
+import {
+  AddOne,
+  Copy,
+  DataSheet,
+  Iphone,
+  LinkCloud,
+  Refresh,
+  SunOne,
+  Telegram,
+  VideoTwo,
+  Watch,
+} from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { ecosystem as ecosystemIpc } from '@/common/adapter/ipcBridge';
 import type { ConnectorHealthStatus } from '@/common/ecosystem/types';
+import { OPEN_ONBOARDING_EVENT } from '@/renderer/components/onboarding';
 import { MetricCardShell } from '../charts/MetricCardShell';
 import { useEcosystemConnectorsAndJobs } from '../store';
+import { ConnectedAccountsHub } from './ConnectedAccountsHub';
 import { DeviceQrPairingModal } from './DeviceQrPairingModal';
 import { SheetMappingWizard } from './SheetMappingWizard';
 import { TemplateExportPanel } from './TemplateExportPanel';
+import hubStyles from '../EcosystemHub.module.css';
 
 type TailscaleUiState = {
   installed: boolean;
@@ -271,7 +285,7 @@ export const ConnectorsHubView: React.FC = () => {
   const tier2Cards = CONNECTOR_CATALOG.filter((c) => c.tier === 2);
 
   return (
-    <div className='flex flex-col gap-5 w-full'>
+    <div className='flex flex-col gap-5 w-full min-w-0'>
       {/* Hero Header: "N Sources. One View." */}
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div>
@@ -289,6 +303,18 @@ export const ConnectorsHubView: React.FC = () => {
         </div>
 
         <div className='flex flex-wrap items-center gap-2'>
+          <Button
+            type='secondary'
+            icon={<SunOne size={14} />}
+            data-testid='connectors-guided-setup-btn'
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent(OPEN_ONBOARDING_EVENT, { detail: { startStepId: 'google_workspace' } })
+              )
+            }
+          >
+            {t('common.onboarding.guidedSetup')}
+          </Button>
           <Button type='outline' icon={<Iphone size={14} />} onClick={() => setPairingVisible(true)}>
             {t('ecosystem.connectors.pairDeviceQr', { defaultValue: 'Pair Device (QR)' })}
           </Button>
@@ -370,12 +396,15 @@ export const ConnectorsHubView: React.FC = () => {
         <Alert type='warning' content={statusFeedback} closable onClose={() => setStatusFeedback(null)} />
       )}
 
+      {/* Multi-Account Connected Accounts Hub (Mail, Social, Health & Social Browser Mirror) */}
+      <ConnectedAccountsHub onOpenQrPairing={() => setPairingVisible(true)} />
+
       {/* Tier 1 — My Custom Apps & Devices */}
       <section className='flex flex-col gap-2.5'>
         <div className='text-xs font-semibold uppercase tracking-wide text-t-tertiary'>
           {t('ecosystem.connectors.tier1Heading', { defaultValue: 'Tier 1 — My Custom Apps & Devices' })}
         </div>
-        <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3'>
+        <div className={hubStyles.fluidCardGrid}>
           {tier1Cards.map((card) => {
             const info = resolveCardState(card);
             return (
@@ -430,7 +459,7 @@ export const ConnectorsHubView: React.FC = () => {
         <div className='text-xs font-semibold uppercase tracking-wide text-t-tertiary'>
           {t('ecosystem.connectors.tier2Heading', { defaultValue: 'Tier 2 — Platform & Business Connectors' })}
         </div>
-        <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3'>
+        <div className={hubStyles.fluidCardGrid}>
           {tier2Cards.map((card) => {
             const info = resolveCardState(card);
             return (

@@ -9,7 +9,7 @@ import type { AssistantListItem } from './types';
 import { resolveAssistantSourceTag } from './assistantUtils';
 import AssistantAvatar from './AssistantAvatar';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { SortableContext, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Button, Dropdown, Menu, Switch, Tag, Tooltip } from '@arco-design/web-react';
 import { Attention, Drag, MoreOne } from '@icon-park/react';
@@ -108,7 +108,7 @@ const SortableAssistantCard: React.FC<SortableAssistantCardProps> = ({
   });
 
   const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Translate.toString(transform),
     transition,
     opacity: isDragging ? 0.72 : undefined,
     zIndex: isDragging ? 1 : undefined,
@@ -334,11 +334,13 @@ const AssistantListPanel: React.FC<AssistantListPanelProps> = ({
     return (
       <div className='rounded-12px border border-border-2 bg-2 p-8px md:rounded-16px md:p-10px'>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleSectionDragEnd}>
-          <SortableContext
-            items={sectionAssistants.map((assistant) => assistant.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            <div className='space-y-8px'>{sectionCards}</div>
+          <SortableContext items={sectionAssistants.map((assistant) => assistant.id)} strategy={rectSortingStrategy}>
+            <div
+              className='grid gap-8px'
+              style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 460px), 1fr))' }}
+            >
+              {sectionCards}
+            </div>
           </SortableContext>
         </DndContext>
       </div>
@@ -349,9 +351,9 @@ const AssistantListPanel: React.FC<AssistantListPanelProps> = ({
     <div data-testid='assistant-list-shell' className='flex h-full min-h-0 flex-col overflow-hidden bg-transparent'>
       <div
         data-testid='assistant-list-header'
-        className={`sticky top-0 z-10 border-b border-border-2 bg-bg-0 ${isMobile ? 'px-8px py-12px' : 'px-18px py-18px'}`}
+        className={`sticky top-0 z-10 border-b border-border-2 bg-bg-0 ${isMobile ? 'px-16px py-12px' : 'px-16px py-18px md:px-24px xl:px-32px'}`}
       >
-        <div className='mx-auto w-full max-w-760px'>
+        <div className='w-full'>
           <div className={`flex gap-12px ${isMobile ? 'flex-col' : 'items-start justify-between'}`}>
             <div className='min-w-0'>
               <h2 className='m-0 text-16px font-600 leading-[1.2] text-t-primary'>
@@ -382,9 +384,9 @@ const AssistantListPanel: React.FC<AssistantListPanelProps> = ({
 
       <div
         data-testid='assistant-list-body'
-        className={`min-h-0 flex-1 overflow-auto ${isMobile ? 'px-8px pt-0 pb-12px' : 'px-18px pt-0 pb-24px'}`}
+        className={`min-h-0 flex-1 overflow-auto ${isMobile ? 'px-16px pt-0 pb-12px' : 'px-16px pt-0 pb-24px md:px-24px xl:px-32px'}`}
       >
-        <div className='mx-auto w-full max-w-760px'>
+        <div className='w-full'>
           {listAssistants.length > 0 ? (
             renderList(listAssistants)
           ) : (

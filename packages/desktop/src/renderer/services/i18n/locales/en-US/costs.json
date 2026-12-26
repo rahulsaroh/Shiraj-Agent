@@ -86,7 +86,21 @@
     "missing": "{{count}} entries have no price and are excluded from totals.",
     "month": "This month",
     "budget": "Budget",
-    "edit": "Set budget"
+    "edit": "Set budget",
+    "custom": "Custom",
+    "customStartPlaceholder": "Start date & time",
+    "customEndPlaceholder": "End date & time",
+    "invalidRange": "Start date & time must be earlier than or equal to end date & time.",
+    "scopeOrganization": "Organization",
+    "scopeAll": "Organization + Workplace",
+    "combinedTotal": "Combined Total",
+    "organizationTotal": "Organization",
+    "workplaceTotal": "Workplace",
+    "ofTotal": "{{percent}}% of total",
+    "topModels": "Top Models",
+    "noUsageInRange": "No usage recorded for the selected period.",
+    "refresh": "Refresh",
+    "spendTrend": "Spend trend"
   },
   "optimization": {
     "tabLabel": "Token Optimization",

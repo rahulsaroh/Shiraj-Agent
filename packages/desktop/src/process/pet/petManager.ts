@@ -17,9 +17,16 @@ import {
   destroyPetConfirmManager,
   unhookPetConfirm,
 } from './petConfirmManager';
-import type { PetSize, PetState } from './petTypes';
+import type { DesktopOverlayBounds, PetAssistantMode, PetOpenModePayload } from '@/common/desktopControl';
+import { PET_STATES, type PetSize, type PetState } from './petTypes';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('petManager');
+
+const VALID_PET_STATES: ReadonlySet<string> = new Set<string>(PET_STATES);
+const ASSISTANT_WIDTH = 398;
+const ASSISTANT_EXPANDED_HEIGHT = 554;
+const ASSISTANT_COMPACT_HEIGHT = 184;
+let assistantIpcRegistered = false;
 
 /**
  * Check whether the current environment can support desktop pet windows.
@@ -285,6 +292,36 @@ export function getEventBridge(): PetEventBridge | null {
   return eventBridge;
 }
 
+/**
+ * Drive pet animation state from Sky Dive computer-control lifecycle.
+ */
+export function setPetSkyDiveState(state: PetState): void {
+  if (!stateMachine) return;
+  idleTicker?.resetIdle();
+  if (state === 'idle') {
+    if (stateMachine.getCurrentState() !== 'dragging') {
+      stateMachine.forceState('idle');
+    }
+    return;
+  }
+  stateMachine.requestState(state);
+}
+
+/**
+ * Return screen bounds of visible floating pet / mini-bot windows so Sky Dive
+ * never clicks on its own overlay.
+ */
+export function getPetOverlayBounds(): DesktopOverlayBounds[] {
+  const rects: DesktopOverlayBounds[] = [];
+  for (const win of [petWindow, petHitWindow, assistantWindow]) {
+    if (win && !win.isDestroyed() && win.isVisible()) {
+      const b = win.getBounds();
+      rects.push({ x: b.x, y: b.y, width: b.width, height: b.height });
+    }
+  }
+  return rects;
+}
+
 export function resizePetWindow(size: PetSize): void {
   resizePet(size);
 }
@@ -383,24 +420,51 @@ function loadContent(): void {
 // IPC handlers
 // ---------------------------------------------------------------------------
 
-function openAssistant(): void {
-  if (!petWindow || petWindow.isDestroyed()) return;
+export function openAssistant(opts?: { mode?: PetAssistantMode; autoListen?: boolean }): void {
+  ensureAssistantIpcHandlers();
   if (assistantWindow && !assistantWindow.isDestroyed()) {
     assistantWindow.show();
     assistantWindow.focus();
+    if (opts?.mode || opts?.autoListen !== undefined) {
+      const payload: PetOpenModePayload = {
+        mode: opts.mode ?? 'teams',
+        autoListen: Boolean(opts.autoListen),
+      };
+      assistantWindow.webContents.send('pet:open-mode', payload);
+    }
     return;
   }
-  const pet = petWindow.getBounds();
-  const area = screen.getDisplayMatching(pet).workArea;
-  const width = Math.min(398, area.width);
-  const height = Math.min(554, area.height);
-  const right = pet.x + Math.round(pet.width * 0.78);
-  const left = pet.x + Math.round(pet.width * 0.22) - width;
+
+  let area: Electron.Rectangle;
+  let winX: number;
+  let winY: number;
+
+  if (petWindow && !petWindow.isDestroyed()) {
+    const pet = petWindow.getBounds();
+    area = screen.getDisplayMatching(pet).workArea;
+    const width = Math.min(ASSISTANT_WIDTH, area.width);
+    const height = Math.min(ASSISTANT_EXPANDED_HEIGHT, area.height);
+    const right = pet.x + Math.round(pet.width * 0.78);
+    const left = pet.x + Math.round(pet.width * 0.22) - width;
+    winX = Math.max(area.x, Math.min(area.x + area.width - width, right + width <= area.x + area.width ? right : left));
+    winY = Math.max(area.y, Math.min(area.y + area.height - height, pet.y + Math.round((pet.height - height) / 2)));
+  } else {
+    const cursor = screen.getCursorScreenPoint();
+    area = screen.getDisplayNearestPoint(cursor).workArea;
+    const width = Math.min(ASSISTANT_WIDTH, area.width);
+    const height = Math.min(ASSISTANT_EXPANDED_HEIGHT, area.height);
+    const margin = 20;
+    winX = Math.max(area.x, area.x + area.width - width - margin);
+    winY = Math.max(area.y, area.y + area.height - height - margin);
+  }
+
+  const width = Math.min(ASSISTANT_WIDTH, area.width);
+  const height = Math.min(ASSISTANT_EXPANDED_HEIGHT, area.height);
   const win = new BrowserWindow({
     width,
     height,
-    x: Math.max(area.x, Math.min(area.x + area.width - width, right + width <= area.x + area.width ? right : left)),
-    y: Math.max(area.y, Math.min(area.y + area.height - height, pet.y + Math.round((pet.height - height) / 2))),
+    x: winX,
+    y: winY,
     frame: false,
     resizable: false,
     alwaysOnTop: true,
@@ -421,25 +485,72 @@ function openAssistant(): void {
     if (assistantWindow === win) assistantWindow = null;
   });
   win.once('ready-to-show', () => {
-    if (!win.isDestroyed() && petWindow?.isVisible()) win.show();
+    if (!win.isDestroyed() && (!petWindow || petWindow.isDestroyed() || petWindow.isVisible())) {
+      win.show();
+    }
   });
   const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
-  const loading =
-    !app.isPackaged && rendererUrl
-      ? win.loadURL(new URL('?pet=jarvis', rendererUrl).href)
-      : win.loadFile(path.join(RENDERER_DIR, '..', 'index.html'), { query: { pet: 'jarvis' } });
+  const query: Record<string, string> = { pet: 'jarvis' };
+  if (opts?.mode) query.mode = opts.mode;
+  if (opts?.autoListen) query.listen = '1';
+
+  let loading: Promise<void>;
+  if (!app.isPackaged && rendererUrl) {
+    const targetUrl = new URL(rendererUrl);
+    for (const [k, v] of Object.entries(query)) {
+      targetUrl.searchParams.set(k, v);
+    }
+    loading = win.loadURL(targetUrl.href);
+  } else {
+    loading = win.loadFile(path.join(RENDERER_DIR, '..', 'index.html'), { query });
+  }
   void loading.catch((error) => {
     logger.error('[Pet] Could not open Jarvis', error);
     if (!win.isDestroyed()) win.destroy();
   });
 }
 
-function registerIpcHandlers(): void {
+function resizeAssistantWindow(compact: boolean): void {
+  if (!assistantWindow || assistantWindow.isDestroyed()) return;
+  const current = assistantWindow.getBounds();
+  const area = screen.getDisplayMatching(current).workArea;
+  const targetWidth = Math.min(ASSISTANT_WIDTH, area.width);
+  const targetHeight = Math.min(compact ? ASSISTANT_COMPACT_HEIGHT : ASSISTANT_EXPANDED_HEIGHT, area.height);
+  // Keep bottom edge anchored so toggling compact HUD doesn't jump vertically off the corner
+  const bottomY = current.y + current.height;
+  const nextY = Math.max(area.y, Math.min(area.y + area.height - targetHeight, bottomY - targetHeight));
+  const nextX = Math.max(area.x, Math.min(area.x + area.width - targetWidth, current.x));
+  assistantWindow.setBounds({ x: nextX, y: nextY, width: targetWidth, height: targetHeight }, false);
+}
+
+function ensureAssistantIpcHandlers(): void {
+  if (assistantIpcRegistered) return;
+  assistantIpcRegistered = true;
+
   ipcMain.on('pet:minimize', (event) => {
     if (assistantWindow && !assistantWindow.isDestroyed() && event.sender === assistantWindow.webContents) {
       minimizePetWindow();
     }
   });
+
+  ipcMain.on('pet:set-assistant-compact', (event, compact: unknown) => {
+    if (!assistantWindow || assistantWindow.isDestroyed() || event.sender !== assistantWindow.webContents) return;
+    resizeAssistantWindow(Boolean(compact));
+  });
+
+  ipcMain.on('pet:set-state', (event, nextState: unknown) => {
+    const allowedSender =
+      (assistantWindow && !assistantWindow.isDestroyed() && event.sender === assistantWindow.webContents) ||
+      (petWindow && !petWindow.isDestroyed() && event.sender === petWindow.webContents) ||
+      (petHitWindow && !petHitWindow.isDestroyed() && event.sender === petHitWindow.webContents);
+    if (!allowedSender) return;
+    if (typeof nextState !== 'string' || !VALID_PET_STATES.has(nextState)) return;
+    setPetSkyDiveState(nextState as PetState);
+  });
+}
+
+function registerIpcHandlers(): void {
+  ensureAssistantIpcHandlers();
   ipcMain.on('pet:drag-start', (event, x: number, y: number) => {
     if (!petWindow || petWindow.isDestroyed() || !petHitWindow || petHitWindow.isDestroyed()) return;
     if (event.sender !== petHitWindow.webContents) return;
@@ -519,6 +630,17 @@ function registerIpcHandlers(): void {
 
     const sizeKeys = { 200: 'pet.sizeSmall', 280: 'pet.sizeMedium', 360: 'pet.sizeLarge' } as const;
     const menu = Menu.buildFromTemplate([
+      {
+        label: i18n.t('pet.skyDive.launch', { defaultValue: 'Sky Dive (Voice Control)' }),
+        click: () => {
+          openAssistant({ mode: 'skydive', autoListen: true });
+          if (stateMachine && idleTicker) {
+            idleTicker.resetIdle();
+            stateMachine.requestState('attention');
+          }
+        },
+      },
+      { type: 'separator' },
       { label: i18n.t('common.minimize'), click: minimizePetWindow },
       { type: 'separator' },
       {
@@ -572,7 +694,10 @@ function registerIpcHandlers(): void {
 }
 
 function unregisterIpcHandlers(): void {
+  assistantIpcRegistered = false;
   ipcMain.removeAllListeners('pet:minimize');
+  ipcMain.removeAllListeners('pet:set-assistant-compact');
+  ipcMain.removeAllListeners('pet:set-state');
   ipcMain.removeAllListeners('pet:drag-start');
   ipcMain.removeAllListeners('pet:drag-end');
   ipcMain.removeAllListeners('pet:click');

@@ -43,7 +43,7 @@ export const SocialAnalyticsView: React.FC<SocialAnalyticsViewProps> = ({
   };
 
   return (
-    <div className='flex flex-col gap-14px' data-testid='org-social-analytics-view'>
+    <div className='flex flex-col gap-14px w-full min-w-0' data-testid='org-social-analytics-view'>
       <div className={styles.sectionHeader}>
         <div className='flex items-center gap-6px'>
           <ChartHistogram size={15} />
@@ -119,7 +119,7 @@ export const SocialAnalyticsView: React.FC<SocialAnalyticsViewProps> = ({
             </div>
           </div>
 
-          <div className={styles.cardGrid}>
+          <div className={styles.cardGrid} data-testid='org-social-cards-grid'>
             {comparison.ranked.map((ch) => (
               <div key={`${ch.accountId}:${ch.channelId}`} className={styles.card}>
                 <div className={styles.sectionHeader}>

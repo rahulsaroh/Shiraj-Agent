@@ -542,15 +542,18 @@ export const OrgAccessView: React.FC = () => {
         </div>
       </div>
 
-      <div className='flex flex-col gap-8px'>
-        {grants.length === 0 ? (
-          <Empty
-            description={t('team.organization.access.noGrants', {
-              defaultValue: 'No remote team members configured yet',
-            })}
-          />
-        ) : (
-          grants.map((g) => {
+      {grants.length === 0 ? (
+        <Empty
+          description={t('team.organization.access.noGrants', {
+            defaultValue: 'No remote team members configured yet',
+          })}
+        />
+      ) : (
+        <div
+          className='grid gap-12px'
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))' }}
+        >
+          {grants.map((g) => {
             const usage = usageByGrant.get(g.id);
             const pair = pairingCodes[g.id];
             const isRevoked = Boolean(g.revokedAt);
@@ -603,9 +606,9 @@ export const OrgAccessView: React.FC = () => {
                 )}
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </div>
   );
 };

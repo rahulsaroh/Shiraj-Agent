@@ -150,7 +150,10 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({ accounts, onRefresh, o
           </div>
         </div>
 
-        <div className='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-12px'>
+        <div
+          className='grid gap-12px'
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' }}
+        >
           {QUICK_PROVIDERS.map((prov) => {
             const count = accounts.filter((a) => a.platform === prov.platform).length;
 
@@ -230,7 +233,10 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({ accounts, onRefresh, o
             No accounts matching &quot;{searchQuery}&quot;
           </div>
         ) : (
-          <div className='grid grid-cols-1 md:grid-cols-2 gap-14px'>
+          <div
+            className='grid gap-14px items-start'
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))' }}
+          >
             {filteredAccounts.map((acc) => {
               const isCooldown = Boolean(acc.cooldownUntil && acc.cooldownUntil > Date.now());
               const remainingSec = isCooldown
@@ -306,8 +312,8 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({ accounts, onRefresh, o
                     )}
                   </div>
 
-                  <div className='flex items-center justify-between pt-8px border-t border-border-1 text-11px'>
-                    <div className='text-t-secondary font-mono text-10px truncate max-w-160px'>{acc.id}</div>
+                  <div className='flex items-center justify-between gap-8px pt-8px border-t border-border-1 text-11px'>
+                    <div className='text-t-secondary font-mono text-10px truncate min-w-0 flex-1'>{acc.id}</div>
                     <div className='flex items-center gap-6px'>
                       {isCooldown && (
                         <Button type='outline' status='warning' size='mini' onClick={() => handleResetCooldown(acc.id)}>

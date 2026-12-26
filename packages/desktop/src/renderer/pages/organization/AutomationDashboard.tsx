@@ -27,6 +27,7 @@ import { ipcBridge } from '@/common';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
 import { useOrgTasksStore } from '@/renderer/pages/organization/store/useOrgTasksStore';
 import { OrgCronJobManager } from '@/renderer/pages/organization/components/OrgCronJobManager';
+import { OrgCardShell } from '@/renderer/pages/organization/rightSidebar/DockedOrgChat';
 import { OrgEmptyState } from '@/renderer/components/org-states';
 import { computeNextCronRunAt, isCronJobDue } from '@/common/org/orgCronRules';
 import { findDueRecurringTasks } from '@/common/org/orgTaskRules';
@@ -673,228 +674,248 @@ export const AutomationDashboard: React.FC = () => {
   ];
 
   return (
-    <div className={styles.container}>
-      {/* Header */}
-      <div className={styles.header}>
-        <div className={styles.headerLeft}>
-          <h1 className={classNames(styles.title, 'text-t-primary')}>
-            {t('automation.title', { defaultValue: 'Automation Dashboard' })}
-          </h1>
-          <div className={styles.breadcrumb}>
-            <span>{t('automation.organization', { defaultValue: 'Organization' })}</span>
-            <ArrowRight size={14} fill='var(--color-text-3)' />
-            <span>{t('automation.automation', { defaultValue: 'Automation' })}</span>
+    <OrgCardShell
+      cardId='automation'
+      cardTitle={t('automation.title', { defaultValue: 'Automation Dashboard' })}
+      routePath='/automation'
+    >
+      <div className='h-full overflow-y-auto'>
+        <div className={styles.container}>
+          {/* Header */}
+          <div className={styles.header}>
+            <div className={styles.headerLeft}>
+              <h1 className={classNames(styles.title, 'text-t-primary')}>
+                {t('automation.title', { defaultValue: 'Automation Dashboard' })}
+              </h1>
+              <div className={styles.breadcrumb}>
+                <span>{t('automation.organization', { defaultValue: 'Organization' })}</span>
+                <ArrowRight size={14} fill='var(--color-text-3)' />
+                <span>{t('automation.automation', { defaultValue: 'Automation' })}</span>
+              </div>
+            </div>
+            <div className={styles.headerRight}>
+              <Tag
+                size='medium'
+                color={automationsPaused ? 'red' : 'green'}
+                data-testid='automation-global-status-badge'
+              >
+                {automationsPaused ? t('ecosystem.automation.pausedBadge') : t('ecosystem.automation.activeBadge')}
+              </Tag>
+              <Popconfirm
+                title={
+                  automationsPaused
+                    ? t('ecosystem.automation.resumeConfirmTitle')
+                    : t('ecosystem.automation.pauseConfirmTitle')
+                }
+                content={
+                  automationsPaused
+                    ? t('ecosystem.automation.resumeConfirmContent')
+                    : t('ecosystem.automation.pauseConfirmContent')
+                }
+                onOk={handleTogglePauseAll}
+              >
+                <Button
+                  type={automationsPaused ? 'primary' : 'outline'}
+                  status={automationsPaused ? 'success' : 'danger'}
+                  loading={togglingPause}
+                  icon={automationsPaused ? <PlayOne size={14} /> : <PauseOne size={14} />}
+                  data-testid='automation-pause-all-btn'
+                >
+                  {automationsPaused ? t('ecosystem.automation.resumeAll') : t('ecosystem.automation.pauseAll')}
+                </Button>
+              </Popconfirm>
+              <DatePicker
+                value={selectedDate}
+                onChange={handleDateChange}
+                format='YYYY-MM-DD'
+                placeholder={t('automation.selectDate', { defaultValue: 'Select date' })}
+                style={{ width: 180 }}
+                className={styles.datePicker}
+              />
+              <Button type='primary' icon={<PlayOne size={14} />} onClick={() => setShowScheduleManager(true)}>
+                {t('automation.manageSchedules', { defaultValue: 'Manage Schedules' })}
+              </Button>
+            </div>
           </div>
-        </div>
-        <div className={styles.headerRight}>
-          <Tag size='medium' color={automationsPaused ? 'red' : 'green'} data-testid='automation-global-status-badge'>
-            {automationsPaused ? t('ecosystem.automation.pausedBadge') : t('ecosystem.automation.activeBadge')}
-          </Tag>
-          <Popconfirm
-            title={
-              automationsPaused
-                ? t('ecosystem.automation.resumeConfirmTitle')
-                : t('ecosystem.automation.pauseConfirmTitle')
-            }
-            content={
-              automationsPaused
-                ? t('ecosystem.automation.resumeConfirmContent')
-                : t('ecosystem.automation.pauseConfirmContent')
-            }
-            onOk={handleTogglePauseAll}
+
+          {automationsPaused && (
+            <Alert
+              type='warning'
+              banner
+              data-testid='automation-paused-banner'
+              content={t('ecosystem.automation.pausedBanner')}
+            />
+          )}
+
+          {/* Summary Cards */}
+          <div
+            className={styles.summaryGrid}
+            role='region'
+            aria-label={t('automation.todayAtAGlance', { defaultValue: 'Today at a Glance' })}
           >
-            <Button
-              type={automationsPaused ? 'primary' : 'outline'}
-              status={automationsPaused ? 'success' : 'danger'}
-              loading={togglingPause}
-              icon={automationsPaused ? <PlayOne size={14} /> : <PauseOne size={14} />}
-              data-testid='automation-pause-all-btn'
-            >
-              {automationsPaused ? t('ecosystem.automation.resumeAll') : t('ecosystem.automation.pauseAll')}
-            </Button>
-          </Popconfirm>
-          <DatePicker
-            value={selectedDate}
-            onChange={handleDateChange}
-            format='YYYY-MM-DD'
-            placeholder={t('automation.selectDate', { defaultValue: 'Select date' })}
-            style={{ width: 180 }}
-            className={styles.datePicker}
-          />
-          <Button type='primary' icon={<PlayOne size={14} />} onClick={() => setShowScheduleManager(true)}>
-            {t('automation.manageSchedules', { defaultValue: 'Manage Schedules' })}
-          </Button>
+            {summaryCards.map((card) => (
+              <Card key={card.key} className={styles.summaryCard} style={{ borderLeft: `4px solid ${card.color}` }}>
+                <div className={styles.summaryCardContent}>
+                  <div className={styles.summaryCardLabel}>{card.label}</div>
+                  <div className={styles.summaryCardValue} style={{ color: card.color }}>
+                    {card.value}
+                  </div>
+                  {card.key === 'completed' && summary.total > 0 && (
+                    <div className={styles.progressContainer}>
+                      <div
+                        className={styles.progressBar}
+                        role='progressbar'
+                        aria-valuenow={summary.completed}
+                        aria-valuemin={0}
+                        aria-valuemax={summary.total}
+                      >
+                        <div
+                          className={styles.progressFill}
+                          style={{
+                            width: `${(summary.completed / summary.total) * 100}%`,
+                            backgroundColor: 'var(--color-success-6)',
+                          }}
+                        />
+                      </div>
+                      <div className={styles.progressText}>
+                        {t('automation.progressText', {
+                          defaultValue: '{{completed}} of {{total}} completed',
+                          completed: summary.completed,
+                          total: summary.total,
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          {/* Needs Attention Breakdown */}
+          {summary.needsAttention > 0 && (
+            <Card className={styles.needsAttentionCard}>
+              <div className={styles.needsAttentionHeader}>
+                <Attention size={16} fill='var(--color-error-6)' />
+                <span>{t('automation.needsAttentionBreakdown', { defaultValue: 'Needs Attention Breakdown' })}</span>
+              </div>
+              <div className={styles.needsAttentionGrid}>
+                {Object.entries(summary.needsAttentionBreakdown).map(
+                  ([status, count]) =>
+                    count > 0 && (
+                      <div
+                        key={status}
+                        className={styles.needsAttentionItem}
+                        style={{ borderColor: getStatusColor(status) }}
+                      >
+                        <Tag color={getStatusColor(status)} size='small'>
+                          {t(`automation.status.${status}`, { defaultValue: getStatusLabel(status) })}
+                        </Tag>
+                        <span className={styles.needsAttentionCount}>{count}</span>
+                      </div>
+                    )
+                )}
+                {summary.cancelled > 0 && (
+                  <div
+                    key='cancelled'
+                    className={styles.needsAttentionItem}
+                    style={{ borderColor: 'var(--color-text-3)' }}
+                  >
+                    <Tag color='default' size='small'>
+                      {t('automation.status.cancelled', { defaultValue: 'Cancelled' })}
+                    </Tag>
+                    <span className={styles.needsAttentionCount}>{summary.cancelled}</span>
+                  </div>
+                )}
+                {summary.skipped > 0 && (
+                  <div
+                    key='skipped'
+                    className={styles.needsAttentionItem}
+                    style={{ borderColor: 'var(--color-text-3)' }}
+                  >
+                    <Tag color='default' size='small'>
+                      {t('automation.status.skipped', { defaultValue: 'Skipped' })}
+                    </Tag>
+                    <span className={styles.needsAttentionCount}>{summary.skipped}</span>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {/* Next Upcoming Highlight */}
+          {nextUpcoming && (
+            <Card className={styles.nextUpcomingCard}>
+              <div className={styles.nextUpcomingHeader}>
+                <Lock size={16} theme='outline' fill='var(--color-primary-6)' />
+                <span>{t('automation.nextScheduled', { defaultValue: 'Next Scheduled Run' })}</span>
+              </div>
+              <div className={styles.nextUpcomingContent}>
+                <div className={styles.nextUpcomingName}>{nextUpcoming.name}</div>
+                <div className={styles.nextUpcomingMeta}>
+                  <span>{nextUpcoming.targetPath}</span>
+                  <span className={styles.nextUpcomingTime}>
+                    {t('automation.at', { defaultValue: 'at' })} {formatTime(nextUpcoming.scheduledAt)}
+                  </span>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {/* Tabs */}
+          <Tabs activeTab={activeTab} onChange={(key) => setActiveTab(key as typeof activeTab)} className={styles.tabs}>
+            <Tabs.TabPane key='today' title={t('automation.today', { defaultValue: 'Today' })}>
+              <TimelineView
+                occurrences={filteredOccurrences}
+                selectedDate={selectedDate}
+                targetPaths={targetPaths}
+                onRunNow={handleRunNow}
+                runningJobId={runningJobId}
+                isToday={activeTab === 'today'}
+              />
+            </Tabs.TabPane>
+            <Tabs.TabPane key='upcoming' title={t('automation.upcoming', { defaultValue: 'Upcoming' })}>
+              <UpcomingHistoryView
+                occurrences={filteredOccurrences}
+                targetPaths={targetPaths}
+                filters={filters}
+                onFilterChange={handleFilterChange}
+                onClearFilters={handleClearFilters}
+                onRunNow={handleRunNow}
+                runningJobId={runningJobId}
+                onCreateAutomation={() => setShowScheduleManager(true)}
+                mode='upcoming'
+              />
+            </Tabs.TabPane>
+            <Tabs.TabPane key='history' title={t('automation.history', { defaultValue: 'History' })}>
+              <UpcomingHistoryView
+                occurrences={filteredOccurrences}
+                targetPaths={targetPaths}
+                filters={filters}
+                onFilterChange={handleFilterChange}
+                onClearFilters={handleClearFilters}
+                onRunNow={handleRunNow}
+                runningJobId={runningJobId}
+                onCreateAutomation={() => setShowScheduleManager(true)}
+                mode='history'
+              />
+            </Tabs.TabPane>
+            <Tabs.TabPane key='schedules' title={t('automation.schedules', { defaultValue: 'Schedules' })}>
+              <SchedulesView
+                cronJobs={cronJobs}
+                tasks={allTasks}
+                targetPaths={targetPaths}
+                onRunNow={handleRunNow}
+                runningJobId={runningJobId}
+                onEdit={() => setShowScheduleManager(true)}
+              />
+            </Tabs.TabPane>
+          </Tabs>
+
+          {/* Schedule Manager Modal */}
+          <OrgCronJobManager open={showScheduleManager} onClose={() => setShowScheduleManager(false)} />
         </div>
       </div>
-
-      {automationsPaused && (
-        <Alert
-          type='warning'
-          banner
-          data-testid='automation-paused-banner'
-          content={t('ecosystem.automation.pausedBanner')}
-        />
-      )}
-
-      {/* Summary Cards */}
-      <div
-        className={styles.summaryGrid}
-        role='region'
-        aria-label={t('automation.todayAtAGlance', { defaultValue: 'Today at a Glance' })}
-      >
-        {summaryCards.map((card) => (
-          <Card key={card.key} className={styles.summaryCard} style={{ borderLeft: `4px solid ${card.color}` }}>
-            <div className={styles.summaryCardContent}>
-              <div className={styles.summaryCardLabel}>{card.label}</div>
-              <div className={styles.summaryCardValue} style={{ color: card.color }}>
-                {card.value}
-              </div>
-              {card.key === 'completed' && summary.total > 0 && (
-                <div className={styles.progressContainer}>
-                  <div
-                    className={styles.progressBar}
-                    role='progressbar'
-                    aria-valuenow={summary.completed}
-                    aria-valuemin={0}
-                    aria-valuemax={summary.total}
-                  >
-                    <div
-                      className={styles.progressFill}
-                      style={{
-                        width: `${(summary.completed / summary.total) * 100}%`,
-                        backgroundColor: 'var(--color-success-6)',
-                      }}
-                    />
-                  </div>
-                  <div className={styles.progressText}>
-                    {t('automation.progressText', {
-                      defaultValue: '{{completed}} of {{total}} completed',
-                      completed: summary.completed,
-                      total: summary.total,
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          </Card>
-        ))}
-      </div>
-
-      {/* Needs Attention Breakdown */}
-      {summary.needsAttention > 0 && (
-        <Card className={styles.needsAttentionCard}>
-          <div className={styles.needsAttentionHeader}>
-            <Attention size={16} fill='var(--color-error-6)' />
-            <span>{t('automation.needsAttentionBreakdown', { defaultValue: 'Needs Attention Breakdown' })}</span>
-          </div>
-          <div className={styles.needsAttentionGrid}>
-            {Object.entries(summary.needsAttentionBreakdown).map(
-              ([status, count]) =>
-                count > 0 && (
-                  <div
-                    key={status}
-                    className={styles.needsAttentionItem}
-                    style={{ borderColor: getStatusColor(status) }}
-                  >
-                    <Tag color={getStatusColor(status)} size='small'>
-                      {t(`automation.status.${status}`, { defaultValue: getStatusLabel(status) })}
-                    </Tag>
-                    <span className={styles.needsAttentionCount}>{count}</span>
-                  </div>
-                )
-            )}
-            {summary.cancelled > 0 && (
-              <div key='cancelled' className={styles.needsAttentionItem} style={{ borderColor: 'var(--color-text-3)' }}>
-                <Tag color='default' size='small'>
-                  {t('automation.status.cancelled', { defaultValue: 'Cancelled' })}
-                </Tag>
-                <span className={styles.needsAttentionCount}>{summary.cancelled}</span>
-              </div>
-            )}
-            {summary.skipped > 0 && (
-              <div key='skipped' className={styles.needsAttentionItem} style={{ borderColor: 'var(--color-text-3)' }}>
-                <Tag color='default' size='small'>
-                  {t('automation.status.skipped', { defaultValue: 'Skipped' })}
-                </Tag>
-                <span className={styles.needsAttentionCount}>{summary.skipped}</span>
-              </div>
-            )}
-          </div>
-        </Card>
-      )}
-
-      {/* Next Upcoming Highlight */}
-      {nextUpcoming && (
-        <Card className={styles.nextUpcomingCard}>
-          <div className={styles.nextUpcomingHeader}>
-            <Lock size={16} theme='outline' fill='var(--color-primary-6)' />
-            <span>{t('automation.nextScheduled', { defaultValue: 'Next Scheduled Run' })}</span>
-          </div>
-          <div className={styles.nextUpcomingContent}>
-            <div className={styles.nextUpcomingName}>{nextUpcoming.name}</div>
-            <div className={styles.nextUpcomingMeta}>
-              <span>{nextUpcoming.targetPath}</span>
-              <span className={styles.nextUpcomingTime}>
-                {t('automation.at', { defaultValue: 'at' })} {formatTime(nextUpcoming.scheduledAt)}
-              </span>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {/* Tabs */}
-      <Tabs activeTab={activeTab} onChange={(key) => setActiveTab(key as typeof activeTab)} className={styles.tabs}>
-        <Tabs.TabPane key='today' title={t('automation.today', { defaultValue: 'Today' })}>
-          <TimelineView
-            occurrences={filteredOccurrences}
-            selectedDate={selectedDate}
-            targetPaths={targetPaths}
-            onRunNow={handleRunNow}
-            runningJobId={runningJobId}
-            isToday={activeTab === 'today'}
-          />
-        </Tabs.TabPane>
-        <Tabs.TabPane key='upcoming' title={t('automation.upcoming', { defaultValue: 'Upcoming' })}>
-          <UpcomingHistoryView
-            occurrences={filteredOccurrences}
-            targetPaths={targetPaths}
-            filters={filters}
-            onFilterChange={handleFilterChange}
-            onClearFilters={handleClearFilters}
-            onRunNow={handleRunNow}
-            runningJobId={runningJobId}
-            onCreateAutomation={() => setShowScheduleManager(true)}
-            mode='upcoming'
-          />
-        </Tabs.TabPane>
-        <Tabs.TabPane key='history' title={t('automation.history', { defaultValue: 'History' })}>
-          <UpcomingHistoryView
-            occurrences={filteredOccurrences}
-            targetPaths={targetPaths}
-            filters={filters}
-            onFilterChange={handleFilterChange}
-            onClearFilters={handleClearFilters}
-            onRunNow={handleRunNow}
-            runningJobId={runningJobId}
-            onCreateAutomation={() => setShowScheduleManager(true)}
-            mode='history'
-          />
-        </Tabs.TabPane>
-        <Tabs.TabPane key='schedules' title={t('automation.schedules', { defaultValue: 'Schedules' })}>
-          <SchedulesView
-            cronJobs={cronJobs}
-            tasks={allTasks}
-            targetPaths={targetPaths}
-            onRunNow={handleRunNow}
-            runningJobId={runningJobId}
-            onEdit={() => setShowScheduleManager(true)}
-          />
-        </Tabs.TabPane>
-      </Tabs>
-
-      {/* Schedule Manager Modal */}
-      <OrgCronJobManager open={showScheduleManager} onClose={() => setShowScheduleManager(false)} />
-    </div>
+    </OrgCardShell>
   );
 };
 

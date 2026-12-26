@@ -54,9 +54,13 @@ vi.mock('@/renderer/pages/team/hooks/useTeamList', () => ({
   useTeamList: () => ({ teams: [] }),
 }));
 
-vi.mock('@/renderer/components/costs', () => ({
-  TokenOptimizationPanel: () => <div data-testid='token-opt-panel' />,
-}));
+vi.mock('@/renderer/components/costs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/renderer/components/costs')>();
+  return {
+    ...actual,
+    TokenOptimizationPanel: () => <div data-testid='token-opt-panel' />,
+  };
+});
 
 vi.mock('@renderer/pages/organization/ecosystem/charts/ProfitCostWaterfall', () => ({
   ProfitCostWaterfall: () => <div data-testid='profit-cost-waterfall' />,
@@ -254,13 +258,13 @@ describe('P1 Surgical Fixes — CostsPage estimatedCostUsd (P1-03) & Organizatio
       </MemoryRouter>
     );
 
-    // 1. Deep-linking to /organization?tab=briefing switches canvas -> home
+    // 1. Deep-linking to /organization?tab=briefing switches canvas -> life
     await waitFor(() => {
-      expect(screen.getByTestId('current-mode')).toHaveTextContent('home');
+      expect(screen.getByTestId('current-mode')).toHaveTextContent('life');
     });
     expect(screen.getByTestId('current-search')).toHaveTextContent('?tab=briefing');
 
-    // 2. Clicking "Org chart" switches to canvas, strips ?tab=, and DOES NOT bounce back to home
+    // 2. Clicking "Org chart" switches to canvas, strips ?tab=, and DOES NOT bounce back to life
     await act(async () => {
       fireEvent.click(screen.getByText('Org chart'));
     });
@@ -271,13 +275,13 @@ describe('P1 Surgical Fixes — CostsPage estimatedCostUsd (P1-03) & Organizatio
     });
     expect(screen.getByTestId('mock-org-canvas')).toBeInTheDocument();
 
-    // 3. Clicking a fresh ?tab=planner link switches cleanly back to home
+    // 3. Clicking a fresh ?tab=planner link switches cleanly back to life
     await act(async () => {
       fireEvent.click(screen.getByText('Go Planner'));
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('current-mode')).toHaveTextContent('home');
+      expect(screen.getByTestId('current-mode')).toHaveTextContent('life');
       expect(screen.getByTestId('current-search')).toHaveTextContent('?tab=planner');
     });
   });

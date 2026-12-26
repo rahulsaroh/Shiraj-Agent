@@ -69,7 +69,10 @@ export const CombosTab: React.FC<CombosTabProps> = ({
           </Button>
         </Card>
       ) : (
-        <div className='flex flex-col gap-12px'>
+        <div
+          className='grid gap-12px items-start'
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))' }}
+        >
           {combos.map((combo) => (
             <Card
               key={combo.id}

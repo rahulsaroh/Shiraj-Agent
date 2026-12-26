@@ -41,7 +41,7 @@ const ComponentsShowcase: React.FC = () => {
   const [currentStep, setCurrentStep] = useState(1);
 
   return (
-    <div className='p-8 space-y-8 max-w-6xl mx-auto bg-1 min-h-screen'>
+    <div className='w-full p-24px space-y-8 bg-1 min-h-screen box-border'>
       {contextHolder}
       <div>
         <h1 className='text-xl font-bold mb-2'>Design tokens (V2)</h1>
@@ -54,7 +54,7 @@ const ComponentsShowcase: React.FC = () => {
 
       <section className='space-y-3'>
         <h2 className='text-lg font-semibold'>Color tokens</h2>
-        <div className='grid grid-cols-3 gap-2'>
+        <div className='grid gap-2' style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))' }}>
           {COLOR_TOKENS.map((tok) => (
             <div key={tok} className='flex items-center gap-2 rounded-md border border-solid border-b-base p-2 bg-2'>
               <span

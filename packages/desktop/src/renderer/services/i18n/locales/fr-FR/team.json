@@ -1108,6 +1108,8 @@
     "horizontalLayout": "Disposition horizontale",
     "collapseAll": "Tout réduire",
     "expandAll": "Tout développer",
+    "hideAllDepartments": "Masquer tous les départements",
+    "showAllDepartments": "Afficher tous les départements",
     "cronMissedRunLabel": "Exécutions manquées pendant la fermeture de l’appli",
     "cronMissedRunOnce": "Exécuter une fois à la réouverture",
     "cronMissedRunSkip": "Ignorer les exécutions manquées",

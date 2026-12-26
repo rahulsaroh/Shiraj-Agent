@@ -342,4 +342,57 @@ describe('AssistantSettings', () => {
     expect(logo).toHaveClass('object-contain');
     vi.unstubAllGlobals();
   });
+
+  it('renders enabled assistants in a guarded responsive grid and supports keyboard drag-to-reorder', async () => {
+    const onReorder = vi.fn();
+    const assistants = [
+      { id: 'a1', name: 'Alpha', sort_order: 1, source: 'builtin', enabled: true },
+      { id: 'a2', name: 'Beta', sort_order: 2, source: 'user', enabled: true },
+      { id: 'a3', name: 'Gamma', sort_order: 3, source: 'generated', enabled: true },
+    ] as AssistantListItem[];
+
+    render(
+      <ConfigProvider>
+        <EnabledAssistantsList
+          assistants={assistants}
+          assistantOrder={['a1', 'a2', 'a3']}
+          localeKey='en-US'
+          searchActive={false}
+          onOpenDetail={vi.fn()}
+          onToggleEnabled={vi.fn()}
+          onReorder={onReorder}
+          onStartChat={vi.fn()}
+        />
+      </ConfigProvider>
+    );
+
+    const grid = screen.getByTestId('enabled-assistant-row-a1').parentElement as HTMLElement;
+    expect(grid.style.gridTemplateColumns).toContain('min(100%, 420px)');
+
+    // Stub bounding rects for a 2-column grid layout so rectSortingStrategy + sortableKeyboardCoordinates
+    // can compute horizontal neighbor movement (a1 [col 0, row 0] -> a2 [col 1, row 0]).
+    const rects: Record<string, DOMRect> = {
+      a1: new DOMRect(0, 0, 420, 56),
+      a2: new DOMRect(428, 0, 420, 56),
+      a3: new DOMRect(0, 64, 420, 56),
+    };
+    for (const [id, rect] of Object.entries(rects)) {
+      vi.spyOn(screen.getByTestId(`enabled-assistant-row-${id}`), 'getBoundingClientRect').mockReturnValue(rect);
+    }
+
+    const handle = screen.getByTestId('enabled-assistant-reorder-handle-a1');
+    handle.focus();
+    await act(async () => {
+      fireEvent.keyDown(handle, { key: ' ', code: 'Space' });
+    });
+    await act(async () => {
+      fireEvent.keyDown(handle, { key: 'ArrowRight', code: 'ArrowRight' });
+    });
+    await act(async () => {
+      fireEvent.keyDown(handle, { key: ' ', code: 'Space' });
+    });
+
+    expect(onReorder).toHaveBeenCalledTimes(1);
+    expect(onReorder).toHaveBeenCalledWith('a1', 'a2');
+  });
 });

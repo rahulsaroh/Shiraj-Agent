@@ -294,8 +294,8 @@ const TaskDetailPage: React.FC = () => {
 
   if (!job) {
     return (
-      <div className='w-full min-h-full box-border overflow-y-auto px-14px pt-28px pb-24px md:px-40px md:pt-52px md:pb-42px'>
-        <div className='mx-auto flex w-full max-w-800px flex-col gap-28px box-border'>
+      <div className='w-full min-h-full box-border overflow-y-auto px-16px pt-20px pb-24px md:px-28px md:pt-28px md:pb-32px'>
+        <div className='flex w-full flex-col gap-24px box-border'>
           <Button
             type='text'
             size='small'
@@ -324,8 +324,8 @@ const TaskDetailPage: React.FC = () => {
   const statusTag = <CronStatusTag job={job} />;
 
   return (
-    <div className='w-full min-h-full box-border overflow-y-auto px-14px pt-28px pb-24px md:px-40px md:pt-52px md:pb-42px'>
-      <div className='mx-auto flex w-full max-w-800px flex-col gap-28px box-border'>
+    <div className='w-full min-h-full box-border overflow-y-auto px-16px pt-20px pb-24px md:px-28px md:pt-28px md:pb-32px'>
+      <div className='flex w-full flex-col gap-24px box-border'>
         <Button
           type='text'
           size='small'
@@ -401,7 +401,7 @@ const TaskDetailPage: React.FC = () => {
           <div className='h-1px w-full bg-[var(--color-border-2)]' />
         </div>
 
-        <div className='grid w-full min-w-0 grid-cols-1 gap-28px md:grid-cols-[minmax(0,1fr)_280px] md:items-start md:gap-32px'>
+        <div className='grid w-full min-w-0 grid-cols-1 gap-28px md:grid-cols-[minmax(0,1.4fr)_minmax(280px,1fr)] xl:grid-cols-[minmax(0,1.7fr)_minmax(340px,1fr)] md:items-start md:gap-32px'>
           <div data-testid='task-detail-history-column' className='flex min-w-0 flex-col gap-28px'>
             <section className='flex flex-col gap-12px'>
               <div className='flex min-w-0 items-center justify-between gap-12px'>

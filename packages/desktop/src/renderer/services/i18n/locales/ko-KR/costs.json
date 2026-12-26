@@ -86,7 +86,21 @@
     "missing": "가격 미확인 항목 {{count}}개가 제외되었습니다.",
     "month": "이번 달",
     "budget": "예산",
-    "edit": "예산 설정"
+    "edit": "예산 설정",
+    "custom": "사용자 지정",
+    "customStartPlaceholder": "시작 날짜 및 시간",
+    "customEndPlaceholder": "종료 날짜 및 시간",
+    "invalidRange": "시작 일시는 종료 일시보다 이전이거나 같아야 합니다.",
+    "scopeOrganization": "조직 모드만",
+    "scopeAll": "조직 + 워크플레이스 합계",
+    "combinedTotal": "전체 합계",
+    "organizationTotal": "조직",
+    "workplaceTotal": "워크플레이스",
+    "ofTotal": "전체의 {{percent}}%",
+    "topModels": "상위 모델",
+    "noUsageInRange": "선택한 기간에 기록된 사용량이 없습니다.",
+    "refresh": "새로고침",
+    "spendTrend": "지출 추이"
   },
   "optimization": {
     "tabLabel": "토큰 최적화",

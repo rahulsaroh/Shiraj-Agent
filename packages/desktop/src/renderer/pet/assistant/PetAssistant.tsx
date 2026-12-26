@@ -1,16 +1,30 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Button, Input, Select } from '@arco-design/web-react';
-import { Close, Minus, Refresh, Send, Voice, Robot, Square } from '@icon-park/react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Input, Radio, Select } from '@arco-design/web-react';
+import { Close, FullScreenOne, Minus, OffScreenOne, Refresh, Robot, Send, Square, Voice } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 import { ipcBridge } from '@/common';
+import type { PetAssistantMode } from '@/common/desktopControl';
 import { useJarvisVoice } from '@renderer/hooks/system/useJarvisVoice';
 import { loadRoster, runningTasks, type Recipient } from './assistantData';
 import styles from './PetAssistant.module.css';
+import { SkyDivePanel } from './SkyDivePanel';
+import { useSkyDiveSession } from './useSkyDiveSession';
 
 type Turn = { id: string; prompt: string; answer?: string; failed?: boolean };
 type Approval = { id: string; description: string; optionId?: string };
 type Thread = { turns: Turn[]; draft: string; session?: string };
+
+function readInitialLaunchParams(): { mode: PetAssistantMode; autoListen: boolean } {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const mode: PetAssistantMode = params.get('mode') === 'skydive' ? 'skydive' : 'teams';
+    const autoListen = mode === 'skydive' && params.get('listen') === '1';
+    return { mode, autoListen };
+  } catch {
+    return { mode: 'teams', autoListen: false };
+  }
+}
 
 function TeamChat({
   recipient,
@@ -217,85 +231,237 @@ function TeamChat({
 
 export default function PetAssistant() {
   const { t } = useTranslation();
+  const [initialLaunch] = useState(readInitialLaunchParams);
+  const [activeMode, setActiveMode] = useState<PetAssistantMode>(initialLaunch.mode);
+  const [armListenSignal, setArmListenSignal] = useState<number>(0);
+  const [isCompact, setIsCompact] = useState<boolean>(false);
+  const autoCompactedRef = useRef<boolean>(false);
+  const prevRunningRef = useRef<boolean>(false);
+
   const [threads] = useState(() => new Map<string, Thread>());
   const roster = useSWR('pet-roster', loadRoster, { revalidateOnFocus: false });
   const tasks = useSWR('pet-tasks', runningTasks, { refreshInterval: 5000, dedupingInterval: 1000 });
   const [selected, setSelected] = useState<string>();
   const choices = roster.data ?? [];
   const recipient = selected ? choices.find((item) => item.toNodeId === selected) : choices[0];
-  const [busy, setBusy] = useState(false);
+  const [teamBusy, setTeamBusy] = useState(false);
+
+  const applyCompact = useCallback((next: boolean) => {
+    setIsCompact(next);
+    window.electronAPI?.setPetAssistantCompact?.(next);
+  }, []);
+
+  const skyDive = useSkyDiveSession({
+    active: activeMode === 'skydive',
+    initialListening: initialLaunch.autoListen,
+    armListenSignal,
+  });
+
+  // Subscribe to main-process open-mode & global summon hotkey events
+  useEffect(() => {
+    const unsubOpenMode = window.electronAPI?.onPetOpenMode?.(({ mode, autoListen }) => {
+      setActiveMode(mode);
+      if (mode === 'skydive') {
+        autoCompactedRef.current = false;
+        applyCompact(false);
+        if (autoListen) {
+          setArmListenSignal((n) => n + 1);
+        }
+      } else {
+        autoCompactedRef.current = false;
+        applyCompact(false);
+      }
+    });
+
+    const unsubHotkey = window.electronAPI?.onSkyDiveHotkeyTriggered?.((evt) => {
+      if (evt.action === 'summon_voice') {
+        setActiveMode('skydive');
+        autoCompactedRef.current = false;
+        applyCompact(false);
+        setArmListenSignal((n) => n + 1);
+      }
+    });
+
+    return () => {
+      unsubOpenMode?.();
+      unsubHotkey?.();
+    };
+  }, [applyCompact]);
+
+  // Respect shortcutEnabled setting when not actively executing
+  useEffect(() => {
+    if (!skyDive.settings.shortcutEnabled && activeMode === 'skydive' && !skyDive.isRunning) {
+      setActiveMode('teams');
+      applyCompact(false);
+    }
+  }, [activeMode, applyCompact, skyDive.isRunning, skyDive.settings.shortcutEnabled]);
+
+  // Auto-compact HUD while executing Sky Dive; always expand when user approval or guidance is needed
+  useEffect(() => {
+    if (activeMode !== 'skydive') {
+      prevRunningRef.current = false;
+      if (isCompact) {
+        autoCompactedRef.current = false;
+        applyCompact(false);
+      }
+      return;
+    }
+
+    if (skyDive.needsAttention) {
+      if (isCompact) {
+        autoCompactedRef.current = false;
+        applyCompact(false);
+      }
+      prevRunningRef.current = skyDive.isRunning;
+      return;
+    }
+
+    if (skyDive.isRunning && !prevRunningRef.current && skyDive.settings.autoCompact) {
+      autoCompactedRef.current = true;
+      applyCompact(true);
+    } else if (!skyDive.isRunning && prevRunningRef.current && autoCompactedRef.current) {
+      autoCompactedRef.current = false;
+      applyCompact(false);
+    }
+
+    prevRunningRef.current = skyDive.isRunning;
+  }, [activeMode, applyCompact, isCompact, skyDive.isRunning, skyDive.needsAttention, skyDive.settings.autoCompact]);
+
+  const handleModeChange = (nextMode: PetAssistantMode) => {
+    setActiveMode(nextMode);
+    if (nextMode !== 'skydive' && isCompact) {
+      autoCompactedRef.current = false;
+      applyCompact(false);
+    }
+  };
+
+  const handleToggleCompact = () => {
+    autoCompactedRef.current = false;
+    applyCompact(!isCompact);
+  };
+
+  const busy = activeMode === 'teams' ? teamBusy : skyDive.isRunning;
+
   return (
     <main className={styles.panel}>
       <header className={styles.header}>
-        <Robot size={22} />
-        <strong>{t('conversation.chat.jarvis.title')}</strong>
+        <Robot size={20} />
+        {skyDive.settings.shortcutEnabled ? (
+          <Radio.Group
+            type='button'
+            size='mini'
+            aria-label={t('pet.skyDive.modeSwitcher')}
+            value={activeMode}
+            onChange={(value) => handleModeChange(value as PetAssistantMode)}
+          >
+            <Radio value='skydive'>{t('pet.skyDive.tab')}</Radio>
+            <Radio value='teams'>{t('pet.skyDive.teamsTab')}</Radio>
+          </Radio.Group>
+        ) : (
+          <strong>{t('conversation.chat.jarvis.title')}</strong>
+        )}
+        <span className='flex-1' />
+        {activeMode === 'skydive' && (
+          <Button
+            type='text'
+            size='small'
+            aria-label={isCompact ? t('pet.skyDive.expand') : t('pet.skyDive.compact')}
+            title={isCompact ? t('pet.skyDive.expand') : t('pet.skyDive.compact')}
+            icon={isCompact ? <FullScreenOne size={14} /> : <OffScreenOne size={14} />}
+            onClick={handleToggleCompact}
+            data-testid='pet-compact-toggle'
+          />
+        )}
         <Button
           type='text'
+          size='small'
           aria-label={t('common.refresh')}
           disabled={busy}
           icon={<Refresh />}
           onClick={() => {
-            void Promise.allSettled([roster.mutate(), tasks.mutate()]);
+            if (activeMode === 'skydive') {
+              void skyDive.refreshSkyDive();
+            } else {
+              void Promise.allSettled([roster.mutate(), tasks.mutate()]);
+            }
           }}
         />
         <Button
           type='text'
+          size='small'
           title={t('common.minimize')}
           aria-label={t('common.minimize')}
           icon={<Minus />}
           onClick={() => window.electronAPI?.minimizePet?.()}
         />
-        <Button type='text' aria-label={t('common.close')} icon={<Close />} onClick={() => window.close()} />
-      </header>
-      <section className={styles.tasks}>
-        <strong>
-          {t('common.tray.runningTasks')} · {tasks.data?.length ?? '…'}
-        </strong>
-        <div className={styles.rows}>
-          {tasks.error
-            ? t('common.loadFailed')
-            : !tasks.data
-              ? t('common.loading')
-              : tasks.data.length === 0
-                ? t('team.routing.noTasks')
-                : tasks.data.map((task) => {
-                    const target =
-                      choices.find((item) => item.teamId && item.teamId === task.teamId) ??
-                      choices.find((item) => item.toNodeId === task.departmentId);
-                    const owner = [target?.label ?? task.departmentId, task.ownerName].filter(Boolean).join(' · ');
-                    return (
-                      <Button
-                        className={styles.row}
-                        type='text'
-                        key={task.id}
-                        disabled={!target || busy}
-                        onClick={() => setSelected(target?.toNodeId)}
-                      >
-                        <span title={task.title}>{task.title}</span>
-                        <small>{owner}</small>
-                      </Button>
-                    );
-                  })}
-        </div>
-      </section>
-      <Select
-        showSearch
-        aria-label={t('team.organization.teams')}
-        disabled={busy}
-        value={recipient?.toNodeId}
-        onChange={setSelected}
-        placeholder={
-          roster.isLoading ? t('common.loading') : roster.error ? t('common.loadFailed') : t('team.sider.emptyTitle')
-        }
-        options={choices.map((item) => ({ label: item.label, value: item.toNodeId }))}
-      />
-      {recipient && (
-        <TeamChat
-          key={JSON.stringify([recipient.toNodeId, recipient.targetId])}
-          recipient={recipient}
-          onBusy={setBusy}
-          threads={threads}
+        <Button
+          type='text'
+          size='small'
+          aria-label={t('common.close')}
+          icon={<Close />}
+          onClick={() => window.close()}
         />
+      </header>
+
+      {activeMode === 'skydive' ? (
+        <SkyDivePanel controller={skyDive} isCompact={isCompact} />
+      ) : (
+        <>
+          <section className={styles.tasks}>
+            <strong>
+              {t('common.tray.runningTasks')} · {tasks.data?.length ?? '…'}
+            </strong>
+            <div className={styles.rows}>
+              {tasks.error
+                ? t('common.loadFailed')
+                : !tasks.data
+                  ? t('common.loading')
+                  : tasks.data.length === 0
+                    ? t('team.routing.noTasks')
+                    : tasks.data.map((task) => {
+                        const target =
+                          choices.find((item) => item.teamId && item.teamId === task.teamId) ??
+                          choices.find((item) => item.toNodeId === task.departmentId);
+                        const owner = [target?.label ?? task.departmentId, task.ownerName].filter(Boolean).join(' · ');
+                        return (
+                          <Button
+                            className={styles.row}
+                            type='text'
+                            key={task.id}
+                            disabled={!target || teamBusy}
+                            onClick={() => setSelected(target?.toNodeId)}
+                          >
+                            <span title={task.title}>{task.title}</span>
+                            <small>{owner}</small>
+                          </Button>
+                        );
+                      })}
+            </div>
+          </section>
+          <Select
+            showSearch
+            aria-label={t('team.organization.teams')}
+            disabled={teamBusy}
+            value={recipient?.toNodeId}
+            onChange={setSelected}
+            placeholder={
+              roster.isLoading
+                ? t('common.loading')
+                : roster.error
+                  ? t('common.loadFailed')
+                  : t('team.sider.emptyTitle')
+            }
+            options={choices.map((item) => ({ label: item.label, value: item.toNodeId }))}
+          />
+          {recipient && (
+            <TeamChat
+              key={JSON.stringify([recipient.toNodeId, recipient.targetId])}
+              recipient={recipient}
+              onBusy={setTeamBusy}
+              threads={threads}
+            />
+          )}
+        </>
       )}
     </main>
   );

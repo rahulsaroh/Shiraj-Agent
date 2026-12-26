@@ -10,3 +10,4 @@ export * from './plannerRules';
 export * from './briefingRules';
 export * from './dashboardMetrics';
 export * from './habitHealthRules';
+export * from './onboardingTypes';

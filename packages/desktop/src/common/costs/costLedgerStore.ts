@@ -7,10 +7,15 @@
 import { useEffect, useState } from 'react';
 import type { TokenUsageData } from '../config/storage';
 import { isContextOnlyUsage } from '../chat/tokenUsage';
+import { aggregateCostSummary } from './costAggregation';
 import { calculateCost } from './priceTable';
 import type {
   BudgetRecord,
   BudgetScopeType,
+  CostModeClassificationContext,
+  CostSummaryQuery,
+  CostSummaryResult,
+  CostUsageMode,
   ModelSpendStats,
   QuotaLimits,
   QuotaWindowKey,
@@ -140,6 +145,7 @@ export function recordRunStart(
     department_id: params.department_id ?? existing?.department_id,
     project_id: params.project_id ?? existing?.project_id,
     team_id: params.team_id ?? existing?.team_id,
+    mode: params.mode ?? existing?.mode,
     trigger: params.trigger,
     started_at: params.started_at ?? existing?.started_at ?? Date.now(),
     status: params.status ?? existing?.status ?? 'running',
@@ -211,6 +217,7 @@ export function recordUsage(params: {
   thought_tokens?: number | null;
   estimated_cost?: number | null;
   created_at?: number;
+  mode?: CostUsageMode;
 }): UsageLedgerEntry {
   initStorage();
 
@@ -243,6 +250,7 @@ export function recordUsage(params: {
     team_id: existingEntry?.team_id ?? owner?.team_id,
     department_id: existingEntry?.department_id ?? owner?.department_id,
     project_id: existingEntry?.project_id ?? owner?.project_id,
+    mode: params.mode ?? existingEntry?.mode ?? owner?.mode,
     id: existingEntry?.id ?? `usg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
     run_id: params.run_id,
     ...(params.turn_id ? { turn_id: params.turn_id } : {}),
@@ -261,6 +269,12 @@ export function recordUsage(params: {
   inMemoryLedger.set(entry.id, entry);
   persistLedger();
   notify();
+
+  // Best-effort mirror to main-process SQLite ledger when running in Electron renderer.
+  if (typeof window !== 'undefined' && typeof window.electronAPI?.costRecordUsage === 'function') {
+    void window.electronAPI.costRecordUsage({ entry, run: owner }).catch(() => {});
+  }
+
   return entry;
 }
 
@@ -319,9 +333,13 @@ export function recordTokenUsageTurn(params: {
       if (prior.turn_id !== turnId) continue;
       const owner: CostOwner = { chat_id: conversationId, ...params.owner };
       let changed = false;
-      for (const key of Object.keys(owner) as (keyof CostOwner)[]) {
+      for (const key of ['chat_id', 'chat_title', 'project_id', 'team_id', 'department_id', 'mode'] as const) {
         if (!prior[key] && owner[key]) {
-          prior[key] = owner[key];
+          if (key === 'mode') {
+            prior.mode = owner.mode;
+          } else {
+            prior[key] = owner[key];
+          }
           changed = true;
         }
       }
@@ -353,6 +371,7 @@ export function recordTokenUsageTurn(params: {
     cached_write_tokens: cachedWriteTokens,
     thought_tokens: thoughtTokens,
     estimated_cost: providerCost,
+    mode: params.owner?.mode,
   });
 }
 
@@ -361,6 +380,18 @@ export function getLedgerEntries(run_id?: string): UsageLedgerEntry[] {
   const all = Array.from(inMemoryLedger.values()).toSorted((a, b) => a.created_at - b.created_at);
   if (!run_id) return all;
   return all.filter((e) => e.run_id === run_id);
+}
+
+/**
+ * Queries the local in-memory/localStorage cost ledger by arbitrary [startMs, endMs]
+ * range and scope ('organization' | 'workplace' | 'all') with per-mode breakdown.
+ */
+export function queryLocalCostSummary(
+  query?: CostSummaryQuery,
+  ctx?: CostModeClassificationContext
+): CostSummaryResult {
+  initStorage();
+  return aggregateCostSummary(Array.from(inMemoryLedger.values()), Array.from(inMemoryRuns.values()), query, ctx);
 }
 
 export function getSpendForRun(run_id: string): {

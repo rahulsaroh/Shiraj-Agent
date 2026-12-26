@@ -8,7 +8,8 @@ import { ipcBridge } from '@/common';
 import { parseApiKeys } from '@/common/utils/protocolDetector';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Form, Input, InputNumber, Message, Modal, Select, Tag } from '@arco-design/web-react';
+import { Button, Form, Input, Message, Modal, Select, Tag } from '@arco-design/web-react';
+import { EditableNumberInput } from '@/renderer/components/settings/EditableNumberInput';
 import {
   GATEWAY_PLATFORM_OPTIONS,
   type GatewayAccount,
@@ -478,10 +479,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({ visible, account, in
 
         <div className='grid grid-cols-2 gap-12px'>
           <Form.Item label='RPM Limit (optional)' field='requestsPerMinute'>
-            <InputNumber placeholder='e.g. 15' min={1} />
+            <EditableNumberInput placeholder='e.g. 15' min={1} precision={0} allowEmpty allowZero={false} />
           </Form.Item>
           <Form.Item label='TPM Limit (optional)' field='tokensPerMinute'>
-            <InputNumber placeholder='e.g. 1000000' min={1000} />
+            <EditableNumberInput placeholder='e.g. 1000000' min={1000} precision={0} allowEmpty allowZero={false} />
           </Form.Item>
         </div>
       </Form>

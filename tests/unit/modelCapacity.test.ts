@@ -13,7 +13,7 @@ import {
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { parseTeamAdmin, recommendForTask } from '@/common/team/teamAdmin';
+import { isTeamConfigRetry, parseTeamAdmin, recommendForTask } from '@/common/team/teamAdmin';
 import { executeAdmin } from '@renderer/pages/team/admin/executeAdmin';
 import { describe, expect, it, vi } from 'vitest';
 import { getCapacityTierColor, recommendModelCapacity } from '../../packages/desktop/src/common/team/modelCapacity';
@@ -199,6 +199,10 @@ describe('local configuration', () => {
     expect(patch).not.toHaveBeenCalled();
   });
   it('keeps uncertain, unsupported or non-team requests out of automatic writes', () => {
+    expect(parseTeamAdmin('change CLI of teammates')).toEqual({ review: true, teamEditor: 'open' });
+    expect(parseTeamAdmin('update CLI documentation for teammates')).toBeUndefined();
+    expect(isTeamConfigRetry('retry', 'Attach aionui-org to create a department')).toBe(false);
+    expect(isTeamConfigRetry('retry', 'Model failed, please restart')).toBe(false);
     expect(parseTeamAdmin('change the background to black?')).toBeUndefined();
     expect(parseTeamAdmin('change every antigravity cli to helium medium')).toMatchObject({
       cli: 'antigravity',

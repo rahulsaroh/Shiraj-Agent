@@ -995,17 +995,6 @@ Please check your local CLI tool authentication status`,
         }
         rightTools={
           <div className='sendbox-selector-group flex flex-wrap items-center gap-x-6px gap-y-4px min-w-0 max-w-full'>
-            <SendBoxTokenEstimator
-              conversationId={conversation_id}
-              modelKey={model_info?.current_model_id}
-              modelId={model_info?.current_model_id ?? undefined}
-              draftText={content}
-              modelName={model_info?.current_model_label || model_info?.current_model_id}
-              tokenUsage={tokenUsage}
-              cumulativeUsage={cumulativeTokenUsage}
-              turnsUsage={messageState.turnsTokenUsage}
-              contextLimit={context_limit}
-            />
             {teamRuntime?.leaderControl}
             {!isMobile && (
               <div className='sendbox-model-control min-w-0 max-w-full [&_button]:max-w-full [&_button_span]:truncate'>
@@ -1043,6 +1032,19 @@ Please check your local CLI tool authentication status`,
               </div>
             )}
           </div>
+        }
+        statusTools={
+          <SendBoxTokenEstimator
+            conversationId={conversation_id}
+            modelKey={model_info?.current_model_id}
+            modelId={model_info?.current_model_id ?? undefined}
+            draftText={content}
+            modelName={model_info?.current_model_label || model_info?.current_model_id}
+            tokenUsage={tokenUsage}
+            cumulativeUsage={cumulativeTokenUsage}
+            turnsUsage={messageState.turnsTokenUsage}
+            contextLimit={context_limit}
+          />
         }
         prefix={
           <>
@@ -1090,19 +1092,17 @@ Please check your local CLI tool authentication status`,
         allowSendWhileLoading={true}
         compactActions={false}
         sendButtonPrefix={
-          <>
-            {teamRuntime?.onInterruptSend && content.trim() && (
-              <Button
-                size='mini'
-                type='secondary'
-                icon={<Lightning />}
-                loading={interrupting}
-                onClick={() => void handleInterruptSend()}
-              >
-                {t('team.interruptAndSend')}
-              </Button>
-            )}
-          </>
+          teamRuntime?.onInterruptSend && content.trim() ? (
+            <Button
+              size='mini'
+              type='secondary'
+              icon={<Lightning />}
+              loading={interrupting}
+              onClick={() => void handleInterruptSend()}
+            >
+              {t('team.interruptAndSend')}
+            </Button>
+          ) : undefined
         }
         onAddToDraft={handleAddToQueue}
         addToDraftDisabled={!canQueueCurrentDraft}

@@ -328,6 +328,147 @@
       "title": "Meet your Root CEO",
       "description": "Your Root CEO can draft a starter organization proposal from your goal. This is optional and creates nothing without your approval.",
       "proposal": "Draft a starter proposal with the Root CEO"
+    },
+    "guidedSetup": "Guided setup",
+    "pauseAndExplore": "Pause & explore OS",
+    "resumeSetup": "Resume setup",
+    "skipStep": "Skip for now",
+    "enterOs": "Enter 2027 OS",
+    "progressLabel": "{{handled}} of {{total}} steps",
+    "stepSkippedBubble": "Skipped for now",
+    "secretRedacted": "stored securely ••••••••",
+    "resumeBannerTitle": "Guided setup in progress ({{percent}}%)",
+    "resumeBannerSubtitle": "Continue where you left off at {{step}} whenever you are ready.",
+    "readySummaryTitle": "Workspace readiness",
+    "readyMasterFolder": "Master folder",
+    "readyCredentials": "Vault connections",
+    "readyChannels": "Social channels",
+    "readyDevices": "Paired devices",
+    "configured": "Configured",
+    "notConfigured": "Not set",
+    "connected": "Connected",
+    "disconnect": "Disconnect",
+    "disconnectedToast": "Disconnected credential from vault.",
+    "saveError": "Could not save onboarding progress.",
+    "drawerTitle": "Guided setup",
+    "chapters": {
+      "personalize": "Personalize",
+      "ai_brain": "AI Brain",
+      "accounts": "Accounts & Companion"
+    },
+    "steps": {
+      "profile_identity": {
+        "title": "Your identity",
+        "question": "Welcome to AionUi 2027 OS! What should your AI team call you, and what is your main focus right now?",
+        "nameLabel": "Your name",
+        "namePlaceholder": "e.g., Alex",
+        "roleLabel": "Primary focus",
+        "rolePlaceholder": "e.g., Founder, App Developer, Creator",
+        "chipBuilder": "Solo Builder",
+        "chipCreator": "Creator & Growth",
+        "chipFreelancer": "Freelancer / Agency",
+        "chipExecutive": "Personal Life OS"
+      },
+      "profile_rhythm": {
+        "title": "Daily rhythm & cap",
+        "question": "When should your morning briefing arrive, what are your sleep hours for overnight agents, and what nightly USD cap feels safe?",
+        "timezoneLabel": "Timezone",
+        "briefingHourLabel": "Morning briefing hour (0-23)",
+        "sleepStartLabel": "Sleep start hour (0-23)",
+        "sleepEndLabel": "Wake hour (0-23)",
+        "budgetLabel": "Nightly AI cap (USD)"
+      },
+      "master_workspace": {
+        "title": "Master workspace",
+        "question": "Where should your Organization live on disk? Agents keep project files safely scoped inside this master root folder.",
+        "selectedHint": "Master folder connected: {{path}}",
+        "changeFolder": "Change folder"
+      },
+      "appearance_pillars": {
+        "title": "Theme & 2027 pillars",
+        "question": "Pick your visual theme and choose the life & business pillars you want active. The next account questions will adapt automatically.",
+        "pillarsLabel": "Active 2027 OS pillars",
+        "pillarApps": "Apps & Web Dev",
+        "pillarSocial": "YouTube & Social",
+        "pillarFreelance": "Freelance CRM",
+        "pillarLife": "Life & Health OS"
+      },
+      "model_provider": {
+        "title": "AI model provider",
+        "question": "Let us connect your AI brain. Sign in with an OAuth provider or add an API key — secrets are stored securely and never shown in chat.",
+        "configuredCount": "{{count}} provider(s) already configured",
+        "oauthHeading": "Quick OAuth sign-in",
+        "apiKeyHeading": "Or connect with API key",
+        "platformLabel": "Provider",
+        "baseUrlLabel": "Base URL",
+        "fetchModels": "Test & fetch models",
+        "saveProvider": "Save provider",
+        "modelsFound": "Found {{count}} model(s)",
+        "providerSaved": "Saved {{name}} provider",
+        "oauthConnected": "Signed in to {{provider}} ({{account}})",
+        "oauthDesktopOnly": "Browser OAuth sign-in requires the desktop app."
+      },
+      "mcp_servers": {
+        "title": "MCP tool servers",
+        "question": "Would you like to install curated starter MCP servers so your agents can read files, fetch web docs, and use persistent memory?",
+        "installSelected": "Install selected ({{count}})",
+        "testSelected": "Test connection",
+        "installedToast": "Installed {{count}} MCP server(s)",
+        "testSuccess": "{{name}}: connection verified",
+        "testFailed": "{{name}}: connection failed"
+      },
+      "google_workspace": {
+        "title": "Google Workspace",
+        "question": "Connect Google Workspace to sync Gmail alerts, Calendar blocks, Google Drive Life sheets, or YouTube analytics.",
+        "serviceGmail": "Gmail",
+        "serviceCalendar": "Google Calendar",
+        "serviceDrive": "Google Drive & Sheets",
+        "serviceYoutube": "YouTube Analytics",
+        "connectButton": "Connect Google Workspace",
+        "connectedSummary": "Connected Google Workspace ({{email}})"
+      },
+      "github_account": {
+        "title": "GitHub account",
+        "question": "Connect a GitHub personal access token so your App Dev & Freelance dashboards can inspect repositories and launch readiness.",
+        "labelPlaceholder": "Account label (e.g., @username)",
+        "tokenPlaceholder": "Paste GitHub personal access token (ghp_...)",
+        "saveVault": "Save token to vault",
+        "connectedSummary": "Connected GitHub ({{label}})"
+      },
+      "youtube_account": {
+        "title": "YouTube channel",
+        "question": "Connect your YouTube channel via Google OAuth or register a channel with an optional YouTube Data API key.",
+        "oauthButton": "Sign in with Google for YouTube",
+        "channelNamePlaceholder": "Channel name (e.g., My Tech Channel)",
+        "channelHandlePlaceholder": "Handle (e.g., @mychannel)",
+        "apiKeyPlaceholder": "Optional YouTube Data API key",
+        "saveChannel": "Save YouTube channel",
+        "connectedSummary": "Connected YouTube ({{name}})"
+      },
+      "social_accounts": {
+        "title": "Social & freelance accounts",
+        "question": "Link Instagram, X, LinkedIn, or Freelancer to power growth tracking and Green-Zone deal pipelines.",
+        "instagramHeading": "Instagram Graph API",
+        "instagramHandlePlaceholder": "Instagram handle (e.g., @studio)",
+        "instagramTokenPlaceholder": "Paste Instagram Graph access token",
+        "saveInstagram": "Save Instagram",
+        "browserHeading": "Browser session sign-in (X & LinkedIn)",
+        "signInX": "Open X sign-in",
+        "signInLinkedIn": "Open LinkedIn sign-in",
+        "browserOpened": "Opened {{platform}} sign-in in a managed browser profile.",
+        "freelancerHeading": "Freelancer API",
+        "freelancerLabelPlaceholder": "Account label (e.g., Primary Freelancer)",
+        "freelancerTokenPlaceholder": "Paste Freelancer API token",
+        "saveFreelancer": "Save Freelancer",
+        "connectedSummary": "Connected {{platform}} ({{label}})"
+      },
+      "companion_summary": {
+        "title": "Companion & summary",
+        "question": "Everything is ready! Pair your phone or Wear OS smartwatch via QR now, or jump straight into your 2027 OS.",
+        "pairQrButton": "Pair mobile / watch (QR)",
+        "summaryHeading": "Setup summary",
+        "completedBubble": "Setup complete — entering 2027 OS"
+      }
     }
   },
   "orgStates": {

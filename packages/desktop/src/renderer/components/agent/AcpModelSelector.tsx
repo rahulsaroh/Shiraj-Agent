@@ -297,16 +297,18 @@ const AcpModelSelector: React.FC<{
         </Menu>
       }
     >
-      <RuntimeSelectorPill
-        testId='acp-model-selector'
-        className='sendbox-model-btn header-model-btn agent-mode-compact-pill'
-        label={combinedLabel}
-        title={combinedLabel}
-        leading={renderLogo()}
-        trailing={<Down theme='outline' size={12} fill={iconColors.secondary} className='shrink-0' />}
-        loading={isSetting || isRuntimeSetting}
-        disabled={isRuntimeSetting}
-      />
+      <Tooltip content={tooltipContent} position='top'>
+        <RuntimeSelectorPill
+          testId='acp-model-selector'
+          className='sendbox-model-btn header-model-btn agent-mode-compact-pill'
+          label={combinedLabel}
+          title={combinedLabel}
+          leading={renderLogo()}
+          trailing={<Down theme='outline' size={12} fill={iconColors.secondary} className='shrink-0' />}
+          loading={isSetting || isRuntimeSetting}
+          disabled={isRuntimeSetting}
+        />
+      </Tooltip>
     </Dropdown>
   );
 };

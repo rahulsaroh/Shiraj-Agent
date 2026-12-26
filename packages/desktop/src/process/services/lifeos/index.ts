@@ -44,3 +44,9 @@ export function getMentorAggregatorService(): MentorAggregatorService {
 export { AppLauncherService, GoogleDriveSyncService, LifeOsDigestService, LifeOsStore, MentorAggregatorService };
 export { reconcileSyncRecords } from './googleDriveSyncService';
 export { computeRoiSummary } from './mentorAggregatorService';
+export {
+  OrgCardWindowService,
+  getOrgCardWindowService,
+  setOrgCardWindowMainWindow,
+  closeAllOrgCardWindows,
+} from './orgCardWindowService';

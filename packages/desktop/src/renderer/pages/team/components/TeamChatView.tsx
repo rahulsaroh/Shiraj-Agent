@@ -1,9 +1,11 @@
 import { reconcileRuntime, reconcileTeamRuntimes } from '../admin/runtimeHealth';
 import { revalidateAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import { getLastAssistantText } from '@renderer/utils/chat/getLastAssistantText';
-import { isTeamProposal, parseTeamAdmin } from '@/common/team/teamAdmin';
+import { isShortRetry, isTeamConfigRetry, isTeamProposal, parseTeamAdmin } from '@/common/team/teamAdmin';
+import { stripTaskBreakdownPrompt } from '@/common/chat/slash/antigravityCommands';
 import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
 import { ipcBridge } from '@/common';
+import { resolveConversationCostMode } from '@/common/costs';
 import { CostOwnerContext } from '@/renderer/components/costs/CostOwnerContext';
 import { getOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
 import { KnowledgeChip } from '@/renderer/components/knowledge';
@@ -183,6 +185,17 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
     async ({ input, files }) => {
       if (!team_id) throw new Error('Missing team id for team send');
 
+      const plain = stripTaskBreakdownPrompt(input);
+      if (isLeader && onTeamEditor && !files?.length && isShortRetry(plain)) {
+        const last = await ipcBridge.database.getConversationMessages
+          .invoke({ conversation_id: conversation.id, limit: 40, content_mode: 'full' })
+          .then(({ items }) => items.findLast((item) => item.type === 'text' && !item.hidden))
+          .catch((): undefined => undefined);
+        if (last && isTeamConfigRetry(plain, getLastAssistantText([last], false) ?? '')) {
+          onTeamEditor('');
+          return;
+        }
+      }
       const request = !files?.length && parseTeamAdmin(input);
       if (request) {
         if (!isLeader && !slot_id) throw new Error('Missing team slot');
@@ -352,6 +365,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
         chat_title: chat?.title ?? conversation.name,
         project_id: chat?.projectId ?? project?.id ?? conversation.project_id,
         department_id: chat?.departmentId ?? project?.departmentId,
+        mode: organizationTeam ? ('organization' as const) : resolveConversationCostMode(conversation),
       }
     : undefined;
   const content = (() => {

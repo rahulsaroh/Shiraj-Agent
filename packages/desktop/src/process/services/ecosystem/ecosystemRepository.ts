@@ -55,6 +55,7 @@ import type {
 import type { ISqliteDriver } from '@process/services/database/drivers/ISqliteDriver';
 import { MIGRATIONS_V50 } from '@process/services/database/migrations/migrationsV50';
 import { MIGRATIONS_V51 } from '@process/services/database/migrations/migrationsV51';
+import { MIGRATIONS_V52 } from '@process/services/database/migrations/migrationsV52';
 import { orgStorageService } from '@process/services/org/orgStorageService';
 
 const PAUSE_ALL_STATE_KEY = 'aionui:org-pause-all';
@@ -102,9 +103,26 @@ export class EcosystemRepository {
 
   ensureSchema(db: ISqliteDriver): void {
     if (this.initializedDrivers.has(db)) return;
-    for (const m of MIGRATIONS_V50) m.up(db);
-    for (const m of MIGRATIONS_V51) m.up(db);
-    this.initializedDrivers.add(db);
+    const fkWasOn = Number(db.pragma('foreign_keys', { simple: true }) ?? 0) !== 0;
+    if (fkWasOn) {
+      db.pragma('foreign_keys = OFF');
+    }
+    try {
+      db.transaction(() => {
+        for (const m of MIGRATIONS_V50) m.up(db);
+        for (const m of MIGRATIONS_V51) m.up(db);
+        for (const m of MIGRATIONS_V52) m.up(db);
+        const fkViolations = db.pragma('foreign_key_check') as unknown[];
+        if (fkViolations.length > 0) {
+          throw new Error(`[EcosystemRepository] Foreign key check failed (${fkViolations.length} violation(s)).`);
+        }
+      })();
+      this.initializedDrivers.add(db);
+    } finally {
+      if (fkWasOn) {
+        db.pragma('foreign_keys = ON');
+      }
+    }
   }
 
   // ─── Habits & Habit Logs ───────────────────────────────────────────────────
@@ -289,6 +307,10 @@ export class EcosystemRepository {
       steps: input.steps ?? existing?.steps ?? 0,
       activeCalories: input.activeCalories ?? existing?.activeCalories ?? 0,
       sleepHours: input.sleepHours !== undefined ? input.sleepHours : (existing?.sleepHours ?? null),
+      restingHr: input.restingHr !== undefined ? input.restingHr : (existing?.restingHr ?? null),
+      hrvMs: input.hrvMs !== undefined ? input.hrvMs : (existing?.hrvMs ?? null),
+      weightKg: input.weightKg !== undefined ? input.weightKg : (existing?.weightKg ?? null),
+      bodyFatPct: input.bodyFatPct !== undefined ? input.bodyFatPct : (existing?.bodyFatPct ?? null),
       waterGlasses: input.waterGlasses ?? existing?.waterGlasses ?? 0,
       moodScore: input.moodScore !== undefined ? input.moodScore : (existing?.moodScore ?? null),
       energyScore: input.energyScore !== undefined ? input.energyScore : (existing?.energyScore ?? null),
@@ -301,15 +323,20 @@ export class EcosystemRepository {
     };
     db.prepare(
       `INSERT INTO eco_health_daily_logs (
-         date_key, exercise_minutes, steps, active_calories, sleep_hours, water_glasses,
+         date_key, exercise_minutes, steps, active_calories, sleep_hours,
+         resting_hr, hrv_ms, weight_kg, body_fat_pct, water_glasses,
          mood_score, energy_score, stress_score, emotion_tags, journal_note,
          source, sync_id, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(date_key) DO UPDATE SET
          exercise_minutes = excluded.exercise_minutes,
          steps = excluded.steps,
          active_calories = excluded.active_calories,
          sleep_hours = excluded.sleep_hours,
+         resting_hr = excluded.resting_hr,
+         hrv_ms = excluded.hrv_ms,
+         weight_kg = excluded.weight_kg,
+         body_fat_pct = excluded.body_fat_pct,
          water_glasses = excluded.water_glasses,
          mood_score = excluded.mood_score,
          energy_score = excluded.energy_score,
@@ -325,6 +352,10 @@ export class EcosystemRepository {
       record.steps,
       record.activeCalories,
       record.sleepHours,
+      record.restingHr ?? null,
+      record.hrvMs ?? null,
+      record.weightKg ?? null,
+      record.bodyFatPct ?? null,
       record.waterGlasses,
       record.moodScore,
       record.energyScore,
@@ -1869,6 +1900,10 @@ function mapHealthRow(r: Record<string, unknown>): EcoHealthDailyLog {
     steps: Number(r.steps ?? 0),
     activeCalories: Number(r.active_calories ?? 0),
     sleepHours: r.sleep_hours != null ? Number(r.sleep_hours) : null,
+    restingHr: r.resting_hr != null ? Number(r.resting_hr) : null,
+    hrvMs: r.hrv_ms != null ? Number(r.hrv_ms) : null,
+    weightKg: r.weight_kg != null ? Number(r.weight_kg) : null,
+    bodyFatPct: r.body_fat_pct != null ? Number(r.body_fat_pct) : null,
     waterGlasses: Number(r.water_glasses ?? 0),
     moodScore: r.mood_score != null ? Number(r.mood_score) : null,
     energyScore: r.energy_score != null ? Number(r.energy_score) : null,

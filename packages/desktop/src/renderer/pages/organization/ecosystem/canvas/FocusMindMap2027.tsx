@@ -112,8 +112,8 @@ export const FocusMindMap2027: React.FC<FocusMindMap2027Props> = ({
   };
 
   return (
-    <div className='w-full h-full flex flex-col items-center justify-center p-4 overflow-auto bg-base'>
-      <Card bordered className='w-full max-w-[920px] rounded-xl bg-1 border-b-light' bodyStyle={{ padding: '16px' }}>
+    <div className='w-full h-full flex flex-col p-4 overflow-auto bg-base box-border'>
+      <Card bordered className='w-full rounded-xl bg-1 border-b-light' bodyStyle={{ padding: '16px' }}>
         <div className='flex flex-wrap items-center justify-between gap-2 mb-3'>
           <div className='inline-flex items-center gap-2 text-sm font-semibold text-t-primary'>
             <Target size={16} />
@@ -133,7 +133,7 @@ export const FocusMindMap2027: React.FC<FocusMindMap2027Props> = ({
             aria-label={t('ecosystem.canvas.focusMapAria', {
               defaultValue: '2027 Root CEO Focus Mind-Map linking departments, projects, and goals',
             })}
-            className='select-none w-full max-w-[860px] h-auto'
+            className='select-none w-full max-w-[1100px] max-h-[68vh] h-auto'
           >
             {/* Radial guide circles */}
             <circle
