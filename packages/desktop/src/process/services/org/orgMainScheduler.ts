@@ -44,11 +44,30 @@ type ExtendedCronJob = OrgCronJob & {
   backendTeamId?: string;
   backendCronJobId?: string;
   sideEffectsPossible?: boolean;
+  lastStatus?: 'ok' | 'error';
+  lastError?: string;
 };
 
 let timer: ReturnType<typeof setInterval> | undefined;
 let tickRunning = false;
+let timeoutSweepRunning = false;
 let sharedQueue: OrgJobQueueService | null = null;
+
+export type ConnectorSyncJobHandler = (job: OrgQueuedJob) => Promise<JobExecutionOutcome>;
+export type BriefingJobHandler = (job: OrgQueuedJob) => Promise<JobExecutionOutcome>;
+
+let customConnectorSyncHandler: ConnectorSyncJobHandler | null = null;
+let customBriefingJobHandler: BriefingJobHandler | null = null;
+
+/** Register a custom main-process handler for `connector_sync` jobs in `org_job_queue`. */
+export function registerConnectorSyncHandler(handler: ConnectorSyncJobHandler | null): void {
+  customConnectorSyncHandler = handler;
+}
+
+/** Register a custom main-process handler for `briefing` jobs in `org_job_queue`. */
+export function registerBriefingJobHandler(handler: BriefingJobHandler | null): void {
+  customBriefingJobHandler = handler;
+}
 
 /**
  * Resolve whether a cron job should dispatch directly to an AionCore backend team.
@@ -92,13 +111,27 @@ async function getDurableQueue(): Promise<OrgJobQueueService | null> {
 export async function pauseAllOrgAutomation(reason: string, actor = 'user'): Promise<OrgPauseState | null> {
   const queue = await getDurableQueue();
   if (!queue) return null;
-  return queue.pauseAll(reason, actor);
+  const state = queue.pauseAll(reason, actor);
+  try {
+    const { triageKillSwitchService } = await import('../triage/triageKillSwitchService');
+    await triageKillSwitchService.setGlobalPauseAll(true, { reason, actor });
+  } catch {
+    // Triage kill switch sync is best-effort when running headless or in minimal unit tests
+  }
+  return state;
 }
 
 export async function resumeAllOrgAutomation(): Promise<OrgPauseState | null> {
   const queue = await getDurableQueue();
   if (!queue) return null;
-  return queue.resumeAll();
+  const state = queue.resumeAll();
+  try {
+    const { triageKillSwitchService } = await import('../triage/triageKillSwitchService');
+    await triageKillSwitchService.setGlobalPauseAll(false, { actor: 'scheduler' });
+  } catch {
+    // Triage kill switch sync is best-effort
+  }
+  return state;
 }
 
 export async function getOrgAutomationPauseState(): Promise<OrgPauseState> {
@@ -204,7 +237,81 @@ async function executeQueuedJob(job: OrgQueuedJob): Promise<JobExecutionOutcome>
     return { success: false, runId: result.runId, error: result.summary };
   }
 
+  if (job.jobKind === 'connector_sync') {
+    if (customConnectorSyncHandler) {
+      return customConnectorSyncHandler(job);
+    }
+    try {
+      const { triageIngestService } = await import('../triage/triageIngestService');
+      const syncRes = await triageIngestService.syncAccount(job.sourceId, { isBackground: true });
+      if (syncRes.sourceStatus === 'error' || syncRes.sourceStatus === 'auth_required') {
+        return { success: false, error: syncRes.lastError ?? `Connector sync returned ${syncRes.sourceStatus}` };
+      }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  if (job.jobKind === 'briefing') {
+    if (customBriefingJobHandler) {
+      return customBriefingJobHandler(job);
+    }
+    try {
+      const { personalDigestService } = await import('../triage/personalDigestService');
+      await personalDigestService
+        .buildAndSaveDailyDigest({ runClassifier: true, notifyIfFirstPush: true, pruneOldEvents: true })
+        .catch((): null => null);
+      const { morningBriefingService } = await import('../ecosystem/morningBriefingService');
+      const kind = job.sourceId.includes('night') ? 'night' : 'morning';
+      await morningBriefingService.buildMorningBriefing({ kind });
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
   return { success: false, error: `Unsupported queued job kind: ${job.jobKind}` };
+}
+
+/** Exported for targeted unit verification of `org_job_queue` job kinds. */
+export async function executeOrgQueuedJob(job: OrgQueuedJob): Promise<JobExecutionOutcome> {
+  return executeQueuedJob(job);
+}
+
+async function tickConnectedAccountSyncs(now: number, queue: OrgJobQueueService | null): Promise<void> {
+  if (!queue) return;
+  try {
+    const storageWithDriver = orgStorageService as unknown as {
+      getDriver?: () => Promise<import('../database/drivers/ISqliteDriver').ISqliteDriver>;
+    };
+    if (typeof storageWithDriver.getDriver !== 'function') return;
+    const db = await storageWithDriver.getDriver();
+    const { TriageRepository } = await import('../triage/triageRepository');
+    const repo = new TriageRepository(db);
+    const accounts = await repo.listConnectedAccounts({ enabledOnly: true });
+
+    for (const acct of accounts) {
+      if (acct.ingestionMode !== 'official_api' && acct.ingestionMode !== 'imap') continue;
+      const intervalMs = Math.max(5, acct.pollIntervalMin) * 60_000;
+      if (acct.lastSyncedAt !== null && now - acct.lastSyncedAt < intervalMs) continue;
+      const bucket = Math.floor(now / intervalMs);
+      queue.enqueue(
+        {
+          idempotencyKey: `connector_sync:${acct.id}:${bucket}`,
+          jobKind: 'connector_sync',
+          sourceId: acct.id,
+          name: `Sync ${acct.displayName}`,
+          directive: `Sync connected account ${acct.id}`,
+          scheduledAt: now,
+          sideEffectsPossible: false,
+        },
+        now
+      );
+    }
+  } catch (err) {
+    logger.warn('[orgMainScheduler] connected account sync enqueue skipped:', err);
+  }
 }
 
 async function tickCronJobs(now: number, queue: OrgJobQueueService | null): Promise<void> {
@@ -253,13 +360,23 @@ async function tickCronJobs(now: number, queue: OrgJobQueueService | null): Prom
       job.lastRunAt = now;
     } else {
       // Fallback when SQLite driver is absent (e.g. lightweight mocked unit tests).
+      // Advance nextRunAt even on failure to avoid a retry storm every tick,
+      // but record the error state and log loudly so failures are not silently dropped.
       try {
         const outcome = await dispatchCronJobDirect(job, scheduledAt);
         if (!outcome.success) {
+          job.lastStatus = 'error';
+          job.lastError = outcome.error || 'Dispatch failed';
           logger.warn(`[orgMainScheduler] cron job ${job.id} dispatch failed:`, outcome.error);
+        } else {
+          job.lastStatus = 'ok';
+          job.lastError = undefined;
         }
         job.lastRunAt = now;
       } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        job.lastStatus = 'error';
+        job.lastError = message;
         logger.warn(`[orgMainScheduler] cron job ${job.id} dispatch failed:`, err);
         job.lastRunAt = now;
       }
@@ -340,18 +457,26 @@ function scheduledKey(now: number): number {
 /**
  * Enforce the wall-clock assignment deadline. Every timed-out attempt is stopped
  * and verified before its slot is handed back or a retry is issued.
+ * Uses its own non-overlap flag so slow stop confirmations never block
+ * cron, recurring task, or connector sync ticks.
  */
 async function tickAssignmentTimeouts(now: number): Promise<void> {
-  const results = await runOrgAssignmentTimeoutSweep(now).catch((err): [] => {
-    logger.warn('[orgMainScheduler] assignment timeout sweep failed:', err);
-    return [];
-  });
-  for (const result of results) {
-    if (result.outcome === 'requeued') {
-      logger.info(`[orgMainScheduler] timed-out assignment ${result.taskId} requeued automatically`);
-    } else if (result.outcome === 'blocked_unconfirmed') {
-      logger.warn(`[orgMainScheduler] timed-out assignment ${result.taskId} is not confirmed stopped; slot retained`);
+  if (timeoutSweepRunning) return;
+  timeoutSweepRunning = true;
+  try {
+    const results = await runOrgAssignmentTimeoutSweep(now).catch((err): [] => {
+      logger.warn('[orgMainScheduler] assignment timeout sweep failed:', err);
+      return [];
+    });
+    for (const result of results) {
+      if (result.outcome === 'requeued') {
+        logger.info(`[orgMainScheduler] timed-out assignment ${result.taskId} requeued automatically`);
+      } else if (result.outcome === 'blocked_unconfirmed') {
+        logger.warn(`[orgMainScheduler] timed-out assignment ${result.taskId} is not confirmed stopped; slot retained`);
+      }
     }
+  } finally {
+    timeoutSweepRunning = false;
   }
 }
 
@@ -360,6 +485,10 @@ export const ORG_RUN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 let lastRetentionPruneAt = 0;
 
 export async function runOrgMainSchedulerTick(now: number = Date.now()): Promise<void> {
+  // Run timeout sweeps outside the global tickRunning lock so slow stop
+  // verification cannot freeze cron/recurring/connector ticks.
+  void tickAssignmentTimeouts(now);
+
   if (tickRunning) return;
   tickRunning = true;
   try {
@@ -371,6 +500,7 @@ export async function runOrgMainSchedulerTick(now: number = Date.now()): Promise
 
     await tickCronJobs(now, queue);
     await tickRecurringTasks(now, queue);
+    await tickConnectedAccountSyncs(now, queue);
 
     // Phase 2: Non-blocking dispatch of queued/retryable jobs up to concurrency limit.
     if (queue) {
@@ -384,7 +514,6 @@ export async function runOrgMainSchedulerTick(now: number = Date.now()): Promise
       const pruned = await orgRunManager.pruneCompletedRuns(ORG_RUN_RETENTION_MS).catch((): number => 0);
       if (pruned > 0) logger.info(`[orgMainScheduler] pruned ${pruned} finished org runs past retention`);
     }
-    await tickAssignmentTimeouts(now);
   } catch (err) {
     logger.warn('[orgMainScheduler] tick failed:', err);
   } finally {
@@ -405,6 +534,9 @@ export function stopOrgMainSchedulerForTests(): void {
   if (timer) clearInterval(timer);
   timer = undefined;
   tickRunning = false;
+  timeoutSweepRunning = false;
+  customConnectorSyncHandler = null;
+  customBriefingJobHandler = null;
   sharedQueue?.dispose();
   sharedQueue = null;
 }

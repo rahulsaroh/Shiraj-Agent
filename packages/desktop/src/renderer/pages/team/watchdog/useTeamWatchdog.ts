@@ -49,8 +49,10 @@ export function useTeamWatchdog({ team_id, teamRun, statusMap, assistants, enabl
   const lastActivityTimeRef = useRef<number>(Date.now());
   const lastPromptRef = useRef<TeamWatchdogPrompt | null>(getCachedLastPrompt(team_id));
   const retryCountRef = useRef(0);
+  const maxRetriesExhaustedRef = useRef(false);
   const isRecoveringRef = useRef(false);
   const hasWarnedRef = useRef(false);
+  const warnedRunIdRef = useRef<string | null>(null);
 
   // Keep references to frequently updating values so tick timer is never torn down prematurely
   const teamRunRef = useRef(teamRun);
@@ -73,6 +75,9 @@ export function useTeamWatchdog({ team_id, teamRun, statusMap, assistants, enabl
     lastPromptRef.current = getCachedLastPrompt(team_id);
     lastActivityTimeRef.current = Date.now();
     retryCountRef.current = 0;
+    maxRetriesExhaustedRef.current = false;
+    hasWarnedRef.current = false;
+    warnedRunIdRef.current = null;
   }, [team_id]);
 
   const updateInterval = useCallback(
@@ -96,6 +101,9 @@ export function useTeamWatchdog({ team_id, teamRun, statusMap, assistants, enabl
       setCachedLastPrompt(team_id, prompt);
       lastActivityTimeRef.current = Date.now();
       retryCountRef.current = 0;
+      maxRetriesExhaustedRef.current = false;
+      hasWarnedRef.current = false;
+      warnedRunIdRef.current = null;
       setIsMonitoring(true);
 
       const activeRunId = teamRunRef.current.state.activeRun?.team_run_id || `run_${Date.now()}`;
@@ -109,9 +117,18 @@ export function useTeamWatchdog({ team_id, teamRun, statusMap, assistants, enabl
     [team_id]
   );
 
-  // Stream activity heartbeat: actual token or response chunk arrival refreshes last activity timestamp
+  // Stream activity heartbeat: actual token or response chunk arrival for THIS team's assistants refreshes activity
   useEffect(() => {
-    const onStreamActivity = () => {
+    const onStreamActivity = (event?: { conversation_id?: string }) => {
+      const conversationId = event?.conversation_id;
+      const teamConversationIds = new Set(
+        (assistantsRef.current ?? []).map((a) => a.conversation_id).filter((id): id is string => Boolean(id))
+      );
+      if (conversationId) {
+        if (!teamConversationIds.has(conversationId)) return;
+      } else if (teamConversationIds.size > 0) {
+        return;
+      }
       lastActivityTimeRef.current = Date.now();
     };
 
@@ -333,12 +350,17 @@ export function useTeamWatchdog({ team_id, teamRun, statusMap, assistants, enabl
       if (!isRunning) {
         setIsMonitoring(false);
         retryCountRef.current = 0;
+        maxRetriesExhaustedRef.current = false;
         return;
       }
 
       // Check budget thresholds for active run / team
       const activeRunId = teamRunRef.current.state.activeRun?.team_run_id;
       if (activeRunId) {
+        if (warnedRunIdRef.current !== activeRunId) {
+          warnedRunIdRef.current = activeRunId;
+          hasWarnedRef.current = false;
+        }
         const budgetEval = evaluateRunBudgets({ run_id: activeRunId, team_id });
         if (budgetEval.warned && !hasWarnedRef.current) {
           hasWarnedRef.current = true;
@@ -399,6 +421,8 @@ export function useTeamWatchdog({ team_id, teamRun, statusMap, assistants, enabl
 
       if (idleDurationMs >= intervalMsRef.current) {
         if (retryCountRef.current >= MAX_CONSECUTIVE_RETRIES) {
+          if (maxRetriesExhaustedRef.current) return;
+          maxRetriesExhaustedRef.current = true;
           Message.error(
             t('team.watchdog.maxRetriesReached', {
               defaultValue: 'Process stalled repeatedly. Auto-recovery stopped. Please check agent configuration.',

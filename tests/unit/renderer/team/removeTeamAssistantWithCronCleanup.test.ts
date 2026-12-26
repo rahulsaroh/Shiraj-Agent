@@ -95,6 +95,57 @@ describe('removeTeamAssistantWithCronCleanup', () => {
     expect(removeCronJob).toHaveBeenCalledWith('cron-shared');
     expect(removeTeam).toHaveBeenCalledWith({ id: 'team-1' });
   });
+
+  it('still removes the team member if getConversation or removeCronJob throws', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const removeAgent = vi.fn();
+
+    await removeTeamAssistantWithCronCleanup({
+      team: team(),
+      slot_id: 'member-slot',
+      getConversation: vi.fn(async () => {
+        throw new Error('conversation lookup failed');
+      }),
+      removeCronJob: vi.fn(),
+      removeAgent,
+    });
+    expect(removeAgent).toHaveBeenCalledTimes(1);
+
+    await removeTeamAssistantWithCronCleanup({
+      team: team(),
+      slot_id: 'member-slot',
+      getConversation: vi.fn(async () => conversation({ extra: { cron_job_id: 'cron-1' } })),
+      removeCronJob: vi.fn(async () => {
+        throw new Error('cron already removed');
+      }),
+      removeAgent,
+    });
+    expect(removeAgent).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it('still removes the team if cron cleanup fails for one member', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const removeTeam = vi.fn();
+    const removeCronJob = vi.fn(async (job_id: string) => {
+      if (job_id === 'cron-leader') throw new Error('cron remove failed');
+    });
+
+    await removeTeamWithCronCleanup({
+      team: team(),
+      getConversation: vi.fn(async (id: string) =>
+        conversation({ id, extra: { cron_job_id: id === 'leader-conv' ? 'cron-leader' : 'cron-member' } })
+      ),
+      removeCronJob,
+      removeTeam,
+    });
+
+    expect(removeCronJob).toHaveBeenCalledWith('cron-leader');
+    expect(removeCronJob).toHaveBeenCalledWith('cron-member');
+    expect(removeTeam).toHaveBeenCalledWith({ id: 'team-1' });
+    warnSpy.mockRestore();
+  });
 });
 
 function conversation(overrides?: Partial<TChatConversation>): TChatConversation {

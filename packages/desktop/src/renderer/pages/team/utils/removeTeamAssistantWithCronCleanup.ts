@@ -31,10 +31,14 @@ export async function removeTeamAssistantWithCronCleanup({
 }: RemoveTeamAssistantWithCronCleanupParams): Promise<void> {
   const assistant = team.assistants.find((item) => item.slot_id === slot_id);
   if (assistant?.conversation_id) {
-    const conversation = await getConversation(assistant.conversation_id);
-    const cronJobId = resolveCronJobId(conversation?.extra);
-    if (cronJobId) {
-      await removeCronJob(cronJobId);
+    try {
+      const conversation = await getConversation(assistant.conversation_id);
+      const cronJobId = resolveCronJobId(conversation?.extra);
+      if (cronJobId) {
+        await removeCronJob(cronJobId);
+      }
+    } catch (err) {
+      console.warn(`[removeTeamAssistantWithCronCleanup] Failed to clean up cron job for slot ${slot_id}:`, err);
     }
   }
 
@@ -50,15 +54,26 @@ export async function removeTeamWithCronCleanup({
   const cronJobIds = new Set<string>();
   for (const assistant of team.assistants) {
     if (!assistant.conversation_id) continue;
-    const conversation = await getConversation(assistant.conversation_id);
-    const cronJobId = resolveCronJobId(conversation?.extra);
-    if (cronJobId) {
-      cronJobIds.add(cronJobId);
+    try {
+      const conversation = await getConversation(assistant.conversation_id);
+      const cronJobId = resolveCronJobId(conversation?.extra);
+      if (cronJobId) {
+        cronJobIds.add(cronJobId);
+      }
+    } catch (err) {
+      console.warn(
+        `[removeTeamWithCronCleanup] Failed to inspect cron job for conversation ${assistant.conversation_id}:`,
+        err
+      );
     }
   }
 
   for (const job_id of cronJobIds) {
-    await removeCronJob(job_id);
+    try {
+      await removeCronJob(job_id);
+    } catch (err) {
+      console.warn(`[removeTeamWithCronCleanup] Failed to remove cron job ${job_id}:`, err);
+    }
   }
 
   await removeTeam({ id: team.id });

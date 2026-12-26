@@ -15,7 +15,7 @@ vi.mock('react-i18next', () => ({
 
 const { mockMessage, mockIpcBridge, streamState } = vi.hoisted(() => {
   const streamState = {
-    responseStreamHandler: null as (() => void) | null,
+    responseStreamHandler: null as ((event?: { conversation_id?: string }) => void) | null,
     childTurnStartedHandler: null as ((event: any) => void) | null,
   };
 
@@ -359,5 +359,132 @@ describe('useTeamWatchdog hook', () => {
       input: 'Manual retry prompt',
       files: undefined,
     });
+  });
+
+  it('ignores responseStream events from unrelated conversations and refreshes for team conversations', async () => {
+    vi.useFakeTimers();
+    setWatchdogInterval('team-abc', 120_000);
+
+    const mockTeamRun = {
+      state: {
+        activeRun: { team_id: 'team-abc', team_run_id: 'run-99' },
+        slotWorkBySlot: {
+          'slot-lead': { state: 'running', team_run_id: 'run-99' },
+        },
+      },
+      reconcile: vi.fn().mockResolvedValue('applied'),
+      applyAck: vi.fn(),
+      applyLocalPause: vi.fn(),
+    };
+
+    const statusMap = new Map([['slot-lead', { slot_id: 'slot-lead', status: 'active' as const }]]);
+    const assistants = [
+      {
+        slot_id: 'slot-lead',
+        conversation_id: 'conv-team-lead',
+        assistant_name: 'Lead',
+        assistant_backend: 'claude',
+        role: 'leader' as const,
+      },
+    ];
+
+    const { result } = renderHook(() =>
+      useTeamWatchdog({
+        team_id: 'team-abc',
+        teamRun: mockTeamRun as any,
+        statusMap,
+        assistants: assistants as any,
+      })
+    );
+
+    act(() => {
+      result.current.recordSentPrompt({ input: 'Team prompt' });
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(90_000);
+    });
+
+    // Unrelated chat stream event must NOT reset the idle timer
+    act(() => {
+      streamState.responseStreamHandler?.({ conversation_id: 'conv-unrelated' });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(35_000);
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+
+    expect(mockMessage.warning).toHaveBeenCalledTimes(1);
+    expect(mockIpcBridge.team.cancelRun.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires maxRetriesReached error and cancelRun only once when retries are exhausted', async () => {
+    vi.useFakeTimers();
+    setWatchdogInterval('team-abc', 120_000);
+
+    const mockTeamRun = {
+      state: {
+        activeRun: { team_id: 'team-abc', team_run_id: 'run-99' },
+        slotWorkBySlot: {
+          'slot-lead': { state: 'running', team_run_id: 'run-99' },
+        },
+      },
+      reconcile: vi.fn().mockResolvedValue('applied'),
+      applyAck: vi.fn(),
+      applyLocalPause: vi.fn(),
+    };
+
+    const statusMap = new Map([['slot-lead', { slot_id: 'slot-lead', status: 'active' as const }]]);
+    const assistants = [
+      {
+        slot_id: 'slot-lead',
+        conversation_id: 'conv-team-lead',
+        assistant_name: 'Lead',
+        assistant_backend: 'claude',
+        role: 'leader' as const,
+      },
+    ];
+
+    const { result } = renderHook(() =>
+      useTeamWatchdog({
+        team_id: 'team-abc',
+        teamRun: mockTeamRun as any,
+        statusMap,
+        assistants: assistants as any,
+      })
+    );
+
+    act(() => {
+      result.current.recordSentPrompt({ input: 'Stuck prompt' });
+    });
+
+    // Trigger retry 1
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(125_000);
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    // Trigger retry 2
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(125_000);
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    // Exhaust retries + several extra 5s ticks
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150_000);
+    });
+
+    expect(mockMessage.error).toHaveBeenCalledTimes(1);
+    expect(mockIpcBridge.team.cancelRun.invoke).toHaveBeenCalledTimes(3); // 2 retries + 1 final cancel
+
+    // Sending a new prompt resets the exhausted guard
+    act(() => {
+      result.current.recordSentPrompt({ input: 'Fresh prompt' });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(125_000);
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(mockIpcBridge.team.cancelRun.invoke).toHaveBeenCalledTimes(4);
   });
 });

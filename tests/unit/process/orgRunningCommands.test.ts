@@ -98,4 +98,13 @@ describe('orgRunningCommands: command tracking + auto-approve mapping', () => {
     expect(autoApproveLabel('auto_edit')).toContain('auto_edit');
     expect(autoApproveLabel('full_auto')).toContain('full_auto');
   });
+
+  it('killCommand handles pid <= 0 safely and removes tracking', () => {
+    const proc = { pid: 0, kill: vi.fn(), once: vi.fn() };
+    trackCommand('cmd-zero-pid', 'p1', 'noop', '/tmp/p1', proc as any);
+
+    const result = killCommand('cmd-zero-pid');
+    expect(result.success).toBe(true);
+    expect(getRunningCommand('cmd-zero-pid')).toBeUndefined();
+  });
 });

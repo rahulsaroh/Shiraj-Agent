@@ -20,6 +20,11 @@ const harness = vi.hoisted(() => ({
   tasks: [] as OrgTask[],
   savedKv: new Map<string, string>(),
   updatedTasks: [] as Array<Record<string, unknown>>,
+  timeoutSweep: vi.fn(async () => [] as Array<{ taskId: string; outcome: string }>),
+}));
+
+vi.mock('@/process/services/org/orgTimeoutRuntime', () => ({
+  runOrgAssignmentTimeoutSweep: (now: number) => harness.timeoutSweep(now),
 }));
 
 vi.mock('@/process/services/org/orgExecutionEngine', () => ({
@@ -105,6 +110,8 @@ beforeEach(() => {
   harness.tasks = [];
   harness.savedKv.clear();
   harness.updatedTasks = [];
+  harness.timeoutSweep.mockReset();
+  harness.timeoutSweep.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -180,5 +187,39 @@ describe('runOrgMainSchedulerTick', () => {
     harness.tasks = [recurringTask({ recurrenceParentId: undefined })];
     await runOrgMainSchedulerTick(NOW);
     expect(harness.executeDirective).not.toHaveBeenCalled();
+  });
+
+  it('records lastStatus and lastError when fallback cron dispatch fails', async () => {
+    harness.cronJobs = [cronJob()];
+    harness.executeDirective.mockResolvedValue({ success: false, summary: 'backend down' });
+    await runOrgMainSchedulerTick(NOW);
+    const saved = JSON.parse(harness.savedKv.get('aionui:org-cron-jobs') ?? '[]') as Array<{
+      lastStatus?: string;
+      lastError?: string;
+    }>;
+    expect(saved[0]?.lastStatus).toBe('error');
+    expect(saved[0]?.lastError).toBe('backend down');
+  });
+
+  it('does not let a slow assignment timeout sweep block subsequent scheduler ticks', async () => {
+    let resolveSweep!: () => void;
+    harness.timeoutSweep.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSweep = () => resolve([]);
+      })
+    );
+
+    harness.cronJobs = [cronJob({ id: 'cron-a', nextRunAt: NOW - 1000 })];
+    await runOrgMainSchedulerTick(NOW);
+    expect(harness.executeDirective).toHaveBeenCalledTimes(1);
+
+    // Second tick fires while the first timeout sweep is still pending
+    harness.cronJobs = [cronJob({ id: 'cron-b', nextRunAt: NOW - 1000 })];
+    await runOrgMainSchedulerTick(NOW + 30_000);
+    expect(harness.executeDirective).toHaveBeenCalledTimes(2);
+    // Timeout sweep must not overlap itself
+    expect(harness.timeoutSweep).toHaveBeenCalledTimes(1);
+
+    resolveSweep();
   });
 });

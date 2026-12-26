@@ -89,7 +89,12 @@ export function killCommand(id: string): { success: boolean; error?: string } {
     // handling so tracking is always removed.
     const isWindows = process.platform === 'win32';
     if (isWindows) {
-      spawn('taskkill', ['/PID', String(entry.pid), '/T', '/F'], { windowsHide: true });
+      if (entry.pid > 0) {
+        const killer = spawn('taskkill', ['/PID', String(entry.pid), '/T', '/F'], { windowsHide: true });
+        killer?.on?.('error', () => {
+          // Ignore taskkill spawn errors (e.g. ENOENT or already exited)
+        });
+      }
     } else {
       const signalGroup = (signal: NodeJS.Signals): void => {
         try {
@@ -102,13 +107,15 @@ export function killCommand(id: string): { success: boolean; error?: string } {
       };
       if (entry.pid > 0) {
         signalGroup('SIGTERM');
+        // Force kill after 2s; clear on exit and unref so it never keeps the event loop alive
+        const forceKillTimer = setTimeout(() => signalGroup('SIGKILL'), 2000);
+        forceKillTimer.unref?.();
+        entry.proc.once?.('exit', () => clearTimeout(forceKillTimer));
       } else {
         try {
           entry.proc.kill('SIGTERM');
         } catch {}
       }
-      // Force kill after 2s
-      setTimeout(() => signalGroup('SIGKILL'), 2000);
     }
     runningCommands.delete(id);
     return { success: true };

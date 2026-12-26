@@ -34,15 +34,40 @@ export function orgBackendUrl(path: string): string {
   return `http://127.0.0.1:${port}${path}`;
 }
 
+export const DEFAULT_BACKEND_FETCH_TIMEOUT_MS = 60_000;
+const RETRYABLE_POST_STATUSES = new Set([502, 503, 504]);
+const RETRY_POST_BACKOFF_MS = 250;
+
+function withDefaultTimeout(init?: RequestInit): RequestInit | undefined {
+  if (init?.signal) return init;
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return { ...init, signal: AbortSignal.timeout(DEFAULT_BACKEND_FETCH_TIMEOUT_MS) };
+  }
+  return init;
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
+}
+
 export async function orgBackendFetch(path: string, init?: RequestInit): Promise<Response> {
   const run = confinedRun.getStore();
   if (run) return requestRun(run, path, init);
-  return fetch(orgBackendUrl(path), init);
+  return fetch(orgBackendUrl(path), withDefaultTimeout(init));
 }
 
 export async function orgBackendJson<T>(path: string, init?: RequestInit & { retryPost?: boolean }): Promise<T> {
-  let response = await orgBackendFetch(path, init);
-  if (!response.ok && init?.method === 'POST' && init.retryPost) {
+  const shouldRetryPost = init?.method === 'POST' && Boolean(init.retryPost);
+  let response: Response;
+  try {
+    response = await orgBackendFetch(path, init);
+  } catch (err) {
+    if (!shouldRetryPost || isAbortError(err)) throw err;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_POST_BACKOFF_MS));
+    response = await orgBackendFetch(path, init);
+  }
+  if (!response.ok && shouldRetryPost && RETRYABLE_POST_STATUSES.has(response.status)) {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_POST_BACKOFF_MS));
     response = await orgBackendFetch(path, init);
   }
   if (!response.ok) {

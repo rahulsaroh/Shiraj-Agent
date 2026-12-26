@@ -111,40 +111,46 @@ export class OrgTaskConcurrencyService {
   acquireSlot(teamId: string, taskId: string): number | null {
     this.initializeSlots(teamId);
 
-    const slot = this.db
+    const candidates = this.db
       .prepare(`
       SELECT slot_number FROM org_task_concurrency
       WHERE team_id = ? AND slot_number > 0 AND task_id IS NULL
       ORDER BY slot_number ASC
-      LIMIT 1
     `)
-      .get(teamId) as { slot_number: number } | undefined;
+      .all(teamId) as Array<{ slot_number: number }>;
 
-    if (!slot) {
+    if (candidates.length === 0) {
       logger.warn(`[OrgTaskConcurrencyService] No available concurrency slots for team ${teamId}`);
       return null;
     }
 
     const now = Date.now();
-    this.db
-      .prepare(`
-      UPDATE org_task_concurrency
-      SET task_id = ?, acquired_at = ?, released_at = NULL, updated_at = ?
-      WHERE team_id = ? AND slot_number = ?
-    `)
-      .run(taskId, now, now, teamId, slot.slot_number);
+    for (const candidate of candidates) {
+      const claim = this.db
+        .prepare(`
+        UPDATE org_task_concurrency
+        SET task_id = ?, acquired_at = ?, released_at = NULL, updated_at = ?
+        WHERE team_id = ? AND slot_number = ? AND task_id IS NULL
+      `)
+        .run(taskId, now, now, teamId, candidate.slot_number);
 
-    // Also update the org_tasks table with the concurrency slot
-    this.db
-      .prepare(`
-      UPDATE org_tasks SET concurrency_slot = ?, updated_at = ? WHERE id = ?
-    `)
-      .run(slot.slot_number, now, taskId);
+      if ((claim.changes ?? 0) !== 1) continue;
 
-    logger.info(
-      `[OrgTaskConcurrencyService] Task ${taskId} acquired concurrency slot ${slot.slot_number} for team ${teamId}`
-    );
-    return slot.slot_number;
+      // Also update the org_tasks table with the concurrency slot
+      this.db
+        .prepare(`
+        UPDATE org_tasks SET concurrency_slot = ?, updated_at = ? WHERE id = ?
+      `)
+        .run(candidate.slot_number, now, taskId);
+
+      logger.info(
+        `[OrgTaskConcurrencyService] Task ${taskId} acquired concurrency slot ${candidate.slot_number} for team ${teamId}`
+      );
+      return candidate.slot_number;
+    }
+
+    logger.warn(`[OrgTaskConcurrencyService] No available concurrency slots for team ${teamId}`);
+    return null;
   }
 
   /**
