@@ -12,7 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "serve-handler": "^6.1.5"
+    "serve-handler": "^6.1.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
