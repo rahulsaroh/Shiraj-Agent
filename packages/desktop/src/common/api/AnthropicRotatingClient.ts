@@ -67,19 +67,22 @@ export class AnthropicRotatingClient extends RotatingApiClient<Anthropic> {
       const anthropicRequest = this.converter.convertRequest(params);
 
       // Call Anthropic API
-      const anthropicResponse = await client.messages.create(anthropicRequest);
+      const anthropicResponse = await client.messages.create(anthropicRequest, options);
 
       // Convert Anthropic response back to OpenAI format using converter
       return this.converter.convertResponse(anthropicResponse, params.model);
-    });
+    }, options?.signal);
   }
 
   /**
    * Direct Anthropic API call for native usage
    */
-  async createMessage(request: Anthropic.MessageCreateParamsNonStreaming): Promise<Anthropic.Message> {
+  async createMessage(
+    request: Anthropic.MessageCreateParamsNonStreaming,
+    options?: { signal?: AbortSignal; timeout?: number }
+  ): Promise<Anthropic.Message> {
     return await this.executeWithRetry(async (client) => {
-      return await client.messages.create(request);
-    });
+      return await client.messages.create(request, options);
+    }, options?.signal);
   }
 }

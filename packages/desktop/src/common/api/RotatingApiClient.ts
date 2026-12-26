@@ -109,11 +109,23 @@ export abstract class RotatingApiClient<T> {
     return status === 401 || status === 402 || status === 429 || status === 503 || (status >= 500 && status < 600);
   }
 
-  protected delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  protected delay(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(signal?.reason);
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
-  async executeWithRetry<R>(operation: (client: T) => Promise<R>): Promise<R> {
+  async executeWithRetry<R>(operation: (client: T) => Promise<R>, signal?: AbortSignal): Promise<R> {
+    signal?.throwIfAborted();
     if (!this.client) {
       throw new Error('Client not initialized - no valid API key provided');
     }
@@ -130,8 +142,10 @@ export abstract class RotatingApiClient<T> {
 
     for (let attempt = 0; attempt < this.options.maxRetries; attempt++) {
       try {
+        signal?.throwIfAborted();
         return await operation(this.client);
       } catch (error) {
+        signal?.throwIfAborted();
         lastError = error;
 
         const isLastAttempt = attempt === this.options.maxRetries - 1;
@@ -145,7 +159,7 @@ export abstract class RotatingApiClient<T> {
         if (isLastAttempt) break;
 
         // Regular retry with delay
-        await this.delay(this.options.retryDelay * (attempt + 1));
+        await this.delay(this.options.retryDelay * (attempt + 1), signal);
       }
     }
 

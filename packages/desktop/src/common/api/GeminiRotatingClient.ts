@@ -60,7 +60,7 @@ export class GeminiRotatingClient extends RotatingApiClient<GoogleGenAI> {
         ...(config ? { config } : {}),
       };
       return await client.models.generateContent(request);
-    });
+    }, config?.abortSignal);
   }
 
   async createChatCompletion(
@@ -76,10 +76,14 @@ export class GeminiRotatingClient extends RotatingApiClient<GoogleGenAI> {
       const { generationConfig, ...generateContentRequest } = geminiRequest;
       const request: GenerateContentParameters = {
         ...generateContentRequest,
-        ...(generationConfig ? { config: generationConfig } : {}),
+        config: {
+          ...generationConfig,
+          ...(options?.signal ? { abortSignal: options.signal } : {}),
+          ...(options?.timeout !== undefined ? { httpOptions: { timeout: options.timeout } } : {}),
+        },
       };
       const geminiResponse = await client.models.generateContent(request);
       return this.converter.convertResponse(geminiResponse, params.model);
-    });
+    }, options?.signal);
   }
 }

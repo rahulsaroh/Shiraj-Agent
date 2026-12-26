@@ -22,6 +22,7 @@ export class OpenAIRotatingClient extends RotatingApiClient<OpenAI> {
         defaultHeaders: config.defaultHeaders,
       };
 
+      if (config.timeout !== undefined) openaiConfig.timeout = config.timeout;
       if (config.httpAgent) {
         (openaiConfig as { httpAgent?: unknown }).httpAgent = config.httpAgent;
       }
@@ -41,7 +42,7 @@ export class OpenAIRotatingClient extends RotatingApiClient<OpenAI> {
     return await this.executeWithRetry(async (client) => {
       const result = await client.chat.completions.create(params, options);
       return result as OpenAI.Chat.Completions.ChatCompletion;
-    });
+    }, options?.signal ?? undefined);
   }
 
   async createImage(
@@ -50,7 +51,7 @@ export class OpenAIRotatingClient extends RotatingApiClient<OpenAI> {
   ): Promise<OpenAI.Images.ImagesResponse> {
     return await this.executeWithRetry((client) => {
       return client.images.generate(params, options) as Promise<OpenAI.Images.ImagesResponse>;
-    });
+    }, options?.signal ?? undefined);
   }
 
   async createEmbedding(
@@ -59,6 +60,6 @@ export class OpenAIRotatingClient extends RotatingApiClient<OpenAI> {
   ): Promise<OpenAI.Embeddings.CreateEmbeddingResponse> {
     return await this.executeWithRetry((client) => {
       return client.embeddings.create(params, options);
-    });
+    }, options?.signal ?? undefined);
   }
 }
