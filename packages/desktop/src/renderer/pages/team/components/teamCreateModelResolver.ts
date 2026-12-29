@@ -5,6 +5,7 @@
  */
 
 import { ipcBridge } from '@/common';
+import { isModelObviouslyIncompatibleWithCli, resolveCliFallbackModel } from '@/common/team/teamModelCompatibility';
 import { assistantRuntimeKey, type AssistantDetail } from '@/common/types/agent/assistantTypes';
 
 /**
@@ -26,34 +27,52 @@ import { assistantRuntimeKey, type AssistantDetail } from '@/common/types/agent/
 export async function resolveDefaultTeamAgentModel(params: {
   assistant_id?: string;
   assistant_backend?: string;
+  preferredModel?: string;
 }): Promise<string> {
   const { assistant_id, assistant_backend } = params;
+  const explicitPreferredModel = params.preferredModel?.trim() || undefined;
 
   const assistantDetail = await resolveAssistantDetail(assistant_id);
   if (assistantDetail) {
-    const detailBackend =
-      (assistantDetail.engine?.agent ? assistantRuntimeKey({ agent: assistantDetail.engine.agent }) : undefined) ||
-      assistant_backend;
-    const assistantModel = resolveAssistantModel(assistantDetail);
-    if (detailBackend === 'aionrs') {
-      return resolveAionrsDefaultModel(assistantModel);
+    const detailBackend = assistantDetail.engine?.agent
+      ? assistantRuntimeKey({ agent: assistantDetail.engine.agent })
+      : undefined;
+    const requestedBackend = assistant_backend?.trim().toLowerCase() || undefined;
+    const normalizedDetailBackend = detailBackend?.trim().toLowerCase() || undefined;
+    const effectiveBackend = requestedBackend ?? normalizedDetailBackend;
+    const backendSwitched = Boolean(
+      requestedBackend && normalizedDetailBackend && requestedBackend !== normalizedDetailBackend
+    );
+
+    const assistantModel = backendSwitched ? undefined : resolveAssistantModel(assistantDetail);
+    const candidateModel = explicitPreferredModel ?? assistantModel;
+    if (effectiveBackend === 'aionrs') {
+      return resolveAionrsDefaultModel(candidateModel);
     }
-    if (assistantModel) {
-      if (
-        assistantDetail.defaults.model.mode === 'auto' &&
-        detailBackend &&
-        detailBackend !== 'gemini' &&
-        detailBackend !== 'antigravity'
-      ) {
-        return resolveAcpDefaultModel(detailBackend, assistantModel);
+    if (effectiveBackend === 'gemini') {
+      if (candidateModel && !isModelObviouslyIncompatibleWithCli('gemini', candidateModel)) {
+        return candidateModel;
       }
-      return assistantModel;
+      return resolveGeminiDefaultModel();
+    }
+    if (effectiveBackend === 'antigravity') {
+      const isFixed = Boolean(explicitPreferredModel || assistantDetail.defaults.model.mode === 'fixed');
+      if (isFixed && candidateModel && !isModelObviouslyIncompatibleWithCli('antigravity', candidateModel)) {
+        return resolveAntigravityDefaultModel(candidateModel);
+      }
+      return resolveAntigravityDefaultModel();
+    }
+    if (candidateModel) {
+      if (effectiveBackend) {
+        return resolveAcpDefaultModel(effectiveBackend, candidateModel);
+      }
+      return candidateModel;
     }
 
-    return resolveBackendDefaultModel(detailBackend);
+    return resolveBackendDefaultModel(effectiveBackend, explicitPreferredModel);
   }
 
-  return resolveBackendDefaultModel(assistant_backend);
+  return resolveBackendDefaultModel(assistant_backend, explicitPreferredModel);
 }
 
 async function resolveAssistantDetail(assistant_id?: string): Promise<AssistantDetail | undefined> {
@@ -79,23 +98,24 @@ function resolveAssistantModel(detail: AssistantDetail): string | undefined {
   return undefined;
 }
 
-function resolveBackendDefaultModel(assistant_backend?: string): Promise<string> {
+function resolveBackendDefaultModel(assistant_backend?: string, preferredModel?: string): Promise<string> {
   if (assistant_backend === 'gemini') {
     return resolveGeminiDefaultModel();
   }
 
   if (assistant_backend === 'aionrs') {
-    return resolveAionrsDefaultModel();
+    return resolveAionrsDefaultModel(preferredModel);
   }
 
   if (assistant_backend === 'antigravity') {
-    return resolveAntigravityDefaultModel();
+    return resolveAntigravityDefaultModel(preferredModel);
   }
 
-  return resolveAcpDefaultModel(assistant_backend ?? 'acp');
+  return resolveAcpDefaultModel(assistant_backend ?? 'acp', preferredModel);
 }
 
 async function resolveAcpDefaultModel(assistant_backend: string, preferredModel?: string): Promise<string> {
+  let hasAuthoritativeCatalog = false;
   try {
     const agents = (await ipcBridge.acpConversation?.getManagedAgents?.invoke()) ?? [];
     const agent = agents.find((item) => item.backend === assistant_backend || item.id === assistant_backend);
@@ -103,9 +123,14 @@ async function resolveAcpDefaultModel(assistant_backend: string, preferredModel?
       | { current_model_id?: string | null; available_models?: Array<{ id?: string }> }
       | undefined;
     if (modelData) {
-      const availableIds = modelData.available_models?.map((m) => m.id).filter((id): id is string => Boolean(id)) ?? [];
-      if (preferredModel && availableIds.length > 0 && availableIds.includes(preferredModel)) {
-        return preferredModel;
+      const availableIds =
+        modelData.available_models?.map((m) => m.id?.trim()).filter((id): id is string => Boolean(id)) ?? [];
+      if (availableIds.length > 0) {
+        hasAuthoritativeCatalog = true;
+        if (preferredModel) {
+          const matched = availableIds.find((id) => id.toLowerCase() === preferredModel.toLowerCase());
+          if (matched) return matched;
+        }
       }
       const current = modelData.current_model_id?.trim();
       if (current && current !== 'open' && current !== 'default') {
@@ -119,10 +144,34 @@ async function resolveAcpDefaultModel(assistant_backend: string, preferredModel?
   } catch (err) {
     console.warn('[teamCreateModelResolver] Failed to resolve ACP default model:', err);
   }
-  return preferredModel || 'default';
+  if (
+    preferredModel &&
+    !hasAuthoritativeCatalog &&
+    !isModelObviouslyIncompatibleWithCli(assistant_backend, preferredModel)
+  ) {
+    return preferredModel;
+  }
+  return resolveCliFallbackModel(assistant_backend);
 }
 
-async function resolveAntigravityDefaultModel(): Promise<string> {
+async function resolveAntigravityDefaultModel(preferredModel?: string): Promise<string> {
+  if (preferredModel) {
+    try {
+      const agents = (await ipcBridge.acpConversation?.getManagedAgents?.invoke()) ?? [];
+      const agent = agents.find((item) => item.backend === 'antigravity' || item.id === 'antigravity');
+      const modelData = (agent?.available_models ?? agent?.handshake?.available_models) as
+        | { current_model_id?: string | null; available_models?: Array<{ id?: string }> }
+        | undefined;
+      const availableIds =
+        modelData?.available_models?.map((m) => m.id?.trim()).filter((id): id is string => Boolean(id)) ?? [];
+      if (availableIds.length > 0) {
+        const matched = availableIds.find((id) => id.toLowerCase() === preferredModel.toLowerCase());
+        if (matched) return matched;
+      }
+    } catch (err) {
+      console.warn('[teamCreateModelResolver] Failed to resolve antigravity available models:', err);
+    }
+  }
   // An empty model means "no --model flag": team provisioning persists it
   // verbatim, the session layer filters empty ids to None, and agy runs on
   // its own default model — the exact path direct chat already uses. The

@@ -132,9 +132,18 @@ export class OrgFolderBoundaryService {
 
   /** Check the candidate and resolve links through the existing filesystem guard. */
   async validatePath(teamId: string, candidate: string): Promise<{ valid: boolean; reason?: string }> {
-    const boundary = await this.getBoundary(teamId);
-    if (!boundary) return { valid: false, reason: 'No folder boundary is configured for this team.' };
-    if (!path.isAbsolute(candidate)) return { valid: false, reason: 'The task folder must be an absolute path.' };
+    let boundary: OrgFolderBoundary | null;
+    try {
+      boundary = await this.getBoundary(teamId);
+    } catch {
+      return { valid: false, reason: 'Invalid folder boundary configuration for this team.' };
+    }
+    if (!boundary || typeof boundary.rootPath !== 'string' || !path.isAbsolute(boundary.rootPath)) {
+      return { valid: false, reason: 'No folder boundary is configured for this team.' };
+    }
+    if (typeof candidate !== 'string' || !candidate.trim() || !path.isAbsolute(candidate)) {
+      return { valid: false, reason: 'The task folder must be an absolute path.' };
+    }
     const verdict = await assertWithinScope(candidate, boundary.rootPath);
     if (!verdict.allowed) {
       return { valid: false, reason: `Path ${candidate} is outside team folder boundary ${boundary.rootPath}` };

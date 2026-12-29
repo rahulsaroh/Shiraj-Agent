@@ -235,7 +235,8 @@ export const OrganizationPage: React.FC = () => {
       return;
     }
     const tabParam = params.get('tab');
-    const isValidEcosystemTab = Boolean(resolveLegacyTabToWidgetId(tabParam));
+    const isValidEcosystemTab =
+      tabParam === 'summary' || tabParam === 'daily_summary' || Boolean(resolveLegacyTabToWidgetId(tabParam));
     if (isValidEcosystemTab && lastHandledTabSearchRef.current !== location.search) {
       lastHandledTabSearchRef.current = location.search;
       setOrgViewMode('life');

@@ -49,11 +49,13 @@ export type OrgDeptRecord = {
   workspacePath?: string;
   description?: string;
   teams?: OrgTeamRecord[];
+  linkedProjects?: Array<{ id: string; name?: string; path?: string }>;
 };
 
 export type OrgHierarchyRecord = {
   rootCeo?: { workspacePath?: string };
   departments?: OrgDeptRecord[];
+  lastUpdated?: number;
 };
 
 export type OrgLocalDb = {

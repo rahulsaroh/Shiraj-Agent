@@ -645,6 +645,20 @@ export class OrgStorageService {
     }
   }
 
+  public async deleteDepartment(id: string): Promise<boolean> {
+    const db = await this.getDriver();
+    try {
+      db.transaction(() => {
+        db.prepare('DELETE FROM org_projects WHERE department_id = ?').run(id);
+        db.prepare('DELETE FROM org_departments WHERE id = ?').run(id);
+      })();
+      return true;
+    } catch (err) {
+      console.error('[OrgStorageService] deleteDepartment failed:', err);
+      return false;
+    }
+  }
+
   public async getDepartments(): Promise<
     Array<{
       id: string;

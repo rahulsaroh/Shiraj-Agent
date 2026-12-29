@@ -959,6 +959,8 @@
     "retry": "Retry"
   },
   "reorderMember": "Drag to reorder member",
+  "moveMemberLeft": "Move member left",
+  "moveMemberRight": "Move member right",
   "interruptAndSend": "Interrupt & send",
   "interruptAgentFailed": "Failed to interrupt this agent. Please try again.",
   "agentActions": {

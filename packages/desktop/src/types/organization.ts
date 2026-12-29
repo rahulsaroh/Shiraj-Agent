@@ -53,6 +53,9 @@ export type OrgMemberCliOverride = {
   assistantId?: string;
   backend?: string;
   model?: string;
+  providerId?: string;
+  modelName?: string;
+  thoughtLevel?: string;
   sessionMode?: string;
 };
 

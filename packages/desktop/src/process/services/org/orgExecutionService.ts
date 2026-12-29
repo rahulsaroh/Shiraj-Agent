@@ -175,18 +175,37 @@ async function lookupPinnedConversation(backendConversationId?: string): Promise
  * enabled provider model.
  */
 /** Resolve saved Organization settings for a newly dispatched direct conversation. */
-function resolveSavedRuntime(target: OrgResolvedTarget) {
+function resolveSavedRuntime(target: OrgResolvedTarget):
+  | {
+      assistantId?: string;
+      model?: string;
+      providerId?: string;
+      modelName?: string;
+      thoughtLevel?: string;
+    }
+  | undefined {
   const { agent, project, department, targetType } = target;
   const defaults = project ? project.cliDefaults : department?.cliDefaults;
-  if (!defaults) return undefined;
-  const isLeader = project
-    ? targetType === 'project_head' ||
-      Boolean(project.leadAssistantId && [agent.id, agent.canonicalAgentId].includes(project.leadAssistantId))
-    : agent.id === department?.departmentCeoAgent.id;
-  if (isLeader) {
-    return { assistantId: defaults.leaderAssistantId, model: defaults.leaderModel };
+  if (defaults) {
+    const isLeader = project
+      ? targetType === 'project_head' ||
+        Boolean(project.leadAssistantId && [agent.id, agent.canonicalAgentId].includes(project.leadAssistantId))
+      : agent.id === department?.departmentCeoAgent.id;
+    const matched = isLeader
+      ? { assistantId: defaults.leaderAssistantId, model: defaults.leaderModel }
+      : (defaults.byMemberId?.[agent.id] ?? defaults.byMemberName?.[agent.name.trim().toLowerCase()]);
+    if (matched?.assistantId) return matched;
   }
-  return defaults.byMemberId?.[agent.id] ?? defaults.byMemberName?.[agent.name.trim().toLowerCase()];
+  if (agent.permanentCli?.assistantId) {
+    return {
+      assistantId: agent.permanentCli.assistantId,
+      model: agent.permanentCli.model,
+      providerId: agent.permanentCli.providerId,
+      modelName: agent.permanentCli.modelName,
+      thoughtLevel: agent.permanentCli.thoughtLevel,
+    };
+  }
+  return undefined;
 }
 
 async function resolveAssistantAndModel(
@@ -523,25 +542,6 @@ type ExecuteCoreTurnParams = {
   onAcknowledged?: (turnId: string) => Promise<void>;
 };
 
-/**
- * Send one directive to an AionCore conversation and stream the reply to
- * completion in the main process. Permission frames are brokered (auto-approve
- * policy or `org.approvalRequested` event + typed decision), tool frames are
- * counted against the runaway cap, and an inactivity watchdog cancels stale
- * turns — all without any renderer window.
- */
-export async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
-  summary: string;
-  turnId: string | undefined;
-  tokenUsage?: TokenUsageData;
-  contextLimit?: number;
-}> {
-  const {
-    conversationId,
-    prompt,
-    files,
-    runId,
-    projectId,
 async function reconcileTimedOutTurn(
   conversationId: string,
   turnId: string | undefined
@@ -586,6 +586,25 @@ function liveCoreTurnId(frame: Record<string, unknown>): string | undefined {
   return frameTurnId(frame);
 }
 
+/**
+ * Send one directive to an AionCore conversation and stream the reply to
+ * completion in the main process. Permission frames are brokered (auto-approve
+ * policy or `org.approvalRequested` event + typed decision), tool frames are
+ * counted against the runaway cap, and an inactivity watchdog cancels stale
+ * turns — all without any renderer window.
+ */
+export async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
+  summary: string;
+  turnId: string | undefined;
+  tokenUsage?: TokenUsageData;
+  contextLimit?: number;
+}> {
+  const {
+    conversationId,
+    prompt,
+    files,
+    runId,
+    projectId,
     agentName,
     signal,
     onDispatching,
@@ -605,6 +624,7 @@ function liveCoreTurnId(frame: Record<string, unknown>): string | undefined {
   let sawContent = false;
   let waitingForPermission = false;
   let finished = false;
+  let reconcilingTimeout = false;
   let runError: string | undefined;
   let turnId: string | undefined;
   let latestTokenUsage: TokenUsageData | undefined;
@@ -617,6 +637,7 @@ function liveCoreTurnId(frame: Record<string, unknown>): string | undefined {
   let accepted = false;
   let pendingFrames: Array<{ channel?: string; frame: Record<string, unknown> }> | undefined;
   let handleFrame!: (frame: Record<string, unknown>) => void;
+  let handleTurnCompleted!: (frame: Record<string, unknown>) => void;
   const listenerLifetime = new AbortController();
 
   const active = confinedRun.getStore();
@@ -624,7 +645,6 @@ function liveCoreTurnId(frame: Record<string, unknown>): string | undefined {
     ? openRunSocket(active)
     : new WebSocket(orgBackendUrl('/ws').replace('http://', 'ws://').replace('https://', 'wss://'));
   const socketReady = new Promise<void>((resolve, reject) => {
-  let reconcilingTimeout = false;
     socket.addEventListener('open', () => resolve(), { once: true });
     socket.addEventListener('error', () => reject(new Error('Organization backend stream connection failed')), {
       once: true,
@@ -637,7 +657,6 @@ function liveCoreTurnId(frame: Record<string, unknown>): string | undefined {
     let settled = false;
     const settle = () => {
       if (!settled) {
-  let handleTurnCompleted!: (frame: Record<string, unknown>) => void;
         settled = true;
         resolvePromise();
       }
@@ -725,25 +744,6 @@ function liveCoreTurnId(frame: Record<string, unknown>): string | undefined {
         pendingFrames?.push({ channel, frame });
       }
     });
-    handleFrame = (frame) => {
-      if (finished) return;
-      const incomingTurnId = liveCoreTurnId(frame);
-      if (turnId && incomingTurnId && incomingTurnId !== turnId) return;
-      lastActivity = Date.now();
-
-      if (frame.type === 'error' || frame.status === 'error') {
-        runError =
-          runError ?? `Organization backend reported an error${frameText(frame) ? `: ${frameText(frame)}` : ''}`;
-        finish();
-        return;
-      }
-      if (frame.type === 'tips') {
-        const tip = frame.data as { type?: string; content?: string } | undefined;
-        if (tip?.type === 'error') {
-          runError = runError ?? tip.content ?? 'Unknown inference error';
-          finish();
-        }
-        return;
     handleTurnCompleted = (frame) => {
       if (finished) return;
       const completedTurnId = liveCoreTurnId(frame);
@@ -774,6 +774,25 @@ function liveCoreTurnId(frame: Record<string, unknown>): string | undefined {
       }
       finish();
     };
+    handleFrame = (frame) => {
+      if (finished) return;
+      const incomingTurnId = liveCoreTurnId(frame);
+      if (turnId && incomingTurnId && incomingTurnId !== turnId) return;
+      lastActivity = Date.now();
+
+      if (frame.type === 'error' || frame.status === 'error') {
+        runError =
+          runError ?? `Organization backend reported an error${frameText(frame) ? `: ${frameText(frame)}` : ''}`;
+        finish();
+        return;
+      }
+      if (frame.type === 'tips') {
+        const tip = frame.data as { type?: string; content?: string } | undefined;
+        if (tip?.type === 'error') {
+          runError = runError ?? tip.content ?? 'Unknown inference error';
+          finish();
+        }
+        return;
       }
       if (frame.type === 'permission' || frame.type === 'acp_permission' || frame.type === 'ask') {
         const info = parsePermissionFrame(frame);
@@ -1229,8 +1248,15 @@ export async function runOrgDirectiveStep(params: OrgDirectiveStepParams): Promi
       : defaults?.assistantId
         ? {
             assistantId: defaults.assistantId,
-            assistantModel: defaults.model && defaults.model !== 'default' ? { modelId: defaults.model } : undefined,
-            assistantThoughtLevel: undefined,
+            assistantModel:
+              defaults.model && defaults.model !== 'default'
+                ? {
+                    modelId: defaults.model,
+                    ...(defaults.providerId ? { providerId: defaults.providerId } : {}),
+                    ...(defaults.modelName ? { modelName: defaults.modelName } : {}),
+                  }
+                : undefined,
+            assistantThoughtLevel: defaults.thoughtLevel,
           }
         : undefined;
     const resolvedAssistant = await resolveAssistantAndModel(resolved, pin?.assistantId, pin?.assistantModel);

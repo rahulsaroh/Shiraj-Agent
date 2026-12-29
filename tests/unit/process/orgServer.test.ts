@@ -60,13 +60,16 @@ describe('orgServer MCP tool registration & create_team', () => {
     }
   });
 
-  it('exposes create_team for team_lead and ceo roles', async () => {
+  it('exposes create_team and direct file tools for ceo role', async () => {
     const teamLead = await connectClientToOrgServer('team_lead');
     const ceo = await connectClientToOrgServer('ceo');
     try {
       const [tlTools, ceoTools] = await Promise.all([teamLead.client.listTools(), ceo.client.listTools()]);
       expect(tlTools.tools.some((t) => t.name === 'create_team')).toBe(true);
       expect(ceoTools.tools.some((t) => t.name === 'create_team')).toBe(true);
+      expect(ceoTools.tools.some((t) => t.name === 'list_dir')).toBe(true);
+      expect(ceoTools.tools.some((t) => t.name === 'read_file')).toBe(true);
+      expect(ceoTools.tools.some((t) => t.name === 'write_file')).toBe(true);
     } finally {
       await Promise.all([teamLead.client.close(), teamLead.server.close(), ceo.client.close(), ceo.server.close()]);
     }
@@ -192,6 +195,50 @@ describe('orgServer MCP tool registration & create_team', () => {
     } finally {
       await client.close();
       await server.close();
+    }
+  });
+
+  it('exposes delete_project to ceo and department_head, and delete_department only to ceo', async () => {
+    const [ceo, deptHead, teamLead, projHead] = await Promise.all([
+      connectClientToOrgServer('ceo'),
+      connectClientToOrgServer('department_head'),
+      connectClientToOrgServer('team_lead'),
+      connectClientToOrgServer('project_head'),
+    ]);
+    try {
+      const [ceoTools, dhTools, tlTools, phTools] = await Promise.all([
+        ceo.client.listTools(),
+        deptHead.client.listTools(),
+        teamLead.client.listTools(),
+        projHead.client.listTools(),
+      ]);
+      const ceoNames = new Set(ceoTools.tools.map((t) => t.name));
+      const dhNames = new Set(dhTools.tools.map((t) => t.name));
+      const tlNames = new Set(tlTools.tools.map((t) => t.name));
+      const phNames = new Set(phTools.tools.map((t) => t.name));
+
+      expect(ceoNames.has('delete_project')).toBe(true);
+      expect(ceoNames.has('delete_department')).toBe(true);
+
+      expect(dhNames.has('delete_project')).toBe(true);
+      expect(dhNames.has('delete_department')).toBe(false);
+
+      expect(tlNames.has('delete_project')).toBe(false);
+      expect(tlNames.has('delete_department')).toBe(false);
+
+      expect(phNames.has('delete_project')).toBe(false);
+      expect(phNames.has('delete_department')).toBe(false);
+    } finally {
+      await Promise.all([
+        ceo.client.close(),
+        ceo.server.close(),
+        deptHead.client.close(),
+        deptHead.server.close(),
+        teamLead.client.close(),
+        teamLead.server.close(),
+        projHead.client.close(),
+        projHead.server.close(),
+      ]);
     }
   });
 });

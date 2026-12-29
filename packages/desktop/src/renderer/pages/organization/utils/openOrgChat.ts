@@ -6,6 +6,7 @@
 
 import type {
   OrgAgentMember,
+  OrgAgentModelConfig,
   OrgConversation,
   OrgDepartmentNode,
   OrgHierarchy,
@@ -146,8 +147,35 @@ export function resolveProjectHead(project: OrgProject, hierarchy: OrgHierarchy)
   };
 }
 
-/** Carry the CLI settings alone into a fresh conversation for the same head. */
-export function newChatRuntime(previous?: OrgConversation) {
+/** Convert an agent's persisted permanent CLI/model/thought-level preference into conversation runtime fields. */
+export function agentPermanentRuntime(agent?: OrgAgentMember): {
+  assistantId?: string;
+  assistantModel?: OrgAgentModelConfig;
+  assistantThoughtLevel?: string;
+} {
+  const saved = agent?.permanentCli;
+  if (!saved?.assistantId) return {};
+  return {
+    assistantId: saved.assistantId,
+    assistantModel: saved.model
+      ? {
+          modelId: saved.model,
+          ...(saved.providerId ? { providerId: saved.providerId } : {}),
+          ...(saved.modelName ? { modelName: saved.modelName } : {}),
+        }
+      : undefined,
+    assistantThoughtLevel: saved.thoughtLevel,
+  };
+}
+
+/**
+ * Carry the CLI/model/thought-level settings into a fresh conversation for the same agent.
+ * Prefers the agent's persisted permanent CLI choice when set so starting a new chat never
+ * reverts to the default AionUi backend, falling back to the previous conversation's pin.
+ */
+export function newChatRuntime(previous?: OrgConversation, agent?: OrgAgentMember) {
+  const permanent = agentPermanentRuntime(agent);
+  if (permanent.assistantId) return permanent;
   if (!previous?.assistantId || previous.backendTeamId) return {};
   const { assistantId, assistantModel, assistantThoughtLevel } = previous;
   return { assistantId, assistantModel, assistantThoughtLevel };
@@ -166,10 +194,15 @@ export function resolveOrgChatTarget(
 
   if (target.type === 'ceo') {
     const agent = hierarchy.rootCeo.ceoAgent;
+    const latest = findLatestThread(
+      conversations,
+      (c) => isRootCeoConversation(c, agent.id) && (!c.mode || c.mode === activeScope)
+    );
     const existing = target.createNew
       ? undefined
-      : findLatestThread(conversations, (c) => isRootCeoConversation(c, agent.id));
+      : (latest ?? findLatestThread(conversations, (c) => isRootCeoConversation(c, agent.id)));
     const conv: OrgConversation = existing ?? {
+      ...newChatRuntime(latest, agent),
       id: `conv-ceo-${now}`,
       title: t('team.organization.newChat', { defaultValue: 'New chat' }),
       type: 'ceo_directive',
@@ -198,7 +231,7 @@ export function resolveOrgChatTarget(
     );
     const existing = target.createNew ? undefined : latest;
     const conv: OrgConversation = existing ?? {
-      ...newChatRuntime(latest),
+      ...newChatRuntime(latest, agent),
       id: `conv-dept-${dept.id}-${now}`,
       title: t('team.organization.newChat', { defaultValue: 'New chat' }),
       type: 'agent_direct',
@@ -321,13 +354,23 @@ export function resolveOrgChatTarget(
     if (!found) return { error: t('team.organization.agentNotFound', { defaultValue: 'Agent could not be resolved' }) };
 
     const project = target.projectId ? projects.find((p) => p.id === target.projectId) : undefined;
+    const latest = findLatestThread(
+      conversations,
+      (c) =>
+        c.targetAgentId === found!.agent.id &&
+        c.projectId === project?.id &&
+        c.type === 'agent_direct' &&
+        (!c.mode || c.mode === activeScope)
+    );
     const existing = target.createNew
       ? undefined
-      : findLatestThread(
+      : (latest ??
+        findLatestThread(
           conversations,
           (c) => c.targetAgentId === found!.agent.id && c.projectId === project?.id && c.type === 'agent_direct'
-        );
+        ));
     const conv: OrgConversation = existing ?? {
+      ...newChatRuntime(latest, found.agent),
       id: `conv-direct-${found.agent.id}-${now}`,
       title: found.agent.name || t('team.organization.newChat', { defaultValue: 'New chat' }),
       type: 'agent_direct',

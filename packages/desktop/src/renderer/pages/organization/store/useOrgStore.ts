@@ -1010,16 +1010,28 @@ async function refreshFromPersistentStore(): Promise<void> {
           localStorage.setItem(STORAGE_KEYS.HIERARCHY, JSON.stringify(sanitizedHierarchy));
         } catch {}
       }
+      const refreshedProjects = projectsByScope[active] ?? globalState.projects;
+      const selectedProjectId =
+        globalState.selectedProjectId && refreshedProjects.some((p) => p.id === globalState.selectedProjectId)
+          ? globalState.selectedProjectId
+          : null;
+      const selectedDepartmentId =
+        globalState.selectedDepartmentId &&
+        sanitizedHierarchy.departments.some((d) => d.id === globalState.selectedDepartmentId)
+          ? globalState.selectedDepartmentId
+          : null;
       globalState = {
         ...globalState,
         hierarchy: sanitizedHierarchy,
         members: durable.members ?? globalState.members,
         cronJobs: durable.cronJobs ?? globalState.cronJobs,
-        projects: projectsByScope[active] ?? globalState.projects,
+        projects: refreshedProjects,
         organizationProjects: projectsByScope.organization,
         conversations: chats,
         organizationConversations: conversationsByScope.organization,
         selectedConversationId,
+        selectedProjectId,
+        selectedDepartmentId,
         openConversationIds:
           filteredOpen.length > 0 ? filteredOpen : selectedConversationId ? [selectedConversationId] : [],
       };
@@ -1364,7 +1376,13 @@ export function setOrgNodeStatus(nodeId: string, status: OrgNodeStatus, duration
 }
 
 export function addOrgConversationImperative(conv: OrgConversation): void {
-  const scope = conv.mode ?? globalState.activeScope;
+  const scope: OrgScope =
+    conv.mode ??
+    (conversationsByScope.organization.some((c) => c.id === conv.id)
+      ? 'organization'
+      : conversationsByScope.workplace.some((c) => c.id === conv.id)
+        ? 'workplace'
+        : globalState.activeScope);
   const isActiveScope = scope === globalState.activeScope;
   const existingConversations = isActiveScope ? globalState.conversations : (conversationsByScope[scope] ?? []);
   const selectedId = isActiveScope ? globalState.selectedConversationId : lastActiveConversationByScope[scope];
@@ -1385,7 +1403,7 @@ export function addOrgConversationImperative(conv: OrgConversation): void {
   ];
   if (isActiveScope) globalState = { ...globalState, conversations: nextConversations };
   saveScopedConversations(nextConversations, scope);
-  if (isActiveScope) notify();
+  if (isActiveScope || scope === 'organization') notify();
 }
 
 export function clearOrgConversationCacheImperative(departmentId?: string): void {
@@ -1943,11 +1961,13 @@ async function syncFromPersistentStore(): Promise<void> {
         const parsed = JSON.parse(hierRaw);
         if (parsed?.departments && Array.isArray(parsed.departments)) {
           const { merged, hasChanges } = mergeDepartments(globalState.hierarchy.departments, parsed.departments);
-          if (hasChanges) {
+          const rootCeoChanged =
+            Boolean(parsed.rootCeo) && JSON.stringify(parsed.rootCeo) !== JSON.stringify(globalState.hierarchy.rootCeo);
+          if (hasChanges || rootCeoChanged) {
             nextHierarchy = {
               ...globalState.hierarchy,
               rootCeo: parsed.rootCeo || globalState.hierarchy.rootCeo,
-              departments: merged,
+              departments: hasChanges ? merged : globalState.hierarchy.departments,
               lastUpdated: Date.now(),
             };
             hierarchyChanged = true;
@@ -2850,19 +2870,43 @@ export function useOrgStore() {
         ? {
             ...m,
             model,
-            permanentCli: { assistantId: m.linkedAssistantId, backend: m.assistant_backend, model: model.modelId },
+            permanentCli: {
+              ...m.permanentCli,
+              assistantId: m.permanentCli?.assistantId ?? m.linkedAssistantId,
+              backend: m.permanentCli?.backend ?? m.assistant_backend,
+              model: model.modelId,
+              ...(model.providerId ? { providerId: model.providerId } : {}),
+              ...(model.modelName ? { modelName: model.modelName } : {}),
+            },
           }
         : m;
+
+    const patchHead = (m: OrgAgentMember): OrgAgentMember => ({
+      ...m,
+      model,
+      ...(m.permanentCli?.assistantId || m.linkedAssistantId
+        ? {
+            permanentCli: {
+              ...m.permanentCli,
+              assistantId: m.permanentCli?.assistantId ?? m.linkedAssistantId,
+              backend: m.permanentCli?.backend ?? m.assistant_backend,
+              model: model.modelId,
+              ...(model.providerId ? { providerId: model.providerId } : {}),
+              ...(model.modelName ? { modelName: model.modelName } : {}),
+            },
+          }
+        : {}),
+    });
 
     const nextHierarchy: OrgHierarchy = {
       ...currentHierarchy,
       lastUpdated: Date.now(),
       rootCeo: {
         ...currentHierarchy.rootCeo,
-        ceoAgent: isRootCeo ? { ...currentHierarchy.rootCeo.ceoAgent, model } : currentHierarchy.rootCeo.ceoAgent,
+        ceoAgent: isRootCeo ? patchHead(currentHierarchy.rootCeo.ceoAgent) : currentHierarchy.rootCeo.ceoAgent,
         chiefOfStaffAgent:
           isChiefOfStaff && currentHierarchy.rootCeo.chiefOfStaffAgent
-            ? { ...currentHierarchy.rootCeo.chiefOfStaffAgent, model }
+            ? patchHead(currentHierarchy.rootCeo.chiefOfStaffAgent)
             : currentHierarchy.rootCeo.chiefOfStaffAgent,
       },
       departments: currentHierarchy.departments.map((dept) => ({
@@ -2880,9 +2924,13 @@ export function useOrgStore() {
     };
     const nextMembers = globalState.members.map(patch);
 
-    const nextConversations = globalState.conversations.map((c) =>
-      c.targetAgentId === agentId ? { ...c, targetAgentModel: model } : c
-    );
+    const patchConversationModel = (list: OrgConversation[]) =>
+      list.map((c) => (c.targetAgentId === agentId ? { ...c, targetAgentModel: model } : c));
+    const nextConversations = patchConversationModel(globalState.conversations);
+    const nextOrgConversations =
+      globalState.activeScope === 'organization'
+        ? nextConversations
+        : patchConversationModel(conversationsByScope.organization);
 
     globalState = {
       ...globalState,
@@ -2893,8 +2941,119 @@ export function useOrgStore() {
     saveStored(STORAGE_KEYS.HIERARCHY, nextHierarchy);
     saveStored(STORAGE_KEYS.MEMBERS, nextMembers);
     saveScopedConversations(nextConversations);
+    if (globalState.activeScope !== 'organization') {
+      saveScopedConversations(nextOrgConversations, 'organization');
+    }
     notify();
   }, []);
+
+  const updateAgentRuntime = useCallback(
+    (
+      agentId: string,
+      runtime: {
+        assistantId?: string;
+        backend?: string;
+        model?: import('@/types/organization').OrgAgentModelConfig;
+        thoughtLevel?: string;
+        clear?: boolean;
+      }
+    ) => {
+      const currentHierarchy = globalState.hierarchy;
+      const isRootCeo =
+        currentHierarchy.rootCeo.ceoAgent.id === agentId || agentId === 'root-ceo' || agentId === 'agent-root-ceo';
+      const isChiefOfStaff = currentHierarchy.rootCeo.chiefOfStaffAgent?.id === agentId;
+      const pool = [
+        ...globalState.members,
+        ...currentHierarchy.departments.flatMap((d) => assignmentMembers(undefined, d)),
+      ];
+      const matched = pool.find((m) => m.id === agentId);
+      const key = matched ? employeeKey(matched) : agentId;
+
+      const patchAgent = (m: OrgAgentMember): OrgAgentMember => {
+        const sessionMode = m.permanentCli?.sessionMode;
+        if (runtime.clear) {
+          return {
+            ...m,
+            linkedAssistantId: undefined,
+            assistant_backend: undefined,
+            permanentCli: sessionMode ? { sessionMode } : undefined,
+          };
+        }
+        const nextAssistantId = runtime.assistantId ?? m.permanentCli?.assistantId ?? m.linkedAssistantId;
+        if (!nextAssistantId) return m;
+        const sameCli = m.permanentCli?.assistantId === nextAssistantId;
+        const nextBackend = runtime.backend ?? (sameCli ? m.permanentCli?.backend : undefined) ?? m.assistant_backend;
+        const nextModelId =
+          runtime.model !== undefined ? runtime.model?.modelId : sameCli ? m.permanentCli?.model : undefined;
+        const nextProviderId =
+          runtime.model !== undefined ? runtime.model?.providerId : sameCli ? m.permanentCli?.providerId : undefined;
+        const nextModelName =
+          runtime.model !== undefined ? runtime.model?.modelName : sameCli ? m.permanentCli?.modelName : undefined;
+        const nextThoughtLevel =
+          runtime.thoughtLevel !== undefined
+            ? runtime.thoughtLevel
+            : sameCli
+              ? m.permanentCli?.thoughtLevel
+              : undefined;
+        const nextModel =
+          nextBackend === 'aionrs' && runtime.model?.modelId && runtime.model?.providerId ? runtime.model : m.model;
+        return {
+          ...m,
+          linkedAssistantId: nextAssistantId,
+          ...(nextBackend ? { assistant_backend: nextBackend } : {}),
+          ...(nextModel ? { model: nextModel } : {}),
+          permanentCli: {
+            ...(sessionMode ? { sessionMode } : {}),
+            assistantId: nextAssistantId,
+            ...(nextBackend ? { backend: nextBackend } : {}),
+            ...(nextModelId ? { model: nextModelId } : {}),
+            ...(nextProviderId ? { providerId: nextProviderId } : {}),
+            ...(nextModelName ? { modelName: nextModelName } : {}),
+            ...(nextThoughtLevel ? { thoughtLevel: nextThoughtLevel } : {}),
+          },
+        };
+      };
+
+      const patchIfMatch = (m: OrgAgentMember): OrgAgentMember =>
+        m.id === agentId || employeeKey(m) === key ? patchAgent(m) : m;
+
+      const nextHierarchy: OrgHierarchy = {
+        ...currentHierarchy,
+        lastUpdated: Date.now(),
+        rootCeo: {
+          ...currentHierarchy.rootCeo,
+          ceoAgent: isRootCeo ? patchAgent(currentHierarchy.rootCeo.ceoAgent) : currentHierarchy.rootCeo.ceoAgent,
+          chiefOfStaffAgent:
+            isChiefOfStaff && currentHierarchy.rootCeo.chiefOfStaffAgent
+              ? patchAgent(currentHierarchy.rootCeo.chiefOfStaffAgent)
+              : currentHierarchy.rootCeo.chiefOfStaffAgent,
+        },
+        departments: currentHierarchy.departments.map((dept) => ({
+          ...dept,
+          departmentCeoAgent: patchIfMatch(dept.departmentCeoAgent),
+          pmAgent: dept.pmAgent && patchIfMatch(dept.pmAgent),
+          teams: mapTeamsRecursive(dept.teams, (t) => ({
+            ...t,
+            teamLeadAgent: patchIfMatch(t.teamLeadAgent),
+            hrCoordinatorAgent: t.hrCoordinatorAgent && patchIfMatch(t.hrCoordinatorAgent),
+            specialistMembers: t.specialistMembers.map(patchIfMatch),
+            members: t.members?.map(patchIfMatch),
+          })),
+        })),
+      };
+      const nextMembers = globalState.members.map(patchIfMatch);
+
+      globalState = {
+        ...globalState,
+        hierarchy: nextHierarchy,
+        members: nextMembers,
+      };
+      saveStored(STORAGE_KEYS.HIERARCHY, nextHierarchy);
+      saveStored(STORAGE_KEYS.MEMBERS, nextMembers);
+      notify();
+    },
+    []
+  );
 
   const updateTeamMember = useCallback((teamId: string, memberId: string, patch: Partial<OrgAgentMember>) => {
     const nextHierarchy = {
@@ -4310,6 +4469,7 @@ export function useOrgStore() {
     updateMember,
     updateRootCeo,
     updateAgentModel,
+    updateAgentRuntime,
     addOrgConversation: addOrgConversationImperative,
     openTeamChat,
     saveTeamCliDefaults,

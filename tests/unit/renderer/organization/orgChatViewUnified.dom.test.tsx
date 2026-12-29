@@ -1569,4 +1569,114 @@ describe('OrgChatView unified agent turn', () => {
       })
     );
   });
+
+  it('persists Root CEO CLI and model permanently and carries them into New CEO chat', () => {
+    const updateAgentRuntime = vi.fn();
+    const ceoConv: OrgConversation = {
+      ...makeCeoConversation([]),
+      id: 'conv-ceo-persist',
+    };
+    const addOrgConversation = vi.fn((conv: OrgConversation) => {
+      const idx = storeState.conversations.findIndex((c: OrgConversation) => c.id === conv.id);
+      if (idx >= 0) {
+        storeState.conversations = storeState.conversations.map((c: OrgConversation) => (c.id === conv.id ? conv : c));
+      } else {
+        storeState.conversations = [conv, ...storeState.conversations];
+      }
+    });
+    storeState = {
+      ...storeState,
+      projects: [],
+      conversations: [ceoConv],
+      selectedConversationId: ceoConv.id,
+      addOrgConversation,
+      updateAgentRuntime,
+    };
+
+    const view = renderView();
+
+    // 1. Choose Codex CLI -> saved on both conversation and permanent agent runtime
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Codex' }));
+    expect(updateAgentRuntime).toHaveBeenCalledWith(
+      'agent-root-ceo',
+      expect.objectContaining({ assistantId: 'codex' })
+    );
+
+    // Rerender with updated conversation having assistantId: 'codex'
+    view.rerender(
+      <MemoryRouter>
+        <OrgChatView />
+      </MemoryRouter>
+    );
+
+    // 2. Choose model -> saved on both conversation and permanent agent runtime
+    fireEvent.click(screen.getByTestId('org-model-selector'));
+    expect(updateAgentRuntime).toHaveBeenCalledWith(
+      'agent-root-ceo',
+      expect.objectContaining({
+        assistantId: 'codex',
+        model: { providerId: 'openai', modelId: 'gpt-4o', modelName: 'GPT-4o' },
+      })
+    );
+
+    // Rerender with updated conversation having assistantModel
+    view.rerender(
+      <MemoryRouter>
+        <OrgChatView />
+      </MemoryRouter>
+    );
+
+    // 3. Start New CEO chat -> carries assistantId & assistantModel (does NOT revert to default/aionui)
+    fireEvent.click(screen.getByRole('button', { name: 'New CEO chat' }));
+    const createdCeoChat = addOrgConversation.mock.calls.at(-1)?.[0];
+    expect(createdCeoChat).toMatchObject({
+      type: 'ceo_directive',
+      assistantId: 'codex',
+      assistantModel: { providerId: 'openai', modelId: 'gpt-4o', modelName: 'GPT-4o' },
+      messages: [],
+    });
+    expect(createdCeoChat?.id).not.toBe('conv-ceo-persist');
+  });
+
+  it('persists CLI selection in docked chat and preserves it when starting a new chat via /new', () => {
+    const updateAgentRuntime = vi.fn();
+    const onConversationCreated = vi.fn();
+    const ceoConv: OrgConversation = {
+      ...makeCeoConversation([]),
+      id: 'conv-ceo-docked',
+      assistantId: 'codex',
+      assistantModel: { modelId: 'codex-model', modelName: 'Codex Model' },
+      assistantThoughtLevel: 'high',
+    };
+    const addOrgConversation = vi.fn((conv: OrgConversation) => {
+      storeState.conversations = [conv, ...storeState.conversations];
+    });
+    storeState = {
+      ...storeState,
+      projects: [],
+      conversations: [ceoConv],
+      selectedConversationId: ceoConv.id,
+      addOrgConversation,
+      updateAgentRuntime,
+    };
+
+    render(
+      <MemoryRouter>
+        <OrgChatView conversationId={ceoConv.id} variant='docked' onConversationCreated={onConversationCreated} />
+      </MemoryRouter>
+    );
+
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: '/new' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+
+    const created = addOrgConversation.mock.calls.at(-1)?.[0];
+    expect(created).toMatchObject({
+      type: 'ceo_directive',
+      assistantId: 'codex',
+      assistantModel: { modelId: 'codex-model', modelName: 'Codex Model' },
+      assistantThoughtLevel: 'high',
+    });
+    expect(onConversationCreated).toHaveBeenCalledWith(created?.id);
+  });
 });

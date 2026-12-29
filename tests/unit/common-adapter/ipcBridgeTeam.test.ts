@@ -93,6 +93,26 @@ describe('ipcBridge team adapter', () => {
     });
   });
 
+  it('repairs a stale or disabled aionrs placeholder model using the first enabled provider model', async () => {
+    const { team } = await import('@/common/adapter/ipcBridge');
+    httpBridgeMocks.httpRequest
+      .mockResolvedValueOnce({ assistants: [{ assistant_backend: 'aionrs', conversation_id: 'lead' }] })
+      .mockResolvedValueOnce([
+        { id: '23815221', models: ['Kilo'], enabled: true, model_enabled: { Kilo: false } },
+        { id: 'gateway', models: ['Free', 'backup'], enabled: true, model_enabled: { Free: true } },
+      ])
+      .mockResolvedValueOnce({ model: { provider_id: 'aionrs', model: 'hydrogen-low', use_model: null } })
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined);
+    await team.ensureSession.invoke({ team_id: 'team-stale' });
+    expect(httpBridgeMocks.httpRequest).toHaveBeenNthCalledWith(4, 'PATCH', '/api/conversations/lead', {
+      model: { provider_id: 'gateway', model: 'Free', use_model: 'Free' },
+    });
+    expect(httpBridgeMocks.httpRequest).toHaveBeenNthCalledWith(5, 'POST', '/api/teams/team-stale/session', {
+      team_id: 'team-stale',
+    });
+  });
+
   it.each(['read', 'write'])('continues startup when a removed teammate disappears during %s', async (stage) => {
     const { team } = await import('@/common/adapter/ipcBridge');
     const request = httpBridgeMocks.httpRequest;

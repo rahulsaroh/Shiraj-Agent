@@ -526,6 +526,18 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
     );
   }
 
+  // Tools available to Root CEO and Department Head
+  if (role === 'ceo' || role === 'department_head') {
+    server.tool(
+      'delete_project',
+      'Permanently removes a project entry from its department in the organization directory (does not delete files on disk). Department Heads can only delete projects in their own department.',
+      {
+        projectId: z.string().describe('Existing project ID from list_org to delete'),
+      },
+      async (args) => formatToolResponse(await callBridgeTool('delete_project', args))
+    );
+  }
+
   // Tools exclusive to Root CEO
   if (role === 'ceo') {
     server.tool(
@@ -540,6 +552,19 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
         const res = await callBridgeTool('create_department', args);
         return formatToolResponse(res);
       }
+    );
+
+    server.tool(
+      'delete_department',
+      'Permanently removes a department from the organization directory (does not delete files on disk). Refuses if the department still has projects or teams unless force is true.',
+      {
+        departmentId: z.string().describe('Existing department ID from list_org to delete'),
+        force: z
+          .boolean()
+          .optional()
+          .describe('If true, also deletes all projects and teams inside this department (default: false)'),
+      },
+      async (args) => formatToolResponse(await callBridgeTool('delete_department', args))
     );
 
     server.tool(
@@ -631,8 +656,8 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
     );
   }
 
-  // File tools for project heads and team leads.
-  if (role === 'project_head' || role === 'team_lead') {
+  // File tools for Root CEO, project heads, and team leads.
+  if (role === 'ceo' || role === 'project_head' || role === 'team_lead') {
     server.tool(
       'list_dir',
       'Lists the immediate files and subdirectories of a folder inside the project workspace. Free (read-only).',
@@ -1123,7 +1148,7 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
         .string()
         .optional()
         .describe(
-          'Widget ID or alias (e.g. health_readiness, planner_today, goals_milestones, youtube_social, departments_projects, briefing_approvals, apps_freelance, daily_inbox_digest, org_ops_health, connectors_sync)'
+          'Widget ID or alias (e.g. health_readiness, planner_today, goals_milestones, youtube_social, departments_projects, scheduled_tasks, briefing_approvals, apps_freelance, daily_inbox_digest, org_ops_health, connectors_sync)'
         ),
       targetWidgetId: z.string().optional().describe('Reference widget ID or alias for move_before / move_after'),
       index: z.number().int().min(0).optional().describe('0-based index for move_to_index'),
@@ -1140,7 +1165,7 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
         .optional()
         .describe('Preset name for apply_preset'),
       focusFilter: z
-        .enum(['all', 'health', 'plans', 'social', 'org'])
+        .enum(['summary', 'all', 'health', 'plans', 'social', 'org'])
         .optional()
         .describe('Focus filter for set_focus_filter'),
       timeframe: z.enum(['7d', '30d', '90d', '2027']).optional().describe('Timeframe for set_timeframe'),
@@ -1165,7 +1190,9 @@ export function createOrgMcpServer(role: string = process.env.AIONUI_ORG_ROLE ||
       cardId: z
         .string()
         .optional()
-        .describe('Sidebar card ID or alias (canvas, jarvis, automation, costs, health, digest, planner, home)'),
+        .describe(
+          'Sidebar card ID or alias (canvas, jarvis, automation, email_routing, costs, health, digest, planner, home)'
+        ),
       targetCardId: z.string().optional().describe('Reference card ID for move_before / move_after'),
       index: z.number().int().min(0).optional().describe('0-based index for move_to_index'),
       visible: z.boolean().optional().describe('Visibility flag for set_visibility'),

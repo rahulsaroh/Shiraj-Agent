@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { TeamAssistant, TeammateStatus } from '@/common/types/team/teamTypes';
 import type { TeamAssistantInput } from '@/common/adapter/teamMapper';
 import {
@@ -85,17 +85,22 @@ export const TeamTabsProvider: React.FC<{
     sortTeamAssistants(externalAssistants, team_id)
   );
 
-  // Sync external assistant list changes (e.g., new assistant added)
+  const previousTeamIdRef = useRef(team_id);
+
+  // Sync external assistant list changes (e.g., new assistant added or team switched)
   useEffect(() => {
+    const isTeamSwitch = previousTeamIdRef.current !== team_id;
+    previousTeamIdRef.current = team_id;
     setLocalAssistants((previousAssistants) => {
-      const previousTeammateOrder = previousAssistants
-        .filter((assistant) => assistant.role !== 'leader')
-        .map((assistant) => assistant.slot_id);
+      const previousTeammateOrder = isTeamSwitch
+        ? undefined
+        : previousAssistants.filter((assistant) => assistant.role !== 'leader').map((assistant) => assistant.slot_id);
       return sortTeamAssistants(externalAssistants, team_id, previousTeammateOrder);
     });
   }, [externalAssistants, team_id]);
 
   useEffect(() => {
+    if (previousTeamIdRef.current !== team_id) return;
     writeStoredSiderOrder(
       getTeamAssistantOrderStorageKey(team_id),
       localAssistants.filter((assistant) => assistant.role !== 'leader').map((assistant) => assistant.slot_id)

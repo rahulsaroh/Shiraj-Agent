@@ -355,6 +355,16 @@ describe('Organization Backend Teams Integration (Real AionCore Team Engine)', (
 
   describe('5. Department Parallel Team Mode roster sync', () => {
     it('provisions department specialists inheriting the department head model without unknown fields', async () => {
+      vi.spyOn(ipcBridge.mode.listProviders, 'invoke').mockResolvedValueOnce([
+        {
+          id: 'p1',
+          platform: 'openai',
+          name: 'Test Gateway',
+          base_url: 'http://127.0.0.1',
+          api_key: '',
+          models: ['Kilo'],
+        },
+      ]);
       vi.spyOn(ipcBridge.assistants.list, 'invoke').mockResolvedValueOnce([
         { id: 'bare:aionrs', name: 'Aion CLI', enabled: true, team_selectable: true } as never,
       ]);

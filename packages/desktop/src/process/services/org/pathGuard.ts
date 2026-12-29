@@ -96,13 +96,41 @@ function resolveWithExistingParent(targetPath: string): string {
   }
 }
 
+function getUnsafePathReason(rawPath: string): string | null {
+  if (/\p{Cc}/u.test(rawPath)) {
+    return 'path contains control characters';
+  }
+  if (process.platform === 'win32') {
+    if (/^[\\/]{2}[?.][\\/]/.test(rawPath)) {
+      return 'device-prefix paths are not allowed';
+    }
+    if (/^[\\/]{2}(?:localhost|127(?:\.\d{1,3}){3}|\[?::1\]?)[\\/][a-z]\$(?:[\\/]|$)/i.test(rawPath)) {
+      return 'loopback admin share paths are not allowed';
+    }
+    const withoutDrive = rawPath.replace(/^[a-z]:/i, '');
+    if (withoutDrive.includes(':')) {
+      return 'NTFS alternate data streams are not allowed';
+    }
+  }
+  return null;
+}
+
 export async function assertWithinScope(
   targetPath: string,
   allowedRoot: string,
   options?: { allowReadOnlyKnowledge?: boolean; isReadOnly?: boolean }
 ): Promise<ScopeCheckResult> {
-  if (!targetPath || !allowedRoot) {
+  if (!targetPath || !allowedRoot || typeof targetPath !== 'string' || typeof allowedRoot !== 'string') {
     return { allowed: false, reason: 'empty path', resolved: targetPath };
+  }
+
+  const unsafeTargetReason = getUnsafePathReason(targetPath);
+  if (unsafeTargetReason) {
+    return { allowed: false, reason: unsafeTargetReason, resolved: targetPath };
+  }
+  const unsafeRootReason = getUnsafePathReason(allowedRoot);
+  if (unsafeRootReason) {
+    return { allowed: false, reason: unsafeRootReason, resolved: targetPath };
   }
 
   const resolvedTarget = path.resolve(targetPath);

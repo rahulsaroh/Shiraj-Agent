@@ -27,6 +27,11 @@ import { revalidateAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigO
 import ChatLayout from '@/renderer/pages/conversation/components/ChatLayout';
 import ChatSlider from '@renderer/pages/conversation/components/ChatSlider.tsx';
 import BrowserPanel from '@/renderer/pages/conversation/components/BrowserPanel';
+import {
+  BROWSER_PANEL_DEFAULT_WIDTH,
+  BROWSER_PANEL_MIN_WIDTH,
+  useBrowserPanelState,
+} from '@/renderer/pages/conversation/hooks/useBrowserPanelState';
 import { ResizableChatPane, useResizableSplit } from '@/renderer/hooks/ui/useResizableSplit';
 import { Browser } from '@icon-park/react';
 import { useTeamPendingPermissions } from './hooks/useTeamPendingPermissions';
@@ -772,13 +777,15 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   // runtimeStatus 是各成员逐个的真实唤醒信号，用于遮罩头像的「唤醒中→点亮」及失败态定位。
   // 仅在「唤醒进行中」禁用改成员；失败态（error/timeout）要放开，让用户能移除失败成员来自救。
   const isWarmingUp = warmupPhase === 'warming';
-  const [isBrowserOpen, setIsBrowserOpen] = useState<boolean>(false);
+  const { isBrowserOpen, setIsBrowserOpen, browserUrl, setBrowserUrl, maxBrowserWidth } = useBrowserPanelState(
+    team.id ? `team:${team.id}` : ''
+  );
 
   const { splitRatio: browserWidthPx, createDragHandle: createBrowserDragHandle } = useResizableSplit({
     unit: 'px',
-    defaultWidth: 540,
-    minWidth: 320,
-    maxWidth: 960,
+    defaultWidth: BROWSER_PANEL_DEFAULT_WIDTH,
+    minWidth: BROWSER_PANEL_MIN_WIDTH,
+    maxWidth: maxBrowserWidth,
     storageKey: 'aionui-team-browser-width-px',
   });
 
@@ -1482,8 +1489,8 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
               style={{
                 display: isBrowserOpen ? 'flex' : 'none',
                 width: `${browserWidthPx}px`,
-                minWidth: '320px',
-                maxWidth: '85%',
+                minWidth: `${BROWSER_PANEL_MIN_WIDTH}px`,
+                maxWidth: '80%',
               }}
             >
               {createBrowserDragHandle({
@@ -1493,7 +1500,9 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                 reverse: true,
               })}
               <BrowserPanel
-                initialUrl='https://www.google.com'
+                key={team.id}
+                initialUrl={browserUrl}
+                onUrlChange={setBrowserUrl}
                 visible={isBrowserOpen}
                 onClose={() => setIsBrowserOpen(false)}
               />

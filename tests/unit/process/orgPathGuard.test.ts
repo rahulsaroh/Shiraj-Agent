@@ -93,4 +93,52 @@ describe('pathGuard.assertWithinScope', () => {
       clearRegisteredKnowledgeRoots();
     }
   });
+
+  it('rejects paths containing null bytes or control characters', async () => {
+    expect((await assertWithinScope(`${subdir}\0.txt`, root)).allowed).toBe(false);
+    expect((await assertWithinScope(`${subdir}\nsecret`, root)).allowed).toBe(false);
+    expect((await assertWithinScope(subdir, `${root}\0`)).allowed).toBe(false);
+  });
+
+  it('blocks symlink/junction escapes pointing outside the root', async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'org-scope-escape-'));
+    const linkPath = path.join(root, 'escape-link');
+    try {
+      const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+      fs.symlinkSync(outside, linkPath, linkType);
+      const res = await assertWithinScope(path.join(linkPath, 'secret.txt'), root);
+      expect(res.allowed).toBe(false);
+    } finally {
+      try {
+        fs.rmSync(linkPath, { force: true });
+      } catch {}
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  if (process.platform === 'win32') {
+    it('blocks NTFS Alternate Data Streams (ADS)', async () => {
+      const file = path.join(root, 'notes.txt');
+      expect((await assertWithinScope(`${file}:hidden`, root)).allowed).toBe(false);
+      expect((await assertWithinScope(`${file}::$DATA`, root)).allowed).toBe(false);
+      expect((await assertWithinScope(file, `${root}:stream`)).allowed).toBe(false);
+    });
+
+    it('blocks Windows device-prefix paths', async () => {
+      const devicePath = `\\\\?\\${path.join(root, 'notes.txt')}`;
+      expect((await assertWithinScope(devicePath, root)).allowed).toBe(false);
+      expect((await assertWithinScope('\\\\.\\pipe\\test', root)).allowed).toBe(false);
+    });
+
+    it('blocks Windows loopback admin share and external UNC paths', async () => {
+      expect((await assertWithinScope('\\\\localhost\\c$\\Windows\\System32', root)).allowed).toBe(false);
+      expect((await assertWithinScope('\\\\127.0.0.1\\c$\\Windows\\System32', root)).allowed).toBe(false);
+      expect((await assertWithinScope('\\\\fileserver\\share\\secret.txt', root)).allowed).toBe(false);
+    });
+
+    it('handles Windows case-insensitivity for paths within the root', async () => {
+      const mixedCase = subdir.toUpperCase();
+      expect((await assertWithinScope(mixedCase, root.toLowerCase())).allowed).toBe(true);
+    });
+  }
 });

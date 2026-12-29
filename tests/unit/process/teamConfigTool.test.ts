@@ -414,4 +414,116 @@ describe('executeUpdateTeamConfig', () => {
     expect(removed.data?.removedMembers).toEqual([{ slotId: 'slot-qa-err', name: 'QA Engineer', role: 'teammate' }]);
     expect(deletedUrls).toEqual(['http://127.0.0.1:13400/api/teams/team-1/agents/slot-qa-err']);
   });
+
+  it('refuses to attach an incompatible model like haiku when switching a teammate to codex', async () => {
+    const deletedUrls: string[] = [];
+    const addedBodies: unknown[] = [];
+
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && url.endsWith('/api/teams/team-1')) {
+        return Response.json({
+          success: true,
+          data: {
+            id: 'team-1',
+            name: 'Shiraj Agent',
+            assistants: [
+              {
+                slot_id: 'slot-lead',
+                role: 'lead',
+                assistant_id: 'bare:claude',
+                assistant_name: 'Lead',
+                assistant_backend: 'claude',
+                conversation_id: 'conv-lead',
+                model: 'haiku',
+              },
+              {
+                slot_id: 'slot-dev',
+                role: 'teammate',
+                assistant_id: 'bare:claude',
+                assistant_name: 'Dev',
+                assistant_backend: 'claude',
+                conversation_id: 'conv-dev',
+                model: 'haiku',
+              },
+            ],
+          },
+        });
+      }
+      if (method === 'GET' && url.endsWith('/api/assistants')) {
+        return Response.json({
+          success: true,
+          data: [
+            {
+              id: 'bare:codex',
+              name: 'Codex',
+              enabled: true,
+              team_selectable: true,
+              agent: { type: 'acp', acp_backend: 'codex', source: 'builtin' },
+            },
+          ],
+        });
+      }
+      if (method === 'DELETE') {
+        deletedUrls.push(url);
+        return Response.json({ success: true });
+      }
+      if (method === 'POST' && url.endsWith('/api/teams/team-1/agents')) {
+        addedBodies.push(JSON.parse(String(init?.body)));
+        return Response.json({ success: true, data: { slot_id: 'slot-new', conversation_id: 'conv-new' } });
+      }
+      return Response.json({ success: true, data: { config_options: [] } });
+    });
+
+    const result = await executeUpdateTeamConfig({
+      teamId: 'team-1',
+      memberNames: ['Dev'],
+      cli: 'codex',
+      model: 'haiku',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('incompatible');
+    expect(deletedUrls).toEqual([]);
+    expect(addedBodies).toEqual([]);
+  });
+
+  it('rejects an incompatible model update even when config options are temporarily empty', async () => {
+    const writes: string[] = [];
+
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') writes.push(url);
+      if (url.endsWith('/api/teams/team-1')) {
+        return Response.json({
+          success: true,
+          data: {
+            id: 'team-1',
+            name: 'Shiraj Agent',
+            assistants: [
+              {
+                slot_id: 'slot-codex',
+                role: 'teammate',
+                assistant_id: 'bare:codex',
+                assistant_name: 'Codex Worker',
+                assistant_backend: 'codex',
+                conversation_id: 'conv-codex',
+                model: 'gpt-5.6-luna',
+              },
+            ],
+          },
+        });
+      }
+      return Response.json({ success: true, data: { config_options: [] } });
+    });
+
+    const result = await executeUpdateTeamConfig({
+      teamId: 'team-1',
+      memberNames: ['Codex Worker'],
+      model: 'haiku',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Unsupported model');
+    expect(writes).toEqual([]);
+  });
 });

@@ -173,10 +173,26 @@ async function loadState(): Promise<OrgState> {
 
 async function persistState(
   state: OrgState,
-  changed: { hierarchy?: OrgHierarchy; projects?: OrgProject[]; members?: OrgAgentMember[] }
+  changed: {
+    hierarchy?: OrgHierarchy;
+    projects?: OrgProject[];
+    members?: OrgAgentMember[];
+    deletedProjectIds?: string[];
+    deletedDepartmentIds?: string[];
+  }
 ): Promise<void> {
   if (changed.hierarchy) {
     await orgStorageService.saveData('aionui:org-hierarchy', JSON.stringify(changed.hierarchy));
+  }
+  if (changed.deletedProjectIds?.length) {
+    for (const id of changed.deletedProjectIds) {
+      await orgStorageService.deleteProject?.(id);
+    }
+  }
+  if (changed.deletedDepartmentIds?.length) {
+    for (const id of changed.deletedDepartmentIds) {
+      await orgStorageService.deleteDepartment?.(id);
+    }
   }
   if (changed.projects) {
     await orgStorageService.saveData('aionui:org-projects', JSON.stringify(changed.projects));
@@ -1870,6 +1886,46 @@ export async function executeOrgStateTool(
       return { id: newDept.id, name: newDept.name, folder: newDept.workspacePath, created: true };
     }
 
+    case 'delete_department': {
+      if (meta?.role !== 'ceo') throw new Error('Only the Root CEO can delete departments.');
+      return enqueueMutation(async () => {
+        const fresh = await loadState();
+        const departmentId = String(args.departmentId || '').trim();
+        const force = args.force === true;
+        if (!departmentId) throw new Error('delete_department requires "departmentId".');
+        const dept = fresh.hierarchy.departments.find((d) => d.id === departmentId);
+        if (!dept) throw new Error(`Department "${departmentId}" not found.`);
+        const deptProjects = fresh.projects.filter((p) => p.departmentId === departmentId);
+        const teamCount = dept.teams?.length ?? 0;
+        if ((deptProjects.length > 0 || teamCount > 0) && !force) {
+          throw new Error(
+            `Department "${dept.name}" still has ${deptProjects.length} project(s) and ${teamCount} team(s). Transfer or delete them first, use merge_departments, or pass force: true to delete the department and all its projects/teams.`
+          );
+        }
+        const deletedProjectIds = deptProjects.map((p) => p.id);
+        const deletedProjectSet = new Set(deletedProjectIds);
+        fresh.hierarchy = {
+          ...fresh.hierarchy,
+          departments: fresh.hierarchy.departments.filter((d) => d.id !== departmentId),
+          lastUpdated: Date.now(),
+        };
+        fresh.projects = fresh.projects.filter((p) => !deletedProjectSet.has(p.id));
+        await persistState(fresh, {
+          hierarchy: fresh.hierarchy,
+          projects: fresh.projects,
+          deletedDepartmentIds: [departmentId],
+          deletedProjectIds,
+        });
+        return {
+          success: true,
+          deleted: true,
+          departmentId,
+          name: dept.name,
+          deletedProjectIds,
+        };
+      });
+    }
+
     case 'create_project': {
       return enqueueMutation(async () => {
         const fresh = await loadState();
@@ -1951,6 +2007,41 @@ export async function executeOrgStateTool(
           folder: newProj.workspacePath,
           backendTeamId: newProj.backendTeamId,
           created: true,
+        };
+      });
+    }
+
+    case 'delete_project': {
+      if (meta?.role && meta.role !== 'ceo' && meta.role !== 'department_head') {
+        throw new Error('Only the Root CEO or a Department Head can delete projects.');
+      }
+      return enqueueMutation(async () => {
+        const fresh = await loadState();
+        const projectId = String(args.projectId || '').trim();
+        if (!projectId) throw new Error('delete_project requires "projectId".');
+        const project = fresh.projects.find((p) => p.id === projectId);
+        if (!project) throw new Error(`Project "${projectId}" not found.`);
+        scopedDeptCheck(project.departmentId, 'delete projects');
+        fresh.projects = fresh.projects.filter((p) => p.id !== projectId);
+        fresh.hierarchy = {
+          ...fresh.hierarchy,
+          departments: fresh.hierarchy.departments.map((d) => ({
+            ...d,
+            linkedProjects: (d.linkedProjects || []).filter((lp) => lp.id !== projectId),
+          })),
+          lastUpdated: Date.now(),
+        };
+        await persistState(fresh, {
+          hierarchy: fresh.hierarchy,
+          projects: fresh.projects,
+          deletedProjectIds: [projectId],
+        });
+        return {
+          success: true,
+          deleted: true,
+          projectId,
+          name: project.name,
+          departmentId: project.departmentId,
         };
       });
     }
@@ -4030,6 +4121,7 @@ async function tryExecuteEcosystemMentorTool(
           command = { op, preset };
         } else if (op === 'set_focus_filter') {
           const focusFilter =
+            args.focusFilter === 'summary' ||
             args.focusFilter === 'health' ||
             args.focusFilter === 'plans' ||
             args.focusFilter === 'social' ||

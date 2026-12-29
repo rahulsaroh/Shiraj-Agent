@@ -377,6 +377,7 @@ export const OrgCliSelector: React.FC<OrgCliSelectorProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const { presetAssistants } = useConversationAssistants();
+  const [pickerOpen, setPickerOpen] = useState(false);
   const cliAssistants = useMemo(() => {
     const cliOnly = presetAssistants.filter(
       (assistant) => assistant.source === 'generated' || assistant.id === currentAssistantId
@@ -402,7 +403,10 @@ export const OrgCliSelector: React.FC<OrgCliSelectorProps> = ({
       <Menu.Item
         key={id}
         title={name}
-        onClick={() => onSelectAssistant(assistant?.id)}
+        onClick={() => {
+          onSelectAssistant(assistant?.id);
+          setPickerOpen(false);
+        }}
         className={classNames(
           '!mt-0 !mb-2px !h-38px !rounded-8px !px-7px !leading-normal transition-colors',
           selected
@@ -462,7 +466,14 @@ export const OrgCliSelector: React.FC<OrgCliSelectorProps> = ({
     : `${t('team.organization.switchCli')} · ${cliLabel}`;
 
   return (
-    <Dropdown trigger='click' droplist={menu} position='tl' disabled={disabled}>
+    <Dropdown
+      trigger='click'
+      droplist={menu}
+      position='tl'
+      disabled={disabled}
+      popupVisible={!disabled && pickerOpen}
+      onVisibleChange={setPickerOpen}
+    >
       <Tooltip content={cliTooltip} position='top'>
         <Button
           size='small'

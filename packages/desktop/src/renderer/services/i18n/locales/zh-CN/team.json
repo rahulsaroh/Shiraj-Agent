@@ -954,6 +954,8 @@
     "retry": "重试"
   },
   "reorderMember": "拖动以调整成员顺序",
+  "moveMemberLeft": "向左移动成员",
+  "moveMemberRight": "向右移动成员",
   "interruptAndSend": "打断并发送",
   "interruptAgentFailed": "打断成员失败，请重试。",
   "agentActions": {

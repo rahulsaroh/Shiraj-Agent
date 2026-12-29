@@ -7,9 +7,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import type { IProvider } from '@/common/config/storage';
 import type { Assistant } from '@/common/types/agent/assistantTypes';
 import type { OrgHierarchy, OrgProject } from '@/types/organization';
 import { createProjectBackendTeam, pickLeadAssistant } from '@/renderer/pages/organization/store/orgBackendTeam';
+
+const testProvider: IProvider = {
+  id: 'custom-ollama',
+  platform: 'ollama',
+  name: 'Test Ollama',
+  base_url: 'http://127.0.0.1:11434',
+  api_key: '',
+  models: ['custom-llama-3', 'qwen2.5-coder:32b'],
+};
 
 vi.mock('@/common', () => ({
   ipcBridge: {
@@ -308,6 +318,7 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
   it('creates new project backend team chat when openChat createNew is called', async () => {
     const { useOrgStore } = await import('@/renderer/pages/organization/store/useOrgStore');
     const { ipcBridge } = await import('@/common');
+    vi.mocked(ipcBridge.mode.listProviders.invoke).mockResolvedValueOnce([testProvider]);
     vi.mocked(ipcBridge.assistants.list.invoke).mockResolvedValueOnce([
       {
         id: 'ast-aionrs',
@@ -340,6 +351,7 @@ describe('useOrgStore: reorderDepartments, reorderProjects and custom model inte
 
   it('createProjectBackendTeam respects preferredModel and preferredAssistantId', async () => {
     const { ipcBridge } = await import('@/common');
+    vi.mocked(ipcBridge.mode.listProviders.invoke).mockResolvedValueOnce([testProvider]);
     vi.mocked(ipcBridge.assistants.list.invoke).mockResolvedValue([
       {
         id: 'ast-aionrs',

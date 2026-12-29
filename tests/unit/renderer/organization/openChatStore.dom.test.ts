@@ -482,4 +482,70 @@ describe('useOrgStore.openChat', () => {
     });
     expect(result.current.organizationConversations.some((c) => c.id === 'org-chat-1')).toBe(false);
   });
+
+  it('persists Root CEO CLI and model via updateAgentRuntime and carries them into new Docked/CEO chats', async () => {
+    localStorage.setItem('aionui:active-scope', 'organization');
+    const { result } = await mountStore();
+
+    // Persist permanent CLI + model + thoughtLevel on Root CEO
+    act(() => {
+      result.current.updateAgentRuntime('agent-root-ceo', {
+        assistantId: 'codex-cli',
+        backend: 'codex',
+      });
+      result.current.updateAgentRuntime('agent-root-ceo', {
+        assistantId: 'codex-cli',
+        backend: 'codex',
+        model: { modelId: 'o3-pro', modelName: 'o3 Pro' },
+        thoughtLevel: 'high',
+      });
+    });
+
+    expect(result.current.hierarchy.rootCeo.ceoAgent.linkedAssistantId).toBe('codex-cli');
+    expect(result.current.hierarchy.rootCeo.ceoAgent.permanentCli).toEqual({
+      assistantId: 'codex-cli',
+      backend: 'codex',
+      model: 'o3-pro',
+      modelName: 'o3 Pro',
+      thoughtLevel: 'high',
+    });
+
+    // Simulate DockedOrgChatPanel clicking "+" (New 1:1 chat) for Root CEO
+    let dockedNew: { ok: boolean; conversationId?: string } | undefined;
+    act(() => {
+      dockedNew = result.current.openChat(
+        { type: 'ceo', id: 'root-ceo', createNew: true },
+        { scope: 'organization', select: false }
+      );
+    });
+    expect(dockedNew?.ok).toBe(true);
+    const createdConv = result.current.organizationConversations.find((c) => c.id === dockedNew?.conversationId);
+    expect(createdConv?.assistantId).toBe('codex-cli');
+    expect(createdConv?.assistantModel).toEqual({ modelId: 'o3-pro', modelName: 'o3 Pro' });
+    expect(createdConv?.assistantThoughtLevel).toBe('high');
+
+    // Switching to another CLI clears stale model/thoughtLevel from the previous CLI
+    act(() => {
+      result.current.updateAgentRuntime('agent-root-ceo', {
+        assistantId: 'claude-cli',
+        backend: 'claude',
+      });
+    });
+    expect(result.current.hierarchy.rootCeo.ceoAgent.permanentCli).toEqual({
+      assistantId: 'claude-cli',
+      backend: 'claude',
+    });
+
+    let secondNew: { ok: boolean; conversationId?: string } | undefined;
+    act(() => {
+      secondNew = result.current.openChat(
+        { type: 'ceo', id: 'root-ceo', createNew: true },
+        { scope: 'organization', select: true }
+      );
+    });
+    const secondConv = result.current.organizationConversations.find((c) => c.id === secondNew?.conversationId);
+    expect(secondConv?.assistantId).toBe('claude-cli');
+    expect(secondConv?.assistantModel).toBeUndefined();
+    expect(secondConv?.assistantThoughtLevel).toBeUndefined();
+  });
 });

@@ -1,5 +1,18 @@
-import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  horizontalListSortingStrategy,
+  sortableKeyboardCoordinates,
+  useSortable,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Button, Input, Tooltip, Trigger } from '@arco-design/web-react';
 import {
@@ -51,6 +64,10 @@ type TeamTabViewProps = {
   pendingCount?: number;
   /** A drag is in progress somewhere in the bar: freeze hover affordances so pills don't reflow mid-drag. */
   dragActive: boolean;
+  canMoveLeft?: boolean;
+  canMoveRight?: boolean;
+  onMoveLeft?: (slot_id: string) => void;
+  onMoveRight?: (slot_id: string) => void;
   onSwitch: (slot_id: string) => void;
   onRename?: (slot_id: string, new_name: string) => void;
   onRemove?: (slot_id: string) => void;
@@ -73,6 +90,10 @@ const TeamTabView: React.FC<TeamTabViewProps> = React.memo(
     color,
     pendingCount = 0,
     dragActive,
+    canMoveLeft = false,
+    canMoveRight = false,
+    onMoveLeft,
+    onMoveRight,
     onSwitch,
     onRename,
     onRemove,
@@ -138,6 +159,7 @@ const TeamTabView: React.FC<TeamTabViewProps> = React.memo(
     // 手柄和按钮可见，宽度全程恒定。
     const showDragHandle = !isLeader && !editing && ((hovered && !dragActive) || isDragging);
     const showHoverActions = !editing && ((hovered && !dragActive) || isDragging);
+    const showMoveActions = showHoverActions && !isLeader && (canMoveLeft || canMoveRight);
     return (
       <div
         ref={setNodeRef}
@@ -231,6 +253,40 @@ const TeamTabView: React.FC<TeamTabViewProps> = React.memo(
           </div>
         )}
         {/* hover 时胶囊变宽、露出操作按钮；失焦则收起（胶囊变窄，只剩头像+文字）。拖拽期间冻结，避免布局跳动。 */}
+        {showMoveActions && (
+          <span className='shrink-0 flex items-center gap-1px'>
+            <Tooltip content={t('team.moveMemberLeft', { defaultValue: 'Move left' })} position='bottom'>
+              <Button
+                type='text'
+                size='mini'
+                disabled={!canMoveLeft}
+                aria-label={t('team.moveMemberLeft', { defaultValue: 'Move left' })}
+                data-testid={`team-tab-move-left-${slot_id}`}
+                className='!w-18px !h-18px !p-0 flex items-center justify-center rounded-4px text-[color:var(--text-secondary)] hover:bg-[color:var(--bg-3)] hover:text-[color:var(--text-primary)]'
+                icon={<Left theme='outline' size='12' fill='currentColor' />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMoveLeft?.(slot_id);
+                }}
+              />
+            </Tooltip>
+            <Tooltip content={t('team.moveMemberRight', { defaultValue: 'Move right' })} position='bottom'>
+              <Button
+                type='text'
+                size='mini'
+                disabled={!canMoveRight}
+                aria-label={t('team.moveMemberRight', { defaultValue: 'Move right' })}
+                data-testid={`team-tab-move-right-${slot_id}`}
+                className='!w-18px !h-18px !p-0 flex items-center justify-center rounded-4px text-[color:var(--text-secondary)] hover:bg-[color:var(--bg-3)] hover:text-[color:var(--text-primary)]'
+                icon={<Right theme='outline' size='12' fill='currentColor' />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMoveRight?.(slot_id);
+                }}
+              />
+            </Tooltip>
+          </span>
+        )}
         {showHoverActions && onRename && (
           <span
             data-testid={`team-tab-edit-${slot_id}`}
@@ -563,7 +619,10 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
   const [assignRepoAssistant, setAssignRepoAssistant] = useState<TeamAssistant | null>(null);
   const [handbookAssistant, setHandbookAssistant] = useState<TeamAssistant | null>(null);
   const [dragActive, setDragActive] = useState(false);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
 
   const filteredAssistants = useMemo(() => {
     if (!tabFilterQuery.trim()) return assistants;
@@ -597,6 +656,7 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
       if (
         !testId.startsWith('team-tab-') ||
         testId.includes('-drag-') ||
+        testId.includes('-move-') ||
         testId.includes('-name-') ||
         testId.includes('-edit-') ||
         testId.includes('-remove-') ||
@@ -664,6 +724,26 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
   );
 
   const handleDragCancel = useCallback(() => setDragActive(false), []);
+
+  const handleMoveLeft = useCallback(
+    (slot_id: string) => {
+      const index = sortableIds.indexOf(slot_id);
+      if (index > 0) {
+        reorderAssistants(slot_id, sortableIds[index - 1]);
+      }
+    },
+    [sortableIds, reorderAssistants]
+  );
+
+  const handleMoveRight = useCallback(
+    (slot_id: string) => {
+      const index = sortableIds.indexOf(slot_id);
+      if (index !== -1 && index < sortableIds.length - 1) {
+        reorderAssistants(slot_id, sortableIds[index + 1]);
+      }
+    },
+    [sortableIds, reorderAssistants]
+  );
 
   const scrollTabBar = useCallback((direction: 'left' | 'right') => {
     const container = tabsContainerRef.current;
@@ -775,6 +855,7 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
                 {filteredAssistants.length > 0 ? (
                   filteredAssistants.map((assistant) => {
                     const statusInfo = statusMap.get(assistant.slot_id);
+                    const sortableIndex = sortableIds.indexOf(assistant.slot_id);
                     return (
                       <TeamTabView
                         key={assistant.slot_id}
@@ -791,6 +872,10 @@ const TeamTabs: React.FC<TeamTabsProps> = ({
                         color={colorOf(assistant.slot_id)}
                         pendingCount={pendingCounts?.get(assistant.slot_id) ?? 0}
                         dragActive={dragActive}
+                        canMoveLeft={sortableIndex > 0}
+                        canMoveRight={sortableIndex !== -1 && sortableIndex < sortableIds.length - 1}
+                        onMoveLeft={handleMoveLeft}
+                        onMoveRight={handleMoveRight}
                         onSwitch={handleTabSwitch}
                         onRename={handleTabRename}
                         onRemove={handleTabRemove}

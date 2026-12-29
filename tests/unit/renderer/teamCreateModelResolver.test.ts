@@ -212,6 +212,163 @@ describe('resolveDefaultTeamAgentModel', () => {
     ).resolves.toBe('gpt-4o-mini');
   });
 
+  it('falls back to an enabled provider model when an aionrs caller passes a stale preferredModel', async () => {
+    listProvidersMock.mockResolvedValue([
+      { id: '23815221', name: 'Custom', models: ['Kilo'], enabled: true, model_enabled: { Kilo: false } },
+      { id: 'gateway', name: 'Gateway', models: ['Free'], enabled: true, model_enabled: { Free: true } },
+    ]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_backend: 'aionrs',
+        preferredModel: 'hydrogen-low',
+      })
+    ).resolves.toBe('Free');
+  });
+
+  it('keeps an aionrs caller preferredModel when it exists and is enabled in a provider', async () => {
+    listProvidersMock.mockResolvedValue([
+      { id: 'gateway', name: 'Gateway', models: ['Free', 'custom-model'], enabled: true },
+    ]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_backend: 'aionrs',
+        preferredModel: 'custom-model',
+      })
+    ).resolves.toBe('custom-model');
+  });
+
+  it('falls back to an enabled provider model when an aionrs assistant has stale last_model_id Haiku', async () => {
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'auto' },
+      },
+      preferences: {
+        last_model_id: 'Haiku',
+      },
+      engine: {
+        agent_id: '632f31d2',
+        agent: {
+          id: '632f31d2',
+          type: 'aionrs',
+          source: 'internal',
+        },
+      },
+    });
+    listProvidersMock.mockResolvedValue([
+      { id: '23815221', name: 'Custom', models: ['Kilo'], enabled: true, model_enabled: { Kilo: false } },
+      { id: 'gateway', name: 'Gateway', models: ['Free'], enabled: true, model_enabled: { Free: true } },
+    ]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'bare:632f31d2',
+        assistant_backend: 'aionrs',
+      })
+    ).resolves.toBe('Free');
+  });
+
+  it('drops unavailable Haiku on antigravity even when fixed or passed as preferredModel', async () => {
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'fixed', value: 'Haiku' },
+      },
+      preferences: {},
+      engine: {
+        agent_id: 'a9f3c21e',
+        agent: {
+          id: 'a9f3c21e',
+          type: 'acp',
+          source: 'builtin',
+          acp_backend: 'antigravity',
+        },
+      },
+    });
+    getManagedAgentsMock.mockResolvedValue([
+      {
+        id: 'a9f3c21e',
+        backend: 'antigravity',
+        available_models: {
+          current_model_id: 'gemini-helium-medium',
+          available_models: [{ id: 'gemini-helium-medium' }],
+        },
+      },
+    ]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'bare:a9f3c21e',
+        assistant_backend: 'antigravity',
+      })
+    ).resolves.toBe('');
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'bare:a9f3c21e',
+        assistant_backend: 'antigravity',
+        preferredModel: 'Haiku',
+      })
+    ).resolves.toBe('');
+  });
+
+  it('keeps an antigravity preferredModel when it exists in cached available_models', async () => {
+    getManagedAgentsMock.mockResolvedValue([
+      {
+        id: 'a9f3c21e',
+        backend: 'antigravity',
+        available_models: {
+          current_model_id: 'gemini-helium-medium',
+          available_models: [{ id: 'gemini-helium-medium' }, { id: 'gemini-helium-low' }],
+        },
+      },
+    ]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_backend: 'antigravity',
+        preferredModel: 'gemini-helium-low',
+      })
+    ).resolves.toBe('gemini-helium-low');
+  });
+
+  it('falls back when an ACP assistant passes unavailable Haiku against an authoritative catalog', async () => {
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'auto' },
+      },
+      preferences: {
+        last_model_id: 'Haiku',
+      },
+      engine: {
+        agent_id: 'opencode-id',
+        agent: {
+          id: 'opencode-id',
+          type: 'acp',
+          source: 'builtin',
+          acp_backend: 'opencode',
+        },
+      },
+    });
+    getManagedAgentsMock.mockResolvedValue([
+      {
+        id: 'opencode-id',
+        backend: 'opencode',
+        available_models: {
+          current_model_id: 'minimax-m2.5',
+          available_models: [{ id: 'minimax-m2.5' }],
+        },
+      },
+    ]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'bare:opencode-id',
+        assistant_backend: 'opencode',
+      })
+    ).resolves.toBe('minimax-m2.5');
+  });
+
   it('keeps the default placeholder for aionrs assistants when no providers configured', async () => {
     listProvidersMock.mockResolvedValue([]);
 
@@ -247,5 +404,140 @@ describe('resolveDefaultTeamAgentModel', () => {
         assistant_backend: 'codex',
       })
     ).resolves.toBe('gpt-5.6-luna');
+  });
+
+  it('drops an incompatible fixed model like haiku when resolved for codex', async () => {
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'fixed', value: 'haiku' },
+      },
+      preferences: {},
+      engine: {
+        agent_id: '8e1acf31',
+        agent: {
+          id: '8e1acf31',
+          type: 'acp',
+          source: 'builtin',
+          acp_backend: 'codex',
+        },
+      },
+    });
+    getManagedAgentsMock.mockResolvedValue([
+      {
+        id: '8e1acf31',
+        backend: 'codex',
+        available_models: {
+          current_model_id: 'gpt-5.6-luna',
+          available_models: [{ id: 'gpt-5.6-luna', label: 'GPT-5.6-Luna' }],
+        },
+      },
+    ]);
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'bare:8e1acf31',
+        assistant_backend: 'codex',
+      })
+    ).resolves.toBe('gpt-5.6-luna');
+  });
+
+  it('drops an incompatible model even when codex has no cached available_models yet', async () => {
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'fixed', value: 'haiku' },
+      },
+      preferences: {},
+      engine: {
+        agent_id: '8e1acf31',
+        agent: {
+          id: '8e1acf31',
+          type: 'acp',
+          source: 'builtin',
+          acp_backend: 'codex',
+        },
+      },
+    });
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'bare:8e1acf31',
+        assistant_backend: 'codex',
+      })
+    ).resolves.toBe('default');
+  });
+
+  it('ignores the assistant model when the caller requests a different backend than the assistant engine', async () => {
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'fixed', value: 'claude-3-5-haiku' },
+      },
+      preferences: {},
+      engine: {
+        agent_id: 'claude-id',
+        agent: {
+          id: 'claude-id',
+          type: 'acp',
+          source: 'builtin',
+          acp_backend: 'claude',
+        },
+      },
+    });
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'assistant-claude',
+        assistant_backend: 'codex',
+      })
+    ).resolves.toBe('default');
+  });
+
+  it('drops stale auto last_model_id on antigravity and gemini', async () => {
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'auto' },
+      },
+      preferences: {
+        last_model_id: 'haiku',
+      },
+      engine: {
+        agent_id: 'gemini-id',
+        agent: {
+          id: 'gemini-id',
+          type: 'acp',
+          source: 'builtin',
+          acp_backend: 'gemini',
+        },
+      },
+    });
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'assistant-gemini',
+      })
+    ).resolves.toBe('auto');
+
+    getAssistantMock.mockResolvedValue({
+      defaults: {
+        model: { mode: 'auto' },
+      },
+      preferences: {
+        last_model_id: 'default',
+      },
+      engine: {
+        agent_id: 'agy-id',
+        agent: {
+          id: 'agy-id',
+          type: 'acp',
+          source: 'builtin',
+          acp_backend: 'antigravity',
+        },
+      },
+    });
+
+    await expect(
+      resolveDefaultTeamAgentModel({
+        assistant_id: 'assistant-agy',
+      })
+    ).resolves.toBe('');
   });
 });

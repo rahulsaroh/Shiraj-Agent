@@ -427,7 +427,7 @@ export async function resolveEffectiveScope(clientWorkspace?: string, grantRoot?
   // the execution layer): treat like a department grant — canonical + forbidden checks.
   if (grantRoot && typeof grantRoot === 'string' && grantRoot.trim()) {
     const rootCheck = validateCandidateMasterRoot(grantRoot.trim());
-    if (!isForbiddenSystemOrRootPath(rootCheck.canonical).forbidden) {
+    if (rootCheck.valid && rootCheck.canonical && !isForbiddenSystemOrRootPath(rootCheck.canonical).forbidden) {
       return rootCheck.canonical;
     }
   }

@@ -347,14 +347,38 @@ describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
     }
   });
 
-  it('Root CEO cannot use the direct file-writing tool', async () => {
+  it('Root CEO can read, list, and write files bounded to its assigned folder', async () => {
+    const appDir = path.join(masterRoot, 'app1');
+    fs.mkdirSync(appDir, { recursive: true });
+    const filePath = path.join(appDir, 'x.txt');
+
     const writeRes = await handleOrgToolRequest({
       tool: 'write_file',
-      args: { path: path.join(masterRoot, 'app1', 'x.txt'), content: 'x' },
+      args: { path: filePath, content: 'ceo-edit' },
       role: 'ceo',
-      deptWorkspacePath: path.join(masterRoot, 'app1'),
+      deptWorkspacePath: appDir,
+      approvalPolicy: 'full_auto',
     });
-    expect(writeRes.success).toBe(false);
+    expect(writeRes.success).toBe(true);
+
+    const readRes = await handleOrgToolRequest({
+      tool: 'read_file',
+      args: { path: filePath },
+      role: 'ceo',
+      deptWorkspacePath: appDir,
+      approvalPolicy: 'full_auto',
+    });
+    expect(readRes.success).toBe(true);
+    expect(readRes.result.content).toBe('ceo-edit');
+
+    const escapeRes = await handleOrgToolRequest({
+      tool: 'write_file',
+      args: { path: path.join(appDir, '..', 'escape.txt'), content: 'nope' },
+      role: 'ceo',
+      deptWorkspacePath: appDir,
+      approvalPolicy: 'full_auto',
+    });
+    expect(escapeRes.success).toBe(false);
   });
 
   it('Project Head can list_dir inside its folder', async () => {
@@ -515,5 +539,55 @@ describe('orgBridgeServer & Tool Protocol (Step 1 & Step 2)', () => {
     });
     expect(crossDeptRes.success).toBe(false);
     expect(crossDeptRes.error).toMatch(/Access denied/i);
+  });
+
+  it('validates role and arguments for delete_project and delete_department', async () => {
+    setOrgToolExecutor(async (tool, args) => ({ tool, args, deleted: true }));
+
+    // Missing projectId
+    const missingProj = await handleOrgToolRequest({
+      tool: 'delete_project',
+      args: {},
+      role: 'ceo',
+    });
+    expect(missingProj.success).toBe(false);
+    expect(missingProj.error).toMatch(/requires "projectId"/i);
+
+    // Team lead denied delete_project
+    const tlDenied = await handleOrgToolRequest({
+      tool: 'delete_project',
+      args: { projectId: 'proj-1' },
+      role: 'team_lead',
+      deptId: 'd1',
+    });
+    expect(tlDenied.success).toBe(false);
+    expect(tlDenied.error).toMatch(/Access denied/i);
+
+    // Department head allowed delete_project
+    const dhAllowed = await handleOrgToolRequest({
+      tool: 'delete_project',
+      args: { projectId: 'proj-1' },
+      role: 'department_head',
+      deptId: 'd1',
+    });
+    expect(dhAllowed.success).toBe(true);
+
+    // Department head denied delete_department
+    const dhDeptDenied = await handleOrgToolRequest({
+      tool: 'delete_department',
+      args: { departmentId: 'd1' },
+      role: 'department_head',
+      deptId: 'd1',
+    });
+    expect(dhDeptDenied.success).toBe(false);
+    expect(dhDeptDenied.error).toMatch(/Access denied/i);
+
+    // CEO allowed delete_department
+    const ceoDeptAllowed = await handleOrgToolRequest({
+      tool: 'delete_department',
+      args: { departmentId: 'd1' },
+      role: 'ceo',
+    });
+    expect(ceoDeptAllowed.success).toBe(true);
   });
 });

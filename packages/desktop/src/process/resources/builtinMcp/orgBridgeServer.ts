@@ -49,11 +49,13 @@ const EXECUTION_TOOLS = new Set(['list_dir', 'read_file', 'write_file', 'run_she
 
 const TOOL_REQUIRED_ROLE: Record<string, string> = {
   create_department: 'Root CEO',
+  delete_department: 'Root CEO',
   move_department: 'Root CEO',
   merge_departments: 'Root CEO',
   transfer_project: 'Root CEO',
   transfer_team: 'Root CEO',
   propose_structure: 'Root CEO',
+  delete_project: 'Root CEO or Department Head',
   scan_folder: 'Department Head or Team Lead',
   hire_member: 'Department Head or Team Lead',
   hire_into_team: 'Department Head or Team Lead',
@@ -745,6 +747,7 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
     const allowed = new Set([
       'scan_folder',
       'create_project',
+      'delete_project',
       'create_team',
       'hire_member',
       'hire_into_team',
@@ -894,14 +897,14 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
 
   // Execution uses the session workspace and the project approval broker.
   if (EXECUTION_TOOLS.has(tool)) {
-    if (tool !== 'run_shell' && (role === 'ceo' || role === 'department_head')) {
+    if (tool !== 'run_shell' && role === 'department_head') {
       return {
         success: false,
         error: `Access denied: role "${role}" is not permitted to execute "${tool}".`,
       };
     }
 
-    let jailFolder = projectFolder || deptWorkspacePath || (role === 'ceo' && tool === 'run_shell' ? masterRoot : null);
+    let jailFolder = projectFolder || deptWorkspacePath || (role === 'ceo' ? masterRoot : null);
     if (teamId) {
       const { orgFolderBoundaryService } = await import('@process/services/org/orgFolderBoundaryService');
       const boundary = await orgFolderBoundaryService.getBoundary(teamId).catch((_error: unknown): null => null);
@@ -1172,6 +1175,26 @@ export async function handleOrgToolRequest(request: OrgToolExecutionRequest): Pr
         error: `Access denied: Project folder "${args.folder}" is outside authorized boundary "${effectiveParentRoot}" (${check.reason}).`,
       };
     }
+  }
+
+  if (tool === 'delete_project') {
+    if (role !== 'ceo' && role !== 'department_head') {
+      return { success: false, error: 'Only the Root CEO or a Department Head can delete projects.' };
+    }
+    if (!args.projectId) {
+      return { success: false, error: 'delete_project requires "projectId".' };
+    }
+    broadcastOrgLiveStep({ step: `Deleting project ${args.projectId}`, tool, args });
+  }
+
+  if (tool === 'delete_department') {
+    if (role !== 'ceo') {
+      return { success: false, error: 'Only the Root CEO can delete departments.' };
+    }
+    if (!args.departmentId) {
+      return { success: false, error: 'delete_department requires "departmentId".' };
+    }
+    broadcastOrgLiveStep({ step: `Deleting department ${args.departmentId}`, tool, args });
   }
 
   if (tool === 'hire_member') {

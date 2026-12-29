@@ -24,13 +24,18 @@ export function resolveTeamProviderModel(
 ): ApiProviderWithModel | undefined {
   if (model?.provider_id !== 'aionrs' || providers.some((provider) => provider.id === model.provider_id)) return;
   const requested = model.use_model || model.model;
-  const enabled = providers.filter((provider) => provider.enabled !== false && provider.models?.length);
-  const provider =
-    enabled.find((candidate) => candidate.models.includes(requested)) ??
-    (requested === 'default' ? enabled[0] : undefined);
-  if (!provider) return;
-  const selected = provider.models.includes(requested) ? requested : provider.models[0];
-  return { provider_id: provider.id, model: selected, use_model: selected };
+  const enabledModelsOf = (provider: IProvider): string[] =>
+    (provider.models ?? []).filter((candidate) => provider.model_enabled?.[candidate] !== false);
+  const enabled = providers.filter((provider) => provider.enabled !== false && enabledModelsOf(provider).length > 0);
+  const matchedProvider = enabled.find((candidate) => enabledModelsOf(candidate).includes(requested));
+  if (matchedProvider) {
+    return { provider_id: matchedProvider.id, model: requested, use_model: requested };
+  }
+  if (requested !== 'default') return;
+  const fallbackProvider = enabled[0];
+  if (!fallbackProvider) return;
+  const fallbackModel = enabledModelsOf(fallbackProvider)[0];
+  return { provider_id: fallbackProvider.id, model: fallbackModel, use_model: fallbackModel };
 }
 
 // ── Parameter types for team API calls ─────────────────────────────────

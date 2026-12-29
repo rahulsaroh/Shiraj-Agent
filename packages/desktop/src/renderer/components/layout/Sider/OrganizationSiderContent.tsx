@@ -45,6 +45,7 @@ import OrgProjectModal from '@/renderer/pages/organization/components/OrgProject
 import OrgDepartmentModal from '@/renderer/pages/organization/components/OrgDepartmentModal';
 import OrgEntityEditModal from '@/renderer/pages/organization/components/OrgEntityEditModal';
 import { chatsWithMember, listDepartmentTeamMembers, teamRoster } from '@/renderer/pages/organization/utils/orgRoster';
+import { newChatRuntime } from '@/renderer/pages/organization/utils/openOrgChat';
 
 import organizationStyles from '@/renderer/pages/organization/components/teamChat/TeamChat.module.css';
 import styles from './Sider.module.css';
@@ -74,6 +75,7 @@ import {
   Plus,
   Lightning,
   LinkCloud,
+  Mail,
   FoldUpOne,
   Voice,
   Home,
@@ -103,6 +105,7 @@ type QuickLinkId =
   | 'planner'
   | 'jarvis'
   | 'automation'
+  | 'email_routing'
   | 'canvas'
   | 'digest'
   | 'costs'
@@ -123,6 +126,7 @@ const QUICK_LINK_DEFAULT_ORDER: readonly QuickLinkId[] = [
   'planner',
   'jarvis',
   'automation',
+  'email_routing',
   'canvas',
   'digest',
   'costs',
@@ -322,6 +326,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const isCanvasActive = location.pathname === '/organization' && orgViewMode === 'canvas';
   const isCommandCenterActive = location.pathname === '/organization' && orgViewMode === 'command_center';
   const isAutomationsActive = location.pathname === '/automation';
+  const isEmailRoutingActive = location.pathname === '/email-routing';
   const isTodayActive = location.pathname === '/today';
   const isCostsActive = location.pathname === '/costs';
   const isHealthActive = location.pathname === '/org-health';
@@ -669,17 +674,21 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     onSessionClick?.();
     activateOrganizationRoute();
     clearOrgSelection();
+    const rootCeoAgent = hierarchy.rootCeo.ceoAgent;
+    const latestCeoConv = ceoConversations[0];
     const newConvId = `conv-ceo-${Date.now()}`;
     addOrgConversation({
+      ...newChatRuntime(latestCeoConv, rootCeoAgent),
       id: newConvId,
       title: t('team.organization.newChat', { defaultValue: 'New chat' }),
       type: 'ceo_directive',
       mode: 'organization',
       sourceNodeId: 'root-ceo',
       targetNodeId: 'root-ceo',
-      targetAgentId: hierarchy.rootCeo.ceoAgent.id,
-      targetAgentName: hierarchy.rootCeo.ceoAgent.name,
-      targetRole: hierarchy.rootCeo.ceoAgent.role,
+      targetAgentId: rootCeoAgent.id,
+      targetAgentName: rootCeoAgent.name,
+      targetRole: rootCeoAgent.role,
+      targetAgentModel: rootCeoAgent.model,
       timestamp: Date.now(),
       summary: '',
       messages: [],
@@ -1589,6 +1598,23 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         },
       },
       {
+        id: 'email_routing',
+        cardKey: 'email_routing',
+        popoutRoute: '/email-routing',
+        label: t('team.organization.emailRoutingShort', { defaultValue: 'Email Routing' }),
+        tooltip: t('team.organization.emailRouting', { defaultValue: 'Email ↔ Department Routing' }),
+        ariaLabel: t('team.organization.emailRouting', { defaultValue: 'Email ↔ Department Routing' }),
+        ariaPressed: isEmailRoutingActive,
+        testId: 'sider-org-email-routing-btn',
+        active: isEmailRoutingActive,
+        icon: <Mail size={13} theme='outline' fill='currentColor' className='shrink-0' />,
+        onOpenInline: () => {
+          activateOrganizationRoute();
+          onSessionClick?.();
+          void navigate('/email-routing');
+        },
+      },
+      {
         id: 'canvas',
         cardKey: 'canvas',
         popoutRoute: '/organization?view=canvas',
@@ -1746,6 +1772,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     isPlanner2027Active,
     isJarvisActive,
     isAutomationsActive,
+    isEmailRoutingActive,
     isCanvasActive,
     isCommandCenterActive,
     isTodayActive,
@@ -1859,6 +1886,25 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                 cardKey: 'automation',
                 route: '/automation',
                 title: t('team.organization.automation', { defaultValue: 'Automation' }),
+              });
+            }}
+          />
+        </Tooltip>
+        <Tooltip
+          {...siderTooltipProps}
+          content={t('team.organization.emailRouting', { defaultValue: 'Email ↔ Department Routing' })}
+          position='right'
+        >
+          <SiderNavRow
+            icon={<Mail size={16} theme='outline' fill='currentColor' />}
+            label=''
+            selected={isEmailRoutingActive || Boolean(popoutByKey.get('email_routing'))}
+            onClick={() => {
+              onSessionClick?.();
+              void openOrgCardPopout({
+                cardKey: 'email_routing',
+                route: '/email-routing',
+                title: t('team.organization.emailRouting', { defaultValue: 'Email Routing' }),
               });
             }}
           />
@@ -2270,6 +2316,10 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                           cardKey: item.cardKey,
                           route: item.popoutRoute,
                           title: item.tooltip || item.label,
+                        }).then((res) => {
+                          if (!res?.success) {
+                            item.onOpenInline();
+                          }
                         });
                       }}
                       className={classNames(

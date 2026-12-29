@@ -117,6 +117,10 @@
   flex-direction: column;
   gap: 0;
   padding: 12px 12px 10px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  container-type: inline-size;
 }
 .inputWell {
   position: relative;
@@ -128,21 +132,120 @@
   background: transparent !important;
   color: var(--text-primary);
 }
+.composerModelRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 2px 0;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.composerModelRow > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.composerModelRow > :last-child {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.composerModelRow.composerModelRowDocked {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.composerModelRow.composerModelRowDocked > :last-child {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.composerModelRow :global(.arco-btn) {
+  max-width: 100%;
+  min-width: 0;
+  height: 28px !important;
+  padding-inline: 10px !important;
+  font-size: 12px !important;
+}
+.composerModelRow :global(.arco-btn-content),
+.composerModelRow :global(.arco-btn span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ceoScopeSelect {
+  flex: 0 1 132px;
+  min-width: 78px;
+  max-width: 150px;
+}
+.ceoScopeSelect :global(.arco-select-view) {
+  border-radius: 9999px !important;
+  height: 28px !important;
+  line-height: 26px !important;
+  padding-inline: 10px 8px !important;
+  background: var(--chatbox-3d-pill-bg) !important;
+  border: 1px solid var(--chatbox-3d-pill-border) !important;
+  box-shadow: var(--chatbox-3d-pill-shadow) !important;
+  color: var(--text-primary) !important;
+  font-size: 12px !important;
+}
+.ceoScopeSelect :global(.arco-select-view-value),
+.ceoScopeSelect :global(.arco-select-view-input) {
+  font-size: 12px !important;
+  color: var(--text-primary) !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ceoScopeSelect:hover :global(.arco-select-view) {
+  background: var(--chatbox-3d-pill-bg-hover) !important;
+  border-color: var(--chatbox-3d-well-border) !important;
+}
 .composerToolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: nowrap;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 10px 2px 0;
-
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 2px 0;
   min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 .composerToolbar > :global([data-composer-selectors]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   flex: 1 1 auto;
-  overflow-x: auto;
-  scrollbar-width: none;
+  min-width: 0;
+  max-width: 100%;
+}
+.composerActionGroup {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+@container (max-width: 520px) {
+  .composerToolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .composerToolbar > :global([data-composer-selectors]) {
+    width: 100%;
+  }
+  .composerActionGroup {
+    width: 100%;
+    margin-inline-start: 0;
+    justify-content: flex-end;
+  }
 }
 :global([data-chat-composer-layout='parallel']) .composerToolbar,
 .composerToolbar:global([data-chat-composer-layout='parallel']) {

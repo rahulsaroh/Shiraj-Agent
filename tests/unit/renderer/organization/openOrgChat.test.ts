@@ -190,8 +190,10 @@ describe('resolveOrgChatTarget', () => {
   });
 
   it.each([
+    { type: 'ceo', id: 'root-ceo' },
     { type: 'department_head', id: 'dept-1' },
     { type: 'project_head', id: 'proj-1' },
+    { type: 'member', id: 'agent-member' },
   ] as const)('copies only the runtime into a fresh $type chat', (target) => {
     const first = resolveOrgChatTarget(target, hierarchy, projects, [], 'organization', t);
     if ('error' in first) throw new Error(first.error);
@@ -217,6 +219,76 @@ describe('resolveOrgChatTarget', () => {
     if ('error' in next) throw new Error(next.error);
     expect(next.conversation).toMatchObject({ ...runtime, messages: [] });
     expect(next.conversation.backendConversationId).toBeUndefined();
+  });
+
+  it('applies permanentCli from Root CEO and members even with no prior conversation or stale thread', () => {
+    hierarchy.rootCeo.ceoAgent.permanentCli = {
+      assistantId: 'antigravity',
+      backend: 'antigravity',
+      model: 'gemini-neon',
+      modelName: 'Gemini Neon',
+      thoughtLevel: 'high',
+    };
+    hierarchy.departments[0].teams[0].specialistMembers[0].permanentCli = {
+      assistantId: 'claude-cli',
+      backend: 'claude',
+      model: 'claude-opus',
+      modelName: 'Claude Opus',
+      thoughtLevel: 'medium',
+    };
+
+    // Fresh Root CEO chat with no prior conversations (e.g. after restart pruning empty threads)
+    const freshCeo = resolveOrgChatTarget(
+      { type: 'ceo', id: 'root-ceo', createNew: true },
+      hierarchy,
+      projects,
+      [],
+      'organization',
+      t
+    );
+    if ('error' in freshCeo) throw new Error(freshCeo.error);
+    expect(freshCeo.conversation.assistantId).toBe('antigravity');
+    expect(freshCeo.conversation.assistantModel).toEqual({ modelId: 'gemini-neon', modelName: 'Gemini Neon' });
+    expect(freshCeo.conversation.assistantThoughtLevel).toBe('high');
+
+    // Fresh Root CEO chat when the latest conversation was on an older/default CLI
+    const staleCeoConv: OrgConversation = {
+      id: 'conv-ceo-old',
+      title: 'Old chat',
+      type: 'ceo_directive',
+      sourceNodeId: 'root-ceo',
+      targetNodeId: 'root-ceo',
+      targetAgentId: hierarchy.rootCeo.ceoAgent.id,
+      timestamp: 100,
+      messages: [],
+      mode: 'organization',
+    };
+    const nextCeo = resolveOrgChatTarget(
+      { type: 'ceo', id: 'root-ceo', createNew: true },
+      hierarchy,
+      projects,
+      [staleCeoConv],
+      'organization',
+      t
+    );
+    if ('error' in nextCeo) throw new Error(nextCeo.error);
+    expect(nextCeo.conversation.assistantId).toBe('antigravity');
+    expect(nextCeo.conversation.assistantModel).toEqual({ modelId: 'gemini-neon', modelName: 'Gemini Neon' });
+    expect(nextCeo.conversation.assistantThoughtLevel).toBe('high');
+
+    // Fresh Member direct chat inherits permanentCli
+    const freshMember = resolveOrgChatTarget(
+      { type: 'member', id: 'agent-member', createNew: true },
+      hierarchy,
+      projects,
+      [],
+      'organization',
+      t
+    );
+    if ('error' in freshMember) throw new Error(freshMember.error);
+    expect(freshMember.conversation.assistantId).toBe('claude-cli');
+    expect(freshMember.conversation.assistantModel).toEqual({ modelId: 'claude-opus', modelName: 'Claude Opus' });
+    expect(freshMember.conversation.assistantThoughtLevel).toBe('medium');
   });
 
   it('creates then reuses project head thread and uses project workspace', () => {

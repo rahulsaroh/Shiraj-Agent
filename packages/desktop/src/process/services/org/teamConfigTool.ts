@@ -7,6 +7,7 @@
 import { orgBackendFetch, orgBackendJson } from './orgBackendClient';
 import { toBackendAssistant } from '@/common/adapter/teamMapper';
 import { recommendModelCapacity, type ModelCapacityTier } from '@/common/team/modelCapacity';
+import { isModelObviouslyIncompatibleWithCli, resolveCliFallbackModel } from '@/common/team/teamModelCompatibility';
 
 type BackendTeamAssistant = {
   slot_id: string;
@@ -338,6 +339,10 @@ async function fetchProviders(): Promise<BackendProviderRecord[]> {
   }
 }
 
+function getAssistantCli(assistant: BackendAssistantRecord): string {
+  return (assistant.agent?.acp_backend || assistant.backend || assistant.agent?.type || '').trim().toLowerCase();
+}
+
 function assistantMatchesCli(assistant: BackendAssistantRecord, norm: string): boolean {
   return (
     normalizeLookupText(assistant.agent?.acp_backend || '') === norm ||
@@ -589,14 +594,21 @@ export async function executeUpdateTeamConfig(
         : [];
     const resolvedModel = requestedModel ? resolveOptionValue(options, 'model', requestedModel) : undefined;
     const choices = options.find((o) => o.category === 'model' || o.id === 'model')?.options;
+    const memberCli = (member.assistant_backend || '').trim().toLowerCase();
+    const targetCli = targetAssistant ? getAssistantCli(targetAssistant) : undefined;
+    const switchingCli = Boolean(targetAssistant && targetAssistant.id !== member.assistant_id);
     if (
       resolvedModel &&
       !targetProvider &&
-      !targetAssistant &&
-      choices?.length &&
-      !choices.some((c) => c.value === resolvedModel.value)
+      !switchingCli &&
+      ((choices?.length && !choices.some((c) => c.value === resolvedModel.value)) ||
+        (!choices?.length && isModelObviouslyIncompatibleWithCli(memberCli, resolvedModel.value)))
     ) {
       warnings.push('Unsupported model for ' + member.assistant_name);
+      continue;
+    }
+    if (switchingCli && requestedModel && isModelObviouslyIncompatibleWithCli(targetCli, requestedModel)) {
+      warnings.push(`Model "${requestedModel}" is incompatible with CLI "${targetCli}" for ${member.assistant_name}.`);
       continue;
     }
     if (resolvedModel) expectedModels.set(member.slot_id, resolvedModel.value);
@@ -627,8 +639,8 @@ export async function executeUpdateTeamConfig(
           cliUpdated = false;
         } else {
           const nextModel = requestedModel
-            ? (resolvedModel?.value ?? requestedModel)
-            : (targetProvider?.model ?? 'default');
+            ? requestedModel
+            : (targetProvider?.model ?? resolveCliFallbackModel(targetCli));
           const addRes = await orgBackendFetch(`/api/teams/${encodeURIComponent(team.id)}/agents`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

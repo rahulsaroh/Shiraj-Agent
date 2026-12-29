@@ -440,6 +440,142 @@ export function execLocalOrgTool(
         };
       }
 
+      case 'delete_project': {
+        if (role !== 'ceo' && role !== 'department_head') {
+          return { success: false, error: 'Only the Root CEO or a Department Head can delete projects.' };
+        }
+        const pid = String(args.projectId || '').trim();
+        if (!pid) {
+          return { success: false, error: 'delete_project requires "projectId".' };
+        }
+
+        const existingRow = db.prepare('SELECT id, name, department_id FROM org_projects WHERE id = ?').get(pid) as
+          | { id: string; name: string; department_id: string }
+          | undefined;
+        if (!existingRow) {
+          return { success: false, error: `Project "${pid}" not found.` };
+        }
+        if (role === 'department_head' && deptId && existingRow.department_id !== deptId) {
+          return {
+            success: false,
+            error: `Access denied: department_head can only delete projects in its own department (${deptId}).`,
+          };
+        }
+
+        try {
+          db.prepare('DELETE FROM org_projects WHERE id = ?').run(pid);
+        } catch {}
+
+        const stateRow = db.prepare('SELECT value FROM org_state WHERE key = ?').get('aionui:org-projects') as
+          | { value: string }
+          | undefined;
+        if (stateRow) {
+          const allProjects = JSON.parse(stateRow.value) as OrgProjectRecord[];
+          const nextProjects = allProjects.filter((p) => p.id !== pid);
+          db.prepare('UPDATE org_state SET value = ?, updated_at = ? WHERE key = ?').run(
+            JSON.stringify(nextProjects),
+            Date.now(),
+            'aionui:org-projects'
+          );
+        }
+
+        const hierRow = db.prepare('SELECT value FROM org_state WHERE key = ?').get('aionui:org-hierarchy') as
+          | { value: string }
+          | undefined;
+        if (hierRow) {
+          const hier = JSON.parse(hierRow.value) as OrgHierarchyRecord;
+          if (hier.departments) {
+            hier.departments = hier.departments.map((d) => ({
+              ...d,
+              linkedProjects: (d.linkedProjects || []).filter((lp) => lp.id !== pid),
+            }));
+            hier.lastUpdated = Date.now();
+            db.prepare('UPDATE org_state SET value = ?, updated_at = ? WHERE key = ?').run(
+              JSON.stringify(hier),
+              Date.now(),
+              'aionui:org-hierarchy'
+            );
+          }
+        }
+
+        return {
+          success: true,
+          result: {
+            deleted: true,
+            projectId: pid,
+            name: existingRow.name,
+            departmentId: existingRow.department_id,
+          },
+        };
+      }
+
+      case 'delete_department': {
+        if (role !== 'ceo') {
+          return { success: false, error: 'Only the Root CEO can delete departments.' };
+        }
+        const did = String(args.departmentId || '').trim();
+        const force = args.force === true;
+        if (!did) {
+          return { success: false, error: 'delete_department requires "departmentId".' };
+        }
+
+        const hierRow = db.prepare('SELECT value FROM org_state WHERE key = ?').get('aionui:org-hierarchy') as
+          | { value: string }
+          | undefined;
+        if (!hierRow) {
+          return { success: false, error: `Department "${did}" not found.` };
+        }
+        const hier = JSON.parse(hierRow.value) as OrgHierarchyRecord;
+        const targetDept = (hier.departments || []).find((d) => d.id === did);
+        if (!targetDept) {
+          return { success: false, error: `Department "${did}" not found.` };
+        }
+
+        const deptProjs = db.prepare('SELECT id FROM org_projects WHERE department_id = ?').all(did) as Array<{
+          id: string;
+        }>;
+        const teamCount = targetDept.teams?.length ?? 0;
+        if ((deptProjs.length > 0 || teamCount > 0) && !force) {
+          return {
+            success: false,
+            error: `Department "${targetDept.name}" still has ${deptProjs.length} project(s) and ${teamCount} team(s). Transfer or delete them first, use merge_departments, or pass force: true.`,
+          };
+        }
+
+        const deletedProjectIds = deptProjs.map((p) => p.id);
+        const deletedSet = new Set(deletedProjectIds);
+        try {
+          db.prepare('DELETE FROM org_projects WHERE department_id = ?').run(did);
+          db.prepare('DELETE FROM org_departments WHERE id = ?').run(did);
+        } catch {}
+
+        const stateRow = db.prepare('SELECT value FROM org_state WHERE key = ?').get('aionui:org-projects') as
+          | { value: string }
+          | undefined;
+        if (stateRow) {
+          const allProjects = JSON.parse(stateRow.value) as OrgProjectRecord[];
+          const nextProjects = allProjects.filter((p) => p.departmentId !== did && !deletedSet.has(p.id));
+          db.prepare('UPDATE org_state SET value = ?, updated_at = ? WHERE key = ?').run(
+            JSON.stringify(nextProjects),
+            Date.now(),
+            'aionui:org-projects'
+          );
+        }
+
+        hier.departments = (hier.departments || []).filter((d) => d.id !== did);
+        hier.lastUpdated = Date.now();
+        db.prepare('UPDATE org_state SET value = ?, updated_at = ? WHERE key = ?').run(
+          JSON.stringify(hier),
+          Date.now(),
+          'aionui:org-hierarchy'
+        );
+
+        return {
+          success: true,
+          result: { deleted: true, departmentId: did, name: targetDept.name, deletedProjectIds },
+        };
+      }
+
       case 'remove_members_from_department_projects': {
         const did = String(args.departmentId || '').trim();
         const mids: string[] = Array.isArray(args.memberIds) ? args.memberIds : [];

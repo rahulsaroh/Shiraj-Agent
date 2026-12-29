@@ -10,6 +10,7 @@ import { applyCliPrompt, showAdmin } from '@renderer/pages/team/admin/showAdmin'
 import { resolveLocaleKey } from '@/common/utils';
 import AssistantSelectionArea from '@renderer/pages/guid/components/AssistantSelectionArea';
 import {
+  agentPermanentRuntime,
   assignedProjectTeam,
   newChatRuntime,
   isRootCeoConversation,
@@ -17,7 +18,7 @@ import {
   resolveProjectHead,
 } from '../utils/openOrgChat';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
-import { Button, Input, Message, Modal, Dropdown, Menu, Popover, Radio, Tooltip } from '@arco-design/web-react';
+import { Button, Input, Message, Modal, Dropdown, Menu, Popover, Radio, Select, Tooltip } from '@arco-design/web-react';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
 import {
   Send,
@@ -214,6 +215,7 @@ type OrgChatViewProps = {
   isSideBySidePane?: boolean;
   variant?: 'full' | 'docked';
   extraSystemContext?: string;
+  onConversationCreated?: (conversationId: string) => void;
 };
 
 type ActiveChatTurn = {
@@ -244,11 +246,64 @@ function publishChatTurn(threadId: string, turn?: ActiveChatTurn) {
   chatTurnListeners.forEach((listener) => listener());
 }
 
+const CEO_BOUND_SCOPE_STORAGE_KEY = 'aionui-ceo-bound-scope';
+
+type CeoBoundScope = { kind: 'global' } | { kind: 'department'; id: string } | { kind: 'project'; id: string };
+
+const readCeoBoundScope = (): CeoBoundScope => {
+  if (typeof localStorage === 'undefined') {
+    return { kind: 'global' };
+  }
+  try {
+    const raw = localStorage.getItem(CEO_BOUND_SCOPE_STORAGE_KEY);
+    if (!raw) return { kind: 'global' };
+    const parsed = JSON.parse(raw) as Partial<CeoBoundScope>;
+    if (parsed.kind === 'department' && typeof parsed.id === 'string' && parsed.id) {
+      return { kind: 'department', id: parsed.id };
+    }
+    if (parsed.kind === 'project' && typeof parsed.id === 'string' && parsed.id) {
+      return { kind: 'project', id: parsed.id };
+    }
+  } catch {
+    // Ignore invalid storage data
+  }
+  return { kind: 'global' };
+};
+
+const writeCeoBoundScope = (scope: CeoBoundScope): void => {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (scope.kind === 'global') {
+      localStorage.removeItem(CEO_BOUND_SCOPE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(CEO_BOUND_SCOPE_STORAGE_KEY, JSON.stringify(scope));
+    }
+  } catch {
+    // Ignore storage quota/availability errors
+  }
+};
+
+const serializeCeoBoundScope = (scope: CeoBoundScope): string =>
+  scope.kind === 'global' ? 'global' : `${scope.kind}:${scope.id}`;
+
+const parseCeoBoundScope = (value: string): CeoBoundScope => {
+  if (value.startsWith('department:')) {
+    const id = value.slice('department:'.length);
+    return id ? { kind: 'department', id } : { kind: 'global' };
+  }
+  if (value.startsWith('project:')) {
+    const id = value.slice('project:'.length);
+    return id ? { kind: 'project', id } : { kind: 'global' };
+  }
+  return { kind: 'global' };
+};
+
 export const OrgChatView: React.FC<OrgChatViewProps> = ({
   conversationId: conversationIdProp,
   isSideBySidePane = false,
   variant = 'full',
   extraSystemContext,
+  onConversationCreated,
 }) => {
   const isDocked = variant === 'docked';
   const effectiveSideBySide = isSideBySidePane || isDocked;
@@ -282,6 +337,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     updateNodeStatus,
     touchNodeActivity,
     updateAgentModel,
+    updateAgentRuntime = () => {},
     updateMember = () => {},
     updateTeamMember = () => {},
     updateDepartment = async () => {},
@@ -646,6 +702,43 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     }
     return { type: 'member', id: currentTargetAgent.id };
   }, [activeConversation, activeDept, currentTargetAgent.id, hierarchy.rootCeo.ceoAgent.id]);
+
+  const [ceoBoundScope, setCeoBoundScopeState] = useState<CeoBoundScope>(() => readCeoBoundScope());
+  const setCeoBoundScope = useCallback((next: CeoBoundScope) => {
+    setCeoBoundScopeState(next);
+    writeCeoBoundScope(next);
+  }, []);
+
+  const ceoBoundProject = useMemo(
+    () => (ceoBoundScope.kind === 'project' ? projects.find((p) => p.id === ceoBoundScope.id) : undefined),
+    [ceoBoundScope, projects]
+  );
+
+  const ceoBoundDepartment = useMemo(() => {
+    if (ceoBoundScope.kind === 'department') {
+      return hierarchy.departments.find((d) => d.id === ceoBoundScope.id);
+    }
+    if (ceoBoundProject?.departmentId) {
+      return hierarchy.departments.find((d) => d.id === ceoBoundProject.departmentId);
+    }
+    return undefined;
+  }, [ceoBoundScope, ceoBoundProject, hierarchy.departments]);
+
+  const effectiveCeoScopeValue = useMemo(() => {
+    if (ceoBoundScope.kind === 'project' && ceoBoundProject) return serializeCeoBoundScope(ceoBoundScope);
+    if (ceoBoundScope.kind === 'department' && ceoBoundDepartment) return serializeCeoBoundScope(ceoBoundScope);
+    return 'global';
+  }, [ceoBoundScope, ceoBoundProject, ceoBoundDepartment]);
+
+  const ceoBoundWorkspacePath = useMemo(() => {
+    if (ceoBoundProject) {
+      return ceoBoundProject.workspacePath || ceoBoundProject.path || ceoBoundDepartment?.workspacePath || null;
+    }
+    if (ceoBoundDepartment) {
+      return ceoBoundDepartment.workspacePath || null;
+    }
+    return null;
+  }, [ceoBoundProject, ceoBoundDepartment]);
 
   const isCeoChat = activeChatTarget.type === 'ceo';
 
@@ -1406,7 +1499,16 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const [draftAssistantId, setDraftAssistantId] = useState<string>();
   const [draftAssistantModel, setDraftAssistantModel] = useState<OrgAgentModelConfig>();
   const [draftThoughtLevel, setDraftThoughtLevel] = useState<string>();
-  const selectedAssistantId = activeConversation ? activeConversation.assistantId : draftAssistantId;
+  const [draftClearedCli, setDraftClearedCli] = useState(false);
+  const savedAgentRuntime = useMemo(
+    () => (activeProject ? {} : agentPermanentRuntime(currentTargetAgent)),
+    [activeProject, currentTargetAgent]
+  );
+  const selectedAssistantId = activeConversation
+    ? activeConversation.assistantId
+    : draftClearedCli
+      ? undefined
+      : (draftAssistantId ?? savedAgentRuntime.assistantId);
   const pinnedAssistant = presetAssistants.find((assistant) => assistant.id === selectedAssistantId);
   const runtimeCatalog = useManagedAgentRuntimeCatalog();
   const pinnedBackend = pinnedAssistant ? assistantRuntimeKey(pinnedAssistant) : undefined;
@@ -1430,8 +1532,13 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     const model = cliModelOptions.find((option) => option.id === info?.current_model_id);
     return model ? { modelId: model.id, modelName: model.label || model.id } : undefined;
   }, [cliModelOptions, pinnedRuntime]);
+  const effectiveDraftModel =
+    draftAssistantModel ??
+    (selectedAssistantId && selectedAssistantId === savedAgentRuntime.assistantId
+      ? savedAgentRuntime.assistantModel
+      : undefined);
   const composerModel = selectedAssistantId
-    ? ((activeConversation ? activeConversation.assistantModel : draftAssistantModel) ?? nativeModel)
+    ? ((activeConversation ? activeConversation.assistantModel : effectiveDraftModel) ?? nativeModel)
     : currentAgentModel;
   const ceoUsage = useMemo(() => {
     const turns = activeConversation?.turnsTokenUsage ?? {};
@@ -1491,7 +1598,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     teammates: orgTeammateUsage,
   };
   const thoughtLevelCatalog = cliModelOptions ? buildAgentRuntimeThoughtLevelOption(pinnedRuntime) : null;
-  const savedThoughtLevel = activeConversation ? activeConversation.assistantThoughtLevel : draftThoughtLevel;
+  const effectiveDraftThoughtLevel =
+    draftThoughtLevel ??
+    (selectedAssistantId && selectedAssistantId === savedAgentRuntime.assistantId
+      ? savedAgentRuntime.assistantThoughtLevel
+      : undefined);
+  const savedThoughtLevel = activeConversation ? activeConversation.assistantThoughtLevel : effectiveDraftThoughtLevel;
   const cliThoughtLevel = thoughtLevelCatalog?.options.length
     ? {
         ...thoughtLevelCatalog,
@@ -1515,12 +1627,24 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
   const selectCli = (assistantId: string | undefined) => {
     if (showWorking) return;
+    const nextAssistant = presetAssistants.find((item) => item.id === assistantId);
+    const nextBackend = nextAssistant ? assistantRuntimeKey(nextAssistant) : undefined;
+    const persistPermanentCli = () => {
+      if (activeProject) return;
+      if (assistantId) {
+        updateAgentRuntime(currentTargetAgent.id, { assistantId, backend: nextBackend });
+      } else {
+        updateAgentRuntime(currentTargetAgent.id, { clear: true });
+      }
+    };
     if (!activeConversation) {
-      if (assistantId !== draftAssistantId) {
+      if (assistantId !== selectedAssistantId) {
         setDraftAssistantModel(undefined);
         setDraftThoughtLevel(undefined);
       }
+      setDraftClearedCli(!assistantId);
       setDraftAssistantId(assistantId);
+      persistPermanentCli();
       return;
     }
     if (activeChatTurns.has(activeConversation.id)) return;
@@ -1535,6 +1659,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       from: getCliLabel(latest.assistantId || defaultAssistantId),
       to: getCliLabel(assistantId || defaultAssistantId),
     });
+    persistPermanentCli();
     if (updated === latest) return;
     clearTimeout(autoResumeTimersRef.current.get(latest.id));
     autoResumeTimersRef.current.delete(latest.id);
@@ -1550,7 +1675,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       label={label ?? (!selectedAssistantId && defaultAssistant ? getCliLabel(defaultAssistant.id) : undefined)}
     />
   );
-  const supportsCliSwitch = !activeConversation?.backendTeamId && (isCeoChat || Boolean(activeProject || activeDept));
+  const supportsCliSwitch =
+    !activeConversation?.backendTeamId && (isCeoChat || Boolean(activeProject || activeDept || activeTargetAgent));
   const isQuotaError = (error: string) => classifyChatError(error) === 'rateLimit' || /\bquota\b/i.test(error);
   const detachedTools =
     backendIsWorking && backendActivity?.conversationId === backendConversationId
@@ -1575,7 +1701,10 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     return sections.join('\n\n') || null;
   }, [activeTurn?.activityLines, activeTurn?.thoughtText, liveStepText]);
   const selectConversationInView = (id: string) => {
-    if (isDocked) return;
+    if (isDocked) {
+      onConversationCreated?.(id);
+      return;
+    }
     if (isSideBySidePane) setSelectedConversationId(id, conversationIdProp);
     else setSelectedConversationId(id);
   };
@@ -1728,9 +1857,19 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
   const updatePinnedRuntime = (patch: Pick<OrgConversation, 'assistantModel' | 'assistantThoughtLevel'>) => {
     if (showWorking) return;
+    const persistPermanentRuntime = () => {
+      if (activeProject || !selectedAssistantId) return;
+      updateAgentRuntime(currentTargetAgent.id, {
+        assistantId: selectedAssistantId,
+        backend: pinnedBackend,
+        ...(patch.assistantModel !== undefined ? { model: patch.assistantModel } : {}),
+        ...(patch.assistantThoughtLevel !== undefined ? { thoughtLevel: patch.assistantThoughtLevel } : {}),
+      });
+    };
     if (!activeConversation) {
       if (patch.assistantModel) setDraftAssistantModel(patch.assistantModel);
       if (patch.assistantThoughtLevel) setDraftThoughtLevel(patch.assistantThoughtLevel);
+      persistPermanentRuntime();
       return;
     }
     if (activeChatTurns.has(activeConversation.id)) return;
@@ -1742,6 +1881,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     clearTimeout(autoResumeTimersRef.current.get(latest.id));
     autoResumeTimersRef.current.delete(latest.id);
     addOrgConversation({ ...latest, ...patch, backendConversationId: undefined });
+    persistPermanentRuntime();
   };
 
   const selectComposerModel = (model: OrgAgentModelConfig) => {
@@ -1854,9 +1994,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
       const isCeoDirective = isCeoChat;
 
-      const turnAssistantId = turnConversation ? turnConversation.assistantId : draftAssistantId;
+      const turnAssistantId = turnConversation ? turnConversation.assistantId : selectedAssistantId;
       const turnAssistantModel =
-        (turnConversation ? turnConversation.assistantModel : draftAssistantModel) ??
+        (turnConversation ? turnConversation.assistantModel : effectiveDraftModel) ??
         (turnAssistantId &&
         turnAssistantId === selectedAssistantId &&
         !turnConversation?.backendConversationId &&
@@ -1881,14 +2021,19 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
             ? 'aionrs'
             : currentTargetAgent.assistant_backend || 'aionrs',
       };
-      const activeWorkspace =
-        activeWorkspacePath ||
-        activeProject?.workspacePath ||
-        activeProject?.path ||
-        activeTeam?.workspacePath ||
-        targetAgent.workspacePath ||
-        hierarchy.rootCeo.workspacePath ||
-        'workspace';
+      const activeWorkspace = isCeoDirective
+        ? ceoBoundWorkspacePath ||
+          hierarchy.rootCeo.workspacePath ||
+          activeWorkspacePath ||
+          targetAgent.workspacePath ||
+          'workspace'
+        : activeWorkspacePath ||
+          activeProject?.workspacePath ||
+          activeProject?.path ||
+          activeTeam?.workspacePath ||
+          targetAgent.workspacePath ||
+          hierarchy.rootCeo.workspacePath ||
+          'workspace';
 
       const baseSystemContext = isCeoDirective
         ? ''
@@ -1932,7 +2077,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
       // Use existing user message or create new one
       const files = existingUserMessage?.files ?? newFiles;
-      const turnThoughtLevel = turnConversation ? turnConversation.assistantThoughtLevel : draftThoughtLevel;
+      const turnThoughtLevel = turnConversation ? turnConversation.assistantThoughtLevel : effectiveDraftThoughtLevel;
       const userMessage: OrgConversationMessage = existingUserMessage ?? {
         id: `msg-${Date.now()}-u`,
         sender: 'User',
@@ -1978,17 +2123,21 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         existingUserMessage && cleanMessages.some((m) => m.id === existingUserMessage.id)
           ? cleanMessages
           : [...cleanMessages, userMessage];
-      // Soft work-context link for Root CEO runs (never sets `projectId`)
+      // Explicit user-bound scope takes priority over soft prompt-detected work context
       const ceoWorkContext = isCeoDirective
-        ? resolveCeoWorkContext({
-            prompt: promptToSend,
-            hierarchy,
-            projects,
-            resume: {
-              departmentId: turnConversation?.linkedDepartmentId,
-              projectId: turnConversation?.linkedProjectId,
-            },
-          })
+        ? ceoBoundProject
+          ? { departmentId: ceoBoundProject.departmentId || ceoBoundDepartment?.id, projectId: ceoBoundProject.id }
+          : ceoBoundDepartment
+            ? { departmentId: ceoBoundDepartment.id, projectId: undefined }
+            : resolveCeoWorkContext({
+                prompt: promptToSend,
+                hierarchy,
+                projects,
+                resume: {
+                  departmentId: turnConversation?.linkedDepartmentId,
+                  projectId: turnConversation?.linkedProjectId,
+                },
+              })
         : undefined;
 
       const interimConversation: OrgConversation = {
@@ -2056,6 +2205,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         setDraftAssistantId(undefined);
         setDraftAssistantModel(undefined);
         setDraftThoughtLevel(undefined);
+        setDraftClearedCli(false);
       }
       if (!effectiveSideBySide && !isAutoResume && selectedConversationId !== targetConvId) {
         setSelectedConversationId(targetConvId);
@@ -2405,9 +2555,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       getCliLabel,
       selectedAssistantId,
       nativeModel,
-      draftAssistantId,
-      draftAssistantModel,
-      draftThoughtLevel,
+      effectiveDraftModel,
+      effectiveDraftThoughtLevel,
       effectiveSideBySide,
       isSideBySidePane,
       selectedConversationId,
@@ -2794,7 +2943,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         ? `conv-dept-${activeDept!.id}-${Date.now()}`
         : `conv-direct-${activeTargetAgent.id}-${Date.now()}`;
       addOrgConversation({
-        ...newChatRuntime(activeConversation),
+        ...newChatRuntime(activeConversation, activeTargetAgent),
         id: newConvId,
         title: `Chat with ${activeTargetAgent.name}`,
         type: 'agent_direct',
@@ -2835,6 +2984,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     if (activeTeam) {
       const newConvId = `conv-team-${activeTeam.id}-${Date.now()}`;
       addOrgConversation({
+        ...newChatRuntime(activeConversation, activeTeam.teamLeadAgent),
         id: newConvId,
         title: `${activeTeam.name} - Chat`,
         type: 'team_execution',
@@ -2858,6 +3008,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     const newConvId = `conv-ceo-${Date.now()}`;
     const rootCeoAgent = hierarchy.rootCeo.ceoAgent;
     addOrgConversation({
+      ...newChatRuntime(activeConversation, rootCeoAgent),
       id: newConvId,
       title: t('team.organization.newCeoChat', { defaultValue: 'New CEO Chat' }),
       type: 'ceo_directive',
@@ -4400,19 +4551,103 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     />
                   </div>
 
+                  <div
+                    className={classNames(
+                      teamChatStyles.composerModelRow,
+                      isDocked && teamChatStyles.composerModelRowDocked
+                    )}
+                    data-composer-model-row
+                  >
+                    {isCeoChat && (
+                      <Select
+                        size='mini'
+                        showSearch
+                        filterOption={(inputValue, option) => {
+                          const query = inputValue.trim().toLowerCase();
+                          if (!query) return true;
+                          const props = (
+                            option as React.ReactElement<{
+                              children?: React.ReactNode;
+                              'data-search-text'?: string;
+                            }>
+                          )?.props;
+                          const searchText = String(props?.['data-search-text'] ?? props?.children ?? '').toLowerCase();
+                          return searchText.includes(query);
+                        }}
+                        value={effectiveCeoScopeValue}
+                        onChange={(val) => setCeoBoundScope(parseCeoBoundScope(String(val)))}
+                        triggerProps={{ autoAlignPopupWidth: false, position: 'tl' }}
+                        className={teamChatStyles.ceoScopeSelect}
+                        data-testid='ceo-scope-selector'
+                        aria-label={t('team.organization.ceoScope', { defaultValue: 'Root CEO scope' })}
+                      >
+                        <Select.Option
+                          value='global'
+                          data-search-text={t('team.organization.ceoScopeGlobal', { defaultValue: 'Scope · Global' })}
+                        >
+                          {t('team.organization.ceoScopeGlobal', { defaultValue: 'Scope · Global' })}
+                        </Select.Option>
+                        {hierarchy.departments.map((dept) => {
+                          const deptProjects = projects.filter((proj) => proj.departmentId === dept.id);
+                          return (
+                            <Select.OptGroup key={dept.id} label={dept.name}>
+                              <Select.Option
+                                value={`department:${dept.id}`}
+                                data-search-text={`${dept.name} department`}
+                              >
+                                {dept.name}
+                              </Select.Option>
+                              {deptProjects.map((proj) => (
+                                <Select.Option
+                                  key={proj.id}
+                                  value={`project:${proj.id}`}
+                                  data-search-text={`${dept.name} ${proj.name} project`}
+                                >
+                                  {`↳ ${proj.name}`}
+                                </Select.Option>
+                              ))}
+                            </Select.OptGroup>
+                          );
+                        })}
+                        {(() => {
+                          const deptIds = new Set(hierarchy.departments.map((d) => d.id));
+                          const orphanProjects = projects.filter(
+                            (proj) => !proj.departmentId || !deptIds.has(proj.departmentId)
+                          );
+                          if (orphanProjects.length === 0) return null;
+                          return (
+                            <Select.OptGroup
+                              label={t('team.organization.otherProjects', { defaultValue: 'Other Projects' })}
+                            >
+                              {orphanProjects.map((proj) => (
+                                <Select.Option
+                                  key={proj.id}
+                                  value={`project:${proj.id}`}
+                                  data-search-text={`${proj.name} project`}
+                                >
+                                  {proj.name}
+                                </Select.Option>
+                              ))}
+                            </Select.OptGroup>
+                          );
+                        })()}
+                      </Select>
+                    )}
+                    {supportsCliSwitch && (!projectWelcome || !presetAssistants.length) && renderCliSelector()}
+                    <OrgModelSelector
+                      currentModel={composerModel}
+                      runtimeModels={cliModelOptions}
+                      thoughtLevel={cliThoughtLevel}
+                      onSelectThoughtLevel={selectThoughtLevel}
+                      allowedProviderModels={pinnedProviderModels}
+                      onSelectModel={selectComposerModel}
+                      disabled={showWorking || changingModelIds.includes(currentTargetAgent.id)}
+                    />
+                  </div>
+
                   <div className={teamChatStyles.composerToolbar}>
-                    <div className='flex items-center gap-4px min-w-0' data-composer-selectors>
+                    <div className='flex items-center gap-6px min-w-0 flex-1' data-composer-selectors>
                       <SendBoxTokenEstimator {...ceoUsageProps} draftText={inputPrompt} />
-                      {supportsCliSwitch && (!projectWelcome || !presetAssistants.length) && renderCliSelector()}
-                      <OrgModelSelector
-                        currentModel={composerModel}
-                        runtimeModels={cliModelOptions}
-                        thoughtLevel={cliThoughtLevel}
-                        onSelectThoughtLevel={selectThoughtLevel}
-                        allowedProviderModels={pinnedProviderModels}
-                        onSelectModel={selectComposerModel}
-                        disabled={showWorking || changingModelIds.includes(currentTargetAgent.id)}
-                      />
                       <Dropdown
                         trigger='click'
                         position='tl'
@@ -4429,25 +4664,30 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                           </Menu>
                         }
                       >
-                        <Button
-                          size='small'
-                          type='secondary'
-                          className='!rounded-full !text-[11px] !h-24px !px-8px shrink-0'
+                        <Tooltip
+                          content={t('team.organization.autoApprovePermissionsTitle', {
+                            defaultValue: 'Auto-approve agent tool permissions',
+                          })}
+                          position='top'
                         >
-                          {`Permission · ${
-                            autoApprovePermissions === 'yolo'
+                          <Button
+                            size='mini'
+                            type='secondary'
+                            className='!rounded-full !text-[11px] !h-24px !px-8px shrink-0'
+                          >
+                            {autoApprovePermissions === 'yolo'
                               ? 'YOLO'
                               : autoApprovePermissions === 'plan'
                                 ? 'Plan'
                                 : autoApprovePermissions === 'read_only'
-                                  ? 'Read Only'
-                                  : 'Default'
-                          }`}
-                        </Button>
+                                  ? 'Read'
+                                  : 'Default'}
+                          </Button>
+                        </Tooltip>
                       </Dropdown>
                     </div>
 
-                    <div className='flex items-center gap-4px shrink-0 ms-auto'>
+                    <div className={teamChatStyles.composerActionGroup}>
                       <Popover
                         trigger='click'
                         position='tl'

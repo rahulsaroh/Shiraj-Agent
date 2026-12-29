@@ -56,6 +56,18 @@ vi.mock('@/process/services/org/orgStorageService', () => ({
     saveProjects: vi.fn(async (projects: Array<Record<string, unknown>>) => {
       if (harness.stored) harness.stored.projects = structuredClone(projects);
     }),
+    deleteProject: vi.fn(async (id: string) => {
+      if (harness.stored) {
+        harness.stored.projects = harness.stored.projects.filter((p) => p.id !== id);
+      }
+      return true;
+    }),
+    deleteDepartment: vi.fn(async (id: string) => {
+      if (harness.stored) {
+        harness.stored.projects = harness.stored.projects.filter((p) => p.departmentId !== id);
+      }
+      return true;
+    }),
     saveMembers: vi.fn(async (members: Array<Record<string, unknown>>) => {
       if (harness.stored) harness.stored.members = structuredClone(members);
     }),
@@ -671,4 +683,100 @@ describe('executeOrgStateTool (main-process SQLite executor)', () => {
     expect(res.dispatched).toBe(true);
     expect(harness.stored!.members.some((m) => m.name === 'Nested Hire')).toBe(true);
   }, 15000);
+
+  it('delete_project removes project from storage and department linkedProjects and enforces department scope', async () => {
+    const { deptFolder } = seed();
+    harness.stored!.projects = [
+      {
+        id: 'proj-del-1',
+        name: 'Old Camera',
+        departmentId: 'dept-eng',
+        workspacePath: deptFolder,
+        memberIds: ['spec-1'],
+        teamIds: [],
+        status: 'active',
+      },
+      {
+        id: 'proj-keep-1',
+        name: 'ProVideo',
+        departmentId: 'dept-eng',
+        workspacePath: deptFolder,
+        memberIds: [],
+        teamIds: [],
+        status: 'active',
+      },
+    ];
+    const depts = harness.stored!.hierarchy.departments as Array<Record<string, unknown>>;
+    depts[0].linkedProjects = [
+      { id: 'proj-del-1', name: 'Old Camera', path: deptFolder },
+      { id: 'proj-keep-1', name: 'ProVideo', path: deptFolder },
+    ];
+
+    // Cross-department department_head is denied
+    await expect(
+      executeOrgStateTool(
+        'delete_project',
+        { projectId: 'proj-del-1' },
+        { role: 'department_head', deptId: 'dept-other' }
+      )
+    ).rejects.toThrow(/Access denied/i);
+
+    // Team lead is denied
+    await expect(
+      executeOrgStateTool('delete_project', { projectId: 'proj-del-1' }, { role: 'team_lead', deptId: 'dept-eng' })
+    ).rejects.toThrow(/Root CEO or a Department Head/i);
+
+    // Own department head succeeds
+    const res = (await executeOrgStateTool(
+      'delete_project',
+      { projectId: 'proj-del-1' },
+      { role: 'department_head', deptId: 'dept-eng' }
+    )) as { success: boolean; deleted: boolean; projectId: string; name: string };
+    expect(res).toMatchObject({ success: true, deleted: true, projectId: 'proj-del-1', name: 'Old Camera' });
+    expect(harness.stored!.projects.map((p) => p.id)).toEqual(['proj-keep-1']);
+    const updatedDepts = harness.stored!.hierarchy.departments as Array<{ linkedProjects: Array<{ id: string }> }>;
+    expect(updatedDepts[0].linkedProjects.map((lp) => lp.id)).toEqual(['proj-keep-1']);
+  });
+
+  it('delete_department refuses non-empty department without force and deletes cleanly with force', async () => {
+    const { deptFolder } = seed();
+    harness.stored!.projects = [
+      {
+        id: 'proj-1',
+        name: 'Alpha',
+        departmentId: 'dept-eng',
+        workspacePath: deptFolder,
+        memberIds: [],
+        teamIds: [],
+        status: 'active',
+      },
+    ];
+
+    // Non-CEO is denied
+    await expect(
+      executeOrgStateTool('delete_department', { departmentId: 'dept-eng', force: true }, { role: 'department_head' })
+    ).rejects.toThrow(/Only the Root CEO/i);
+
+    // Non-empty without force is rejected
+    await expect(
+      executeOrgStateTool('delete_department', { departmentId: 'dept-eng' }, { role: 'ceo' })
+    ).rejects.toThrow(/still has 1 project/i);
+
+    // With force: true succeeds and cascades child projects
+    const res = (await executeOrgStateTool(
+      'delete_department',
+      { departmentId: 'dept-eng', force: true },
+      { role: 'ceo' }
+    )) as { success: boolean; deleted: boolean; departmentId: string; deletedProjectIds: string[] };
+    expect(res).toMatchObject({
+      success: true,
+      deleted: true,
+      departmentId: 'dept-eng',
+      deletedProjectIds: ['proj-1'],
+    });
+    expect(harness.stored!.projects).toEqual([]);
+    const remainingDeptIds = (harness.stored!.hierarchy.departments as Array<{ id: string }>).map((d) => d.id);
+    expect(remainingDeptIds).not.toContain('dept-eng');
+    expect(remainingDeptIds).toEqual(['dept-growth']);
+  });
 });

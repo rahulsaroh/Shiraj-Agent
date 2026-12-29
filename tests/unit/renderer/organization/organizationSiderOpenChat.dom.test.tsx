@@ -604,6 +604,7 @@ describe('OrganizationSiderContent openChat wiring', () => {
       'Canvas',
       'Jarvis',
       'Automation',
+      'Email Routing',
       'Costs',
       'Health',
       'Command Center',

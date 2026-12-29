@@ -1,6 +1,7 @@
 import { withHealth } from './runtimeHealth';
 import { loadPriceTable } from '@/common/costs/priceTable';
 import { recommendForTask, resolveTeamModel, type AdminRequest, type CatalogEntry } from '@/common/team/teamAdmin';
+import { resolveTeamSessionMode } from '@/common/team/teamSessionMode';
 import type { TeamAssistant } from '@/common/types/team/teamTypes';
 import type { ipcBridge } from '@/common';
 
@@ -88,8 +89,9 @@ export async function executeAdmin(
     return rows;
   }
   if (request.mode) {
-    await api.setSessionMode.invoke({ team_id: id, session_mode: request.mode });
-    if ((await api.get.invoke({ id })).session_mode !== request.mode) throw new Error('mode');
+    const sessionMode = resolveTeamSessionMode(request.mode, members);
+    await api.setSessionMode.invoke({ team_id: id, session_mode: sessionMode });
+    if ((await api.get.invoke({ id })).session_mode !== sessionMode) throw new Error('mode');
     for (const row of rows) row.status = 'applied';
   }
   const targets = rows.filter((r) => r.target);

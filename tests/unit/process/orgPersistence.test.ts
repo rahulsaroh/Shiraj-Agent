@@ -459,4 +459,28 @@ describe('Organization SQLite Persistence & Migration v33', () => {
     expect(columnNames()).toEqual(expect.arrayContaining(added));
     expect(ALL_MIGRATIONS.find((m) => m.version === 41)).toBeDefined();
   });
+
+  it('deleteDepartment removes the department row and its child projects in SQLite', async () => {
+    const service = new OrgStorageService(db);
+    const now = Date.now();
+    db.prepare(
+      'INSERT INTO org_departments (id, name, workspace_path, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run('dept-to-delete', 'Temp Dept', '/tmp/dept', 'idle', now, now);
+    db.prepare(
+      'INSERT INTO org_departments (id, name, workspace_path, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run('dept-to-keep', 'Keep Dept', '/tmp/keep', 'idle', now, now);
+
+    await service.saveProjects(
+      [
+        { id: 'proj-gone', name: 'Gone', departmentId: 'dept-to-delete', teamIds: [], status: 'active' },
+        { id: 'proj-stay', name: 'Stay', departmentId: 'dept-to-keep', teamIds: [], status: 'active' },
+      ],
+      'organization'
+    );
+
+    const deleted = await service.deleteDepartment('dept-to-delete');
+    expect(deleted).toBe(true);
+    expect((await service.getDepartments()).map((d) => d.id)).toEqual(['dept-to-keep']);
+    expect((await service.getProjects('organization')).map((p) => p.id)).toEqual(['proj-stay']);
+  });
 });

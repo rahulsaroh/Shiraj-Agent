@@ -9,6 +9,7 @@ import { useSWRConfig } from 'swr';
 import { useTranslation } from 'react-i18next';
 import { ipcBridge } from '@/common';
 import { assistantRuntimeKey } from '@/common/types/agent/assistantTypes';
+import { resolveSessionModeForAgent, resolveTeamSessionMode } from '@/common/team/teamSessionMode';
 import type { IProvider, TChatConversation, TProviderWithModel } from '@/common/config/storage';
 import type { AcpConfigOptionDto } from '@/common/types/platform/acpTypes';
 import type { TeamAssistant, TTeam } from '@/common/types/team/teamTypes';
@@ -397,11 +398,12 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
               });
             }
             if (change.modeChanged && change.mode && added.conversation_id) {
+              const modeValue = resolveSessionModeForAgent(change.mode, { assistant_backend: change.nextCli.value });
               await ipcBridge.team.setConfigOption.invoke({
                 team_id: team.id,
                 conversation_id: added.conversation_id,
                 option_id: change.modeOptionId || 'mode',
-                value: change.mode,
+                value: modeValue,
               });
               await revalidateAcpConfigOptions(added.conversation_id);
             }
@@ -437,15 +439,21 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
           }
 
           if (change.modeChanged && change.mode) {
+            const snapshot = snapshots[assistant.slot_id];
+            const liveMode = deriveSelectOption(snapshot?.configOptions, 'mode');
+            const modeValue = resolveSessionModeForAgent(change.mode, {
+              assistant_backend: assistant.assistant_backend,
+              available_modes: liveMode?.options?.map((o) => o.value),
+            });
             await ipcBridge.team.setConfigOption.invoke({
               team_id: team.id,
               conversation_id: assistant.conversation_id,
               option_id: change.modeOptionId || 'mode',
-              value: change.mode,
+              value: modeValue,
             });
             await revalidateAcpConfigOptions(assistant.conversation_id);
             if (assistant.role === 'leader') {
-              leaderSessionMode = change.mode;
+              leaderSessionMode = modeValue;
             }
           }
         } catch (error) {
@@ -454,9 +462,8 @@ export const TeamPageConfigModal: React.FC<TeamPageConfigModalProps> = ({
       }
 
       if (leaderSessionMode) {
-        void ipcBridge.team.setSessionMode
-          .invoke({ team_id: team.id, session_mode: leaderSessionMode })
-          .catch(() => {});
+        const teamSessionMode = resolveTeamSessionMode(leaderSessionMode, assistants);
+        void ipcBridge.team.setSessionMode.invoke({ team_id: team.id, session_mode: teamSessionMode }).catch(() => {});
       }
 
       if (confirmed.length) {

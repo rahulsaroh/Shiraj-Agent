@@ -192,6 +192,13 @@ describe('Antigravity CLI runtime catalog & parallel team overrides', () => {
   });
 
   it('passes explicit model and sessionMode overrides when creating and syncing an Antigravity team', async () => {
+    vi.spyOn(ipcBridge.acpConversation.getManagedAgents, 'invoke').mockResolvedValueOnce([
+      {
+        id: 'antigravity',
+        backend: 'antigravity',
+        available_models: { available_models: [{ id: 'gemini-neon-low', label: 'Gemini Neon (Low)' }] },
+      } as never,
+    ]);
     vi.spyOn(ipcBridge.assistants.list, 'invoke').mockResolvedValue([
       {
         id: 'bare:antigravity',

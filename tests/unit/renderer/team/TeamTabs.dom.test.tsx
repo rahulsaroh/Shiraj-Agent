@@ -187,4 +187,162 @@ describe('TeamTabs', () => {
     expect(screen.getByTestId('team-tab-lead-slot')).toBeInTheDocument();
     expect(screen.getByTestId('team-tab-worker-slot')).toBeInTheDocument();
   });
+
+  it('reorders teammates via move left/right controls, keeps leader first, and persists order', () => {
+    const teamMembers: TeamAssistant[] = [
+      assistants[0],
+      {
+        slot_id: 'alpha-slot',
+        conversation_id: 'alpha-conv',
+        role: 'teammate',
+        assistant_backend: 'claude',
+        assistant_name: 'Alpha',
+        status: 'idle',
+      },
+      {
+        slot_id: 'beta-slot',
+        conversation_id: 'beta-conv',
+        role: 'teammate',
+        assistant_backend: 'claude',
+        assistant_name: 'Beta',
+        status: 'idle',
+      },
+      {
+        slot_id: 'gamma-slot',
+        conversation_id: 'gamma-conv',
+        role: 'teammate',
+        assistant_backend: 'claude',
+        assistant_name: 'Gamma',
+        status: 'idle',
+      },
+    ];
+
+    const getRenderedOrder = () =>
+      screen.getAllByTestId(/^team-tab-(lead|alpha|beta|gamma)-slot$/).map((el) => el.getAttribute('data-testid'));
+
+    const view = renderTabs(false, teamMembers);
+    expect(getRenderedOrder()).toEqual([
+      'team-tab-lead-slot',
+      'team-tab-alpha-slot',
+      'team-tab-beta-slot',
+      'team-tab-gamma-slot',
+    ]);
+
+    // Leader never gets move buttons
+    fireEvent.mouseEnter(screen.getByTestId('team-tab-lead-slot'));
+    expect(screen.queryByTestId('team-tab-move-left-lead-slot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('team-tab-move-right-lead-slot')).not.toBeInTheDocument();
+
+    // First teammate has move-left disabled
+    fireEvent.mouseEnter(screen.getByTestId('team-tab-alpha-slot'));
+    expect(screen.getByTestId('team-tab-move-left-alpha-slot')).toBeDisabled();
+    expect(screen.getByTestId('team-tab-move-right-alpha-slot')).not.toBeDisabled();
+
+    // Move Gamma left (swap with Beta); active tab remains leader
+    fireEvent.mouseEnter(screen.getByTestId('team-tab-gamma-slot'));
+    expect(screen.getByTestId('team-tab-move-right-gamma-slot')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('team-tab-move-left-gamma-slot'));
+
+    expect(getRenderedOrder()).toEqual([
+      'team-tab-lead-slot',
+      'team-tab-alpha-slot',
+      'team-tab-gamma-slot',
+      'team-tab-beta-slot',
+    ]);
+    expect(screen.getByTestId('team-tab-lead-slot')).toHaveAttribute('data-active', 'true');
+    expect(JSON.parse(localStorage.getItem('team-assistant-order-team-1') ?? '[]')).toEqual([
+      'alpha-slot',
+      'gamma-slot',
+      'beta-slot',
+    ]);
+
+    // Persists across remount
+    view.unmount();
+    renderTabs(false, teamMembers);
+    expect(getRenderedOrder()).toEqual([
+      'team-tab-lead-slot',
+      'team-tab-alpha-slot',
+      'team-tab-gamma-slot',
+      'team-tab-beta-slot',
+    ]);
+  });
+
+  it('loads the target team stored order when team_id changes', () => {
+    const team1Members: TeamAssistant[] = [
+      assistants[0],
+      {
+        slot_id: 'alpha-slot',
+        conversation_id: 'alpha-conv',
+        role: 'teammate',
+        assistant_backend: 'claude',
+        assistant_name: 'Alpha',
+        status: 'idle',
+      },
+      {
+        slot_id: 'beta-slot',
+        conversation_id: 'beta-conv',
+        role: 'teammate',
+        assistant_backend: 'claude',
+        assistant_name: 'Beta',
+        status: 'idle',
+      },
+    ];
+    const team2Members: TeamAssistant[] = [
+      {
+        slot_id: 'lead-2',
+        conversation_id: 'lead-2-conv',
+        role: 'leader',
+        assistant_backend: 'claude',
+        assistant_name: 'Lead 2',
+        status: 'idle',
+      },
+      {
+        slot_id: 'x-slot',
+        conversation_id: 'x-conv',
+        role: 'teammate',
+        assistant_backend: 'claude',
+        assistant_name: 'X',
+        status: 'idle',
+      },
+      {
+        slot_id: 'y-slot',
+        conversation_id: 'y-conv',
+        role: 'teammate',
+        assistant_backend: 'claude',
+        assistant_name: 'Y',
+        status: 'idle',
+      },
+    ];
+
+    localStorage.setItem('team-assistant-order-team-2', JSON.stringify(['y-slot', 'x-slot']));
+
+    const { rerender } = render(
+      <TeamTabsProvider
+        assistants={team1Members}
+        statusMap={new Map()}
+        defaultActiveSlotId='lead-slot'
+        team_id='team-1'
+        renameAssistant={renameAssistantMock}
+      >
+        <TeamTabs />
+      </TeamTabsProvider>
+    );
+
+    rerender(
+      <TeamTabsProvider
+        assistants={team2Members}
+        statusMap={new Map()}
+        defaultActiveSlotId='lead-2'
+        team_id='team-2'
+        renameAssistant={renameAssistantMock}
+      >
+        <TeamTabs />
+      </TeamTabsProvider>
+    );
+
+    const renderedIds = screen
+      .getAllByTestId(/^team-tab-(lead-2|x-slot|y-slot)$/)
+      .map((el) => el.getAttribute('data-testid'));
+    expect(renderedIds).toEqual(['team-tab-lead-2', 'team-tab-y-slot', 'team-tab-x-slot']);
+  });
 });
