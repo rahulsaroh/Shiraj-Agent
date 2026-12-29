@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.3.7](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.6...v2.3.7) (2026-12-29)
+
+### Desktop
+
+#### Tests
+
+- **queue:** spy on `Storage.prototype.setItem` in `conversationCommandQueuePersistence` for Node 22/Linux CI compatibility
+- **ecosystem:** clean up and drain Arco `DatePicker` unmount timers in `orgEcosystemPhase1c` to avoid post-teardown `window is not defined` errors
+
+---
+
 ## [2.3.6](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.5...v2.3.6) (2026-12-29)
 
 ### Desktop
