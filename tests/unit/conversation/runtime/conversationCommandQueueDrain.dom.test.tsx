@@ -161,6 +161,7 @@ const renderQueue = ({
 
 describe('useConversationCommandQueue drain', () => {
   beforeEach(() => {
+    localStorage.clear();
     sessionStorage.clear();
     turnCompletedListeners.current = [];
     resetConversationRuntimeViewStoreForTest();
@@ -173,6 +174,7 @@ describe('useConversationCommandQueue drain', () => {
     resetConversationRuntimeViewStoreForTest();
     resetConversationCommandQueueBackgroundRunnerForTest();
     vi.restoreAllMocks();
+    localStorage.clear();
     sessionStorage.clear();
   });
 
@@ -203,7 +205,7 @@ describe('useConversationCommandQueue drain', () => {
   it('ignores legacy persisted team-upgrade handoff state and drains normally', async () => {
     const onExecute = vi.fn().mockResolvedValue(undefined);
     const legacyHandoffKey = ['deferred', 'AfterTeamUpgrade'].join('');
-    sessionStorage.setItem(
+    localStorage.setItem(
       storageKey('conv-legacy'),
       JSON.stringify({
         items: [
@@ -229,7 +231,7 @@ describe('useConversationCommandQueue drain', () => {
     await waitFor(() => expect(onExecute).toHaveBeenCalledTimes(1));
     expect(onExecute).toHaveBeenCalledWith(expect.objectContaining({ input: 'legacy persisted follow-up' }));
     await waitFor(() =>
-      expect(JSON.parse(sessionStorage.getItem(storageKey('conv-legacy')) ?? '{}')).toMatchObject({
+      expect(JSON.parse(localStorage.getItem(storageKey('conv-legacy')) ?? '{}')).toMatchObject({
         items: [],
         mode: 'auto',
       })
@@ -238,7 +240,7 @@ describe('useConversationCommandQueue drain', () => {
 
   it('continues auto-draining when a send finishes before a busy state is observed', async () => {
     const onExecute = vi.fn().mockResolvedValue(undefined);
-    sessionStorage.setItem(
+    localStorage.setItem(
       storageKey('conv-fast-finish'),
       JSON.stringify({
         items: [
@@ -309,7 +311,7 @@ describe('useConversationCommandQueue drain', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(onExecute).not.toHaveBeenCalled();
-    expect(JSON.parse(sessionStorage.getItem(storageKey('conv-background-manual')) ?? '{}')).toMatchObject({
+    expect(JSON.parse(localStorage.getItem(storageKey('conv-background-manual')) ?? '{}')).toMatchObject({
       mode: 'manual',
       items: [expect.objectContaining({ input: 'send only when requested' })],
     });
@@ -369,7 +371,7 @@ describe('useConversationCommandQueue drain', () => {
     expect(onExecute).toHaveBeenNthCalledWith(1, expect.objectContaining({ input: 'first queued command' }));
     expect(onExecute).toHaveBeenNthCalledWith(2, expect.objectContaining({ input: 'second queued command' }));
     await waitFor(() =>
-      expect(JSON.parse(sessionStorage.getItem(storageKey('conv-background-many')) ?? '{}')).toMatchObject({
+      expect(JSON.parse(localStorage.getItem(storageKey('conv-background-many')) ?? '{}')).toMatchObject({
         items: [],
         mode: 'auto',
       })
@@ -398,7 +400,7 @@ describe('useConversationCommandQueue drain', () => {
     emitTurnCompleted('conv-background-failure');
 
     await waitFor(() => expect(Message.warning).toHaveBeenCalledTimes(1));
-    const persistedState = JSON.parse(sessionStorage.getItem(storageKey('conv-background-failure')) ?? '{}');
+    const persistedState = JSON.parse(localStorage.getItem(storageKey('conv-background-failure')) ?? '{}');
     expect(persistedState).toMatchObject({
       isPaused: true,
       items: [expect.objectContaining({ input: 'retry me later' })],
@@ -560,7 +562,7 @@ describe('useConversationCommandQueue drain', () => {
 
     await waitFor(() => expect(onExecute).toHaveBeenCalledTimes(1));
     expect(Message.warning).not.toHaveBeenCalled();
-    expect(JSON.parse(sessionStorage.getItem(storageKey('conv-background-busy')) ?? '{}')).toMatchObject({
+    expect(JSON.parse(localStorage.getItem(storageKey('conv-background-busy')) ?? '{}')).toMatchObject({
       isPaused: false,
       items: [expect.objectContaining({ input: 'retry after turn completion' })],
     });
@@ -572,7 +574,7 @@ describe('useConversationCommandQueue drain', () => {
 
     await waitFor(() => expect(onExecute).toHaveBeenCalledTimes(2));
     await waitFor(() =>
-      expect(JSON.parse(sessionStorage.getItem(storageKey('conv-background-busy')) ?? '{}')).toMatchObject({
+      expect(JSON.parse(localStorage.getItem(storageKey('conv-background-busy')) ?? '{}')).toMatchObject({
         items: [],
         mode: 'auto',
       })

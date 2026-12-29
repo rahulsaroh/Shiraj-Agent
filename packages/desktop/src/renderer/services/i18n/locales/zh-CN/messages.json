@@ -70,6 +70,8 @@
   "permissionRequest": "权限请求",
   "agentRequestingPermission": "代理正在请求权限。",
   "command": "命令：",
+  "showToolArguments": "显示工具参数",
+  "hideToolArguments": "隐藏工具参数",
   "chooseAction": "选择一个操作：",
   "option": "选项",
   "noOptionsAvailable": "无可用选项",

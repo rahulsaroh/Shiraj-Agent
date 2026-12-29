@@ -70,6 +70,8 @@
   "permissionRequest": "درخواست مجوز",
   "agentRequestingPermission": "عامل درخواست مجوز دارد.",
   "command": "دستور:",
+  "showToolArguments": "نمایش آرگومان‌های ابزار",
+  "hideToolArguments": "پنهان کردن آرگومان‌های ابزار",
   "chooseAction": "یک عمل انتخاب کنید:",
   "option": "گزینه",
   "noOptionsAvailable": "گزینه‌ای در دسترس نیست",

@@ -668,6 +668,13 @@ export function useJarvisVoice({
     cancelAutoSend(false);
   }, [cancelAutoSend, cancelAutoSendSignal]);
 
+  // Cancel any pending auto-send countdown if user switches to Manual Submit
+  useEffect(() => {
+    if (settings.autoSubmit === false && autoSendTimerRef.current !== null) {
+      cancelAutoSend(true);
+    }
+  }, [cancelAutoSend, settings.autoSubmit]);
+
   // Cancel countdown on Escape key
   useEffect(() => {
     if (autoSendRemainingMs === null) {
@@ -897,6 +904,31 @@ export function useJarvisVoice({
           setListenHint('Added to draft — keep speaking');
           setVoiceState('listening');
           return;
+        }
+
+        // Manual submit mode: commit spoken text directly into the composer without auto-sending.
+        if (settingsRef.current.autoSubmit === false) {
+          if (onCommitTranscriptRef.current) {
+            const joined = joinTranscriptParts(capture.bufferedText, transcript);
+            capture.bufferedText.length = 0;
+            clearAutoSendTimer();
+            onLiveTranscriptRef.current?.(null);
+            onCommitTranscriptRef.current(joined);
+            setLastTranscript(joined);
+            setListenHint(null);
+            setVoiceState('listening');
+            return;
+          }
+          if (onLiveTranscriptRef.current) {
+            capture.bufferedText.push(transcript);
+            const joined = capture.bufferedText.join(' ');
+            clearAutoSendTimer();
+            setLastTranscript(joined);
+            setListenHint(null);
+            onLiveTranscriptRef.current(joined);
+            setVoiceState('listening');
+            return;
+          }
         }
 
         // Composer-first live draft mode: show text in input box and start a cancelable pause-to-send countdown

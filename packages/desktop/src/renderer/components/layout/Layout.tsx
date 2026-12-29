@@ -227,11 +227,39 @@ const MainWindowRuntimeEffects: React.FC = () => {
   return null;
 };
 
+const SIDER_COLLAPSED_STORAGE_KEY = 'aionui-sider-collapsed';
+
+const readStoredSiderCollapsed = (): boolean => {
+  if (typeof localStorage === 'undefined') {
+    return false;
+  }
+  try {
+    return localStorage.getItem(SIDER_COLLAPSED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+};
+
+const writeStoredSiderCollapsed = (collapsed: boolean): void => {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  try {
+    if (collapsed) {
+      localStorage.setItem(SIDER_COLLAPSED_STORAGE_KEY, 'true');
+    } else {
+      localStorage.removeItem(SIDER_COLLAPSED_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota/availability errors
+  }
+};
+
 const Layout: React.FC<{
   sider: React.ReactNode;
   onSessionClick?: () => void;
 }> = ({ sider, onSessionClick: _onSessionClick }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() => readStoredSiderCollapsed());
   const [isMobile, setIsMobile] = useState(false);
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window === 'undefined' ? 390 : window.innerWidth
@@ -441,6 +469,14 @@ const Layout: React.FC<{
     }
     setCollapsed(true);
   }, [isMobile]);
+
+  // 持久化桌面端左侧边栏折叠状态 / Persist desktop left sidebar collapsed state across reloads
+  useEffect(() => {
+    if (isMobile) {
+      return;
+    }
+    writeStoredSiderCollapsed(collapsed);
+  }, [collapsed, isMobile]);
 
   // 清理侧栏 Tooltip 残留节点，避免移动端路由切换后浮层卡在左上角
   useEffect(() => {

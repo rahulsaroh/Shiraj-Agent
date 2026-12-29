@@ -6,6 +6,7 @@ export const destinations = {
   organization: '/organization',
   automation: '/automation',
   'scheduled tasks': '/automation',
+  'email routing': '/email-routing',
   settings: '/settings/agent',
   models: '/settings/model',
   integrations: '/settings/extensions',

@@ -205,12 +205,35 @@ const JarvisVoiceControls: React.FC<JarvisVoiceButtonProps> = ({
       </div>
 
       <div className='flex items-center justify-between'>
+        <span className='text-xs text-t-primary'>
+          {t('conversation.chat.jarvis.submitMode', { defaultValue: 'Voice Submit' })}
+        </span>
+        <Select
+          size='small'
+          aria-label={t('conversation.chat.jarvis.submitMode', { defaultValue: 'Voice Submit' })}
+          value={settings.autoSubmit === false ? 'manual' : 'auto'}
+          disabled={!settings.handsFree}
+          onChange={(mode) => void updateSettings({ autoSubmit: mode !== 'manual' })}
+          options={[
+            {
+              value: 'auto',
+              label: t('conversation.chat.jarvis.submitModeAuto', { defaultValue: 'Auto Submit' }),
+            },
+            {
+              value: 'manual',
+              label: t('conversation.chat.jarvis.submitModeManual', { defaultValue: 'Manual Submit' }),
+            },
+          ]}
+        />
+      </div>
+
+      <div className='flex items-center justify-between'>
         <span className='text-xs text-t-primary'>{t('conversation.chat.jarvis.waitForOver')}</span>
         <Switch
           size='small'
           aria-label={t('conversation.chat.jarvis.waitForOver')}
           checked={settings.waitForOver === true}
-          disabled={!settings.handsFree}
+          disabled={!settings.handsFree || settings.autoSubmit === false}
           onChange={(waitForOver) => void updateSettings({ waitForOver })}
         />
       </div>
@@ -503,7 +526,7 @@ const JarvisVoiceControls: React.FC<JarvisVoiceButtonProps> = ({
 
   return (
     <>
-      <div className='flex items-center gap-0.5'>
+      <div className='flex items-center gap-0.5 min-w-0 max-w-full'>
         <Tooltip
           content={
             settings.enabled
@@ -521,7 +544,11 @@ const JarvisVoiceControls: React.FC<JarvisVoiceButtonProps> = ({
             status={voiceState === 'error' ? 'danger' : undefined}
             size='small'
             shape='circle'
-            className={!settings.enabled ? '!size-28px !p-0 text-t-secondary hover:text-t-primary' : '!size-28px !p-0'}
+            className={
+              !settings.enabled
+                ? '!size-28px !p-0 text-t-secondary hover:text-t-primary shrink-0'
+                : '!size-28px !p-0 shrink-0'
+            }
             onClick={() => {
               if (!settings.enabled) {
                 onActivateVoice?.();
@@ -545,7 +572,7 @@ const JarvisVoiceControls: React.FC<JarvisVoiceButtonProps> = ({
               status='warning'
               size='mini'
               shape='round'
-              className='mx-0.5 flex items-center gap-1'
+              className='mx-0.5 flex items-center gap-1 min-w-0 max-w-160px truncate'
               onClick={() => cancelAutoSend(true)}
               aria-live='polite'
               data-testid='jarvis-auto-send-countdown'
@@ -568,7 +595,7 @@ const JarvisVoiceControls: React.FC<JarvisVoiceButtonProps> = ({
                     ? 'orange'
                     : STATE_COLOR_MAP[voiceState]
               }
-              className='mx-0.5 select-none'
+              className='mx-0.5 select-none min-w-0 max-w-140px overflow-hidden text-ellipsis whitespace-nowrap'
             >
               {isUserSpeaking
                 ? t('conversation.chat.jarvis.hearing', { defaultValue: 'Hearing you...' })
@@ -590,7 +617,7 @@ const JarvisVoiceControls: React.FC<JarvisVoiceButtonProps> = ({
             type='text'
             size='mini'
             shape='circle'
-            className='!size-28px !p-0 text-t-secondary hover:text-t-primary'
+            className='!size-28px !p-0 text-t-secondary hover:text-t-primary shrink-0'
             icon={<Config size={15} />}
             aria-label={t('conversation.chat.jarvis.settingsTooltip', { defaultValue: 'Jarvis Voice Settings' })}
             data-testid='jarvis-voice-settings'

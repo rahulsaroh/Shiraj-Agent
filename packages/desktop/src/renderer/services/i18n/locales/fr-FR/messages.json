@@ -70,6 +70,8 @@
   "permissionRequest": "Demande de permission",
   "agentRequestingPermission": "L'agent demande une permission.",
   "command": "Commande :",
+  "showToolArguments": "Afficher les arguments de l’outil",
+  "hideToolArguments": "Masquer les arguments de l’outil",
   "chooseAction": "Choisir une action :",
   "option": "Option",
   "noOptionsAvailable": "Aucune option disponible",

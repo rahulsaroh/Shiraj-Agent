@@ -70,6 +70,8 @@
   "permissionRequest": "Berechtigungsanfrage",
   "agentRequestingPermission": "Der Agent fordert eine Berechtigung an.",
   "command": "Befehl:",
+  "showToolArguments": "Werkzeugargumente anzeigen",
+  "hideToolArguments": "Werkzeugargumente ausblenden",
   "chooseAction": "Aktion auswählen:",
   "option": "Option",
   "noOptionsAvailable": "Keine Optionen verfügbar",

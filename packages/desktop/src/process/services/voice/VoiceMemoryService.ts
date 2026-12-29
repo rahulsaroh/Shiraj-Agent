@@ -232,6 +232,7 @@ export class VoiceMemoryService {
       const parsed = JSON.parse(row.payload) as Partial<VoiceSettings>;
       const merged = { ...DEFAULT_VOICE_SETTINGS, ...parsed };
       merged.waitForOver = merged.waitForOver === true;
+      merged.autoSubmit = merged.autoSubmit !== false;
       if (!DICTATE_SEND_MODES.includes(parsed.dictateSendMode as VoiceSettings['dictateSendMode'])) {
         if (merged.waitForOver) {
           merged.dictateSendMode = 'over_cue';
@@ -272,6 +273,7 @@ export class VoiceMemoryService {
   updateSettings(patch: Partial<VoiceSettings>): VoiceSettings {
     const next: VoiceSettings = { ...this.getSettings(), ...patch };
     next.waitForOver = next.waitForOver === true;
+    next.autoSubmit = next.autoSubmit !== false;
     if (!DICTATE_SEND_MODES.includes(next.dictateSendMode)) {
       next.dictateSendMode = DEFAULT_VOICE_SETTINGS.dictateSendMode;
     }

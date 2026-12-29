@@ -70,6 +70,8 @@
   "permissionRequest": "權限請求",
   "agentRequestingPermission": "代理正在請求權限。",
   "command": "命令：",
+  "showToolArguments": "顯示工具參數",
+  "hideToolArguments": "隱藏工具參數",
   "chooseAction": "請選擇操作：",
   "option": "選項",
   "noOptionsAvailable": "沒有可用選項",

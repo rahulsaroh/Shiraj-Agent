@@ -70,6 +70,8 @@
   "permissionRequest": "İzin İsteği",
   "agentRequestingPermission": "Ajan izin istiyor.",
   "command": "Komut:",
+  "showToolArguments": "Araç bağımsız değişkenlerini göster",
+  "hideToolArguments": "Araç bağımsız değişkenlerini gizle",
   "chooseAction": "Bir işlem seçin:",
   "option": "Seçenek",
   "noOptionsAvailable": "Seçenek yok",

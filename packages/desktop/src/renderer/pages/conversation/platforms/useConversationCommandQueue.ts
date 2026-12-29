@@ -269,22 +269,80 @@ const readPersistedQueueState = (conversation_id: string): ConversationCommandQu
     return createDefaultQueueState();
   }
 
+  const key = getStorageKey(conversation_id);
+
   try {
-    const stored = window.sessionStorage.getItem(getStorageKey(conversation_id));
-    if (!stored) {
+    const stored = window.localStorage.getItem(key);
+    if (stored !== null) {
+      try {
+        const parsed = JSON.parse(stored) as unknown;
+        const normalized = normalizeQueueState(parsed);
+        queueStore.set(conversation_id, normalized);
+        logCommandQueue(conversation_id, 'restored', {
+          itemCount: normalized.items.length,
+          isPaused: normalized.isPaused,
+        });
+        return normalized;
+      } catch (error) {
+        console.warn(
+          '[conversation-command-queue] Failed to parse persisted queue state; clearing corrupt entry:',
+          error
+        );
+        try {
+          window.localStorage.removeItem(key);
+        } catch {
+          // Ignore cleanup failure when storage is unavailable
+        }
+        return createDefaultQueueState();
+      }
+    }
+  } catch (error) {
+    console.warn('[conversation-command-queue] Failed to read persisted queue state from localStorage:', error);
+  }
+
+  // One-time fallback/migration from legacy sessionStorage entry
+  try {
+    const legacyStored = window.sessionStorage.getItem(key);
+    if (!legacyStored) {
       return createDefaultQueueState();
     }
 
-    const parsed = JSON.parse(stored) as unknown;
-    const normalized = normalizeQueueState(parsed);
+    let normalized: ConversationCommandQueueState;
+    try {
+      const parsed = JSON.parse(legacyStored) as unknown;
+      normalized = normalizeQueueState(parsed);
+    } catch (error) {
+      console.warn('[conversation-command-queue] Failed to parse legacy sessionStorage queue state; clearing:', error);
+      try {
+        window.sessionStorage.removeItem(key);
+      } catch {
+        // Ignore cleanup failure when storage is unavailable
+      }
+      return createDefaultQueueState();
+    }
+
     queueStore.set(conversation_id, normalized);
+
+    // Clear the legacy sessionStorage key only after persisting to localStorage succeeds
+    try {
+      window.localStorage.setItem(key, JSON.stringify(normalized));
+      try {
+        window.sessionStorage.removeItem(key);
+      } catch {
+        // Ignore legacy cleanup failure
+      }
+    } catch (error) {
+      console.warn('[conversation-command-queue] Failed to migrate legacy queue state to localStorage:', error);
+    }
+
     logCommandQueue(conversation_id, 'restored', {
       itemCount: normalized.items.length,
       isPaused: normalized.isPaused,
+      migratedFromSessionStorage: true,
     });
     return normalized;
   } catch (error) {
-    console.warn('[conversation-command-queue] Failed to read persisted queue state:', error);
+    console.warn('[conversation-command-queue] Failed to read legacy sessionStorage queue state:', error);
     return createDefaultQueueState();
   }
 };
@@ -292,10 +350,16 @@ const readPersistedQueueState = (conversation_id: string): ConversationCommandQu
 const removePersistedQueueState = (conversation_id: string): void => {
   queueStore.delete(conversation_id);
   if (typeof window !== 'undefined') {
+    const key = getStorageKey(conversation_id);
     try {
-      window.sessionStorage.removeItem(getStorageKey(conversation_id));
+      window.localStorage.removeItem(key);
     } catch (error) {
       console.warn('[conversation-command-queue] Failed to remove persisted queue state:', error);
+    }
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch (error) {
+      console.warn('[conversation-command-queue] Failed to remove legacy sessionStorage queue state:', error);
     }
   }
 };
@@ -311,7 +375,7 @@ const persistQueueState = (conversation_id: string, state: ConversationCommandQu
   queueStore.set(conversation_id, normalized);
   if (typeof window !== 'undefined') {
     try {
-      window.sessionStorage.setItem(getStorageKey(conversation_id), JSON.stringify(normalized));
+      window.localStorage.setItem(getStorageKey(conversation_id), JSON.stringify(normalized));
     } catch (error) {
       console.warn('[conversation-command-queue] Failed to persist queue state:', error);
     }

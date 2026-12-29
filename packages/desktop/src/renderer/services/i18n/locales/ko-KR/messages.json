@@ -70,6 +70,8 @@
   "permissionRequest": "권한 요청",
   "agentRequestingPermission": "에이전트가 권한을 요청하고 있습니다.",
   "command": "명령:",
+  "showToolArguments": "도구 인수 표시",
+  "hideToolArguments": "도구 인수 숨기기",
   "chooseAction": "작업 선택:",
   "option": "옵션",
   "noOptionsAvailable": "사용 가능한 옵션 없음",

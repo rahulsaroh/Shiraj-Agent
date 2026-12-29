@@ -73,6 +73,8 @@
   "permissionRequest": "Запит на дозвіл",
   "agentRequestingPermission": "Агент запитує дозвіл.",
   "command": "Команда:",
+  "showToolArguments": "Показати аргументи інструмента",
+  "hideToolArguments": "Приховати аргументи інструмента",
   "chooseAction": "Виберіть дію:",
   "option": "Варіант",
   "noOptionsAvailable": "Немає доступних варіантів",

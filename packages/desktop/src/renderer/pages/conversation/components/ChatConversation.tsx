@@ -17,6 +17,11 @@ import { Button, Dropdown, Menu, Message, Tooltip, Typography } from '@arco-desi
 import { History } from '@icon-park/react';
 import BrowserPanel from './BrowserPanel';
 import { useResizableSplit } from '@/renderer/hooks/ui/useResizableSplit';
+import {
+  BROWSER_PANEL_DEFAULT_WIDTH,
+  BROWSER_PANEL_MIN_WIDTH,
+  useBrowserPanelState,
+} from '../hooks/useBrowserPanelState';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -178,12 +183,13 @@ const AionrsConversationPanel: React.FC<{
   const cronJobId = resolveCronJobId(conversation.extra);
   const { info: presetAssistantInfo } = usePresetAssistantInfo(conversation);
   const aionrsAssistantId = presetAssistantInfo?.assistantId;
-  const [isBrowserOpen, setIsBrowserOpen] = useState<boolean>(false);
+  const { isBrowserOpen, setIsBrowserOpen, toggleBrowserOpen, browserUrl, setBrowserUrl, maxBrowserWidth } =
+    useBrowserPanelState(`conversation:${conversation.id}`);
   const { splitRatio: browserWidthPx, createDragHandle: createBrowserDragHandle } = useResizableSplit({
     unit: 'px',
-    defaultWidth: 540,
-    minWidth: 320,
-    maxWidth: 960,
+    defaultWidth: BROWSER_PANEL_DEFAULT_WIDTH,
+    minWidth: BROWSER_PANEL_MIN_WIDTH,
+    maxWidth: maxBrowserWidth,
     storageKey: 'aionui-browser-width-px',
   });
 
@@ -198,7 +204,7 @@ const AionrsConversationPanel: React.FC<{
         <ChatHeaderActions
           conversation={conversation}
           isBrowserOpen={isBrowserOpen}
-          onToggleBrowser={() => setIsBrowserOpen((prev) => !prev)}
+          onToggleBrowser={toggleBrowserOpen}
         />
       </HeaderTools>
     ),
@@ -253,8 +259,8 @@ const AionrsConversationPanel: React.FC<{
           style={{
             display: isBrowserOpen ? 'flex' : 'none',
             width: `${browserWidthPx}px`,
-            minWidth: '320px',
-            maxWidth: '85%',
+            minWidth: `${BROWSER_PANEL_MIN_WIDTH}px`,
+            maxWidth: '80%',
           }}
         >
           {createBrowserDragHandle({
@@ -264,7 +270,8 @@ const AionrsConversationPanel: React.FC<{
             reverse: true,
           })}
           <BrowserPanel
-            initialUrl='https://www.google.com'
+            initialUrl={browserUrl}
+            onUrlChange={setBrowserUrl}
             visible={isBrowserOpen}
             onClose={() => setIsBrowserOpen(false)}
           />
@@ -298,12 +305,13 @@ const ChatConversation: React.FC<{
    */
   embedded?: boolean;
 }> = ({ conversation, hideSendBox, embedded }) => {
-  const [isBrowserOpen, setIsBrowserOpen] = useState<boolean>(false);
+  const { isBrowserOpen, setIsBrowserOpen, toggleBrowserOpen, browserUrl, setBrowserUrl, maxBrowserWidth } =
+    useBrowserPanelState(conversation?.id ? `conversation:${conversation.id}` : '');
   const { splitRatio: browserWidthPx, createDragHandle: createBrowserDragHandle } = useResizableSplit({
     unit: 'px',
-    defaultWidth: 540,
-    minWidth: 320,
-    maxWidth: 960,
+    defaultWidth: BROWSER_PANEL_DEFAULT_WIDTH,
+    minWidth: BROWSER_PANEL_MIN_WIDTH,
+    maxWidth: maxBrowserWidth,
     storageKey: 'aionui-chat-browser-width-px',
   });
   const { t } = useTranslation();
@@ -457,7 +465,7 @@ const ChatConversation: React.FC<{
       <ChatHeaderActions
         conversation={conversation}
         isBrowserOpen={isBrowserOpen}
-        onToggleBrowser={() => setIsBrowserOpen((prev) => !prev)}
+        onToggleBrowser={toggleBrowserOpen}
       />
     </HeaderTools>
   );
@@ -470,8 +478,8 @@ const ChatConversation: React.FC<{
         style={{
           display: isBrowserOpen ? 'flex' : 'none',
           width: `${browserWidthPx}px`,
-          minWidth: '320px',
-          maxWidth: '85%',
+          minWidth: `${BROWSER_PANEL_MIN_WIDTH}px`,
+          maxWidth: '80%',
         }}
       >
         {createBrowserDragHandle({
@@ -481,7 +489,9 @@ const ChatConversation: React.FC<{
           reverse: true,
         })}
         <BrowserPanel
-          initialUrl='https://www.google.com'
+          key={conversation?.id ?? 'default'}
+          initialUrl={browserUrl}
+          onUrlChange={setBrowserUrl}
           visible={isBrowserOpen}
           onClose={() => setIsBrowserOpen(false)}
         />

@@ -86,12 +86,14 @@ const renderQueue = ({
 
 describe('useConversationCommandQueue mode & send-now', () => {
   beforeEach(() => {
+    localStorage.clear();
     sessionStorage.clear();
     vi.spyOn(console, 'info').mockImplementation(() => {});
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
     sessionStorage.clear();
   });
 
@@ -122,7 +124,7 @@ describe('useConversationCommandQueue mode & send-now', () => {
       first.result.current.toggleMode();
     });
     await waitFor(() => expect(first.result.current.mode).toBe('auto'));
-    expect(JSON.parse(sessionStorage.getItem(storageKey('conv-mode-a')) ?? '{}')).toMatchObject({
+    expect(JSON.parse(localStorage.getItem(storageKey('conv-mode-a')) ?? '{}')).toMatchObject({
       mode: 'auto',
       items: [],
     });
@@ -217,7 +219,7 @@ describe('useConversationCommandQueue mode & send-now', () => {
   });
 
   it('restores manual mode from persisted storage', async () => {
-    sessionStorage.setItem(
+    localStorage.setItem(
       storageKey('conv-persist'),
       JSON.stringify({
         items: [{ id: 'q1', input: 'kept', files: [], created_at: 1 }],

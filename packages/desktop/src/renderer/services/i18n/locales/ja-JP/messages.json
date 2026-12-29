@@ -70,6 +70,8 @@
   "permissionRequest": "権限リクエスト",
   "agentRequestingPermission": "The agent is requesting permission.",
   "command": "コマンド:",
+  "showToolArguments": "ツールの引数を表示",
+  "hideToolArguments": "ツールの引数を非表示",
   "chooseAction": "操作を選択してください:",
   "option": "オプション",
   "noOptionsAvailable": "利用可能なオプションはありません",

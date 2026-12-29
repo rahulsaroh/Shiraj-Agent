@@ -115,6 +115,61 @@ export const useConversationSendBoxPrefill = (
   }, [conversation_id]);
 };
 
+const DRAFT_STORAGE_KEY_PREFIX = 'aionui-sendbox-draft:';
+
+const getDraftStorageKey = (type: DraftConversationType, conversation_id: string): string =>
+  `${DRAFT_STORAGE_KEY_PREFIX}${type}:${conversation_id}`;
+
+const isEmptyDraft = (draft: Draft): boolean =>
+  !draft.content && draft.atPath.length === 0 && draft.uploadFile.length === 0;
+
+const readStoredDraft = <K extends DraftConversationType>(
+  type: K,
+  conversation_id: string
+): Extract<Draft, { _type: K }> | undefined => {
+  if (!conversation_id || typeof localStorage === 'undefined') {
+    return undefined;
+  }
+  try {
+    const raw = localStorage.getItem(getDraftStorageKey(type, conversation_id));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Partial<Extract<Draft, { _type: K }>>;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      parsed._type === type &&
+      typeof parsed.content === 'string' &&
+      Array.isArray(parsed.atPath) &&
+      Array.isArray(parsed.uploadFile)
+    ) {
+      return parsed as Extract<Draft, { _type: K }>;
+    }
+  } catch {
+    // Ignore invalid JSON or unavailable storage
+  }
+  return undefined;
+};
+
+const writeStoredDraft = <K extends DraftConversationType>(
+  type: K,
+  conversation_id: string,
+  draft: Extract<Draft, { _type: K }> | undefined
+): void => {
+  if (!conversation_id || typeof localStorage === 'undefined') {
+    return;
+  }
+  try {
+    const key = getDraftStorageKey(type, conversation_id);
+    if (!draft || isEmptyDraft(draft)) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(draft));
+    }
+  } catch {
+    // Ignore quota or unavailable storage errors
+  }
+};
+
 const setDraft = <K extends DraftConversationType>(
   type: K,
   conversation_id: string,
@@ -146,6 +201,7 @@ const setDraft = <K extends DraftConversationType>(
     default:
       break;
   }
+  writeStoredDraft(type, conversation_id, draft);
 };
 
 const getDraft = <K extends DraftConversationType>(
@@ -153,16 +209,28 @@ const getDraft = <K extends DraftConversationType>(
   conversation_id: string
 ): Extract<Draft, { _type: K }> | undefined => {
   // TODO import ts-pattern for exhaustive check
+  let cached: Extract<Draft, { _type: K }> | undefined;
   switch (type) {
     case 'acp':
-      return store.acp.get(conversation_id) as Extract<Draft, { _type: K }>;
+      cached = store.acp.get(conversation_id) as Extract<Draft, { _type: K }>;
+      break;
     case 'codex':
-      return store.codex.get(conversation_id) as Extract<Draft, { _type: K }>;
+      cached = store.codex.get(conversation_id) as Extract<Draft, { _type: K }>;
+      break;
     case 'aionrs':
-      return store.aionrs.get(conversation_id) as Extract<Draft, { _type: K }>;
+      cached = store.aionrs.get(conversation_id) as Extract<Draft, { _type: K }>;
+      break;
     default:
       return undefined;
   }
+  if (cached) {
+    return cached;
+  }
+  const restored = readStoredDraft(type, conversation_id);
+  if (restored) {
+    setDraft(type, conversation_id, restored);
+  }
+  return restored;
 };
 
 /**

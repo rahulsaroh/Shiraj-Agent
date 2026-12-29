@@ -68,6 +68,8 @@
   "permissionRequest": "Запрос разрешения",
   "agentRequestingPermission": "Агент запрашивает разрешение.",
   "command": "Команда:",
+  "showToolArguments": "Показать аргументы инструмента",
+  "hideToolArguments": "Скрыть аргументы инструмента",
   "chooseAction": "Выберите действие:",
   "option": "Опция",
   "noOptionsAvailable": "Нет доступных опций",

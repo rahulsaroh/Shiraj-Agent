@@ -38,6 +38,7 @@ export type VoiceSettings = {
   handsFree: boolean;
   turnPauseMs: (typeof VOICE_TURN_PAUSES_MS)[number];
   waitForOver: boolean;
+  autoSubmit: boolean;
   wakeWordEnabled?: boolean;
   autoSpeak: boolean;
   bargeIn: boolean;
@@ -66,6 +67,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   handsFree: true,
   turnPauseMs: 1500,
   waitForOver: false,
+  autoSubmit: true,
   wakeWordEnabled: false,
   autoSpeak: true,
   bargeIn: true,
