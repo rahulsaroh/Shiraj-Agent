@@ -93,7 +93,7 @@ describe('ipcBridge team adapter', () => {
     });
   });
 
-  it('repairs a stale or disabled aionrs placeholder model using the first enabled provider model', async () => {
+  it('repairs an Aion CLI default placeholder using the first enabled provider model', async () => {
     const { team } = await import('@/common/adapter/ipcBridge');
     httpBridgeMocks.httpRequest
       .mockResolvedValueOnce({ assistants: [{ assistant_backend: 'aionrs', conversation_id: 'lead' }] })
@@ -101,7 +101,7 @@ describe('ipcBridge team adapter', () => {
         { id: '23815221', models: ['Kilo'], enabled: true, model_enabled: { Kilo: false } },
         { id: 'gateway', models: ['Free', 'backup'], enabled: true, model_enabled: { Free: true } },
       ])
-      .mockResolvedValueOnce({ model: { provider_id: 'aionrs', model: 'hydrogen-low', use_model: null } })
+      .mockResolvedValueOnce({ model: { provider_id: 'aionrs', model: 'default', use_model: null } })
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(undefined);
     await team.ensureSession.invoke({ team_id: 'team-stale' });
@@ -110,6 +110,25 @@ describe('ipcBridge team adapter', () => {
     });
     expect(httpBridgeMocks.httpRequest).toHaveBeenNthCalledWith(5, 'POST', '/api/teams/team-stale/session', {
       team_id: 'team-stale',
+    });
+  });
+
+  it.each(['Kilo', 'hydrogen-low'])('leaves the unavailable explicit Aion CLI model %s unchanged', async (model) => {
+    const { team } = await import('@/common/adapter/ipcBridge');
+    const request = httpBridgeMocks.httpRequest;
+    request
+      .mockResolvedValueOnce({ assistants: [{ assistant_backend: 'aionrs', conversation_id: 'lead' }] })
+      .mockResolvedValueOnce([
+        { id: 'custom', models: ['Kilo'], enabled: true, model_enabled: { Kilo: false } },
+        { id: 'gateway', models: ['Free'], enabled: true },
+      ])
+      .mockResolvedValueOnce({ model: { provider_id: 'aionrs', model, use_model: null } })
+      .mockResolvedValueOnce(undefined);
+
+    await team.ensureSession.invoke({ team_id: 'team-explicit' });
+    expect(request.mock.calls.some(([method]) => method === 'PATCH')).toBe(false);
+    expect(request).toHaveBeenLastCalledWith('POST', '/api/teams/team-explicit/session', {
+      team_id: 'team-explicit',
     });
   });
 
