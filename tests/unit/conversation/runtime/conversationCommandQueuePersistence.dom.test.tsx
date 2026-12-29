@@ -61,6 +61,19 @@ const loadFreshQueueHook = async () => {
   return mod.useConversationCommandQueue;
 };
 
+const spyLocalStorageSetItemThrows = (error: Error) => {
+  // Node 26 without --localstorage-file uses the plain-object mock in vitest.dom.setup.ts,
+  // whereas Node 22/jsdom uses a Storage instance whose setItem lives on Storage.prototype.
+  const target = Object.hasOwn(window.localStorage, 'setItem') ? window.localStorage : Storage.prototype;
+  const originalSetItem = target.setItem;
+  return vi.spyOn(target, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+    if (this === window.sessionStorage) {
+      return originalSetItem.call(this, key, value);
+    }
+    throw error;
+  });
+};
+
 describe('useConversationCommandQueue localStorage persistence', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -249,9 +262,7 @@ describe('useConversationCommandQueue localStorage persistence', () => {
   it('fails safely on QuotaExceededError without throwing or losing in-memory queue state', async () => {
     const convId = 'conv-quota-error';
     const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError');
-    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
-      throw quotaError;
-    });
+    spyLocalStorageSetItemThrows(quotaError);
 
     const useQueue = await loadFreshQueueHook();
     const { result, unmount } = renderHook(
@@ -287,9 +298,7 @@ describe('useConversationCommandQueue localStorage persistence', () => {
     });
     sessionStorage.setItem(storageKey(convId), legacyPayload);
 
-    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
-      throw new DOMException('Quota exceeded', 'QuotaExceededError');
-    });
+    spyLocalStorageSetItemThrows(new DOMException('Quota exceeded', 'QuotaExceededError'));
 
     const useQueue = await loadFreshQueueHook();
     const { result, unmount } = renderHook(

@@ -5,8 +5,8 @@
  */
 
 import React from 'react';
-import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrgDepartmentNode, OrgProject } from '@/types/organization';
 
 const {
@@ -127,7 +127,13 @@ describe('Phase 1C · Zero-Mock Dashboards & Automation Pause-All / Run-Now', ()
   });
 
   afterEach(() => {
+    cleanup();
     localStorage.clear();
+  });
+
+  afterAll(async () => {
+    // Allow Arco DatePicker's internal 100ms blur/panel reset timer to finish before jsdom tears down window.
+    await new Promise((resolve) => setTimeout(resolve, 150));
   });
 
   it('initializes useDashboardsStore with zero mock fixtures', () => {
