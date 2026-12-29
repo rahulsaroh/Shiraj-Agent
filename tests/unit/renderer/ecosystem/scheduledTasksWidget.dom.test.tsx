@@ -96,7 +96,7 @@ const sampleDepartments: OrgDepartmentNode[] = [
     lastActiveAt: null,
     teams: [],
     linkedProjects: [],
-    workspacePath: 'G:\\My Drive\\Life\\Money\\Social Media',
+    workspacePath: 'G:\\Fixture Workspace\\Life\\Money\\Social Media',
     departmentCeoAgent: {
       id: 'head-social',
       name: 'Social Lead',
@@ -115,14 +115,14 @@ const sampleProjects: OrgProject[] = [
     name: 'Techie Guy',
     departmentId: 'dept-yt',
     teamIds: [],
-    workspacePath: 'G:\\My Drive\\Life\\Money\\Youtube Projects\\Techie Guy',
+    workspacePath: 'G:\\Fixture Workspace\\Life\\Money\\Youtube Projects\\Techie Guy',
   },
   {
     id: 'proj-ig',
     name: 'Instagram Automation',
     departmentId: 'dept-social',
     teamIds: [],
-    workspacePath: 'G:\\My Drive\\Life\\Money\\Social Media\\automation',
+    workspacePath: 'G:\\Fixture Workspace\\Life\\Money\\Social Media\\automation',
   },
 ];
 
@@ -135,7 +135,7 @@ const sampleCronJobs: ICronJob[] = [
     target: {
       payload: {
         kind: 'message',
-        text: 'Run python youtube_uploader.py inside G:\\My Drive\\Life\\Money\\Youtube Projects\\Techie Guy',
+        text: 'Run python youtube_uploader.py inside G:\\Fixture Workspace\\Life\\Money\\Youtube Projects\\Techie Guy',
       },
       execution_mode: 'existing',
     },
@@ -146,7 +146,11 @@ const sampleCronJobs: ICronJob[] = [
       created_by: 'agent',
       created_at: 1_700_000_000_000,
       updated_at: 1_700_000_000_000,
-      agent_config: { name: 'Antigravity', model_id: 'claude-opus-5-5-medium', workspace: 'G:\\My Drive\\Life' },
+      agent_config: {
+        name: 'Antigravity',
+        model_id: 'claude-opus-5-5-medium',
+        workspace: 'G:\\Fixture Workspace\\Life',
+      },
     },
     state: {
       next_run_at_ms: Date.now() + 15 * 60_000,
@@ -164,7 +168,7 @@ const sampleCronJobs: ICronJob[] = [
     target: {
       payload: {
         kind: 'message',
-        text: 'Run python "G:\\My Drive\\Life\\Money\\Social Media\\automation\\daily_ai_news_post.py"',
+        text: 'Run python "G:\\Fixture Workspace\\Life\\Money\\Social Media\\automation\\daily_ai_news_post.py"',
       },
       execution_mode: 'existing',
     },

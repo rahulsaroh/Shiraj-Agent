@@ -9,8 +9,6 @@ import { COMPANION_APPS, type CompanionAppId, type CompanionAppStatus } from '@/
 
 const execute = promisify(execFile);
 const MAILCRAFT_PACKAGE = 'mailcraft-0.19.0-windows-x64-portable';
-const KEYVAULT_BUILD =
-  'C:\\Organization\\App Development\\CurrentlyWorking\\Password Manager\\build\\windows\\x64\\runner\\Release';
 
 type Package = { file: string; sha256: string };
 type App = {
@@ -93,7 +91,8 @@ export class CompanionAppService {
 
   constructor(
     localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'),
-    private readonly keyVaultBuild = KEYVAULT_BUILD
+    private readonly keyVaultBuild = process.env.SHIRAJ_KEYVAULT_BUILD_DIR ||
+      path.join(localAppData, 'Shiraj Agent Launcher', 'Installers', 'KeyVault')
   ) {
     this.programs = path.join(localAppData, 'Programs');
     this.installers = path.join(localAppData, 'Shiraj Agent Launcher', 'Installers');
