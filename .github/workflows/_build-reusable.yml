@@ -647,13 +647,15 @@ jobs:
             echo "::notice::No app.asar found for ${{ matrix.platform }}, skipping Sharp check"
             exit 0
           fi
-          # Capture asar list first so bunx failures fail loudly instead of being hidden by grep || true
+          # Capture asar list first so bunx failures fail loudly instead of being hidden by grep || true.
+          # Use herestrings (<<<) + grep -cE to avoid SIGPIPE under `set -euo pipefail` when grep -q exits early.
           ASAR_LIST=$(bunx @electron/asar list "$ASAR")
-          if ! printf '%s\n' "$ASAR_LIST" | grep -qE '^/node_modules/sharp/lib/index\.js$'; then
+          SHARP_ENTRY_COUNT=$(grep -cE '^/node_modules/sharp/lib/index\.js$' <<< "$ASAR_LIST" || true)
+          if [ "$SHARP_ENTRY_COUNT" = "0" ]; then
             echo "::error::app.asar is missing unpacked header entry /node_modules/sharp/lib/index.js"
             exit 1
           fi
-          HOST_SHARP_IN_ASAR=$(printf '%s\n' "$ASAR_LIST" | grep -cE '^/node_modules/@img/sharp-' || true)
+          HOST_SHARP_IN_ASAR=$(grep -cE '^/node_modules/@img/sharp-' <<< "$ASAR_LIST" || true)
           if [ "$HOST_SHARP_IN_ASAR" != "0" ]; then
             echo "::error::app.asar unexpectedly contains $HOST_SHARP_IN_ASAR /node_modules/@img/sharp-* entries"
             exit 1

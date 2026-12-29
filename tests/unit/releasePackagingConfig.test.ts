@@ -77,6 +77,8 @@ describe('release packaging configuration', () => {
     expect(reusable).toContain('Verify packaged Sharp runtime');
     expect(reusable).toContain('ASAR_LIST=$(bunx @electron/asar list "$ASAR")');
     expect(reusable).toContain('^/node_modules/sharp/lib/index\\.js$');
+    expect(reusable).toContain('<<< "$ASAR_LIST"');
+    expect(reusable).not.toContain('printf \'%s\\n\' "$ASAR_LIST" | grep -qE');
     expect(reusable).toContain('^/node_modules/@img/sharp-');
     expect(reusable).toContain('$UNPACKED_MODULES/@img/colour/package.json');
     expect(reusable).toContain('$UNPACKED_MODULES/detect-libc/package.json');
