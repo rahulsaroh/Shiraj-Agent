@@ -20,6 +20,8 @@ export type WindowBounds = {
   y?: number;
   width: number;
   height: number;
+  isMaximized?: boolean;
+  isFullScreen?: boolean;
 };
 
 export const MIN_WINDOW_WIDTH = 400;
@@ -38,9 +40,29 @@ const PERSIST_DEBOUNCE_MS = 300;
 
 let cachedBounds: WindowBounds | undefined;
 
-/** Load persisted bounds once at startup. Safe to call even if config is empty. */
-export const loadSavedWindowBounds = (saved: WindowBounds | undefined): void => {
-  cachedBounds = saved;
+const sanitizeSavedBounds = (raw: unknown): WindowBounds | undefined => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const candidate = raw as Record<string, unknown>;
+  const width = candidate.width;
+  const height = candidate.height;
+  if (typeof width !== 'number' || !Number.isFinite(width) || typeof height !== 'number' || !Number.isFinite(height)) {
+    return undefined;
+  }
+  const hasX = typeof candidate.x === 'number' && Number.isFinite(candidate.x);
+  const hasY = typeof candidate.y === 'number' && Number.isFinite(candidate.y);
+  const bounds: WindowBounds = {
+    ...(hasX && hasY ? { x: candidate.x as number, y: candidate.y as number } : {}),
+    width,
+    height,
+    ...(candidate.isMaximized === true ? { isMaximized: true } : {}),
+    ...(candidate.isFullScreen === true ? { isFullScreen: true } : {}),
+  };
+  return bounds;
+};
+
+/** Load persisted bounds once at startup. Safe to call even if config is empty or corrupt. */
+export const loadSavedWindowBounds = (saved: unknown): void => {
+  cachedBounds = sanitizeSavedBounds(saved);
 };
 
 /** Compute the bounds to apply to a new BrowserWindow. */
@@ -53,9 +75,27 @@ export const resolveInitialBounds = (): WindowBounds => {
   };
 
   if (!cachedBounds) return defaults;
-  if (cachedBounds.width < MIN_WINDOW_WIDTH || cachedBounds.height < MIN_WINDOW_HEIGHT) return defaults;
-  if (!boundsOverlapAnyDisplay(cachedBounds)) return defaults;
+  const stateFlags: Pick<WindowBounds, 'isMaximized' | 'isFullScreen'> = {
+    ...(cachedBounds.isMaximized ? { isMaximized: true } : {}),
+    ...(cachedBounds.isFullScreen ? { isFullScreen: true } : {}),
+  };
+  if (cachedBounds.width < MIN_WINDOW_WIDTH || cachedBounds.height < MIN_WINDOW_HEIGHT) {
+    return { ...defaults, ...stateFlags };
+  }
+  if (!boundsOverlapAnyDisplay(cachedBounds)) {
+    return { ...defaults, ...stateFlags };
+  }
   return cachedBounds;
+};
+
+/** Apply saved fullscreen/maximized state to a newly created BrowserWindow. */
+export const applyInitialWindowState = (win: BrowserWindow, bounds: WindowBounds): void => {
+  if (win.isDestroyed()) return;
+  if (bounds.isFullScreen) {
+    win.setFullScreen(true);
+  } else if (bounds.isMaximized) {
+    win.maximize();
+  }
 };
 
 /**
@@ -113,6 +153,26 @@ export const attachWindowBoundsPersistence = (
     fireWrite(win.getNormalBounds());
   };
 
+  const saveWindowState = (): void => {
+    if (win.isDestroyed()) return;
+    const isFullScreen = win.isFullScreen();
+    const isMaximized = win.isMaximized();
+    if (!isFullScreen && !isMaximized) {
+      if (!win.isMinimized()) fireWrite(win.getNormalBounds());
+      return;
+    }
+    const base = cachedBounds ?? win.getNormalBounds();
+    const hasCoords =
+      typeof base.x === 'number' && Number.isFinite(base.x) && typeof base.y === 'number' && Number.isFinite(base.y);
+    fireWrite({
+      ...(hasCoords ? { x: base.x, y: base.y } : {}),
+      width: base.width,
+      height: base.height,
+      ...(isFullScreen ? { isFullScreen: true } : {}),
+      ...(isMaximized ? { isMaximized: true } : {}),
+    });
+  };
+
   const scheduleSave = () => {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, PERSIST_DEBOUNCE_MS);
@@ -120,11 +180,20 @@ export const attachWindowBoundsPersistence = (
 
   win.on('resize', scheduleSave);
   win.on('move', scheduleSave);
+  win.on('maximize', saveWindowState);
+  win.on('unmaximize', saveWindowState);
+  win.on('enter-full-screen', saveWindowState);
+  win.on('leave-full-screen', saveWindowState);
   win.on('close', () => {
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
     }
-    saveNow();
+    if (win.isDestroyed()) return;
+    if (win.isMaximized() || win.isFullScreen()) {
+      saveWindowState();
+    } else {
+      saveNow();
+    }
   });
 };

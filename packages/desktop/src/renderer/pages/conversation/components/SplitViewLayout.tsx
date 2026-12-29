@@ -18,7 +18,10 @@ import {
   canOpenSplitPane,
   closeSplitPane,
   openBlankSplitPane,
+  PRIMARY_SPLIT_PANE,
+  setFocusedSplitPane,
   setPinnedPrimaryPane,
+  takeRestoredSplitFocus,
   useHasBlankSplitPane,
   usePinnedPrimaryPane,
   useSplitPanes,
@@ -221,19 +224,48 @@ const SplitViewLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const panes = useSplitPanes();
   const pinnedPrimary = usePinnedPrimaryPane();
   const blankOpen = useHasBlankSplitPane();
+  const splitRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!splitRef.current) return;
+    const slot = takeRestoredSplitFocus();
+    if (!slot) return;
+    const pane = Array.from(splitRef.current.querySelectorAll<HTMLElement>('[data-split-slot]')).find(
+      (element) => element.dataset.splitSlot === slot
+    );
+    pane?.focus({ preventScroll: true });
+  }, []);
+
+  const trackPane = (target: EventTarget) => {
+    if (!(target instanceof Element)) return;
+    const slot = target.closest<HTMLElement>('[data-split-slot]')?.dataset.splitSlot;
+    if (slot) setFocusedSplitPane(slot);
+  };
 
   if (panes.length === 0) return <>{children}</>;
 
   const canAddAnother = canOpenSplitPane() && !blankOpen;
 
   return (
-    <div className='flex h-full min-h-0 w-full flex-1 flex-row overflow-hidden' data-testid='split-view-layout'>
-      <div className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
+    <div
+      ref={splitRef}
+      className='flex h-full min-h-0 w-full flex-1 flex-row overflow-hidden'
+      data-testid='split-view-layout'
+      onFocusCapture={(event) => trackPane(event.target)}
+      onPointerDownCapture={(event) => trackPane(event.target)}
+    >
+      <div
+        data-split-slot={PRIMARY_SPLIT_PANE}
+        tabIndex={-1}
+        className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+      >
         {pinnedPrimary ? <PinnedPrimaryPaneView primary={pinnedPrimary} /> : children}
       </div>
       {panes.map((pane, index) => (
         <div
           key={pane.id ?? pane.conversationId}
+          data-split-slot={pane.id ?? pane.conversationId}
+          tabIndex={-1}
           className='flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-[var(--color-border-2)]'
         >
           <SplitPaneView pane={pane} showAddPane={canAddAnother && index === panes.length - 1} />

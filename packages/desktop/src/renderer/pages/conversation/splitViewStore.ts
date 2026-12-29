@@ -40,12 +40,22 @@ export type PinnedPrimaryPane = {
   name?: string;
 };
 
+export type SplitSession = {
+  panes: SplitPane[];
+  pinnedPrimary: PinnedPrimaryPane | null;
+  siderScope: SplitPaneScope | null;
+  focusedPane: string | null;
+};
+
 type Listener = () => void;
 
+export const PRIMARY_SPLIT_PANE = 'primary';
 let panes: SplitPane[] = [];
 let pinnedPrimary: PinnedPrimaryPane | null = null;
 let siderScopeOverride: SplitPaneScope | null = null;
 let blankSlotCounter = 0;
+let focusedPane: string | null = null;
+let pendingPaneFocus: string | null = null;
 const listeners = new Set<Listener>();
 
 const notify = (): void => {
@@ -58,6 +68,36 @@ export const getSplitPanes = (): SplitPane[] => panes;
 export const getPinnedPrimaryPane = (): PinnedPrimaryPane | null => pinnedPrimary;
 
 export const getSplitSiderScopeOverride = (): SplitPaneScope | null => siderScopeOverride;
+export const getSplitSession = (): SplitSession => ({
+  panes,
+  pinnedPrimary,
+  siderScope: siderScopeOverride,
+  focusedPane,
+});
+
+/** Track the last active chat pane without moving keyboard focus on regular navigation. */
+export const setFocusedSplitPane = (id: string): void => {
+  if (focusedPane === id) return;
+  focusedPane = id;
+  notify();
+};
+
+/** Apply the validated startup snapshot as a single update. */
+export const restoreSplitSession = (session: SplitSession): void => {
+  panes = session.panes;
+  pinnedPrimary = session.pinnedPrimary;
+  siderScopeOverride = session.siderScope;
+  focusedPane = session.focusedPane;
+  pendingPaneFocus = focusedPane;
+  blankSlotCounter = Math.max(0, ...panes.map((pane) => Number(/^blank-(\d+)$/.exec(pane.id ?? '')?.[1] ?? 0)));
+  notify();
+};
+
+export const takeRestoredSplitFocus = (): string | null => {
+  const id = pendingPaneFocus;
+  pendingPaneFocus = null;
+  return id;
+};
 
 export const hasSplitPane = (conversationId: string): boolean =>
   panes.some((pane) => pane.status !== 'empty' && pane.conversationId === conversationId);
@@ -116,6 +156,7 @@ export const fillBlankSplitPane = (pane: {
   };
   const next = panes.slice();
   next[blankIndex] = filled;
+  if (focusedPane === panes[blankIndex].id) focusedPane = id;
   panes = next;
   notify();
   return true;
@@ -173,6 +214,7 @@ export const closeSplitPane = (idOrConversationId: string): void => {
   const exists = panes.some((pane) => pane.conversationId === idOrConversationId || pane.id === idOrConversationId);
   if (!exists) return;
   panes = panes.filter((pane) => pane.conversationId !== idOrConversationId && pane.id !== idOrConversationId);
+  if (focusedPane === idOrConversationId) focusedPane = PRIMARY_SPLIT_PANE;
   if (panes.length === 0) {
     pinnedPrimary = null;
   }
@@ -185,10 +227,11 @@ export const clearSplitPanes = (): void => {
   panes = [];
   pinnedPrimary = null;
   siderScopeOverride = null;
+  focusedPane = null;
   notify();
 };
 
-const subscribe = (listener: Listener): (() => void) => {
+export const subscribeToSplitSession = (listener: Listener): (() => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -196,25 +239,28 @@ const subscribe = (listener: Listener): (() => void) => {
 };
 
 /** Subscribe a React component to the open side panes. */
-export const useSplitPanes = (): SplitPane[] => useSyncExternalStore(subscribe, getSplitPanes, getSplitPanes);
+export const useSplitPanes = (): SplitPane[] =>
+  useSyncExternalStore(subscribeToSplitSession, getSplitPanes, getSplitPanes);
 
 /** Subscribe to whether any blank split canvas is currently open. */
 export const useHasBlankSplitPane = (): boolean =>
-  useSyncExternalStore(subscribe, hasBlankSplitPane, hasBlankSplitPane);
+  useSyncExternalStore(subscribeToSplitSession, hasBlankSplitPane, hasBlankSplitPane);
 
 /** Subscribe to the pinned primary pane (when cross-board split is active). */
 export const usePinnedPrimaryPane = (): PinnedPrimaryPane | null =>
-  useSyncExternalStore(subscribe, getPinnedPrimaryPane, getPinnedPrimaryPane);
+  useSyncExternalStore(subscribeToSplitSession, getPinnedPrimaryPane, getPinnedPrimaryPane);
 
 /** Subscribe to the temporary sidebar scope override while filling a blank pane. */
 export const useSplitSiderScopeOverride = (): SplitPaneScope | null =>
-  useSyncExternalStore(subscribe, getSplitSiderScopeOverride, getSplitSiderScopeOverride);
+  useSyncExternalStore(subscribeToSplitSession, getSplitSiderScopeOverride, getSplitSiderScopeOverride);
 
 /** Test hook: reset module state. */
 export const resetSplitPanesForTest = (): void => {
   panes = [];
   pinnedPrimary = null;
   siderScopeOverride = null;
+  focusedPane = null;
+  pendingPaneFocus = null;
   blankSlotCounter = 0;
   listeners.clear();
 };

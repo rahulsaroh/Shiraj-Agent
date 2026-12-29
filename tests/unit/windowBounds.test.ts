@@ -31,6 +31,7 @@ vi.mock('electron', () => ({
 import {
   MIN_WINDOW_WIDTH,
   MIN_WINDOW_HEIGHT,
+  applyInitialWindowState,
   attachWindowBoundsPersistence,
   loadSavedWindowBounds,
   resolveInitialBounds,
@@ -282,5 +283,72 @@ describe('attachWindowBoundsPersistence', () => {
     expect(persist).toHaveBeenCalledTimes(1);
     expect(consoleError).toHaveBeenCalled();
     consoleError.mockRestore();
+  });
+
+  it('ignores corrupt or non-object saved bounds and falls back to defaults', () => {
+    setDisplays([
+      {
+        workArea: { x: 0, y: 0, width: 1920, height: 1080 },
+        workAreaSize: { width: 1920, height: 1080 },
+      },
+    ]);
+    for (const corrupt of [null, 'bad-json', 42, [], { width: NaN, height: 800 }, { width: '1000', height: 800 }]) {
+      loadSavedWindowBounds(corrupt);
+      const bounds = resolveInitialBounds();
+      expect(bounds.width).toBe(Math.floor(1920 * 0.8));
+      expect(bounds.height).toBe(Math.floor(1080 * 0.95));
+      expect(bounds.x).toBeUndefined();
+    }
+  });
+
+  it('persists isMaximized/isFullScreen on state events and close while preserving normal bounds', () => {
+    loadSavedWindowBounds({ x: 120, y: 80, width: 1100, height: 750 });
+    const persist = vi.fn();
+    let maximized = false;
+    let fullscreen = false;
+    const win = makeWin({
+      isMaximized: () => maximized,
+      isFullScreen: () => fullscreen,
+    });
+    attachWindowBoundsPersistence(win as never, persist);
+
+    maximized = true;
+    win._fire('maximize');
+    expect(persist).toHaveBeenLastCalledWith({ x: 120, y: 80, width: 1100, height: 750, isMaximized: true });
+
+    win._fire('close');
+    expect(persist).toHaveBeenLastCalledWith({ x: 120, y: 80, width: 1100, height: 750, isMaximized: true });
+
+    fullscreen = true;
+    maximized = false;
+    win._fire('enter-full-screen');
+    expect(persist).toHaveBeenLastCalledWith({ x: 120, y: 80, width: 1100, height: 750, isFullScreen: true });
+  });
+
+  it('preserves maximized flag when saved bounds are off-screen (disconnected monitor)', () => {
+    setDisplays([
+      {
+        workArea: { x: 0, y: 0, width: 1920, height: 1080 },
+        workAreaSize: { width: 1920, height: 1080 },
+      },
+    ]);
+    loadSavedWindowBounds({ x: 5000, y: 5000, width: 1200, height: 800, isMaximized: true });
+    const bounds = resolveInitialBounds();
+    expect(bounds.width).toBe(Math.floor(1920 * 0.8));
+    expect(bounds.x).toBeUndefined();
+    expect(bounds.isMaximized).toBe(true);
+  });
+
+  it('applyInitialWindowState applies fullscreen over maximize', () => {
+    const maximize = vi.fn();
+    const setFullScreen = vi.fn();
+    const win = { isDestroyed: () => false, maximize, setFullScreen };
+
+    applyInitialWindowState(win as never, { width: 1000, height: 700, isMaximized: true });
+    expect(maximize).toHaveBeenCalledTimes(1);
+    expect(setFullScreen).not.toHaveBeenCalled();
+
+    applyInitialWindowState(win as never, { width: 1000, height: 700, isMaximized: true, isFullScreen: true });
+    expect(setFullScreen).toHaveBeenCalledWith(true);
   });
 });

@@ -45,6 +45,7 @@ import { registerWindowsAppUserModelId } from './process/startup/windowsAppUserM
 import {
   MIN_WINDOW_WIDTH,
   MIN_WINDOW_HEIGHT,
+  applyInitialWindowState,
   attachWindowBoundsPersistence,
   loadSavedWindowBounds,
   resolveInitialBounds,
@@ -466,7 +467,8 @@ function applyDebugBackendStartupFailure(failure: BackendStartupFailureInfo): vo
 
 const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): void => {
   logger.info('[AionUi] Creating main window...');
-  const { x: windowX, y: windowY, width: windowWidth, height: windowHeight } = resolveInitialBounds();
+  const initialBounds = resolveInitialBounds();
+  const { x: windowX, y: windowY, width: windowWidth, height: windowHeight } = initialBounds;
 
   // Get app icon for development mode (Windows/Linux need icon in BrowserWindow)
   // In production, icons are set via forge.config.ts packagerConfig
@@ -556,6 +558,7 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
 
   setupZoomForWindow(mainWindow);
   registerWindowMaximizeListeners(mainWindow);
+  applyInitialWindowState(mainWindow, initialBounds);
   attachWindowBoundsPersistence(mainWindow, (bounds) => ProcessConfig.set('window.bounds', bounds));
 
   // Initialize auto-updater service (skip when disabled via env, e.g. E2E / CI)
