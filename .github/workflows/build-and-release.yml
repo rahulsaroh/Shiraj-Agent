@@ -294,7 +294,7 @@ jobs:
       # 仅下游签名构建有安装包产物；上游 AionUi 发布纯源码 Release，无产物可下载
       - name: Download all build artifacts
         if: vars.PUBLISH_RELEASE != 'false'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           path: build-artifacts
 
