@@ -155,5 +155,42 @@ describe('BrowserAutomationEngine', () => {
       expect(attempts).toBe(2);
       expect(res.success).toBe(true);
     });
+
+    it('blocks paste keyboard shortcuts in pressKey and execute without touching webContents', async () => {
+      await expect(engine.pressKey({ key: 'Ctrl+V' })).rejects.toThrow(/Paste shortcut "Ctrl\+V" is prohibited/);
+      await expect(
+        engine.execute({
+          action: 'pressKey',
+          params: { pressKey: { key: 'Cmd+V' } },
+        })
+      ).rejects.toThrow(/Paste shortcut "Cmd\+V" is prohibited/);
+      await expect(
+        engine.execute({
+          action: 'pressKey',
+          params: { pressKey: { key: 'Shift+Insert' } },
+        })
+      ).rejects.toThrow(/Paste shortcut "Shift\+Insert" is prohibited/);
+      expect(mockWc.executeJavaScript).not.toHaveBeenCalled();
+
+      const allowed = await engine.execute({
+        action: 'pressKey',
+        params: { pressKey: { key: 'Enter' } },
+      });
+      expect(allowed.success).toBe(true);
+      expect(mockWc.executeJavaScript).toHaveBeenCalledTimes(1);
+    });
+
+    it('blocks automated actions on an open password-manager vault page fail-closed', async () => {
+      vi.mocked(mockWc.getURL).mockReturnValue('https://vault.bitwarden.com/#/vault');
+
+      await expect(
+        engine.execute({
+          action: 'click',
+          params: { click: { locator: 'button.copy-password' } },
+        })
+      ).rejects.toThrow(/Password-manager vault domain "vault\.bitwarden\.com" is blocked by default safety policy/);
+
+      expect(mockWc.executeJavaScript).not.toHaveBeenCalled();
+    });
   });
 });

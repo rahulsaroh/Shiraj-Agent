@@ -4,7 +4,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type PermissionIntent = 'allow-once' | 'allow-always' | 'reject-once' | 'reject-always' | 'neutral';
+export type PermissionIntent =
+  | 'allow-once'
+  | 'allow-task'
+  | 'allow-always'
+  | 'reject-once'
+  | 'reject-always'
+  | 'neutral';
+
+const classifyTaskPermission = (value: string): PermissionIntent =>
+  /^(allow|proceed)( for)?( this)? (task|turn)$/i.test(value.trim().replace(/[-_]/g, ' ')) ? 'allow-task' : 'neutral';
 
 export type PermissionOperationKind = 'execute' | 'edit' | 'read' | 'fetch' | 'tool';
 
@@ -34,7 +43,7 @@ export const classifyLegacyPermission = (value: string): PermissionIntent => {
     case 'reject_always':
       return 'reject-always';
     default:
-      return 'neutral';
+      return classifyTaskPermission(value);
   }
 };
 
@@ -49,7 +58,7 @@ export const classifyAcpPermission = (kind: string): PermissionIntent => {
     case 'reject_always':
       return 'reject-always';
     default:
-      return 'neutral';
+      return classifyTaskPermission(kind);
   }
 };
 

@@ -180,6 +180,21 @@ describe('permission message adapters', () => {
     expect(screen.getAllByText('Edit package.json')).toHaveLength(1);
   });
 
+  it('keeps commands visible and redacts extra ACP arguments even with cycles', () => {
+    const message = makeAcpMessage();
+    const input: Record<string, unknown> = { command: 'fetch', apiKey: 'sensitive-value', url: 'example.com' };
+    input.self = input;
+    message.content.tool_call.raw_input = input;
+    const { container } = render(<MessageAcpPermission message={message} />);
+
+    expect(screen.getByText('fetch')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('example.com');
+    fireEvent.click(screen.getByText('messages.showToolArguments'));
+    expect(container.textContent).toContain('example.com');
+    expect(container.textContent).toContain('"apiKey": "••••"');
+    expect(container.textContent).not.toContain('sensitive-value');
+  });
+
   it('renders raw_input as readable JSON when it carries no command', () => {
     // Fallback A: an agent that smuggles a structured payload through the
     // permission channel (kimi/qwen style) gets its payload rendered readable
@@ -191,6 +206,8 @@ describe('permission message adapters', () => {
     render(<MessageAcpPermission message={message} />);
 
     expect(screen.getAllByText('Edit package.json')).toHaveLength(1);
+    expect(screen.queryByText(/Which style\?/)).toBeNull();
+    fireEvent.click(screen.getByText('messages.showToolArguments'));
     expect(screen.getByText(/Which style\?/)).toBeInTheDocument();
   });
 

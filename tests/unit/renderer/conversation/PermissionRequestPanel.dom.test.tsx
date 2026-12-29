@@ -71,6 +71,57 @@ describe('PermissionRequestPanel', () => {
     vi.clearAllMocks();
   });
 
+  it.each([undefined, null, {}, [], '', { description: 'Only metadata' }])(
+    'hides the toggle for empty arguments %j',
+    (toolArgs) => {
+      renderPanel({ toolArgs });
+      expect(screen.queryByText('messages.showToolArguments')).toBeNull();
+    }
+  );
+
+  it('only mounts formatted, sorted and redacted arguments while expanded', () => {
+    const headers = Object.fromEntries(
+      [
+        'accessToken',
+        'SECRET',
+        'password',
+        'passwd',
+        'apikey',
+        'api_key',
+        'api-key',
+        'Authorization',
+        'cookie',
+        'credentials',
+        'private_key',
+      ].map((key) => [key, 'never-visible'])
+    );
+    const { container } = renderPanel({ toolArgs: { z: [headers], a: 1 } });
+    const toggle = screen.getByRole('button', { name: 'messages.showToolArguments' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(container.textContent).not.toContain('accessToken');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(container.textContent).toContain('{\n  "a": 1,\n  "z": [');
+    expect(container.textContent).not.toContain('never-visible');
+    expect(container.textContent?.match(/••••/g)).toHaveLength(11);
+    expect(headers.password).toBe('never-visible');
+    fireEvent.click(toggle);
+    expect(container.textContent).not.toContain('accessToken');
+  });
+
+  it('bounds circular, deeply nested and oversized arguments', () => {
+    const args: Record<string, unknown> = { deep: {}, large: 'x'.repeat(100000) };
+    args.circular = args;
+    for (let i = 0; i < 10000; i++) args.deep = { next: args.deep };
+    renderPanel({ toolArgs: args });
+    fireEvent.click(screen.getByText('messages.showToolArguments'));
+    const preview = screen.getByText(/"circular"/).textContent ?? '';
+    expect(preview).toContain('↻');
+    expect(preview).toContain('"next": "…"');
+    expect(preview.length).toBeLessThanOrEqual(8192);
+    expect(preview.endsWith('…')).toBe(true);
+  });
+
   it.each([
     ['allow-once', 'once', 'Allow once'],
     ['allow-always', 'always', 'Always allow'],

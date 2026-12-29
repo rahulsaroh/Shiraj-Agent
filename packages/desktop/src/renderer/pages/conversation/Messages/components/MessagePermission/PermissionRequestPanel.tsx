@@ -9,6 +9,7 @@ import { Attention, CheckOne } from '@icon-park/react';
 import classNames from 'classnames';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { redactToolArguments } from './redactToolArguments';
 import styles from './PermissionRequestPanel.module.css';
 import {
   getPermissionOptionsIdentity,
@@ -25,11 +26,40 @@ type PermissionRequestPanelProps = {
   description?: string;
   operationKind: PermissionOperationKind;
   detail?: string;
-  /** i18n key for the detail block label; defaults to messages.command. Lets a
-   *  non-command payload (e.g. a raw tool input dump) carry an accurate label. */
-  detailLabelKey?: string;
+  toolArgs?: unknown;
   options: PermissionPanelOption[];
   onConfirm: (optionValue: string) => Promise<void>;
+};
+
+const ToolArguments = ({ args }: { args: unknown }) => {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  if (args == null || (typeof args === 'string' && !args.trim())) return null;
+  if (typeof args === 'object' && !Object.keys(args).some((key) => key !== 'description')) return null;
+  const preview = expanded ? redactToolArguments(args) : '';
+  return (
+    <div>
+      <Button
+        size='small'
+        type='text'
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded ? t('messages.hideToolArguments') : t('messages.showToolArguments')}
+      </Button>
+      <div id={id} hidden={!expanded} className='max-h-240px overflow-auto'>
+        {expanded && (
+          <Typography.Paragraph copyable={{ text: preview }}>
+            <code className={styles.detail} dir='auto'>
+              {preview}
+            </code>
+          </Typography.Paragraph>
+        )}
+      </div>
+    </div>
+  );
 };
 
 export const PermissionRequestPanel: React.FC<PermissionRequestPanelProps> = ({
@@ -39,7 +69,7 @@ export const PermissionRequestPanel: React.FC<PermissionRequestPanelProps> = ({
   description,
   operationKind,
   detail,
-  detailLabelKey,
+  toolArgs,
   options,
   onConfirm,
 }) => {
@@ -118,12 +148,14 @@ export const PermissionRequestPanel: React.FC<PermissionRequestPanelProps> = ({
 
         {detail && (
           <div className={styles.detailBlock}>
-            <Text className={styles.detailLabel}>{t(detailLabelKey || 'messages.command')}</Text>
+            <Text className={styles.detailLabel}>{t('messages.command')}</Text>
             <code className={styles.detail} dir='auto'>
               {detail}
             </code>
           </div>
         )}
+
+        <ToolArguments key={requestKey} args={toolArgs} />
 
         {!hasResponded && (
           <>

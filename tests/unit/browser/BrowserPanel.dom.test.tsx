@@ -14,9 +14,22 @@ vi.mock('@/common/config/constants', () => ({
   BROWSER_SESSION_PARTITION: 'persist:aionui-browser',
 }));
 
+const reportBrowserWebContentsIdMock = vi.fn().mockResolvedValue({ success: true });
+
+vi.mock('@/common', () => ({
+  ipcBridge: {
+    application: {
+      reportBrowserWebContentsId: {
+        invoke: (...args: unknown[]) => reportBrowserWebContentsIdMock(...args),
+      },
+    },
+  },
+}));
+
 describe('BrowserPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    reportBrowserWebContentsIdMock.mockResolvedValue({ success: true });
     window.electronAPI = {
       browserClick: vi.fn().mockResolvedValue({ success: true }),
       browserNavigate: vi.fn().mockResolvedValue({ success: true, url: 'https://example.com' }),
@@ -66,5 +79,26 @@ describe('BrowserPanel', () => {
       fireEvent.keyDown(input, { code: 'Enter', key: 'Enter' });
     });
     expect(window.electronAPI?.browserNavigate).toHaveBeenCalledWith('https://test.com');
+  });
+
+  it('reports its webContentsId to the CDP bridge when visible and on dom-ready', async () => {
+    const { container, rerender } = render(<BrowserPanel initialUrl='https://example.com' visible={false} />);
+    const webview = container.querySelector('webview') as (HTMLElement & { getWebContentsId?: () => number }) | null;
+    expect(webview).not.toBeNull();
+    webview!.getWebContentsId = vi.fn().mockReturnValue(42);
+
+    // Hidden panel must not steal the active CDP bridge target
+    expect(reportBrowserWebContentsIdMock).not.toHaveBeenCalled();
+
+    // Becoming visible attaches the webview
+    rerender(<BrowserPanel initialUrl='https://example.com' visible={true} />);
+    expect(reportBrowserWebContentsIdMock).toHaveBeenCalledWith({ webContentsId: 42 });
+
+    // dom-ready re-reports after navigation / profile switch
+    reportBrowserWebContentsIdMock.mockClear();
+    await act(async () => {
+      webview!.dispatchEvent(new Event('dom-ready'));
+    });
+    expect(reportBrowserWebContentsIdMock).toHaveBeenCalledWith({ webContentsId: 42 });
   });
 });

@@ -273,6 +273,115 @@ describe('Hardened Browser Automation Test Suite', () => {
       policyService.assertModePermitsAction('scroll', 'research', 'read-only-profile');
     }).not.toThrow();
   });
+
+  // VERIFY 8: Built-in password-manager vault blocklist (fail-closed without explicit user policy)
+  it('blocks major password-manager vault domains fail-closed including subdomains, uppercase, and trailing dots', () => {
+    const blockedUrls = [
+      'https://1password.com',
+      'https://my.1password.com/vaults',
+      'https://MY.1PASSWORD.COM./signin',
+      'https://1password.eu',
+      'https://bitwarden.com',
+      'https://vault.bitwarden.com/#/vault',
+      'https://VAULT.BITWARDEN.COM.',
+      'https://vault.bitwarden.eu',
+      'https://lastpass.com/vault',
+      'https://www.dashlane.com/app',
+      'https://keepersecurity.com/vault',
+      'https://keepersecurity.eu',
+      'https://app.nordpass.com',
+      'https://pass.proton.me',
+      'https://proton.me/pass',
+      'https://PROTON.ME./pass/settings',
+      'https://www.roboform.com',
+      'https://enpass.io',
+      'https://passwords.google.com',
+      'https://www.icloud.com/passwords',
+      'vault.bitwarden.com',
+    ];
+
+    for (const url of blockedUrls) {
+      expect(policyService.isPasswordManagerUrl(url), `expected password manager match for ${url}`).toBe(true);
+      expect(policyService.isDomainAllowed(url), `expected fail-closed block for ${url}`).toBe(false);
+    }
+
+    expect(() => {
+      policyService.assertDomainAllowed('https://VAULT.BITWARDEN.COM.', undefined, 'default');
+    }).toThrow(/Password-manager vault domain "vault\.bitwarden\.com" is blocked by default safety policy/);
+
+    // Allowed URLs remain accessible without an allowlist
+    const allowedUrls = [
+      'about:blank',
+      'https://example.com',
+      'https://github.com/login',
+      'https://proton.me/mail',
+      'https://www.icloud.com/notes',
+      'https://not1password.com',
+      'https://bitwarden-docs.example.com',
+    ];
+
+    for (const url of allowedUrls) {
+      expect(policyService.isPasswordManagerUrl(url), `expected non-vault for ${url}`).toBe(false);
+      expect(policyService.isDomainAllowed(url), `expected allowed for ${url}`).toBe(true);
+    }
+
+    // Explicit user allowlist policy overrides the default vault blocklist
+    expect(policyService.isDomainAllowed('https://vault.bitwarden.com', ['vault.bitwarden.com'])).toBe(true);
+    expect(policyService.isDomainAllowed('https://my.1password.com', ['*.1password.com'])).toBe(true);
+    expect(policyService.isDomainAllowed('https://vault.bitwarden.com', ['example.com'])).toBe(false);
+  });
+
+  // VERIFY 9: Block agent-driven keyboard paste shortcuts
+  it('blocks system paste shortcuts while allowing ordinary keyboard actions', () => {
+    const blockedShortcuts = [
+      'Ctrl+V',
+      'ctrl+v',
+      'Control+V',
+      'Ctrl+Shift+V',
+      'Control+Shift+V',
+      'Cmd+V',
+      'cmd+v',
+      'Command+V',
+      'Meta+V',
+      'Super+V',
+      'CommandOrControl+V',
+      'ControlOrMeta+V',
+      'Cmd + V',
+      'Shift+Insert',
+      'shift+insert',
+      'SHIFT+INS',
+      'Shift + Insert',
+    ];
+
+    for (const key of blockedShortcuts) {
+      expect(policyService.isPasteShortcut(key), `expected blocked paste shortcut: ${key}`).toBe(true);
+      expect(() => policyService.assertKeyboardActionAllowed(key, 'default')).toThrow(
+        /Paste shortcut .* is prohibited/
+      );
+    }
+
+    const allowedShortcuts = [
+      'Enter',
+      'Escape',
+      'Tab',
+      'ArrowDown',
+      'Backspace',
+      'v',
+      'V',
+      'Insert',
+      'Ctrl+C',
+      'Ctrl+A',
+      'Cmd+K',
+      'Ctrl+Enter',
+      'Shift+A',
+      'Shift+Enter',
+    ];
+
+    for (const key of allowedShortcuts) {
+      expect(policyService.isPasteShortcut(key), `expected allowed shortcut: ${key}`).toBe(false);
+      expect(() => policyService.assertKeyboardActionAllowed(key, 'default')).not.toThrow();
+    }
+  });
 });
 
 describe('Chrome User-Agent Override & OAuth Popup Handling', () => {

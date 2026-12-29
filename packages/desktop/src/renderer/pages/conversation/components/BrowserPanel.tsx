@@ -14,6 +14,7 @@ import {
   SendOne,
 } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
+import { ipcBridge } from '@/common';
 import { useBrowser } from '../hooks/useBrowser';
 import { useBrowserProfiles } from '../hooks/useBrowserProfiles';
 import { SafetyApprovalModal } from './browser/SafetyApprovalModal';
@@ -23,6 +24,7 @@ export type BrowserPanelProps = {
   className?: string;
   initialUrl?: string;
   onClose?: () => void;
+  onUrlChange?: (url: string) => void;
   visible?: boolean;
 };
 
@@ -30,6 +32,7 @@ export const BrowserPanel: React.FC<BrowserPanelProps> = ({
   className = '',
   initialUrl = 'https://www.google.com',
   onClose,
+  onUrlChange,
   visible = true,
 }) => {
   const { t } = useTranslation();
@@ -71,14 +74,16 @@ export const BrowserPanel: React.FC<BrowserPanelProps> = ({
       initialUrl,
       onNavigate: (newUrl) => {
         setInputUrl(newUrl);
+        onUrlChange?.(newUrl);
       },
     });
 
   useEffect(() => {
     if (url) {
       setInputUrl(url);
+      onUrlChange?.(url);
     }
-  }, [url]);
+  }, [url, onUrlChange]);
 
   useEffect(() => {
     const containerEl = webviewContainerRef.current;
@@ -99,6 +104,38 @@ export const BrowserPanel: React.FC<BrowserPanelProps> = ({
     const observer = new ResizeObserver(syncWebviewSize);
     observer.observe(containerEl);
     return () => observer.disconnect();
+  }, [activeProfile.partition, visible, webviewRef]);
+
+  // Report this webview's webContentsId to the main-process single-target CDP bridge
+  // so teammates with the built-in aionui-browser MCP can inspect and navigate it.
+  useEffect(() => {
+    const webviewEl = webviewRef.current;
+    if (!webviewEl || !visible) return;
+
+    const reportWebContentsId = () => {
+      try {
+        const webContentsId = webviewEl.getWebContentsId?.();
+        if (typeof webContentsId !== 'number') return;
+        const result = ipcBridge.application.reportBrowserWebContentsId.invoke({ webContentsId });
+        void Promise.resolve(result)
+          .then((res) => {
+            if (res && !res.success && res.msg) {
+              console.warn('[BrowserPanel] agent browser control unavailable:', res.msg);
+            }
+          })
+          .catch((err) => {
+            console.warn('[BrowserPanel] failed to report webContentsId:', err);
+          });
+      } catch (err) {
+        console.warn('[BrowserPanel] could not read webContentsId:', err);
+      }
+    };
+
+    reportWebContentsId();
+    webviewEl.addEventListener('dom-ready', reportWebContentsId);
+    return () => {
+      webviewEl.removeEventListener('dom-ready', reportWebContentsId);
+    };
   }, [activeProfile.partition, visible, webviewRef]);
 
   const handleNavigate = useCallback(() => {

@@ -282,6 +282,8 @@ export class BrowserAutomationEngine {
   }
 
   public async pressKey(options: PressKeyOptions): Promise<{ pressed: boolean; key: string }> {
+    getBrowserSafetyPolicyService().assertKeyboardActionAllowed(options.key);
+
     const wc = await this.ensureWebContents();
     if (!wc) throw new Error('No browser webview available');
 
@@ -599,7 +601,8 @@ export class BrowserAutomationEngine {
     profileService.assertAgentCannotAccessCookies(action, params);
 
     // 2. Enforce mode restrictions (e.g. Research mode prohibits mutations)
-    getBrowserSafetyPolicyService().assertModePermitsAction(
+    const policyService = getBrowserSafetyPolicyService();
+    policyService.assertModePermitsAction(
       action,
       profile?.mode,
       profile?.name,
@@ -608,6 +611,16 @@ export class BrowserAutomationEngine {
 
     const currentWc = this.getWebContents();
     const currentUrl = currentWc?.getURL() || (action === 'navigate' ? params.navigate?.url : '') || '';
+
+    // 2b. Block automated actions on password-manager vault domains fail-closed
+    if (currentUrl && policyService.isPasswordManagerUrl(currentUrl)) {
+      policyService.assertDomainAllowed(currentUrl, profile?.allowedDomains, profile?.name);
+    }
+
+    // 2c. Block agent-driven keyboard paste shortcuts
+    if (action === 'pressKey' && params.pressKey?.key) {
+      policyService.assertKeyboardActionAllowed(params.pressKey.key, profile?.name);
+    }
 
     // 3. Classify sensitive actions
     const sensitiveCheck = getBrowserSensitiveActionService().classifyAction({
