@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.3.9](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.8...v2.3.9) (2026-12-29)
+
+### Desktop
+
+#### CI
+
+- **packaging:** normalize Windows path separators and CRLF endings from `@electron/asar list` in `Verify packaged Sharp runtime`
+
+---
+
 ## [2.3.8](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.7...v2.3.8) (2026-12-29)
 
 ### Desktop
