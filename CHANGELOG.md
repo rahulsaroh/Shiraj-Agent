@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.3.6](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.5...v2.3.6) (2026-12-29)
+
+### Desktop
+
+#### Bug Fixes
+
+- **packaging:** unpack `sharp` and its non-platform runtime dependencies via `asarUnpack` while staging target-specific `@img/sharp-*` (and `@img/sharp-libvips-*` on non-Windows) binaries in `afterPack`
+- **desktop:** lazily import `sharp` in `skyDivePlanner` with graceful fallback when unavailable or unable to decode
+- **ci:** verify unpacked `sharp` runtime entries in `_build-reusable.yml` and require Windows installers for stable binary releases
+
+#### Chores
+
+- **paths:** remove machine-specific local paths from `CompanionAppService` and `scheduledTasksWidget` test fixtures
+
+---
+
 ## [2.3.5](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.4...v2.3.5) (2026-12-26)
 
 ### Desktop
