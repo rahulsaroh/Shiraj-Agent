@@ -2,6 +2,7 @@ const { Arch } = require('builder-util');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { execFileSync } = require('node:child_process');
 const {
   normalizeArch,
   rebuildSingleModule,
@@ -37,28 +38,84 @@ function verifyBundledResources(resourcesDir, electronPlatformName, targetArch) 
   console.log(`   ✓ Bundled resources verified for ${result.runtimeKey} (${result.checked.length} checks)`);
 }
 
-/** Stage sharp's Windows runtime outside ASAR, where Electron can load the adjacent DLLs. */
-function stageWindowsSharp(resourcesDir, targetArch) {
+/** Fetch an exact optional package when the host install omitted the target architecture. */
+function fetchSharpPackage(name, version, destination) {
+  const tempRoot = path.resolve(os.tmpdir());
+  const tempDir = fs.mkdtempSync(path.join(tempRoot, 'aionui-sharp-'));
+  try {
+    const spec = `${name}@${version}`;
+    if (!/^@img\/sharp-[a-z0-9-]+@\d+\.\d+\.\d+$/.test(spec)) {
+      throw new Error(`Invalid Sharp runtime package: ${spec}`);
+    }
+    const npmArgs = ['pack', spec, '--json', '--ignore-scripts'];
+    const options = { cwd: tempDir, encoding: 'utf8', timeout: 120_000 };
+    const output =
+      process.platform === 'win32'
+        ? execFileSync('cmd.exe', ['/d', '/s', '/c', `npm ${npmArgs.join(' ')}`], options)
+        : execFileSync('npm', npmArgs, options);
+    const [{ filename }] = JSON.parse(output);
+    if (typeof filename !== 'string' || filename !== path.basename(filename)) {
+      throw new Error(`Invalid npm archive name for ${spec}`);
+    }
+    execFileSync('tar', ['-xf', filename], options);
+    fs.cpSync(path.join(tempDir, 'package'), destination, { recursive: true });
+  } finally {
+    if (path.dirname(tempDir) === tempRoot) fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+/** Stage a complete target-specific Sharp runtime outside ASAR. */
+function stageSharp(resourcesDir, platform, targetArch) {
   const sharpManifest = require.resolve('sharp/package.json');
   const options = { paths: [path.dirname(sharpManifest)] };
-  const nativeName = `@img/sharp-win32-${targetArch}`;
-  const nativeManifest = require.resolve(`${nativeName}/package`, options);
-  const expected = require(sharpManifest).optionalDependencies[nativeName];
-  if (!expected || require(nativeManifest).version !== expected) {
-    throw new Error(`Expected ${nativeName} version ${expected} for packaged sharp`);
+  const sharp = require(sharpManifest);
+  const runtimeKey = `${platform}-${targetArch === 'armv7l' ? 'arm' : targetArch}`;
+  const nativeName = `@img/sharp-${runtimeKey}`;
+  const vipsName = `@img/sharp-libvips-${runtimeKey}`;
+  const runtimePackages = platform === 'win32' ? [nativeName] : [nativeName, vipsName];
+  for (const name of runtimePackages) {
+    if (!sharp.optionalDependencies[name]) throw new Error(`Sharp has no release runtime for ${name}`);
   }
-  const modules = path.join(resourcesDir, 'node_modules');
-  for (const [name, manifest] of [
-    [nativeName, nativeManifest],
-    ['@img/colour', require.resolve('@img/colour/package.json', options)],
-  ]) {
+  const modules = path.join(resourcesDir, 'app.asar.unpacked', 'node_modules');
+  fs.cpSync(path.dirname(sharpManifest), path.join(modules, 'sharp'), { recursive: true });
+  for (const name of Object.keys(sharp.dependencies)) {
+    const manifest = require.resolve(`${name}/package.json`, options);
     fs.cpSync(path.dirname(manifest), path.join(modules, name), { recursive: true });
   }
-  const lib = path.join(modules, nativeName, 'lib');
-  fs.accessSync(path.join(lib, `sharp-win32-${targetArch}.node`));
-  if (!fs.readdirSync(lib).some((file) => file.startsWith('libvips-') && file.endsWith('.dll'))) {
-    throw new Error(`Missing libvips DLLs for ${nativeName}`);
+
+  for (const name of runtimePackages) {
+    const expected = sharp.optionalDependencies[name];
+    const destination = path.join(modules, name);
+    let installedManifest;
+    try {
+      installedManifest = require.resolve(`${name}/package`, options);
+    } catch (error) {
+      if (error.code !== 'MODULE_NOT_FOUND') throw error;
+    }
+    if (installedManifest && require(installedManifest).version === expected) {
+      fs.cpSync(path.dirname(installedManifest), destination, { recursive: true });
+    } else {
+      fetchSharpPackage(name, expected, destination);
+    }
+    const installed = JSON.parse(fs.readFileSync(path.join(destination, 'package.json'), 'utf8'));
+    if (installed.version !== expected || installed.name !== name) {
+      throw new Error(`Expected ${name}@${expected} for packaged Sharp`);
+    }
   }
+
+  fs.accessSync(path.join(modules, 'sharp', sharp.main));
+  fs.accessSync(path.join(modules, nativeName, 'lib', `sharp-${runtimeKey}.node`));
+  const libraryDir = path.join(modules, platform === 'win32' ? nativeName : vipsName, 'lib');
+  const libraries = fs.readdirSync(libraryDir);
+  const hasVips =
+    platform === 'win32'
+      ? libraries.some((file) => /^libvips-\d+\.dll$/.test(file)) &&
+        libraries.some((file) => /^libvips-cpp-[\d.]+\.dll$/.test(file))
+      : libraries.some((file) => /^libvips-cpp\..+/.test(file));
+  if (!hasVips) {
+    throw new Error(`Missing packaged libvips libraries for ${runtimeKey}`);
+  }
+  console.log(`   ✓ Packaged Sharp runtime verified for ${runtimeKey}`);
 }
 
 module.exports = async function afterPack(context) {
@@ -96,7 +153,7 @@ module.exports = async function afterPack(context) {
       console.warn(`   ⚠️  app.asar.unpacked not found`);
     }
 
-    if (electronPlatformName === 'win32') stageWindowsSharp(resourcesDir, targetArch);
+    stageSharp(resourcesDir, electronPlatformName, targetArch);
     verifyBundledResources(resourcesDir, electronPlatformName, targetArch);
   } else {
     throw new Error(`resources directory not found: ${resourcesDir}`);
@@ -250,4 +307,4 @@ module.exports = async function afterPack(context) {
   console.log(`✅ All native modules rebuilt successfully for ${targetArch}\n`);
 };
 
-module.exports.stageWindowsSharp = stageWindowsSharp;
+module.exports.stageSharp = stageSharp;

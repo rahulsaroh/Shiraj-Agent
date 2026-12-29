@@ -73,6 +73,25 @@ describe('skyDivePlanner', () => {
     expect(clamped).toEqual({ x: 1920 + 2559, y: 0 });
   });
 
+  it('uses the original screenshot when Sharp cannot decode it', async () => {
+    const prepared = await prepareScreenshotForPlanner({
+      base64: Buffer.from('not-a-valid-image').toString('base64'),
+      mimeType: 'image/png',
+      width: 10,
+      height: 20,
+      scaleFactor: 1,
+      displayId: 1,
+      displayIndex: 0,
+      displays: [],
+    });
+    expect(prepared).toMatchObject({
+      imageBase64: Buffer.from('not-a-valid-image').toString('base64'),
+      mimeType: 'image/png',
+      scaleX: 1,
+      scaleY: 1,
+    });
+  });
+
   it('parses valid JSON and fenced JSON, validates zod schema, and strips brackets from narration', () => {
     const raw = [
       '```json',

@@ -634,6 +634,55 @@ jobs:
           fi
           echo "✅ asar isolation verified: no packages/web-cli entries"
 
+      # Verify sharp has an unpacked ASAR header entry and its target-specific runtime is unpacked
+      - name: Verify packaged Sharp runtime
+        if: >-
+          success() &&
+          (!startsWith(matrix.platform, 'windows') || steps.windows-build.outputs.result == 'success')
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASAR=$(find out -type f -name 'app.asar' -not -path '*node_modules*' | head -n 1 || true)
+          if [ -z "$ASAR" ]; then
+            echo "::notice::No app.asar found for ${{ matrix.platform }}, skipping Sharp check"
+            exit 0
+          fi
+          # Capture asar list first so bunx failures fail loudly instead of being hidden by grep || true
+          ASAR_LIST=$(bunx @electron/asar list "$ASAR")
+          if ! printf '%s\n' "$ASAR_LIST" | grep -qE '^/node_modules/sharp/lib/index\.js$'; then
+            echo "::error::app.asar is missing unpacked header entry /node_modules/sharp/lib/index.js"
+            exit 1
+          fi
+          HOST_SHARP_IN_ASAR=$(printf '%s\n' "$ASAR_LIST" | grep -cE '^/node_modules/@img/sharp-' || true)
+          if [ "$HOST_SHARP_IN_ASAR" != "0" ]; then
+            echo "::error::app.asar unexpectedly contains $HOST_SHARP_IN_ASAR /node_modules/@img/sharp-* entries"
+            exit 1
+          fi
+          case "${{ matrix.platform }}" in
+            windows-*) RUNTIME_OS="win32" ;;
+            macos-*) RUNTIME_OS="darwin" ;;
+            linux-*) RUNTIME_OS="linux" ;;
+            *) echo "::error::Unknown platform ${{ matrix.platform }}"; exit 1 ;;
+          esac
+          RUNTIME_KEY="${RUNTIME_OS}-${{ matrix.arch }}"
+          UNPACKED_MODULES="${ASAR}.unpacked/node_modules"
+          for required_path in \
+            "$UNPACKED_MODULES/sharp/lib/index.js" \
+            "$UNPACKED_MODULES/@img/colour/package.json" \
+            "$UNPACKED_MODULES/detect-libc/package.json" \
+            "$UNPACKED_MODULES/semver/package.json" \
+            "$UNPACKED_MODULES/@img/sharp-${RUNTIME_KEY}/lib/sharp-${RUNTIME_KEY}.node"; do
+            if [ ! -f "$required_path" ]; then
+              echo "::error::Missing unpacked Sharp runtime file: $required_path"
+              exit 1
+            fi
+          done
+          if [ "$RUNTIME_OS" != "win32" ] && [ ! -d "$UNPACKED_MODULES/@img/sharp-libvips-${RUNTIME_KEY}/lib" ]; then
+            echo "::error::Missing unpacked libvips runtime for ${RUNTIME_KEY}"
+            exit 1
+          fi
+          echo "✅ Packaged Sharp runtime verified for ${RUNTIME_KEY}"
+
       # Upload artifacts when:
       # - Build succeeded (all platforms)
       # - macOS: notarization timeout but artifacts exist (handled in build step)

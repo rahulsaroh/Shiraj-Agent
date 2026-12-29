@@ -23,25 +23,66 @@ function yamlBlock(content: string, key: string): string {
 }
 
 describe('release packaging configuration', () => {
-  it.runIf(process.platform === 'win32')('stages the Windows sharp binding, DLLs and colour dependency', () => {
+  it('loads the staged target-specific Sharp runtime and generates a PNG', () => {
     const resources = mkdtempSync(resolve(tmpdir(), 'sharp-resources-'));
-    const { stageWindowsSharp } = createRequire(import.meta.url)('../../scripts/afterPack.js');
+    const { stageSharp } = createRequire(import.meta.url)('../../scripts/afterPack.js');
     try {
-      stageWindowsSharp(resources, process.arch);
-      const packaged = createRequire(resolve(resources, 'app.asar', 'index.js'));
-      const binding = packaged.resolve(`@img/sharp-win32-${process.arch}/sharp.node`);
-      expect(binding.startsWith(resources)).toBe(true);
-      expect(packaged.resolve('@img/colour').startsWith(resources)).toBe(true);
-      const load = spawnSync(process.execPath, ['-e', 'require(process.argv[1])', binding], { encoding: 'utf8' });
+      stageSharp(resources, process.platform, process.arch);
+      const modules = resolve(resources, 'app.asar.unpacked', 'node_modules');
+      const packaged = createRequire(resolve(modules, 'sharp', 'package.json'));
+      const binding = packaged.resolve(`@img/sharp-${process.platform}-${process.arch}/sharp.node`);
+      expect(binding.startsWith(modules)).toBe(true);
+      expect(packaged.resolve('@img/colour').startsWith(modules)).toBe(true);
+      const script = `require(process.argv[1])({create:{width:2,height:2,channels:3,background:'red'}})
+        .png().toBuffer().then(buffer=>console.log(buffer.toString('hex',0,8))).catch(error=>{
+          console.error(error); process.exitCode=1;
+        });`;
+      const load = spawnSync(process.execPath, ['-e', script, resolve(modules, 'sharp')], {
+        cwd: resources,
+        encoding: 'utf8',
+        env: { ...process.env, NODE_PATH: '' },
+      });
       expect(load.status, load.stderr).toBe(0);
+      expect(load.stdout.trim()).toBe('89504e470d0a1a0a');
     } finally {
       rmSync(resources, { recursive: true, force: true });
     }
   });
 
   it('rejects a missing Windows sharp runtime during packaging', () => {
-    const { stageWindowsSharp } = createRequire(import.meta.url)('../../scripts/afterPack.js');
-    expect(() => stageWindowsSharp(tmpdir(), 'unsupported')).toThrow(/sharp-win32-unsupported/);
+    const { stageSharp } = createRequire(import.meta.url)('../../scripts/afterPack.js');
+    expect(() => stageSharp(tmpdir(), 'win32', 'unsupported')).toThrow(/sharp-win32-unsupported/);
+  });
+
+  it('unpacks sharp and its runtime deps via asarUnpack while excluding platform @img/sharp-* from app.asar', () => {
+    const config = readProjectFile('packages/desktop/electron-builder.yml');
+    const unpackBlock = yamlBlock(config, 'asarUnpack');
+
+    expect(config).not.toContain("  - '!**/node_modules/sharp/**'");
+    expect(config).toContain("  - '!**/node_modules/@img/sharp-*/**'");
+    expect(config).toContain("  - '!**/node_modules/@emnapi/**'");
+    expect(config).toContain('  - node_modules/sharp/**/*');
+    expect(config).toContain('  - node_modules/@img/colour/**/*');
+    expect(config).toContain('  - node_modules/semver/**/*');
+    expect(unpackBlock).toContain("  - '**/node_modules/sharp/**/*'");
+    expect(unpackBlock).toContain("  - '**/node_modules/@img/colour/**/*'");
+    expect(unpackBlock).toContain("  - '**/node_modules/detect-libc/**/*'");
+    expect(unpackBlock).toContain("  - '**/node_modules/semver/**/*'");
+  });
+
+  it('verifies unpacked Sharp runtime loudly and blocks missing Windows installers in CI release workflows', () => {
+    const reusable = readProjectFile('.github/workflows/_build-reusable.yml');
+    const release = readProjectFile('.github/workflows/build-and-release.yml');
+
+    expect(reusable).toContain('Verify packaged Sharp runtime');
+    expect(reusable).toContain('ASAR_LIST=$(bunx @electron/asar list "$ASAR")');
+    expect(reusable).toContain('^/node_modules/sharp/lib/index\\.js$');
+    expect(reusable).toContain('^/node_modules/@img/sharp-');
+    expect(reusable).toContain('$UNPACKED_MODULES/@img/colour/package.json');
+    expect(reusable).toContain('$UNPACKED_MODULES/detect-libc/package.json');
+    expect(reusable).toContain('$UNPACKED_MODULES/semver/package.json');
+    expect(reusable).toContain('sharp-${RUNTIME_KEY}/lib/sharp-${RUNTIME_KEY}.node');
+    expect(release).toContain('Require Windows installers for a stable binary release');
   });
 
   it('keeps mac zip artifacts enabled', () => {

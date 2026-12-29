@@ -78,9 +78,15 @@ files:
   - '!**/{__pycache__,thumbs.db,.flowconfig,.idea,.vs,.nyc_output}'
   - '!**/{appveyor.yml,.travis.yml,circle.yml}'
   - '!**/{npm-debug.log,yarn.lock,.yarn-metadata.json,yarn-error.log}'
-  # Exclude large packages
-  - '!**/node_modules/{@img,@emnapi}/**'
+  # sharp and its non-platform runtime dependencies must be unpacked so Electron
+  # writes unpacked ASAR header entries and standard import/require('sharp') works
+  # for all callers (including @huggingface/transformers and Whisper worker).
+  # Target-specific @img/sharp-* binaries are excluded here and staged by afterPack.
+  - node_modules/sharp/**/*
+  - node_modules/@img/colour/**/*
+  - node_modules/semver/**/*
   - '!**/node_modules/@img/sharp-*/**'
+  - '!**/node_modules/@emnapi/**'
   # Exclude JAR files and JNI libraries that cause notarization issues
   - '!**/*.jar'
   - '!**/*.jnilib'
@@ -207,6 +213,11 @@ asarUnpack:
   # tree-sitter WASM files need to be unpacked for fs.readFile access
   - '**/node_modules/web-tree-sitter/**/*'
   - '**/node_modules/tree-sitter-bash/**/*'
+  # sharp must be unpacked (with header entry) so import('sharp') / require('sharp')
+  # resolves outside ASAR for skyDivePlanner and @huggingface/transformers callers.
+  - '**/node_modules/sharp/**/*'
+  - '**/node_modules/@img/colour/**/*'
+  - '**/node_modules/semver/**/*'
   # Builtin MCP server scripts must be unpacked so external node processes can execute them
   - 'out/main/builtin-mcp-image-gen.js'
   - 'out/main/builtin-mcp-browser.js'

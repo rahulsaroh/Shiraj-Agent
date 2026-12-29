@@ -305,6 +305,17 @@ jobs:
           SKIP_MACOS: 'true'
         run: bash scripts/prepare-release-assets.sh build-artifacts release-assets
 
+      - name: Require Windows installers for a stable binary release
+        if: vars.PUBLISH_RELEASE != 'false' && steps.version.outputs.is_dev == 'false'
+        shell: bash
+        run: |
+          for arch in x64 arm64; do
+            if ! find release-assets -type f -name "*-win-$arch.exe" | grep -q .; then
+              echo "::error::The Windows $arch installer is missing. Refusing to publish the binary release."
+              exit 1
+            fi
+          done
+
       # Software bill of materials (CycloneDX) attached to every release (R6).
       - name: Generate SBOM (CycloneDX)
         if: vars.PUBLISH_RELEASE != 'false'

@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import sharp from 'sharp';
 import { z } from 'zod';
 import type {
   DesktopOverlayBounds,
@@ -175,6 +174,7 @@ export async function prepareScreenshotForPlanner(
   const targetMaxW = Math.max(640, Math.min(1920, Math.round(maxWidth)));
 
   try {
+    const sharp: typeof import('sharp') = (await import('sharp')).default;
     const rawBuf = Buffer.from(screenshot.base64, 'base64');
     const resizedInfo = await sharp(rawBuf)
       .resize({ width: targetMaxW, withoutEnlargement: true })
@@ -203,7 +203,7 @@ export async function prepareScreenshotForPlanner(
       thumbnailBase64: thumbBuf.toString('base64'),
     };
   } catch {
-    // Graceful fallback when running with synthetic/mock buffers in tests
+    // Use the original screenshot when Sharp is unavailable or cannot decode it.
     return {
       imageBase64: screenshot.base64,
       mimeType: screenshot.mimeType,
