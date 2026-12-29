@@ -40,6 +40,7 @@ import {
   frameText,
   frameTurnId,
   probeCoreConversation,
+  readCoreConversation,
   reconcileAcknowledgedTurn,
   reconcileDispatchingTurn,
   type DispatchCheckpoint,
@@ -529,7 +530,7 @@ type ExecuteCoreTurnParams = {
  * counted against the runaway cap, and an inactivity watchdog cancels stale
  * turns — all without any renderer window.
  */
-async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
+export async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
   summary: string;
   turnId: string | undefined;
   tokenUsage?: TokenUsageData;
@@ -541,6 +542,50 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
     files,
     runId,
     projectId,
+async function reconcileTimedOutTurn(
+  conversationId: string,
+  turnId: string | undefined
+): Promise<{ state: 'finished'; turnId?: string; summary: string } | { state: 'not_finished' }> {
+  if (!turnId) return { state: 'not_finished' };
+  try {
+    const conversation = await readCoreConversation(conversationId);
+    if (!conversation || conversation.id !== conversationId) return { state: 'not_finished' };
+    const runtimeState = (conversation as { runtime?: { state?: unknown } }).runtime?.state;
+    const isIdle = conversation.isProcessing === false || runtimeState === 'idle';
+    if (conversation.isProcessing === true || (conversation.status !== 'finished' && !isIdle)) {
+      return { state: 'not_finished' };
+    }
+    const matching = (conversation.messages ?? []).filter((frame) => liveCoreTurnId(frame) === turnId);
+    if (matching.some((frame) => frame.status === 'error' || frame.type === 'error')) {
+      return { state: 'not_finished' };
+    }
+    const answers = matching
+      .filter(
+        (frame) =>
+          frame.position === 'left' &&
+          (frame.status === 'finish' || frame.type === 'finish') &&
+          (frame.type === 'text' || frame.type === 'content' || frame.type === 'finish')
+      )
+      .map((frame) => frameText(frame))
+      .filter((text) => text.trim().length > 0);
+    if (answers.length === 0) return { state: 'not_finished' };
+    return { state: 'finished', turnId, summary: answers.join('\n\n').trim() };
+  } catch {
+    return { state: 'not_finished' };
+  }
+}
+
+function liveCoreTurnId(frame: Record<string, unknown>): string | undefined {
+  // The send acknowledgement uses AionCore's turn ID. Codex also sends
+  // backend_turn_id, which identifies its native turn and can differ.
+  if (typeof frame.turn_id === 'string' && frame.turn_id) return frame.turn_id;
+  if (typeof frame.turnId === 'string' && frame.turnId) return frame.turnId;
+  const runtime = frame.runtime as { turn_id?: unknown; turnId?: unknown } | undefined;
+  if (typeof runtime?.turn_id === 'string' && runtime.turn_id) return runtime.turn_id;
+  if (typeof runtime?.turnId === 'string' && runtime.turnId) return runtime.turnId;
+  return frameTurnId(frame);
+}
+
     agentName,
     signal,
     onDispatching,
@@ -570,7 +615,7 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
   const fragments = new Map<string, string>();
   let permissionChain: Promise<void> = Promise.resolve();
   let accepted = false;
-  let pendingFrames: Record<string, unknown>[] | undefined;
+  let pendingFrames: Array<{ channel?: string; frame: Record<string, unknown> }> | undefined;
   let handleFrame!: (frame: Record<string, unknown>) => void;
   const listenerLifetime = new AbortController();
 
@@ -579,6 +624,7 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
     ? openRunSocket(active)
     : new WebSocket(orgBackendUrl('/ws').replace('http://', 'ws://').replace('https://', 'wss://'));
   const socketReady = new Promise<void>((resolve, reject) => {
+  let reconcilingTimeout = false;
     socket.addEventListener('open', () => resolve(), { once: true });
     socket.addEventListener('error', () => reject(new Error('Organization backend stream connection failed')), {
       once: true,
@@ -591,6 +637,7 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
     let settled = false;
     const settle = () => {
       if (!settled) {
+  let handleTurnCompleted!: (frame: Record<string, unknown>) => void;
         settled = true;
         resolvePromise();
       }
@@ -616,14 +663,31 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
           })
           .catch(() => {});
       }
-      if (waitingForPermission) return;
+      if (waitingForPermission || reconcilingTimeout) return;
       const limitMs = computeOrgInactivityLimitMs(timeoutSeconds, sawContent);
       if (limitMs === null) return;
       if (Date.now() - lastActivity > limitMs) {
-        runError = `Organization agent inactivity timeout after ${Math.round(limitMs / 1000)}s`;
-        finished = true;
-        void cancelCoreTurn(conversationId, turnId);
-        settle();
+        reconcilingTimeout = true;
+        void reconcileTimedOutTurn(conversationId, turnId)
+          .then((recovered) => {
+            if (finished) return;
+            if (recovered.state === 'finished') {
+              logger.info(
+                `[orgExecution] watchdog recovered already-finished turn ${recovered.turnId ?? turnId ?? 'unknown'} for ${conversationId} via REST reconciliation`
+              );
+              fragments.clear();
+              fragments.set('reconciled-final', recovered.summary);
+              finish();
+              return;
+            }
+            runError = `Organization agent inactivity timeout after ${Math.round(limitMs / 1000)}s`;
+            finished = true;
+            void cancelCoreTurn(conversationId, turnId);
+            settle();
+          })
+          .finally(() => {
+            reconcilingTimeout = false;
+          });
       }
     }, 1000);
     const finish = () => {
@@ -640,22 +704,30 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
         return;
       }
       // Stream frames arrive enveloped as { name/event: 'message.stream', data: frame };
-      // tolerate bare frames as well.
+      // `turn.completed` signals terminal turn state independently of `message.stream`.
       let frame: Record<string, unknown> = raw;
       const channel = (raw.name ?? raw.event) as string | undefined;
       if (channel !== undefined) {
-        if (channel !== 'message.stream') return;
+        if (channel !== 'message.stream' && channel !== 'turn.completed') return;
         frame = (raw.data ?? raw.payload) as Record<string, unknown>;
         if (!frame || typeof frame !== 'object') return;
       }
-      if (frame.conversation_id !== conversationId && frame.conversationId !== conversationId) return;
-      if (frame.position === 'right') return;
-      if (accepted) handleFrame(frame);
-      else pendingFrames?.push(frame);
+      const frameConversationId =
+        frame.conversation_id ??
+        frame.conversationId ??
+        (channel === 'turn.completed' ? (frame.session_id ?? frame.sessionId) : undefined);
+      if (frameConversationId !== conversationId) return;
+      if (channel !== 'turn.completed' && frame.position === 'right') return;
+      if (accepted) {
+        if (channel === 'turn.completed') handleTurnCompleted(frame);
+        else handleFrame(frame);
+      } else {
+        pendingFrames?.push({ channel, frame });
+      }
     });
     handleFrame = (frame) => {
       if (finished) return;
-      const incomingTurnId = frameTurnId(frame);
+      const incomingTurnId = liveCoreTurnId(frame);
       if (turnId && incomingTurnId && incomingTurnId !== turnId) return;
       lastActivity = Date.now();
 
@@ -672,6 +744,36 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
           finish();
         }
         return;
+    handleTurnCompleted = (frame) => {
+      if (finished) return;
+      const completedTurnId = liveCoreTurnId(frame);
+      if (!turnId || completedTurnId !== turnId) return;
+      const status = typeof frame.status === 'string' ? frame.status.toLowerCase() : '';
+      if (status === 'pending' || status === 'running') return;
+      lastActivity = Date.now();
+      if (status === 'error' || status === 'failed' || frame.state === 'error') {
+        const errorText =
+          (typeof frame.error === 'string' && frame.error.trim()) ||
+          (typeof frame.detail === 'string' && frame.detail.trim()) ||
+          frameText(frame) ||
+          'Organization backend reported a failed turn';
+        runError = runError ?? errorText;
+        finish();
+        return;
+      }
+      const existingSummary = [...fragments.values()].join('\n\n').trim();
+      if (!existingSummary) {
+        const lastMessage = (frame.last_message ?? frame.lastMessage) as Record<string, unknown> | undefined;
+        if (lastMessage && typeof lastMessage === 'object') {
+          const lastText = frameText(lastMessage).trim();
+          if (lastText) {
+            const msgId = typeof lastMessage.id === 'string' && lastMessage.id ? lastMessage.id : 'turn-completed';
+            fragments.set(msgId, lastText);
+          }
+        }
+      }
+      finish();
+    };
       }
       if (frame.type === 'permission' || frame.type === 'acp_permission' || frame.type === 'ask') {
         const info = parsePermissionFrame(frame);
@@ -754,7 +856,7 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
           fragments.set(id, previous + text);
           sawContent = true;
         }
-        if (frame.status === 'finish' && !turnId) turnId = frameTurnId(frame);
+        if (frame.status === 'finish' && !turnId) turnId = incomingTurnId;
       }
       if (frame.type === 'acp_context_usage') {
         const extracted = extractTokenUsageFromFrame(frame);
@@ -779,7 +881,7 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
         return;
       }
       if (frame.type === 'finish') {
-        if (!turnId) turnId = frameTurnId(frame);
+        if (!turnId) turnId = incomingTurnId;
         // The turn is the only thing that knows what it spent, so its counters
         // are recorded here, attributed to the run that asked for the work.
         void recordTurnUsageFromFrame(runId, turnId ?? null, frame);
@@ -870,7 +972,10 @@ async function executeCoreTurn(params: ExecuteCoreTurnParams): Promise<{
     accepted = true;
     lastActivity = Date.now();
     if (signal.aborted && !finished) void cancelCoreTurn(conversationId, turnId);
-    for (const frame of pendingFrames ?? []) handleFrame(frame);
+    for (const pending of pendingFrames ?? []) {
+      if (pending.channel === 'turn.completed') handleTurnCompleted(pending.frame);
+      else handleFrame(pending.frame);
+    }
     pendingFrames = undefined;
     await framePromise;
     await permissionChain.catch((): void => undefined);
