@@ -30,6 +30,7 @@ const LazyOrgCanvas = React.lazy(() => import('../OrganizationCanvasView'));
 const LazyTodayPage = React.lazy(() => import('@renderer/pages/today/TodayPage'));
 const LazyOrgHealthDashboard = React.lazy(() => import('../OrgHealthDashboard'));
 const LazyAutomationDashboard = React.lazy(() => import('../AutomationDashboard'));
+const LazyEmailRoutingPage = React.lazy(() => import('../emailRouting'));
 const LazyCostsPage = React.lazy(() => import('@renderer/pages/costs/CostsPage'));
 const LazyConnectedAccountsHub = React.lazy(() =>
   import('../ecosystem/connectors').then((m) => ({
@@ -66,6 +67,8 @@ function renderFloatingCardContent(win: ManagedPopoutWindow): React.ReactNode {
       return <LazyOrgHealthDashboard />;
     case 'automation':
       return <LazyAutomationDashboard />;
+    case 'email_routing':
+      return <LazyEmailRoutingPage />;
     case 'costs':
       return <LazyCostsPage />;
     case 'connected_accounts':

@@ -5,13 +5,14 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import type {
-  OpenOrgCardWindowInput,
-  OrgCardWindowAction,
-  OrgCardWindowDockNavigatePayload,
-  OrgCardWindowInfo,
-  OrgCardWindowIpcResult,
-  OrgCardWindowStateEvent,
+import {
+  validateOrgCardRoute,
+  type OpenOrgCardWindowInput,
+  type OrgCardWindowAction,
+  type OrgCardWindowDockNavigatePayload,
+  type OrgCardWindowInfo,
+  type OrgCardWindowIpcResult,
+  type OrgCardWindowStateEvent,
 } from '@/common/lifeos/orgCardWindowTypes';
 import { globalNavigate } from '@/renderer/utils/navigation';
 import { resolvePopoutCardDescriptor } from './popoutCardCatalog';
@@ -178,9 +179,15 @@ export async function openOrgCardPopout(
     try {
       const res = await api.orgCardWindowOpen(resolvedInput);
       if (res.success === false) {
-        return { success: false, error: res.error };
-      }
-      if (res.data) {
+        const isDevMainAllowlistLag =
+          typeof res.error === 'string' &&
+          res.error.includes('not in the pop-out card allowlist') &&
+          validateOrgCardRoute(resolvedInput.route).ok;
+        if (!isDevMainAllowlistLag) {
+          return { success: false, error: res.error };
+        }
+        // Main process hasn't restarted since this route was added in dev HMR; fall through to floating popup window.
+      } else if (res.data) {
         const nextNative = state.nativeWindows.filter((w) => w.cardKey !== res.data.cardKey);
         nextNative.push(res.data);
         state = { ...state, nativeWindows: nextNative };

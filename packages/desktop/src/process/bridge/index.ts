@@ -8,6 +8,7 @@ import { initApplicationBridge } from './applicationBridge';
 import { initDialogBridge } from './dialogBridge';
 import { initUpdateBridge } from './updateBridge';
 import { initSystemSettingsBridge } from './systemSettingsBridge';
+import { registerCompanionAppsBridge } from './companionAppsBridge';
 import { initWindowControlsBridge } from './windowControlsBridge';
 import { initNotificationBridge } from './notificationBridge';
 import { initWebuiBridge } from './webuiBridge';
@@ -33,6 +34,7 @@ import { registerEcosystemBridge } from './ecosystemBridge';
 import { registerSocialBrowserBridge } from './socialBrowserBridge';
 import { registerTriageBridge } from './triageBridge';
 import { registerOrgCardWindowBridge } from './orgCardWindowBridge';
+import { registerEmailRoutingBridge } from './emailRoutingBridge';
 import { getGatewayService } from '../services/gateway';
 
 export type BridgeDependencies = Record<string, never>;
@@ -43,6 +45,7 @@ export function initAllBridges(_deps: BridgeDependencies = {}): void {
   initWindowControlsBridge();
   initUpdateBridge();
   initSystemSettingsBridge();
+  registerCompanionAppsBridge();
   initNotificationBridge();
   initWebuiBridge();
   initTailscaleBridge();
@@ -67,6 +70,7 @@ export function initAllBridges(_deps: BridgeDependencies = {}): void {
   registerSocialBrowserBridge();
   registerTriageBridge();
   registerOrgCardWindowBridge();
+  registerEmailRoutingBridge();
   void getGatewayService()
     .start()
     .catch((err) => {

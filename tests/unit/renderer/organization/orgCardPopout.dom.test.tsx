@@ -416,4 +416,92 @@ describe('Pop-out Organization Card Windows (renderer UX)', () => {
       expect(wpSnap.organizationConversations?.some((c) => c.id === created.conversationId)).toBe(true);
     });
   });
+
+  it('updates organizationConversations and notifies subscribers when changing CEO CLI/model while activeScope is workplace', async () => {
+    let storeApi: ReturnType<typeof useOrgStore> | null = null;
+    const ObservedCeoChat: React.FC<{ onReady: (api: ReturnType<typeof useOrgStore>) => void }> = ({ onReady }) => {
+      const org = useOrgStore();
+      React.useEffect(() => {
+        onReady(org);
+      }, [org, onReady]);
+      const ceoChat = org.organizationConversations.find((c) => c.id === 'conv-ceo-life-card');
+      return (
+        <div
+          data-testid='observed-ceo-chat'
+          data-cli={ceoChat?.assistantId ?? ''}
+          data-model={ceoChat?.assistantModel?.modelId ?? ceoChat?.targetAgentModel?.modelId ?? ''}
+        />
+      );
+    };
+
+    render(<ObservedCeoChat onReady={(api) => (storeApi = api)} />);
+    await waitFor(() => expect(storeApi).not.toBeNull());
+
+    const ceoAgentId = getOrgStoreSnapshot().hierarchy.rootCeo.ceoAgent.id;
+    act(() => {
+      storeApi!.setActiveScope('organization');
+      storeApi!.addOrgConversation({
+        id: 'conv-ceo-life-card',
+        title: 'Root CEO Chat',
+        type: 'ceo_directive',
+        mode: 'organization',
+        sourceNodeId: 'root-ceo',
+        targetNodeId: 'root-ceo',
+        targetAgentId: ceoAgentId,
+        timestamp: 5000,
+        messages: [{ id: 'm-1', sender: 'User', role: 'user', content: 'Hello CEO', timestamp: 5000 }],
+      });
+      // Switch to workplace scope (as happens in Life pop-out when workplace is persisted in localStorage)
+      storeApi!.setActiveScope('workplace');
+    });
+
+    expect(getOrgStoreSnapshot().activeScope).toBe('workplace');
+
+    // 1. Change CLI on the organization CEO conversation while activeScope is workplace
+    act(() => {
+      const latest = getOrgStoreSnapshot().organizationConversations.find((c) => c.id === 'conv-ceo-life-card')!;
+      storeApi!.addOrgConversation({
+        ...latest,
+        assistantId: 'codex',
+        assistantModel: undefined,
+        backendConversationId: undefined,
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('observed-ceo-chat')).toHaveAttribute('data-cli', 'codex');
+    });
+
+    // 2. Change model on the pinned CLI (also verify legacy mode: undefined preserves organization scope)
+    act(() => {
+      const latest = getOrgStoreSnapshot().organizationConversations.find((c) => c.id === 'conv-ceo-life-card')!;
+      const { mode: _omitted, ...withoutMode } = latest;
+      storeApi!.addOrgConversation({
+        ...withoutMode,
+        assistantModel: { modelId: 'gpt-5-codex', modelName: 'GPT-5 Codex' },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('observed-ceo-chat')).toHaveAttribute('data-model', 'gpt-5-codex');
+    });
+    expect(getOrgStoreSnapshot().activeScope).toBe('workplace');
+    expect(getOrgStoreSnapshot().conversations.some((c) => c.id === 'conv-ceo-life-card')).toBe(false);
+
+    // 3. Clearing CLI and updating default agent model also updates organizationConversations
+    act(() => {
+      const latest = getOrgStoreSnapshot().organizationConversations.find((c) => c.id === 'conv-ceo-life-card')!;
+      storeApi!.addOrgConversation({ ...latest, assistantId: undefined, assistantModel: undefined });
+      storeApi!.updateAgentModel(ceoAgentId, {
+        providerId: 'prov-1',
+        modelId: 'gemini-2.5-pro',
+        modelName: 'Gemini 2.5 Pro',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('observed-ceo-chat')).toHaveAttribute('data-cli', '');
+      expect(screen.getByTestId('observed-ceo-chat')).toHaveAttribute('data-model', 'gemini-2.5-pro');
+    });
+  });
 });

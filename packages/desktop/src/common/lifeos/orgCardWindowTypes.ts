@@ -12,6 +12,7 @@ export type KnownOrgCardWindowKey =
   | 'planner'
   | 'jarvis'
   | 'automation'
+  | 'email_routing'
   | 'canvas'
   | 'command_center'
   | 'digest'
@@ -92,6 +93,7 @@ export const ALLOWED_ORG_CARD_ROUTES = [
   '/today',
   '/org-health',
   '/automation',
+  '/email-routing',
   '/costs',
   '/social-browser',
   '/approvals',

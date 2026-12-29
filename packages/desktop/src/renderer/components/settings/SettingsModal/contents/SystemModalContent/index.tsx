@@ -31,6 +31,7 @@ import { useSettingsViewMode } from '../../settingsViewContext';
 import BrowserNotificationGrant from './BrowserNotificationGrant';
 import DevSettings from './DevSettings';
 import BrowserDataSection from './BrowserDataSection';
+import CompanionAppsSection from './CompanionAppsSection';
 import DirInputItem from './DirInputItem';
 import PreferenceRow from './PreferenceRow';
 import VoiceInputSection from './VoiceInputSection';
@@ -883,6 +884,7 @@ const SystemModalContent: React.FC = () => {
       <AionScrollArea className='flex-1 min-h-0 pb-16px' disableOverflow={isPageMode}>
         <div className={isPageMode ? 'grid grid-cols-1 xl:grid-cols-2 gap-16px items-start' : 'space-y-16px'}>
           <div className='space-y-16px'>
+            {isDesktop && <CompanionAppsSection />}
             <div className='px-[12px] md:px-[24px] py-16px bg-2 rd-16px space-y-12px'>
               <div className='w-full flex flex-col divide-y divide-border-2'>
                 {preferenceItems.map((item) => (

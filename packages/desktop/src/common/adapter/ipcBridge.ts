@@ -5652,3 +5652,82 @@ export const orgCardWindow = {
     return () => {};
   },
 };
+
+const EMAIL_ROUTING_FALLBACK_URL = 'http://127.0.0.1:18421';
+
+export const emailRouting = {
+  getState: async (params?: {
+    refresh?: boolean;
+  }): Promise<
+    import('../emailRouting/types').EmailRoutingIpcResult<import('../emailRouting/types').EmailRoutingState>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.emailRoutingGetState) {
+      return window.electronAPI.emailRoutingGetState(params);
+    }
+    try {
+      const res = await fetch(`${EMAIL_ROUTING_FALLBACK_URL}/api/state${params?.refresh ? '?refresh=1' : ''}`);
+      if (res.ok) {
+        const data = await res.json();
+        return {
+          success: true,
+          data: {
+            mailcraft_connected: Boolean(data.mailcraft_connected),
+            mailcraft_error: data.mailcraft_error ?? null,
+            accounts: Array.isArray(data.accounts) ? data.accounts : [],
+            configured_accounts: Array.isArray(data.configured_accounts)
+              ? data.configured_accounts
+              : ['rahulsaroh007@gmail.com', 'rahulsaroh@yahoo.com'],
+            emails: Array.isArray(data.emails) ? data.emails : [],
+            rules: Array.isArray(data.rules) ? data.rules : [],
+          },
+        };
+      }
+    } catch {}
+    return {
+      success: false,
+      error: 'Restart Shiraj Agent once to activate the native Email Routing bridge (or run Open-Routing-Card.cmd).',
+    };
+  },
+  saveRule: async (
+    input: import('../emailRouting/types').SaveEmailRoutingRuleInput
+  ): Promise<
+    import('../emailRouting/types').EmailRoutingIpcResult<import('../emailRouting/types').EmailRoutingRule>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.emailRoutingSaveRule) {
+      return window.electronAPI.emailRoutingSaveRule(input);
+    }
+    try {
+      const res = await fetch(`${EMAIL_ROUTING_FALLBACK_URL}/api/rules`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (res.ok && data.rule) return { success: true, data: data.rule };
+      return { success: false, error: data.error || 'Failed to save rule.' };
+    } catch {}
+    return { success: false, error: 'Restart Shiraj Agent once to activate the native Email Routing bridge.' };
+  },
+  deleteRule: async (
+    ruleId: string
+  ): Promise<import('../emailRouting/types').EmailRoutingIpcResult<{ deleted: string }>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.emailRoutingDeleteRule) {
+      return window.electronAPI.emailRoutingDeleteRule(ruleId);
+    }
+    try {
+      const res = await fetch(`${EMAIL_ROUTING_FALLBACK_URL}/api/rules/${encodeURIComponent(ruleId)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (res.ok) return { success: true, data: { deleted: ruleId } };
+      return { success: false, error: data.error || 'Failed to delete rule.' };
+    } catch {}
+    return { success: false, error: 'Restart Shiraj Agent once to activate the native Email Routing bridge.' };
+  },
+  launchMailCraft: async (): Promise<import('../emailRouting/types').EmailRoutingIpcResult<{ launched: boolean }>> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.emailRoutingLaunchMailCraft) {
+      return window.electronAPI.emailRoutingLaunchMailCraft();
+    }
+    return { success: false, error: 'Restart Shiraj Agent once to launch MailCraft directly from the app.' };
+  },
+};

@@ -11,6 +11,7 @@
 import type { ChatFileRef } from '@/common/types/chatFile';
 import '@sentry/electron/preload';
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { COMPANION_CHANNELS, type CompanionAppId } from '@/common/types/companionApps';
 import { ADAPTER_BRIDGE_EVENT_KEY } from '../common/adapter/constant';
 
 type OrgEventSubscriber = (payload: { type: string; payload?: unknown }) => void;
@@ -32,6 +33,9 @@ const dispatchPreloadOrgEvent = (_event: unknown, payload: unknown): void => {
  * @description 注入到renderer进程中, 用于与main进程通信
  */
 contextBridge.exposeInMainWorld('electronAPI', {
+  listCompanionApps: () => ipcRenderer.invoke(COMPANION_CHANNELS.list),
+  installCompanionApp: (id: CompanionAppId) => ipcRenderer.invoke(COMPANION_CHANNELS.install, id),
+  runCompanionApp: (id: CompanionAppId) => ipcRenderer.invoke(COMPANION_CHANNELS.run, id),
   minimizePet: () => ipcRenderer.send('pet:minimize'),
   setPetAssistantCompact: (compact: boolean) => ipcRenderer.send('pet:set-assistant-compact', compact),
   setPetState: (state: string) => ipcRenderer.send('pet:set-state', state),
@@ -1067,6 +1071,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.off('orgCardWindow:dockNavigate', handler);
     };
   },
+  // Email Routing Card (MailCraft <-> Organization Departments & Projects)
+  emailRoutingGetState: (params?: { refresh?: boolean }) => ipcRenderer.invoke('emailRouting:getState', params),
+  emailRoutingSaveRule: (input: unknown) => ipcRenderer.invoke('emailRouting:saveRule', input),
+  emailRoutingDeleteRule: (ruleId: string) => ipcRenderer.invoke('emailRouting:deleteRule', ruleId),
+  emailRoutingLaunchMailCraft: () => ipcRenderer.invoke('emailRouting:launchMailCraft'),
 });
 
 // Synchronously fetch aioncore port and expose to renderer via

@@ -81,6 +81,7 @@ export const routeLoaders = {
   costs: () => import('@renderer/pages/costs/CostsPage'),
   today: () => import('@renderer/pages/today/TodayPage'),
   socialBrowser: () => import('@renderer/pages/organization/socialBrowser/SocialBrowserPage'),
+  emailRouting: () => import('@renderer/pages/organization/emailRouting'),
   scheduled: () => import('@renderer/pages/cron/ScheduledTasksPage'),
   scheduledDetail: () => import('@renderer/pages/cron/ScheduledTasksPage/TaskDetailPage'),
   assistants: () => import('@renderer/pages/settings/AssistantSettings'),

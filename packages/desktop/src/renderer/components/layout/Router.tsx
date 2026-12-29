@@ -53,6 +53,7 @@ const PipelineTimelinePage = React.lazy(routeLoaders.pipeline);
 const CostsPage = React.lazy(routeLoaders.costs);
 const TodayPage = React.lazy(routeLoaders.today);
 const SocialBrowserPage = React.lazy(routeLoaders.socialBrowser);
+const EmailRoutingPage = React.lazy(routeLoaders.emailRouting);
 const AutomationDashboard = React.lazy(() => import('@renderer/pages/organization/AutomationDashboard'));
 const OrgHealthDashboard = React.lazy(() => import('@renderer/pages/organization/OrgHealthDashboard'));
 const MobileCompanionApp = React.lazy(() =>
@@ -370,6 +371,7 @@ const PanelRoute: React.FC<{ layout: React.ReactElement }> = ({ layout }) => {
           <Route path='/costs' element={withRouteFallback(CostsPage)} />
           <Route path='/today' element={withRouteFallback(TodayPage)} />
           <Route path='/social-browser' element={withRouteFallback(SocialBrowserPage)} />
+          <Route path='/email-routing' element={withRouteFallback(EmailRoutingPage)} />
           <Route path='/automation' element={withRouteFallback(AutomationDashboard)} />
           <Route path='/org-health' element={withRouteFallback(OrgHealthDashboard)} />
           <Route path='/settings/rules' element={withRouteFallback(RememberedRulesSettings)} />

@@ -1,4 +1,20 @@
 {
+  "companionApps": {
+    "title": "Companion Apps",
+    "install": "Install",
+    "run": "Run",
+    "installLabel": "Install {{name}}",
+    "runLabel": "Run {{name}}",
+    "installed": "Installed",
+    "notInstalled": "Ready to install",
+    "installerMissing": "Installer package unavailable",
+    "installedMessage": "{{name}} is installed.",
+    "openedMessage": "Opened {{name}}.",
+    "installError": "Could not install {{name}}. Check whether setup was canceled or used a different installation folder.",
+    "runError": "Could not open {{name}}. Try again in a moment.",
+    "loadError": "Could not check companion apps.",
+    "retry": "Retry"
+  },
   "orgChatRetention": "Organization chat retention (days)",
   "orgChatRetentionDescription": "Permanently remove inactive Organization and Workplace chats after this many days. Enter 0 to keep all chats.",
   "extensionTabNotFound": "Extension settings tab not found.",

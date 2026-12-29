@@ -26,7 +26,9 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 1050;
+  /* Stay below Arco popups (.arco-trigger z-index: 1000, modals/drawers: 1001, messages: 1003)
+     so Dropdown/Select/Tooltip menus inside floating cards render above the card window. */
+  z-index: 900;
 }
 
 .floatingWindow {
@@ -103,7 +105,7 @@
   bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 1060;
+  z-index: 950;
   display: flex;
   align-items: center;
   gap: 6px;

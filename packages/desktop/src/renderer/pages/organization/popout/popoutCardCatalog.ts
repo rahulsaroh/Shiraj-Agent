@@ -88,6 +88,15 @@ const STATIC_POPOUT_CARDS: Record<string, OrgPopoutCardDescriptor> = {
     defaultHeight: 780,
     inlineRoute: '/automation',
   },
+  email_routing: {
+    cardKey: 'email_routing',
+    route: '/email-routing',
+    titleKey: 'team.organization.emailRouting',
+    defaultTitle: 'Email Routing',
+    defaultWidth: 1320,
+    defaultHeight: 840,
+    inlineRoute: '/email-routing',
+  },
   costs: {
     cardKey: 'costs',
     route: '/costs',

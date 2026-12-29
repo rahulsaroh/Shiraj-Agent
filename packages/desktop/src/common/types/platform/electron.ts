@@ -18,6 +18,26 @@ export interface WebUIStatus {
 }
 
 export interface ElectronBridgeAPI {
+  // Email Routing Card (MailCraft <-> Organization Departments & Projects)
+  emailRoutingGetState?: (params?: {
+    refresh?: boolean;
+  }) => Promise<
+    import('../../emailRouting/types').EmailRoutingIpcResult<import('../../emailRouting/types').EmailRoutingState>
+  >;
+  emailRoutingSaveRule?: (
+    input: import('../../emailRouting/types').SaveEmailRoutingRuleInput
+  ) => Promise<
+    import('../../emailRouting/types').EmailRoutingIpcResult<import('../../emailRouting/types').EmailRoutingRule>
+  >;
+  emailRoutingDeleteRule?: (
+    ruleId: string
+  ) => Promise<import('../../emailRouting/types').EmailRoutingIpcResult<{ deleted: string }>>;
+  emailRoutingLaunchMailCraft?: () => Promise<
+    import('../../emailRouting/types').EmailRoutingIpcResult<{ launched: boolean }>
+  >;
+  listCompanionApps?: () => Promise<import('../companionApps').CompanionAppStatus[]>;
+  installCompanionApp?: (id: import('../companionApps').CompanionAppId) => Promise<void>;
+  runCompanionApp?: (id: import('../companionApps').CompanionAppId) => Promise<void>;
   emit: (name: string, data: unknown) => Promise<unknown> | void;
   on: (callback: (event: { value: string }) => void) => void;
   // 获取拖拽文件/目录的绝对路径 / Get absolute path for dragged file/directory
@@ -1279,6 +1299,19 @@ export interface ElectronBridgeAPI {
     policy: import('../../ecosystem/types').AutonomyPolicy;
     verifiedAccount?: boolean;
   }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoSocialChannel>>;
+    import('../../ecosystem/types').EcoIpcResult<{
+      scannedDirs: number;
+      filesFound: number;
+      channelsSynced: number;
+      snapshotsUpserted: number;
+      contentItemsUpserted: number;
+      healthDaysSynced: number;
+      workoutsUpserted: number;
+      skipped: number;
+      errors: Array<{ filePath: string; error: string }>;
+      syncedAt: number;
+    }>
+  >;
   ecosystemGetAppDevSummaries?: (
     productId?: string
   ) => Promise<import('../../ecosystem/types').EcoIpcResult<Record<string, unknown>[]>>;
