@@ -37,6 +37,30 @@ function verifyBundledResources(resourcesDir, electronPlatformName, targetArch) 
   console.log(`   ✓ Bundled resources verified for ${result.runtimeKey} (${result.checked.length} checks)`);
 }
 
+/** Stage sharp's Windows runtime outside ASAR, where Electron can load the adjacent DLLs. */
+function stageWindowsSharp(resourcesDir, targetArch) {
+  const sharpManifest = require.resolve('sharp/package.json');
+  const options = { paths: [path.dirname(sharpManifest)] };
+  const nativeName = `@img/sharp-win32-${targetArch}`;
+  const nativeManifest = require.resolve(`${nativeName}/package`, options);
+  const expected = require(sharpManifest).optionalDependencies[nativeName];
+  if (!expected || require(nativeManifest).version !== expected) {
+    throw new Error(`Expected ${nativeName} version ${expected} for packaged sharp`);
+  }
+  const modules = path.join(resourcesDir, 'node_modules');
+  for (const [name, manifest] of [
+    [nativeName, nativeManifest],
+    ['@img/colour', require.resolve('@img/colour/package.json', options)],
+  ]) {
+    fs.cpSync(path.dirname(manifest), path.join(modules, name), { recursive: true });
+  }
+  const lib = path.join(modules, nativeName, 'lib');
+  fs.accessSync(path.join(lib, `sharp-win32-${targetArch}.node`));
+  if (!fs.readdirSync(lib).some((file) => file.startsWith('libvips-') && file.endsWith('.dll'))) {
+    throw new Error(`Missing libvips DLLs for ${nativeName}`);
+  }
+}
+
 module.exports = async function afterPack(context) {
   const { arch, electronPlatformName, appOutDir, packager } = context;
   const targetArch = normalizeArch(typeof arch === 'string' ? arch : Arch[arch] || process.arch);
@@ -72,6 +96,7 @@ module.exports = async function afterPack(context) {
       console.warn(`   ⚠️  app.asar.unpacked not found`);
     }
 
+    if (electronPlatformName === 'win32') stageWindowsSharp(resourcesDir, targetArch);
     verifyBundledResources(resourcesDir, electronPlatformName, targetArch);
   } else {
     throw new Error(`resources directory not found: ${resourcesDir}`);
@@ -224,3 +249,5 @@ module.exports = async function afterPack(context) {
 
   console.log(`✅ All native modules rebuilt successfully for ${targetArch}\n`);
 };
+
+module.exports.stageWindowsSharp = stageWindowsSharp;

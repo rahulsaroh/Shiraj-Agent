@@ -1,11 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createPetWindow, destroyPetWindow, showPetWindow } from '@process/pet/petManager';
+import { createPetWindow, destroyPetWindow, hidePetWindow, showPetWindow } from '@process/pet/petManager';
 
 const native = vi.hoisted(() => ({
   windows: [] as Array<{
     visible: boolean;
+    destroyed: boolean;
     webContents: { send: ReturnType<typeof vi.fn> };
     destroy: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
   }>,
   menu: vi.fn(),
 }));
@@ -31,6 +33,7 @@ vi.mock('electron', async () => {
         return [];
       }
       visible = true;
+      destroyed = false;
       webContents = { setWindowOpenHandler: vi.fn(), on: vi.fn(), send: vi.fn() };
       constructor() {
         super();
@@ -42,14 +45,21 @@ vi.mock('electron', async () => {
       loadFile = async () => {};
       getBounds = () => display.workArea;
       isVisible = () => this.visible;
-      isDestroyed = () => false;
+      isDestroyed = () => this.destroyed;
       hide = () => {
         this.visible = false;
       };
       show = () => {
         this.visible = true;
       };
-      destroy = vi.fn();
+      close = vi.fn(() => {
+        if (this.destroyed) throw new TypeError('Object has been destroyed');
+        this.destroyed = true;
+        this.emit('closed');
+      });
+      destroy = vi.fn(() => {
+        this.destroyed = true;
+      });
     },
   };
 });
@@ -86,4 +96,24 @@ it('minimizes both pet layers and the panel, rejects unrelated senders and resto
   const items = native.menu.mock.calls[0][0] as Array<{ label: string; click: () => void }>;
   items.find((item) => item.label === 'common.minimize')!.click();
   expect(native.windows.map((w) => w.visible)).toEqual([false, false, false]);
+});
+
+it('hides both pet layers and safely closes the assistant window', async () => {
+  vi.useFakeTimers();
+  const { ipcMain } = await import('electron');
+  createPetWindow();
+  const hit = { sender: native.windows[1].webContents };
+  ipcMain.emit('pet:click', hit, { count: 1, side: 'left' });
+  const panel = native.windows[2];
+
+  ipcMain.emit('pet:context-menu', hit);
+  const items = native.menu.mock.calls[0][0] as Array<{ label: string; click: () => void }>;
+  items.find((item) => item.label === 'pet.hide')!.click();
+
+  expect(native.windows[0].visible).toBe(false);
+  expect(native.windows[1].visible).toBe(false);
+  expect(panel.close).toHaveBeenCalledOnce();
+
+  // Calling hidePetWindow again with no live assistant window must not throw
+  expect(() => hidePetWindow()).not.toThrow();
 });

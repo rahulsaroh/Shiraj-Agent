@@ -78,8 +78,18 @@ function cancelDrag(): void {
   endDrag();
   setIgnoring(true);
 }
+function handleLostPointerCapture(): void {
+  // Windows transparent frameless windows can drop pointer capture when
+  // setBounds() moves the window during an active drag. Keep the drag alive
+  // once dragStart has been sent; pointerup/pointercancel and the main-process
+  // watchdog will finish it. Only reset an unstarted press.
+  if (!isDragging || didDrag) return;
+  isDragging = false;
+  hitEl.classList.remove('dragging');
+  setIgnoring(true);
+}
 document.addEventListener('pointercancel', cancelDrag);
-hitEl.addEventListener('lostpointercapture', cancelDrag);
+hitEl.addEventListener('lostpointercapture', handleLostPointerCapture);
 
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 

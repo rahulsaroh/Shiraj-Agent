@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 
 const projectRoot = resolve(__dirname, '../..');
 const itWithBash = spawnSync('bash', ['--version'], { encoding: 'utf8' }).status === 0 ? it : it.skip;
@@ -22,6 +23,27 @@ function yamlBlock(content: string, key: string): string {
 }
 
 describe('release packaging configuration', () => {
+  it.runIf(process.platform === 'win32')('stages the Windows sharp binding, DLLs and colour dependency', () => {
+    const resources = mkdtempSync(resolve(tmpdir(), 'sharp-resources-'));
+    const { stageWindowsSharp } = createRequire(import.meta.url)('../../scripts/afterPack.js');
+    try {
+      stageWindowsSharp(resources, process.arch);
+      const packaged = createRequire(resolve(resources, 'app.asar', 'index.js'));
+      const binding = packaged.resolve(`@img/sharp-win32-${process.arch}/sharp.node`);
+      expect(binding.startsWith(resources)).toBe(true);
+      expect(packaged.resolve('@img/colour').startsWith(resources)).toBe(true);
+      const load = spawnSync(process.execPath, ['-e', 'require(process.argv[1])', binding], { encoding: 'utf8' });
+      expect(load.status, load.stderr).toBe(0);
+    } finally {
+      rmSync(resources, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a missing Windows sharp runtime during packaging', () => {
+    const { stageWindowsSharp } = createRequire(import.meta.url)('../../scripts/afterPack.js');
+    expect(() => stageWindowsSharp(tmpdir(), 'unsupported')).toThrow(/sharp-win32-unsupported/);
+  });
+
   it('keeps mac zip artifacts enabled', () => {
     const config = readProjectFile('packages/desktop/electron-builder.yml');
     const macBlock = yamlBlock(config, 'mac');

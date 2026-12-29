@@ -32,10 +32,12 @@ function dirEntry(name: string, isDirectory = false): ReturnType<typeof readdirS
 describe('resolveBinaryPath', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('AIONUI_BACKEND_BIN', undefined);
   });
 
   afterEach(() => {
     setResourcesPath(originalResourcesPath);
+    vi.unstubAllEnvs();
   });
 
   it('attaches bundled path diagnostics when aioncore cannot be resolved', () => {

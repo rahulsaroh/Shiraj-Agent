@@ -18,7 +18,7 @@ body,
   cursor: grab;
   touch-action: none;
   /* A fully transparent pixel can pass through a layered Windows window. */
-  background: color-mix(in srgb, currentColor 0.5%, transparent);
+  background: rgba(0, 0, 0, 0.01);
 }
 
 #hit.dragging {

@@ -227,7 +227,10 @@ export function createPetWindow(): void {
  * Destroy pet windows and clean up resources.
  */
 export function destroyPetWindow(): void {
-  assistantWindow?.destroy();
+  if (assistantWindow && !assistantWindow.isDestroyed()) {
+    assistantWindow.destroy();
+  }
+  assistantWindow = null;
   clearDragTimer();
   stopHitIgnoreWatchdog();
 
@@ -274,7 +277,7 @@ export function showPetWindow(): void {
 
 /** Minimize to the existing system tray without unloading the assistant. */
 export function minimizePetWindow(): void {
-  if (dragTimer) endDrag();
+  if (dragTimer || dragWatchdog) endDrag();
   if (assistantWindow && !assistantWindow.isDestroyed()) {
     assistantWindow.webContents.send('pet:minimized');
     assistantWindow.hide();
@@ -285,7 +288,9 @@ export function minimizePetWindow(): void {
 
 export function hidePetWindow(): void {
   minimizePetWindow();
-  assistantWindow?.close();
+  if (assistantWindow && !assistantWindow.isDestroyed()) {
+    assistantWindow.close();
+  }
 }
 
 export function getEventBridge(): PetEventBridge | null {
@@ -745,8 +750,8 @@ function applyTransparentResize(win: BrowserWindow, bounds: Electron.Rectangle):
 function followCursor(): void {
   if (!petWindow || petWindow.isDestroyed() || !petHitWindow || petHitWindow.isDestroyed()) return;
   const cursor = screen.getCursorScreenPoint();
-  const x = cursor.x - dragOffsetX;
-  const y = cursor.y - dragOffsetY;
+  const x = Math.round(cursor.x - dragOffsetX);
+  const y = Math.round(cursor.y - dragOffsetY);
   const inset = Math.round(currentSize * 0.2);
   // setPosition reads the previous rounded window size back on each tick.
   // At fractional Windows scaling this grows both windows on every drag.

@@ -56,12 +56,34 @@ it('keeps the initial grab point and capture during rapid movement outside the w
   expect(click).not.toHaveBeenCalled();
 });
 
-it.each(['lostpointercapture', 'pointercancel'])('ends the drag once after %s', (event) => {
+it('ends the drag once after pointercancel', () => {
   fire('pointerdown');
   fire('pointermove', 0.7);
-  fire(event);
+  fire('pointercancel');
   fire('pointerup');
   expect(dragEnd).toHaveBeenCalledOnce();
+});
+
+it('keeps an active drag alive across lostpointercapture until pointerup', () => {
+  fire('pointerdown');
+  fire('pointermove', 0.7);
+  fire('lostpointercapture');
+  expect(dragEnd).not.toHaveBeenCalled();
+  fire('pointerup', 0.8);
+  expect(dragEnd).toHaveBeenCalledOnce();
+  vi.advanceTimersByTime(500);
+  expect(click).not.toHaveBeenCalled();
+});
+
+it('resets a pending press on lostpointercapture before drag threshold', () => {
+  fire('pointerdown');
+  fire('lostpointercapture');
+  fire('pointermove', 0.8);
+  fire('pointerup', 0.8);
+  expect(dragStart).not.toHaveBeenCalled();
+  expect(dragEnd).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(500);
+  expect(click).not.toHaveBeenCalled();
 });
 
 it('ignores the margin and still recognizes ordinary clicks', () => {
