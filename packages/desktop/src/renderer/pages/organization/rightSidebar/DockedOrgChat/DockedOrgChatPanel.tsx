@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, useCallback, useEffect, useMemo } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Message, Spin, Tooltip } from '@arco-design/web-react';
 import { ExpandLeft, ExpandRight, FullScreen, MessageOne, Plus, TransferData } from '@icon-park/react';
 import classNames from 'classnames';
@@ -63,20 +63,35 @@ export const DockedOrgChatPanel: React.FC<DockedOrgChatPanelProps> = ({ inDrawer
   } = useDockedOrgChatStore();
   const { recentReceipts, undo, undoSidebar, dismissReceipt } = useLifeLayoutStore();
 
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 1440
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const maxWidthPx = Math.max(300, Math.round(viewportWidth * 0.5));
+
   const { splitRatio: resizableWidth, createDragHandle } = useResizableSplit({
     unit: 'px',
     defaultWidth: prefs.widthPx,
     minWidth: 300,
-    maxWidth: 560,
+    maxWidth: maxWidthPx,
     measureStartWidth: true,
     storageKey: 'org:docked-chat-width',
   });
 
+  const effectiveWidthPx = Math.max(300, Math.min(maxWidthPx, resizableWidth));
+
   useEffect(() => {
-    if (!inDrawer && resizableWidth !== prefs.widthPx) {
-      setWidthPx(resizableWidth);
+    if (!inDrawer && effectiveWidthPx !== prefs.widthPx) {
+      setWidthPx(effectiveWidthPx);
     }
-  }, [inDrawer, resizableWidth, prefs.widthPx, setWidthPx]);
+  }, [inDrawer, effectiveWidthPx, prefs.widthPx, setWidthPx]);
 
   const personOptions = useMemo(
     () => buildDockedChatPersonOptions(hierarchy, members, activeCardContext),
@@ -205,7 +220,7 @@ export const DockedOrgChatPanel: React.FC<DockedOrgChatPanelProps> = ({ inDrawer
               inDrawer && '!w-full !max-w-full !border-none'
             )
       }
-      style={isCollapsedRail || inDrawer ? undefined : { width: resizableWidth }}
+      style={isCollapsedRail || inDrawer ? undefined : { width: effectiveWidthPx }}
     >
       {messageContextHolder}
       {isCollapsedRail && (
@@ -411,6 +426,11 @@ export const DockedOrgChatPanel: React.FC<DockedOrgChatPanelProps> = ({ inDrawer
               conversationId={activeConversationId}
               variant='docked'
               extraSystemContext={extraSystemContext}
+              onConversationCreated={(convId) => {
+                if (selectedPerson) {
+                  setTargetConversation(selectedPerson.key, convId);
+                }
+              }}
             />
           </Suspense>
         ) : (

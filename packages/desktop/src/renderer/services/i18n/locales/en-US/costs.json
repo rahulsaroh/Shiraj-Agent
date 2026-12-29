@@ -33,7 +33,10 @@
   "sessionBadge": {
     "prefix": "Session",
     "tooltipWithUsage": "Estimated cost for this chat session ({{tokens}} tokens · {{turns}} turns). Click for details.",
-    "tooltipEmpty": "Estimated API cost for this chat session. Starts at 0 and updates as you chat."
+    "tooltipEmpty": "Estimated API cost for this chat session. Starts at 0 and updates as you chat.",
+    "tooltipWarning": "Approaching budget limit ({{percent}}% of {{limit}} limit).",
+    "tooltipCritical": "High spend alert ({{percent}}% of {{limit}} limit).",
+    "tooltipExceeded": "Budget exceeded ({{percent}}% of {{limit}} limit)."
   },
   "settings": {
     "navLabel": "Usage & Costs",

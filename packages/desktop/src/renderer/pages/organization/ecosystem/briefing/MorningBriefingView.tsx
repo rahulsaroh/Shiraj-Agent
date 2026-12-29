@@ -518,7 +518,7 @@ export const MorningBriefingView: React.FC<MorningBriefingViewProps> = ({
               })}
             />
           ) : (
-            <div className='flex flex-col gap-2 max-h-[280px] overflow-y-auto pr-1'>
+            <div className='flex flex-col gap-2 overflow-hidden'>
               {clockGeometry.arcs.map((arc) => {
                 const isSelected = selectedSegmentId === arc.id;
                 return (

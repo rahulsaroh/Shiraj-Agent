@@ -26,6 +26,8 @@ import { EcosystemRepository } from './ecosystemRepository';
 
 const ABSTINENCE_STATE_KEY = 'aionui:eco-abstinence-trackers';
 const MEDICINE_STATE_KEY_PREFIX = 'aionui:eco-medicine-log:';
+const BIOMETRICS_STATE_KEY = 'aionui:eco-health-biometrics-series';
+const GYM_MENTOR_STATE_KEY = 'aionui:eco-gym-mentor-snapshot';
 
 export type AbstinenceTrackerRecord = {
   id: string;
@@ -62,6 +64,178 @@ export type WeeklyMentorLetterContext = {
   recommendedNextWeekActions: string[];
 };
 
+export type RecentHealthDayPoint = {
+  dateKey: string;
+  steps: number;
+  exerciseMinutes: number;
+  activeCalories: number;
+  totalCalories: number;
+  heartPoints: number;
+  sleepHours: number | null;
+  weightKg: number | null;
+  bodyFatPct: number | null;
+  bmi: number | null;
+  leanMassKg: number | null;
+  muscleMassKg: number | null;
+  fatMassKg: number | null;
+  restingHr: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+  hrvMs: number | null;
+};
+
+export type BodyCompositionPoint = {
+  dateKey: string;
+  weightKg: number | null;
+  bodyFatPct: number | null;
+  bmi: number | null;
+  leanMassKg: number | null;
+  muscleMassKg: number | null;
+  fatMassKg: number | null;
+  subcutaneousFatPct?: number | null;
+  visceralFat?: number | null;
+  bodyWaterPct?: number | null;
+  boneMassKg?: number | null;
+  source?: string;
+};
+
+export type GymMentorMuscleRecovery = {
+  muscle: string;
+  fatiguePct: number;
+  recoveryPct: number;
+  status: 'recovered' | 'recovering' | 'fatigued';
+  lastTrainedAt: string;
+  hoursSinceTrained: number;
+  setsLast7d: number;
+};
+
+export type GymMentorBodyMeasurement = {
+  dateKey: string;
+  weightKg?: number | null;
+  bodyFatPct?: number | null;
+  bmi?: number | null;
+  leanMassKg?: number | null;
+  muscleMassKg?: number | null;
+  visceralFat?: number | null;
+  neckCm?: number | null;
+  chestCm?: number | null;
+  shouldersCm?: number | null;
+  armLeftCm?: number | null;
+  armRightCm?: number | null;
+  forearmLeftCm?: number | null;
+  forearmRightCm?: number | null;
+  waistCm?: number | null;
+  waistNavalCm?: number | null;
+  hipsCm?: number | null;
+  thighLeftCm?: number | null;
+  thighRightCm?: number | null;
+  calfLeftCm?: number | null;
+  calfRightCm?: number | null;
+};
+
+export type GymMentorWorkoutRecord = {
+  syncId: string;
+  dateKey: string;
+  workoutName: string;
+  kind: string;
+  durationMinutes: number;
+  totalExercises: number;
+  totalSets: number;
+  totalVolumeKg: number;
+  caloriesBurned?: number | null;
+  avgHr?: number | null;
+  peakHr?: number | null;
+  exercises?: Array<{
+    exerciseName: string;
+    primaryMuscle?: string;
+    setsCount: number;
+    totalReps: number;
+    maxWeightKg: number;
+    volumeKg: number;
+    hasPr?: boolean;
+  }>;
+};
+
+export type GymMentorDashboardSnapshot = {
+  source: string;
+  planName?: string | null;
+  updatedAt?: string | null;
+  summary: {
+    workouts7d: number;
+    workouts30d: number;
+    totalSets30d: number;
+    totalVolume30dKg: number;
+    avgRecoveryPct: number;
+    totalWorkoutsSynced: number;
+    totalMeasurements: number;
+    latestWeightKg?: number | null;
+    latestBodyFatPct?: number | null;
+    latestBmi?: number | null;
+    latestLeanMassKg?: number | null;
+  };
+  muscleRecovery: GymMentorMuscleRecovery[];
+  bodyMeasurements: GymMentorBodyMeasurement[];
+  dailyTraining: Array<{
+    dateKey: string;
+    workoutsCount: number;
+    exercisesCount: number;
+    setsCount: number;
+    volumeKg: number;
+    durationMinutes: number;
+    caloriesBurned?: number;
+    avgHr?: number | null;
+  }>;
+  recentWorkouts: GymMentorWorkoutRecord[];
+  topPrs: Array<{
+    exerciseName: string;
+    primaryMuscle?: string;
+    bestWeightKg: number;
+    bestReps: number;
+    bestSetVolumeKg: number;
+    dateKey: string;
+  }>;
+};
+
+export type SyncedWorkoutSummary = {
+  id: string;
+  dateKey: string;
+  workoutName: string;
+  kind: string;
+  durationMinutes: number;
+  calories: number | null;
+  distanceKm: number | null;
+  avgHr: number | null;
+  source: string;
+};
+
+export type LatestHealthBiometrics = {
+  steps7dTotal: number;
+  steps30dTotal: number;
+  avgSteps7d: number;
+  activeMinutes7dTotal: number;
+  activeCalories7dTotal: number;
+  totalCalories7dTotal: number;
+  avgSleepHours: number | null;
+  lastSleepHours: number | null;
+  lastSleepDateKey: string | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  weightDateKey: string | null;
+  bodyFatPct: number | null;
+  bmi: number | null;
+  leanMassKg: number | null;
+  muscleMassKg: number | null;
+  fatMassKg: number | null;
+  visceralFat: number | null;
+  bodyWaterPct: number | null;
+  restingHr: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+  hrvMs: number | null;
+  totalSyncedDays: number;
+  lastSyncedAt: number | null;
+};
+
 export type LifeHealthDashboardPayload = {
   dateKey: string;
   todayHealth: EcoHealthDailyLog | null;
@@ -72,6 +246,11 @@ export type LifeHealthDashboardPayload = {
   medicinesTakenToday: string[];
   heatmap38w: RollingWeeksHeatmap;
   recentWorkoutsCount7d: number;
+  recentDays: RecentHealthDayPoint[];
+  bodyCompositionHistory: BodyCompositionPoint[];
+  recentWorkouts: SyncedWorkoutSummary[];
+  latestBiometrics: LatestHealthBiometrics;
+  gymMentor: GymMentorDashboardSnapshot | null;
 };
 
 function todayDateKey(nowMs = Date.now()): string {
@@ -283,16 +462,21 @@ export class HabitHealthService {
    */
   async getLifeHealthDashboard(referenceDateKey = todayDateKey()): Promise<LifeHealthDashboardPayload> {
     const db = await this.repo.getDriver();
-    const weekAgo = new Date(Date.parse(`${referenceDateKey}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
+    const refMs = Date.parse(`${referenceDateKey}T00:00:00Z`);
+    const weekAgo = new Date(refMs - 6 * 86400000).toISOString().slice(0, 10);
+    const yearAgo = new Date(refMs - 364 * 86400000).toISOString().slice(0, 10);
 
-    const [todayHealth, todaySteps, habits, allLogs, allHealthLogs, recentWorkouts] = await Promise.all([
-      this.repo.getHealthDailyLog(referenceDateKey),
-      this.repo.getStepsDaily(referenceDateKey),
-      this.repo.listHabits(false),
-      this.repo.listHabitLogs({}),
-      this.repo.listHealthDailyLogs(),
-      this.repo.listWorkouts(weekAgo, referenceDateKey, 200),
-    ]);
+    const [todayHealth, todaySteps, habits, allLogs, allHealthLogs, allStepsList, recentWorkouts, allRecentWorkouts] =
+      await Promise.all([
+        this.repo.getHealthDailyLog(referenceDateKey),
+        this.repo.getStepsDaily(referenceDateKey),
+        this.repo.listHabits(false),
+        this.repo.listHabitLogs({}),
+        this.repo.listHealthDailyLogs(),
+        this.repo.listStepsDaily(yearAgo, referenceDateKey),
+        this.repo.listWorkouts(weekAgo, referenceDateKey, 200),
+        this.repo.listWorkouts(yearAgo, referenceDateKey, 200),
+      ]);
 
     const mountainHabits = habits.map((h) => calculateMountainClimbHabit(h, allLogs, referenceDateKey));
     const todayCompleted = mountainHabits.filter((h) => h.completedToday).length;
@@ -314,7 +498,19 @@ export class HabitHealthService {
       if (log.completed) activityByDate[log.dateKey] = (activityByDate[log.dateKey] ?? 0) + 1;
     }
     for (const h of allHealthLogs) {
-      if (h.exerciseMinutes > 0) activityByDate[h.dateKey] = (activityByDate[h.dateKey] ?? 0) + 2;
+      let score = 0;
+      if (h.exerciseMinutes >= 45) score += 3;
+      else if (h.exerciseMinutes >= 25) score += 2;
+      else if (h.exerciseMinutes > 0) score += 1;
+      if (h.steps >= 10000) score += 3;
+      else if (h.steps >= 7000) score += 2;
+      else if (h.steps >= 3500) score += 1;
+      if (score > 0) activityByDate[h.dateKey] = (activityByDate[h.dateKey] ?? 0) + score;
+    }
+    for (const s of allStepsList) {
+      if (activityByDate[s.dateKey]) continue;
+      const stepScore = s.steps >= 10000 ? 3 : s.steps >= 7000 ? 2 : s.steps >= 3500 ? 1 : 0;
+      if (stepScore > 0) activityByDate[s.dateKey] = stepScore;
     }
     const heatmap38w = buildRollingWeeksHeatmap(activityByDate, 38, referenceDateKey);
 
@@ -331,6 +527,208 @@ export class HabitHealthService {
     const medicinesTakenToday = readJsonState<string[]>(db, `${MEDICINE_STATE_KEY_PREFIX}${referenceDateKey}`, []);
     const uniqueWorkoutSessions = new Set(recentWorkouts.map((w) => w.workoutSyncId)).size;
 
+    const storedBiometrics = readJsonState<{
+      heightCm?: number | null;
+      dailyBiometrics?: Array<{
+        dateKey: string;
+        totalCalories?: number;
+        activeCalories?: number;
+        heartPoints?: number;
+        restingHr?: number | null;
+        avgHr?: number | null;
+        maxHr?: number | null;
+      }>;
+      bodyCompositionHistory?: BodyCompositionPoint[];
+    }>(db, BIOMETRICS_STATE_KEY, {});
+    const gymMentor = readJsonState<GymMentorDashboardSnapshot | null>(db, GYM_MENTOR_STATE_KEY, null);
+
+    const dailyBioByDate = new Map((storedBiometrics.dailyBiometrics ?? []).map((b) => [b.dateKey, b]));
+    const bodyCompHistory: BodyCompositionPoint[] = (storedBiometrics.bodyCompositionHistory ?? [])
+      .filter(
+        (p) => p && typeof p.dateKey === 'string' && (p.weightKg != null || p.bodyFatPct != null || p.bmi != null)
+      )
+      .toSorted((a, b) => a.dateKey.localeCompare(b.dateKey));
+    const bodyCompByDate = new Map(bodyCompHistory.map((b) => [b.dateKey, b]));
+
+    const workoutHrByDate = new Map<string, { sum: number; count: number; max: number }>();
+    for (const w of allRecentWorkouts) {
+      if (w.avgHr && w.avgHr > 0) {
+        const cur = workoutHrByDate.get(w.dateKey) ?? { sum: 0, count: 0, max: 0 };
+        cur.sum += w.avgHr;
+        cur.count += 1;
+        cur.max = Math.max(cur.max, w.peakHr ?? w.avgHr);
+        workoutHrByDate.set(w.dateKey, cur);
+      }
+    }
+
+    const healthByDate = new Map(allHealthLogs.map((h) => [h.dateKey, h]));
+    const stepsByDate = new Map(allStepsList.map((s) => [s.dateKey, s]));
+    const allDateKeys = new Set<string>([...healthByDate.keys(), ...stepsByDate.keys(), ...dailyBioByDate.keys()]);
+    // Always guarantee at least the trailing 7 days exist in the series
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      allDateKeys.add(new Date(refMs - offset * 86400000).toISOString().slice(0, 10));
+    }
+    const sortedDates = Array.from(allDateKeys)
+      .filter((dk) => dk <= referenceDateKey)
+      .toSorted()
+      .slice(-365);
+
+    const heightCm = storedBiometrics.heightCm ?? null;
+    const recentDays: RecentHealthDayPoint[] = sortedDates.map((dk) => {
+      const h = healthByDate.get(dk);
+      const s = stepsByDate.get(dk);
+      const b = dailyBioByDate.get(dk);
+      const bc = bodyCompByDate.get(dk);
+      const whr = workoutHrByDate.get(dk);
+      const weightKg = h?.weightKg ?? bc?.weightKg ?? null;
+      const bodyFatPct = h?.bodyFatPct ?? bc?.bodyFatPct ?? null;
+      const computedBmi =
+        bc?.bmi ??
+        (weightKg && heightCm && heightCm > 80
+          ? Math.round((weightKg / ((heightCm / 100) * (heightCm / 100))) * 10) / 10
+          : null);
+      const fatMassKg =
+        bc?.fatMassKg ?? (weightKg && bodyFatPct ? Math.round(weightKg * (bodyFatPct / 100) * 10) / 10 : null);
+      const leanMassKg =
+        bc?.leanMassKg ?? (weightKg && fatMassKg != null ? Math.round((weightKg - fatMassKg) * 10) / 10 : null);
+      const muscleMassKg = bc?.muscleMassKg ?? (leanMassKg != null ? Math.round(leanMassKg * 0.935 * 10) / 10 : null);
+      const activeCal = Math.max(h?.activeCalories ?? 0, s?.calories ?? 0, b?.activeCalories ?? 0);
+      const totalCal = Math.max(b?.totalCalories ?? 0, activeCal);
+      const restingHr = h?.restingHr ?? b?.restingHr ?? null;
+      const avgHr = b?.avgHr ?? (whr ? Math.round(whr.sum / whr.count) : restingHr);
+      const maxHr = b?.maxHr ?? (whr ? Math.round(whr.max) : null);
+
+      return {
+        dateKey: dk,
+        steps: Math.max(h?.steps ?? 0, s?.steps ?? 0),
+        exerciseMinutes: Math.max(h?.exerciseMinutes ?? 0, s?.activeMinutes ?? 0),
+        activeCalories: activeCal,
+        totalCalories: totalCal,
+        heartPoints: b?.heartPoints ?? 0,
+        sleepHours: h?.sleepHours ?? null,
+        weightKg,
+        bodyFatPct,
+        bmi: computedBmi,
+        leanMassKg,
+        muscleMassKg,
+        fatMassKg,
+        restingHr,
+        avgHr,
+        maxHr,
+        hrvMs: h?.hrvMs ?? null,
+      };
+    });
+
+    const last7 = recentDays.slice(-7);
+    const last30 = recentDays.slice(-30);
+    const steps7dTotal = last7.reduce((sum, d) => sum + d.steps, 0);
+    const steps30dTotal = last30.reduce((sum, d) => sum + d.steps, 0);
+    const activeMinutes7dTotal = Math.round(last7.reduce((sum, d) => sum + d.exerciseMinutes, 0));
+    const activeCalories7dTotal = Math.round(last7.reduce((sum, d) => sum + d.activeCalories, 0));
+    const totalCalories7dTotal = Math.round(last7.reduce((sum, d) => sum + d.totalCalories, 0));
+    const sleepDays = recentDays.filter((d) => d.sleepHours !== null && d.sleepHours > 0);
+    const avgSleepHours =
+      sleepDays.length > 0
+        ? Math.round((sleepDays.reduce((sum, d) => sum + (d.sleepHours ?? 0), 0) / sleepDays.length) * 10) / 10
+        : null;
+
+    let lastSleepHours: number | null = null;
+    let lastSleepDateKey: string | null = null;
+    let weightKg: number | null = null;
+    let weightDateKey: string | null = null;
+    let bodyFatPct: number | null = null;
+    let bmi: number | null = null;
+    let leanMassKg: number | null = null;
+    let muscleMassKg: number | null = null;
+    let fatMassKg: number | null = null;
+    let visceralFat: number | null = null;
+    let bodyWaterPct: number | null = null;
+    let restingHr: number | null = null;
+    let avgHr: number | null = null;
+    let maxHr: number | null = null;
+    let hrvMs: number | null = null;
+
+    for (let i = bodyCompHistory.length - 1; i >= 0; i -= 1) {
+      const bc = bodyCompHistory[i];
+      if (weightKg === null && bc.weightKg != null && bc.weightKg > 0) {
+        weightKg = bc.weightKg;
+        weightDateKey = bc.dateKey;
+      }
+      if (bodyFatPct === null && bc.bodyFatPct != null && bc.bodyFatPct > 0) bodyFatPct = bc.bodyFatPct;
+      if (bmi === null && bc.bmi != null && bc.bmi > 0) bmi = bc.bmi;
+      if (leanMassKg === null && bc.leanMassKg != null && bc.leanMassKg > 0) leanMassKg = bc.leanMassKg;
+      if (muscleMassKg === null && bc.muscleMassKg != null && bc.muscleMassKg > 0) muscleMassKg = bc.muscleMassKg;
+      if (fatMassKg === null && bc.fatMassKg != null && bc.fatMassKg > 0) fatMassKg = bc.fatMassKg;
+      if (visceralFat === null && bc.visceralFat != null && bc.visceralFat > 0) visceralFat = bc.visceralFat;
+      if (bodyWaterPct === null && bc.bodyWaterPct != null && bc.bodyWaterPct > 0) bodyWaterPct = bc.bodyWaterPct;
+    }
+
+    for (let i = recentDays.length - 1; i >= 0; i -= 1) {
+      const d = recentDays[i];
+      if (lastSleepHours === null && d.sleepHours !== null && d.sleepHours > 0) {
+        lastSleepHours = d.sleepHours;
+        lastSleepDateKey = d.dateKey;
+      }
+      if (weightKg === null && d.weightKg !== null && d.weightKg > 0) {
+        weightKg = d.weightKg;
+        weightDateKey = d.dateKey;
+      }
+      if (bodyFatPct === null && d.bodyFatPct !== null && d.bodyFatPct > 0) bodyFatPct = d.bodyFatPct;
+      if (bmi === null && d.bmi !== null && d.bmi > 0) bmi = d.bmi;
+      if (leanMassKg === null && d.leanMassKg !== null && d.leanMassKg > 0) leanMassKg = d.leanMassKg;
+      if (muscleMassKg === null && d.muscleMassKg !== null && d.muscleMassKg > 0) muscleMassKg = d.muscleMassKg;
+      if (fatMassKg === null && d.fatMassKg !== null && d.fatMassKg > 0) fatMassKg = d.fatMassKg;
+      if (restingHr === null && d.restingHr !== null && d.restingHr > 0) restingHr = d.restingHr;
+      if (avgHr === null && d.avgHr !== null && d.avgHr > 0) avgHr = d.avgHr;
+      if (maxHr === null && d.maxHr !== null && d.maxHr > 0) maxHr = d.maxHr;
+      if (hrvMs === null && d.hrvMs !== null && d.hrvMs > 0) hrvMs = d.hrvMs;
+    }
+
+    const lastSyncedAt =
+      allHealthLogs.reduce((max, h) => Math.max(max, h.updatedAt ?? 0), 0) ||
+      allStepsList.reduce((max, s) => Math.max(max, s.updatedAt ?? 0), 0) ||
+      null;
+
+    const latestBiometrics: LatestHealthBiometrics = {
+      steps7dTotal,
+      steps30dTotal,
+      avgSteps7d: last7.length > 0 ? Math.round(steps7dTotal / last7.length) : 0,
+      activeMinutes7dTotal,
+      activeCalories7dTotal,
+      totalCalories7dTotal,
+      avgSleepHours,
+      lastSleepHours,
+      lastSleepDateKey,
+      heightCm,
+      weightKg,
+      weightDateKey,
+      bodyFatPct,
+      bmi,
+      leanMassKg,
+      muscleMassKg,
+      fatMassKg,
+      visceralFat,
+      bodyWaterPct,
+      restingHr,
+      avgHr,
+      maxHr,
+      hrvMs,
+      totalSyncedDays: Math.max(allHealthLogs.length, allStepsList.length),
+      lastSyncedAt,
+    };
+
+    const recentWorkoutSummaries: SyncedWorkoutSummary[] = allRecentWorkouts.slice(0, 120).map((w) => ({
+      id: w.id,
+      dateKey: w.dateKey,
+      workoutName: w.workoutName,
+      kind: w.kind,
+      durationMinutes: w.durationMinutes,
+      calories: w.calories,
+      distanceKm: w.distanceKm,
+      avgHr: w.avgHr,
+      source: w.source,
+    }));
+
     return {
       dateKey: referenceDateKey,
       todayHealth,
@@ -341,6 +739,11 @@ export class HabitHealthService {
       medicinesTakenToday,
       heatmap38w,
       recentWorkoutsCount7d: uniqueWorkoutSessions,
+      recentDays,
+      bodyCompositionHistory: bodyCompHistory,
+      recentWorkouts: recentWorkoutSummaries,
+      latestBiometrics,
+      gymMentor,
     };
   }
 

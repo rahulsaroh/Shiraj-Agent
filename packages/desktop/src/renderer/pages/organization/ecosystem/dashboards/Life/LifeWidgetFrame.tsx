@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Dropdown, Menu, Tag, Tooltip } from '@arco-design/web-react';
 import {
   ArrowDown,
@@ -22,6 +22,7 @@ import {
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import type { LifeWidgetDensity, LifeWidgetId, LifeWidgetSpan } from '@/common/lifeos/lifeLayoutRules';
+import { CardSizeProvider, computeCardCssVars, useMeasuredCardSize } from '../../charts/cardSizeContext';
 import styles from './LifeEcosystem.module.css';
 
 type WidgetErrorBoundaryProps = {
@@ -73,6 +74,10 @@ export type LifeWidgetFrameProps = {
   icon: React.ReactNode;
   statusTag?: { label: string; color?: string };
   span: LifeWidgetSpan;
+  /** Effective 12-column span (3–12) used for CSS Grid placement. */
+  colSpan?: number;
+  /** Optional explicit body height in px. */
+  heightPx?: number;
   density: LifeWidgetDensity;
   isFirst: boolean;
   isLast: boolean;
@@ -81,6 +86,7 @@ export type LifeWidgetFrameProps = {
   onMoveUp: () => void;
   onMoveDown: () => void;
   onToggleSpan: () => void;
+  onResize?: (next: { colSpan?: number | null; heightPx?: number | null }) => void;
   onChangeDensity: (density: LifeWidgetDensity) => void;
   onHide: () => void;
   onAskInChat: () => void;
@@ -99,6 +105,8 @@ export const LifeWidgetFrame: React.FC<LifeWidgetFrameProps> = ({
   icon,
   statusTag,
   span,
+  colSpan,
+  heightPx,
   density,
   isFirst,
   isLast,
@@ -107,6 +115,7 @@ export const LifeWidgetFrame: React.FC<LifeWidgetFrameProps> = ({
   onMoveUp,
   onMoveDown,
   onToggleSpan,
+  onResize,
   onChangeDensity,
   onHide,
   onAskInChat,
@@ -120,16 +129,109 @@ export const LifeWidgetFrame: React.FC<LifeWidgetFrameProps> = ({
 }) => {
   const { t } = useTranslation();
   const isCollapsed = density === 'collapsed';
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const bodyInnerRef = useRef<HTMLDivElement | null>(null);
+  const [liveColSpan, setLiveColSpan] = useState<number | null>(null);
+  const [liveHeightPx, setLiveHeightPx] = useState<number | null>(null);
+  const [resizingMode, setResizingMode] = useState<'width' | 'height' | 'both' | null>(null);
+
+  const resolvedColSpan = liveColSpan ?? colSpan ?? (span === 'full' ? 12 : 6);
+  const resolvedHeightPx = liveHeightPx ?? heightPx;
+  const effectiveSpan: LifeWidgetSpan = resolvedColSpan >= 9 ? 'full' : 'half';
+  const isHeightConstrained = !isCollapsed && resolvedHeightPx != null;
+
+  const widgetCardSize = useMeasuredCardSize(bodyRef, {
+    isHeightConstrained,
+    baseScale: density === 'compact' ? 0.88 : 1,
+    hintHeightPx: resolvedHeightPx,
+    innerRef: bodyInnerRef,
+  });
+
+  const bodyStyle = useMemo<React.CSSProperties>(() => {
+    const vars = computeCardCssVars(widgetCardSize);
+    if (resolvedHeightPx != null) {
+      return { ...vars, height: resolvedHeightPx, maxHeight: resolvedHeightPx };
+    }
+    return vars;
+  }, [widgetCardSize, resolvedHeightPx]);
+
+  const startResize = useCallback(
+    (mode: 'width' | 'height' | 'both', e: React.MouseEvent) => {
+      if (!onResize) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const sectionEl = sectionRef.current;
+      const gridEl = sectionEl?.parentElement;
+      const bodyEl = bodyRef.current;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startCols = colSpan ?? (span === 'full' ? 12 : 6);
+      const startHeight = heightPx ?? bodyEl?.getBoundingClientRect().height ?? 360;
+      const gridWidth = Math.max(320, gridEl?.getBoundingClientRect().width ?? 960);
+      const colWidth = gridWidth / 12;
+
+      let latestCols = startCols;
+      let latestHeight = Math.round(startHeight);
+
+      setResizingMode(mode);
+
+      const handleMouseMove = (moveEvent: MouseEvent) => {
+        if (mode === 'width' || mode === 'both') {
+          const deltaX = moveEvent.clientX - startX;
+          const nextCols = Math.max(3, Math.min(12, Math.round(startCols + deltaX / colWidth)));
+          latestCols = nextCols;
+          setLiveColSpan(nextCols);
+        }
+        if (mode === 'height' || mode === 'both') {
+          const deltaY = moveEvent.clientY - startY;
+          const nextHeight = Math.max(220, Math.min(1400, Math.round(startHeight + deltaY)));
+          latestHeight = nextHeight;
+          setLiveHeightPx(nextHeight);
+        }
+      };
+
+      const handleMouseUp = () => {
+        window.removeEventListener('mousemove', handleMouseMove);
+        window.removeEventListener('mouseup', handleMouseUp);
+        setResizingMode(null);
+        setLiveColSpan(null);
+        setLiveHeightPx(null);
+        const payload: { colSpan?: number; heightPx?: number } = {};
+        if (mode === 'width' || mode === 'both') payload.colSpan = latestCols;
+        if (mode === 'height' || mode === 'both') payload.heightPx = latestHeight;
+        onResize(payload);
+      };
+
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+    },
+    [colSpan, heightPx, onResize, span]
+  );
+
+  const cellStyle = {
+    '--widget-col-span': String(resolvedColSpan),
+  } as React.CSSProperties;
 
   return (
     <section
+      ref={sectionRef}
       id={`life-widget-${id}`}
       data-testid={`life-widget-${id}`}
-      data-widget-span={span}
+      data-widget-span={effectiveSpan}
+      data-widget-col-span={resolvedColSpan}
       data-widget-density={density}
       aria-label={title}
-      draggable
-      onDragStart={() => onDragStart?.(id)}
+      style={cellStyle}
+      draggable={!resizingMode}
+      onDragStart={(e) => {
+        if (resizingMode) {
+          e.preventDefault();
+          return;
+        }
+        onDragStart?.(id);
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         onDragOver?.(id, e);
@@ -139,13 +241,17 @@ export const LifeWidgetFrame: React.FC<LifeWidgetFrameProps> = ({
         onDrop?.(id);
       }}
       onDragEnd={() => onDragEnd?.()}
-      className={classNames(styles.widgetCell, span === 'full' ? styles.widgetCellFull : styles.widgetCellHalf)}
+      className={classNames(
+        styles.widgetCell,
+        effectiveSpan === 'full' ? styles.widgetCellFull : styles.widgetCellHalf
+      )}
     >
       <div
         className={classNames(
           styles.widgetCard,
           highlighted && styles.widgetHighlighted,
-          dragging && styles.widgetDragging
+          dragging && styles.widgetDragging,
+          resizingMode && styles.widgetResizing
         )}
       >
         <div className={styles.widgetHeader}>
@@ -249,6 +355,11 @@ export const LifeWidgetFrame: React.FC<LifeWidgetFrameProps> = ({
                     else if (key === 'compact') onChangeDensity('compact');
                     else if (key === 'expanded') onChangeDensity('expanded');
                     else if (key === 'collapsed') onChangeDensity('collapsed');
+                    else if (key === 'width_4') onResize?.({ colSpan: 4 });
+                    else if (key === 'width_6') onResize?.({ colSpan: 6 });
+                    else if (key === 'width_8') onResize?.({ colSpan: 8 });
+                    else if (key === 'width_12') onResize?.({ colSpan: 12 });
+                    else if (key === 'reset_size') onResize?.({ colSpan: null, heightPx: null });
                     else if (key === 'hide') onHide();
                   }}
                 >
@@ -273,6 +384,25 @@ export const LifeWidgetFrame: React.FC<LifeWidgetFrameProps> = ({
                   <Menu.Item key='collapsed'>
                     {t('ecosystem.lifeCard.densityCollapsed', { defaultValue: 'Collapse body' })}
                   </Menu.Item>
+                  {onResize && (
+                    <>
+                      <Menu.Item key='width_4'>
+                        {t('ecosystem.lifeCard.widthThird', { defaultValue: 'Width: 1/3 (4 cols)' })}
+                      </Menu.Item>
+                      <Menu.Item key='width_6'>
+                        {t('ecosystem.lifeCard.widthHalf', { defaultValue: 'Width: 1/2 (6 cols)' })}
+                      </Menu.Item>
+                      <Menu.Item key='width_8'>
+                        {t('ecosystem.lifeCard.widthTwoThirds', { defaultValue: 'Width: 2/3 (8 cols)' })}
+                      </Menu.Item>
+                      <Menu.Item key='width_12'>
+                        {t('ecosystem.lifeCard.widthFull', { defaultValue: 'Width: Full canvas (12 cols)' })}
+                      </Menu.Item>
+                      <Menu.Item key='reset_size'>
+                        {t('ecosystem.lifeCard.resetWidgetSize', { defaultValue: 'Reset widget size' })}
+                      </Menu.Item>
+                    </>
+                  )}
                   <Menu.Item key='hide'>
                     <span className='inline-flex items-center gap-6px text-danger'>
                       <PreviewClose size={12} />
@@ -294,14 +424,82 @@ export const LifeWidgetFrame: React.FC<LifeWidgetFrameProps> = ({
         </div>
 
         {!isCollapsed && (
-          <div className={density === 'compact' ? styles.widgetBodyCompact : styles.widgetBodyExpanded}>
-            <WidgetErrorBoundary
-              widgetTitle={title}
-              retryLabel={t('common.retry', { defaultValue: 'Retry' })}
-              fallbackMessage={t('common.unknownError', { defaultValue: 'Unexpected widget error' })}
-            >
-              {children}
-            </WidgetErrorBoundary>
+          <div
+            ref={bodyRef}
+            data-widget-card-scale={widgetCardSize.scale}
+            data-widget-card-tier={widgetCardSize.tier}
+            className={classNames(
+              density === 'compact' ? styles.widgetBodyCompact : styles.widgetBodyExpanded,
+              resolvedHeightPx != null && styles.widgetBodyCustomHeight
+            )}
+            style={bodyStyle}
+          >
+            <CardSizeProvider value={widgetCardSize}>
+              <div ref={bodyInnerRef} className={styles.widgetBodyInner}>
+                <WidgetErrorBoundary
+                  widgetTitle={title}
+                  retryLabel={t('common.retry', { defaultValue: 'Retry' })}
+                  fallbackMessage={t('common.unknownError', { defaultValue: 'Unexpected widget error' })}
+                >
+                  {children}
+                </WidgetErrorBoundary>
+              </div>
+            </CardSizeProvider>
+          </div>
+        )}
+
+        {onResize && !isCollapsed && (
+          <>
+            <div
+              role='separator'
+              aria-orientation='vertical'
+              aria-label={t('ecosystem.lifeCard.resizeWidth', { defaultValue: 'Drag to resize widget width' })}
+              data-testid={`life-widget-resize-width-${id}`}
+              className={styles.resizeHandleRight}
+              title={t('ecosystem.lifeCard.resizeWidthHint', {
+                defaultValue: 'Drag to resize width · Double-click to toggle full width',
+              })}
+              onMouseDown={(e) => startResize('width', e)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onToggleSpan();
+              }}
+            />
+            <div
+              role='separator'
+              aria-orientation='horizontal'
+              aria-label={t('ecosystem.lifeCard.resizeHeight', { defaultValue: 'Drag to resize widget height' })}
+              data-testid={`life-widget-resize-height-${id}`}
+              className={styles.resizeHandleBottom}
+              title={t('ecosystem.lifeCard.resizeHeightHint', {
+                defaultValue: 'Drag to resize height · Double-click for auto height',
+              })}
+              onMouseDown={(e) => startResize('height', e)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onResize({ heightPx: null });
+              }}
+            />
+            <div
+              role='presentation'
+              data-testid={`life-widget-resize-corner-${id}`}
+              className={styles.resizeHandleCorner}
+              title={t('ecosystem.lifeCard.resizeCornerHint', {
+                defaultValue: 'Drag corner to resize width & height · Double-click to reset size',
+              })}
+              onMouseDown={(e) => startResize('both', e)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onResize({ colSpan: null, heightPx: null });
+              }}
+            />
+          </>
+        )}
+
+        {resizingMode && (
+          <div className={styles.resizeBadge} data-testid={`life-widget-resize-badge-${id}`}>
+            {resolvedColSpan === 12 ? 'Full (12/12)' : `${resolvedColSpan}/12 cols`}
+            {resolvedHeightPx != null ? ` · ${resolvedHeightPx}px` : ''}
           </div>
         )}
       </div>

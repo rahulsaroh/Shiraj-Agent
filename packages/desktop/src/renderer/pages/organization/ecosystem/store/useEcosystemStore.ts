@@ -55,6 +55,27 @@ function useEcosystemQuery<T>(
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void refresh();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refresh();
+      }
+    }, 60_000);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+      window.clearInterval(intervalId);
+    };
+  }, [refresh]);
+
   return { data, loading, error, refresh };
 }
 
@@ -147,12 +168,21 @@ export function useLifeHealthDashboard(referenceDateKey?: string) {
     [referenceDateKey]
   );
 
+  const syncHealthFiles = useCallback(async () => {
+    const res = await ecosystemIpc.syncLifeMetricsFiles();
+    if (res.success) {
+      await Promise.all([dashboard.refresh(), mountainHabits.refresh()]);
+    }
+    return res;
+  }, [dashboard, mountainHabits]);
+
   return {
     dashboard,
     mountainHabits,
     logHabitCompletion,
     recordDailyCheckin,
     loadWeeklyMentorLetter,
+    syncHealthFiles,
   };
 }
 
@@ -178,7 +208,13 @@ export function useSocialGrowth(params?: {
     [state]
   );
 
-  return { ...state, setChannelAutonomyPolicy };
+  const syncLifeMetricsFiles = useCallback(async () => {
+    const res = await ecosystemIpc.syncLifeMetricsFiles();
+    if (res.success) await state.refresh();
+    return res;
+  }, [state]);
+
+  return { ...state, setChannelAutonomyPolicy, syncLifeMetricsFiles };
 }
 
 /**

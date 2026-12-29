@@ -27,7 +27,7 @@ describe('lifeLayoutRules & cardCommandProtocol', () => {
     const layout = createDefaultLifeLayout(1000);
     expect(layout.schemaVersion).toBe(1);
     expect(layout.widgets.map((w) => w.id)).toEqual(LIFE_WIDGET_CATALOG.map((w) => w.id));
-    expect(layout.summaryStripVisible).toBe(true);
+    expect(layout.summaryStripVisible).toBe(false);
     expect(layout.focusFilter).toBe('all');
   });
 
@@ -60,12 +60,15 @@ describe('lifeLayoutRules & cardCommandProtocol', () => {
     expect(resolveLifeWidgetId('health')).toBe('health_readiness');
     expect(resolveLifeWidgetId('YouTube')).toBe('youtube_social');
     expect(resolveLifeWidgetId('goals')).toBe('goals_milestones');
+    expect(resolveLifeWidgetId('scheduled tasks')).toBe('scheduled_tasks');
+    expect(resolveLifeWidgetId('cron')).toBe('scheduled_tasks');
     expect(resolveLifeWidgetId('nonexistent_xyz')).toBeNull();
 
     expect(resolveLegacyTabToWidgetId('planner')).toBe('planner_today');
     expect(resolveLegacyTabToWidgetId('life')).toBe('health_readiness');
     expect(resolveLegacyTabToWidgetId('growth')).toBe('youtube_social');
     expect(resolveLegacyTabToWidgetId('sync')).toBe('connectors_sync');
+    expect(resolveLegacyTabToWidgetId('scheduled')).toBe('scheduled_tasks');
 
     expect(resolveSidebarCardId('org_chart')).toBe('canvas');
     expect(resolveSidebarCardId('automations')).toBe('automation');
@@ -114,6 +117,41 @@ describe('lifeLayoutRules & cardCommandProtocol', () => {
     expect(morningPreset.widgets[1].id).toBe('health_readiness');
   });
 
+  it('defaults health_readiness to full width and supports resize_widget colSpan and heightPx', () => {
+    const initial = createDefaultLifeLayout(1000);
+    expect(initial.widgets.find((w) => w.id === 'health_readiness')?.span).toBe('full');
+
+    const resized = applyLifeLayoutCommand(
+      initial,
+      { op: 'resize_widget', widgetId: 'health_readiness', colSpan: 8, heightPx: 520 },
+      { actor: 'user', now: 2000 }
+    );
+    expect(resized.ok).toBe(true);
+    const widget = resized.layout.widgets.find((w) => w.id === 'health_readiness');
+    expect(widget?.colSpan).toBe(8);
+    expect(widget?.heightPx).toBe(520);
+    expect(widget?.span).toBe('half');
+
+    const clamped = applyLifeLayoutCommand(
+      resized.layout,
+      { op: 'resize_widget', widgetId: 'health_readiness', colSpan: 99, heightPx: 50 },
+      { actor: 'user', now: 3000 }
+    );
+    const clampedWidget = clamped.layout.widgets.find((w) => w.id === 'health_readiness');
+    expect(clampedWidget?.colSpan).toBe(12);
+    expect(clampedWidget?.heightPx).toBe(220);
+    expect(clampedWidget?.span).toBe('full');
+
+    const cleared = applyLifeLayoutCommand(
+      clamped.layout,
+      { op: 'resize_widget', widgetId: 'health_readiness', colSpan: null, heightPx: null },
+      { actor: 'user', now: 4000 }
+    );
+    const clearedWidget = cleared.layout.widgets.find((w) => w.id === 'health_readiness');
+    expect(clearedWidget?.colSpan).toBeUndefined();
+    expect(clearedWidget?.heightPx).toBeUndefined();
+  });
+
   it('prevents hiding the primary Life sidebar card while allowing secondary card reordering', () => {
     const initial = createDefaultSidebarCards(1000);
     const hideLife = applySidebarCardCommand(
@@ -160,5 +198,19 @@ describe('lifeLayoutRules & cardCommandProtocol', () => {
     expect(prompt).toContain('organize_org_card_layout');
     expect(prompt).toContain('health_readiness');
     expect(prompt).toContain('youtube_social');
+  });
+
+  it('supports summary focusFilter in set_focus_filter command and layout reconciliation', () => {
+    const initial = createDefaultLifeLayout(1000);
+    const switched = applyLifeLayoutCommand(
+      initial,
+      { op: 'set_focus_filter', focusFilter: 'summary' },
+      { actor: 'user', now: 2000 }
+    );
+    expect(switched.ok).toBe(true);
+    expect(switched.layout.focusFilter).toBe('summary');
+
+    const reconciled = reconcileLifeLayout({ focusFilter: 'summary' });
+    expect(reconciled.focusFilter).toBe('summary');
   });
 });

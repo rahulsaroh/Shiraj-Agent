@@ -29,7 +29,15 @@ type DockedOrgChatState = {
 
 const DEFAULT_WIDTH_PX = 360;
 const MIN_WIDTH_PX = 300;
-const MAX_WIDTH_PX = 560;
+const DEFAULT_MAX_WIDTH_PX = 960;
+
+/** Max docked chat sidebar width: up to 50% of the current viewport width. */
+export function getDockedChatMaxWidthPx(): number {
+  if (typeof window === 'undefined' || !Number.isFinite(window.innerWidth) || window.innerWidth <= 0) {
+    return DEFAULT_MAX_WIDTH_PX;
+  }
+  return Math.max(MIN_WIDTH_PX, Math.round(window.innerWidth * 0.5));
+}
 
 function createDefaultPrefs(): DockedOrgChatPrefs {
   const defaultCollapsed = typeof window !== 'undefined' ? window.innerWidth < 1280 : false;
@@ -61,9 +69,10 @@ function normalizePrefs(
   fallback: DockedOrgChatPrefs
 ): DockedOrgChatPrefs {
   if (!raw || typeof raw !== 'object') return fallback;
+  const maxWidth = getDockedChatMaxWidthPx();
   const width =
     typeof raw.widthPx === 'number' && Number.isFinite(raw.widthPx)
-      ? Math.max(MIN_WIDTH_PX, Math.min(MAX_WIDTH_PX, Math.round(raw.widthPx)))
+      ? Math.max(MIN_WIDTH_PX, Math.min(maxWidth, Math.round(raw.widthPx)))
       : fallback.widthPx;
   return {
     side: raw.side === 'left' ? 'left' : 'right',

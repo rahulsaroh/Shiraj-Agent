@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
-import { Alert, Card, Empty, Radio, Switch, Tag } from '@arco-design/web-react';
-import { Calendar, Shield, TrendingUp, VideoTwo } from '@icon-park/react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Alert, Button, Card, Empty, Radio, Switch, Tag } from '@arco-design/web-react';
+import { Calendar, Refresh, Shield, TrendingUp, VideoTwo } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { calculatePaceVelocityGauge, type PaceVelocityGaugeMetrics } from '@/common/ecosystem';
 import type {
@@ -18,7 +18,9 @@ import type {
 import { DualOverlayChart } from '../charts/DualOverlayChart';
 import { MetricCardShell, type MetricTimeframe } from '../charts/MetricCardShell';
 import { PaceVelocityGauge } from '../charts/PaceVelocityGauge';
+import { timeframeToDays } from '../charts/timeframeUtils';
 import { useSocialGrowth } from '../store';
+import { useLifeLayoutStore } from '../store/useLifeLayoutStore';
 import hubStyles from '../EcosystemHub.module.css';
 
 type ChannelSummaryShape = {
@@ -40,20 +42,22 @@ type SocialSummaryShape = {
 
 type PlatformFilter = 'all' | 'youtube' | 'instagram';
 
-function timeframeToDays(tf: MetricTimeframe): number {
-  if (tf === '7d') return 7;
-  if (tf === '2027') return 365;
-  return 30;
-}
-
 export const SocialGrowthDashboard: React.FC = () => {
   const { t } = useTranslation();
+  const { layout: lifeLayout, applyCommand: applyLifeCommand } = useLifeLayoutStore();
+  const timeframe: MetricTimeframe = lifeLayout.timeframe;
+  const setTimeframe = useCallback(
+    (next: MetricTimeframe) => {
+      applyLifeCommand({ op: 'set_timeframe', timeframe: next }, 'user');
+    },
+    [applyLifeCommand]
+  );
   const [filter, setFilter] = useState<PlatformFilter>('all');
-  const [timeframe, setTimeframe] = useState<MetricTimeframe>('30d');
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [syncingFiles, setSyncingFiles] = useState(false);
   const [policyFeedback, setPolicyFeedback] = useState<string | null>(null);
 
-  const { data, setChannelAutonomyPolicy } = useSocialGrowth({
+  const { data, setChannelAutonomyPolicy, syncLifeMetricsFiles } = useSocialGrowth({
     windowDays: timeframeToDays(timeframe),
   });
 
@@ -106,6 +110,21 @@ export const SocialGrowthDashboard: React.FC = () => {
     }
   };
 
+  const handleSyncChannels = async (): Promise<void> => {
+    setSyncingFiles(true);
+    setPolicyFeedback(null);
+    try {
+      const res = await syncLifeMetricsFiles();
+      if (!res.success) {
+        setPolicyFeedback('error' in res ? res.error : 'Failed to sync channel metrics.');
+      } else if (res.data.channelsSynced === 0) {
+        setPolicyFeedback('No life_metrics.json files found in project folders yet.');
+      }
+    } finally {
+      setSyncingFiles(false);
+    }
+  };
+
   const hasLiveChannel = filteredChannels.some((c) => c.channel.status === 'live');
   const latestLagDate = filteredChannels.find((c) => c.latestSnapshot?.analyticsAsOf)?.latestSnapshot?.analyticsAsOf;
 
@@ -127,11 +146,22 @@ export const SocialGrowthDashboard: React.FC = () => {
           </div>
         </div>
 
-        <Radio.Group type='button' size='small' value={filter} onChange={(val: PlatformFilter) => setFilter(val)}>
-          <Radio value='all'>{t('ecosystem.social.filterAll', { defaultValue: 'All' })}</Radio>
-          <Radio value='youtube'>{t('ecosystem.social.filterYoutube', { defaultValue: 'YouTube Channels' })}</Radio>
-          <Radio value='instagram'>{t('ecosystem.social.filterInstagram', { defaultValue: 'Instagram' })}</Radio>
-        </Radio.Group>
+        <div className='flex flex-wrap items-center gap-2'>
+          <Button
+            size='small'
+            type='outline'
+            icon={<Refresh size={13} />}
+            loading={syncingFiles}
+            onClick={() => void handleSyncChannels()}
+          >
+            {t('ecosystem.social.syncChannels', { defaultValue: 'Sync Channels' })}
+          </Button>
+          <Radio.Group type='button' size='small' value={filter} onChange={(val: PlatformFilter) => setFilter(val)}>
+            <Radio value='all'>{t('ecosystem.social.filterAll', { defaultValue: 'All' })}</Radio>
+            <Radio value='youtube'>{t('ecosystem.social.filterYoutube', { defaultValue: 'YouTube Channels' })}</Radio>
+            <Radio value='instagram'>{t('ecosystem.social.filterInstagram', { defaultValue: 'Instagram' })}</Radio>
+          </Radio.Group>
+        </div>
       </div>
 
       {/* Graduated Autonomy Safety Notice */}

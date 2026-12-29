@@ -9,9 +9,10 @@ import { Button, Card, Tooltip } from '@arco-design/web-react';
 import { Drag } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectorHealthStatus } from '@/common/ecosystem/types';
+import { useCardSize } from './cardSizeContext';
 import { ECOSYSTEM_PALETTE_VARS } from './echartsSetup';
 
-export type MetricTimeframe = '7d' | '30d' | '2027';
+export type MetricTimeframe = '7d' | '30d' | '90d' | '2027';
 
 export type ProvenanceStatus = ConnectorHealthStatus | 'queued';
 
@@ -36,7 +37,7 @@ export type MetricCardShellProps = {
   className?: string;
 };
 
-const TIMEFRAME_ORDER: MetricTimeframe[] = ['7d', '30d', '2027'];
+const TIMEFRAME_ORDER: MetricTimeframe[] = ['7d', '30d', '90d', '2027'];
 
 function nextTimeframe(current: MetricTimeframe): MetricTimeframe {
   const idx = TIMEFRAME_ORDER.indexOf(current);
@@ -72,6 +73,8 @@ export const MetricCardShell: React.FC<MetricCardShellProps> = ({
   className,
 }) => {
   const { t } = useTranslation();
+  const cardSize = useCardSize();
+  const isCompact = cardSize.tier === 'xs';
 
   const statusText = (status: ProvenanceStatus): string => {
     switch (status) {
@@ -102,12 +105,21 @@ export const MetricCardShell: React.FC<MetricCardShellProps> = ({
   return (
     <Card
       bordered
-      className={`rounded-xl bg-1 border-b-light w-full min-w-0 ${className ?? ''}`}
-      bodyStyle={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}
+      className={`rounded-xl bg-1 border-b-light w-full h-full min-w-0 min-h-0 overflow-hidden ${className ?? ''}`}
+      bodyStyle={{
+        padding: 'var(--card-pad-y, 12px) var(--card-pad-x, 14px)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'var(--card-gap, 8px)',
+        height: '100%',
+        minHeight: 0,
+        overflow: 'hidden',
+        boxSizing: 'border-box',
+      }}
     >
       {/* Header Row */}
-      <div className='flex items-center justify-between gap-2'>
-        <div className='flex items-center gap-2 min-w-0'>
+      <div className='flex items-center justify-between gap-2 shrink-0'>
+        <div className='flex items-center gap-1.5 min-w-0'>
           {draggableHandleProps && (
             <Tooltip content={t('ecosystem.charts.dragToReorder', { defaultValue: 'Drag to reorder' })}>
               <span
@@ -115,17 +127,25 @@ export const MetricCardShell: React.FC<MetricCardShellProps> = ({
                 className='cursor-grab text-t-tertiary flex items-center'
                 aria-label={t('ecosystem.charts.dragToReorder', { defaultValue: 'Drag to reorder' })}
               >
-                <Drag size={14} />
+                <Drag size={Math.round(14 * cardSize.scale)} />
               </span>
             </Tooltip>
           )}
-          {icon && <span className='flex items-center text-primary'>{icon}</span>}
-          <span className='text-sm font-semibold text-t-primary truncate'>{title}</span>
+          {icon && <span className='flex items-center text-primary shrink-0'>{icon}</span>}
+          <span
+            className='font-semibold text-t-primary truncate leading-tight'
+            style={{ fontSize: 'var(--card-title-size, 13.5px)' }}
+            title={title}
+          >
+            {title}
+          </span>
         </div>
 
         <div className='flex items-center gap-1.5 shrink-0'>
           {timeframe && onCycleTimeframe && (
-            <Tooltip content={t('ecosystem.charts.clickToCycle', { defaultValue: 'Click to cycle 7d / 30d / 2027' })}>
+            <Tooltip
+              content={t('ecosystem.charts.clickToCycle', { defaultValue: 'Click to cycle 7d / 30d / 90d / 2027' })}
+            >
               <Button
                 type='secondary'
                 size='mini'
@@ -143,19 +163,30 @@ export const MetricCardShell: React.FC<MetricCardShellProps> = ({
       {/* 1-Line AI Narrative Verdict Slot */}
       {verdict && (
         <div
-          className='text-xs text-t-secondary px-2.5 py-1.5 rounded-md bg-2'
-          style={{ borderLeft: `3px solid ${verdictBorderVar}` }}
+          className='text-t-secondary rounded-md bg-2 shrink-0 truncate'
+          style={{
+            borderLeft: `3px solid ${verdictBorderVar}`,
+            fontSize: 'var(--card-sub-size, 11px)',
+            padding: isCompact ? '3px 7px' : '5px 9px',
+          }}
+          title={verdict}
         >
           {verdict}
         </div>
       )}
 
       {/* Main Chart / Content Slot */}
-      <div className='w-full min-w-0'>{children}</div>
+      <div className='w-full min-w-0 flex-1 min-h-0 flex flex-col overflow-hidden'>{children}</div>
 
       {/* Standardized 1-Line Provenance Footer */}
       {provenance && (
-        <div className='flex items-center justify-between gap-2 pt-2 border-t border-b-light text-[11px] text-t-tertiary'>
+        <div
+          className='flex items-center justify-between gap-2 border-t border-b-light text-t-tertiary shrink-0'
+          style={{
+            fontSize: 'var(--card-sub-size, 10.5px)',
+            paddingTop: isCompact ? '4px' : '6px',
+          }}
+        >
           <span className='inline-flex items-center gap-1.5 truncate'>
             <span
               className='inline-block w-2 h-2 rounded-full shrink-0'

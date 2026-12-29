@@ -112,6 +112,12 @@ export class EcosystemRepository {
         for (const m of MIGRATIONS_V50) m.up(db);
         for (const m of MIGRATIONS_V51) m.up(db);
         for (const m of MIGRATIONS_V52) m.up(db);
+        const socialCols = db.prepare('PRAGMA table_info(eco_social_metric_snapshots)').all() as Array<{
+          name: string;
+        }>;
+        if (socialCols.length > 0 && !socialCols.some((c) => c.name === 'unreplied_comments')) {
+          db.exec('ALTER TABLE eco_social_metric_snapshots ADD COLUMN unreplied_comments INTEGER');
+        }
         const fkViolations = db.pragma('foreign_key_check') as unknown[];
         if (fkViolations.length > 0) {
           throw new Error(`[EcosystemRepository] Foreign key check failed (${fkViolations.length} violation(s)).`);
@@ -605,21 +611,23 @@ export class EcosystemRepository {
     const now = Date.now();
     const record: EcoSocialMetricSnapshot = {
       ...input,
+      unrepliedComments: input.unrepliedComments ?? null,
       id: input.id || `sm-${crypto.randomUUID()}`,
       recordedAt: input.recordedAt ?? now,
     };
     db.prepare(
       `INSERT INTO eco_social_metric_snapshots (
          id, channel_id, date_key, window_days, videos_posted, views, watch_hours,
-         likes, comments, shares, subscribers_total, subscriber_delta, velocity_score,
+         likes, comments, unreplied_comments, shares, subscribers_total, subscriber_delta, velocity_score,
          top_content_title, top_content_views, analytics_as_of, recorded_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(channel_id, date_key, window_days) DO UPDATE SET
          videos_posted = excluded.videos_posted,
          views = excluded.views,
          watch_hours = excluded.watch_hours,
          likes = excluded.likes,
          comments = excluded.comments,
+         unreplied_comments = excluded.unreplied_comments,
          shares = excluded.shares,
          subscribers_total = excluded.subscribers_total,
          subscriber_delta = excluded.subscriber_delta,
@@ -638,6 +646,7 @@ export class EcosystemRepository {
       record.watchHours,
       record.likes,
       record.comments,
+      record.unrepliedComments ?? null,
       record.shares,
       record.subscribersTotal,
       record.subscriberDelta,
@@ -1988,6 +1997,7 @@ function mapSocialMetricRow(r: Record<string, unknown>): EcoSocialMetricSnapshot
     watchHours: Number(r.watch_hours ?? 0),
     likes: Number(r.likes ?? 0),
     comments: Number(r.comments ?? 0),
+    unrepliedComments: r.unreplied_comments != null ? Number(r.unreplied_comments) : null,
     shares: Number(r.shares ?? 0),
     subscribersTotal: Number(r.subscribers_total ?? 0),
     subscriberDelta: Number(r.subscriber_delta ?? 0),

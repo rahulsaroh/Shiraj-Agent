@@ -16,6 +16,7 @@ import {
   Shield,
   SunOne,
   Target,
+  Time,
   VideoTwo,
 } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
@@ -36,6 +37,7 @@ import { AppDevDashboard } from '../AppDevDashboard';
 import { FreelanceCrmDashboard } from '../FreelanceCrmDashboard';
 import { LifeHealthDashboard } from '../LifeHealthDashboard';
 import { SocialGrowthDashboard } from '../SocialGrowthDashboard';
+import { ScheduledTasksWidget } from './ScheduledTasksWidget';
 
 type DigestAccountSummaryShape = {
   provider: string;
@@ -310,6 +312,8 @@ export type LifeWidgetRenderContext = {
   onUnpin: (pinId: string) => void;
   onAskJarvis: (prompt: string) => void;
   onOpenSocialBrowser?: () => void;
+  onOpenConversation?: (conversationId: string) => void;
+  onOpenAutomation?: () => void;
 };
 
 export type LifeWidgetDescriptor = {
@@ -395,6 +399,22 @@ export const LIFE_WIDGET_DESCRIPTORS: Record<LifeWidgetId, LifeWidgetDescriptor>
           }}
         />
       </div>
+    ),
+  },
+  scheduled_tasks: {
+    id: 'scheduled_tasks',
+    titleKey: 'ecosystem.lifeCard.widgetScheduledTasks',
+    defaultTitle: 'Scheduled Tasks',
+    icon: <Time size={15} />,
+    render: (ctx) => (
+      <ScheduledTasksWidget
+        departments={ctx.departments}
+        projects={ctx.projects}
+        conversations={ctx.conversations}
+        onOpenDrilldown={ctx.onOpenDrilldown}
+        onOpenConversation={ctx.onOpenConversation}
+        onOpenAutomation={ctx.onOpenAutomation}
+      />
     ),
   },
   briefing_approvals: {

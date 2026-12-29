@@ -6,13 +6,19 @@
 
 import React from 'react';
 import { Skeleton, Tag } from '@arco-design/web-react';
-import { Calendar, Heart, Mail, NetworkTree, Shield, Target, VideoTwo } from '@icon-park/react';
+import { Calendar, Heart, Mail, NetworkTree, Shield, Target, Time, VideoTwo } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
-import type { LifeWidgetId } from '@/common/lifeos/lifeLayoutRules';
+import {
+  matchesLifeFocusFilter,
+  type LifeFocusFilter,
+  type LifeTimeframe,
+  type LifeWidgetId,
+} from '@/common/lifeos/lifeLayoutRules';
 import styles from './LifeEcosystem.module.css';
 
 export type LifeSummaryMetrics = {
   loading: boolean;
+  timeframe?: LifeTimeframe;
   readinessScore: number | null;
   stepsToday: number;
   habitsDone: number;
@@ -27,15 +33,26 @@ export type LifeSummaryMetrics = {
   overnightSpendUsd: number;
   nightlyCapUsd: number;
   inboxPendingCount: number | null;
+  scheduledActiveCount?: number;
+  scheduledErrorCount?: number;
 };
 
 type LifeSummaryStripProps = {
   metrics: LifeSummaryMetrics;
+  focusFilter?: LifeFocusFilter;
+  visibleWidgetIds?: ReadonlySet<LifeWidgetId>;
   onSelectWidget: (widgetId: LifeWidgetId) => void;
 };
 
-export const LifeSummaryStrip: React.FC<LifeSummaryStripProps> = ({ metrics, onSelectWidget }) => {
+export const LifeSummaryStrip: React.FC<LifeSummaryStripProps> = ({
+  metrics,
+  focusFilter = 'all',
+  visibleWidgetIds,
+  onSelectWidget,
+}) => {
   const { t } = useTranslation();
+
+  const tfTag = metrics.timeframe ? ` (${metrics.timeframe})` : '';
 
   const items: Array<{
     widgetId: LifeWidgetId;
@@ -49,7 +66,7 @@ export const LifeSummaryStrip: React.FC<LifeSummaryStripProps> = ({ metrics, onS
       widgetId: 'health_readiness',
       label: t('ecosystem.lifeCard.kpiHealth', { defaultValue: 'Health & Readiness' }),
       value: metrics.readinessScore != null ? `${metrics.readinessScore}/100` : '—',
-      subtext: `${metrics.stepsToday.toLocaleString()} ${t('ecosystem.life.stepsUnit', { defaultValue: 'steps' })}`,
+      subtext: `${metrics.stepsToday.toLocaleString()} ${t('ecosystem.life.stepsUnit', { defaultValue: 'steps' })}${tfTag}`,
       icon: <Heart size={14} className='text-primary' />,
     },
     {
@@ -94,6 +111,26 @@ export const LifeSummaryStrip: React.FC<LifeSummaryStripProps> = ({ metrics, onS
           : undefined,
     },
     {
+      widgetId: 'scheduled_tasks',
+      label: t('ecosystem.lifeCard.kpiScheduledTasks', { defaultValue: 'Scheduled Tasks' }),
+      value: `${metrics.scheduledActiveCount ?? 0}`,
+      subtext:
+        (metrics.scheduledErrorCount ?? 0) > 0
+          ? t('ecosystem.lifeCard.kpiScheduledErrors', {
+              defaultValue: '{{count}} need attention',
+              count: metrics.scheduledErrorCount ?? 0,
+            })
+          : t('ecosystem.lifeCard.kpiScheduledActiveSub', { defaultValue: 'Active across app' }),
+      icon: <Time size={14} className='text-primary' />,
+      badge:
+        (metrics.scheduledErrorCount ?? 0) > 0
+          ? {
+              text: `${metrics.scheduledErrorCount} ${t('ecosystem.lifeCard.scheduledErrors', { defaultValue: 'Errors' })}`,
+              color: 'red',
+            }
+          : undefined,
+    },
+    {
       widgetId: 'org_ops_health',
       label: t('ecosystem.lifeCard.kpiOps', { defaultValue: 'Ops & Budget' }),
       value: `$${metrics.overnightSpendUsd.toFixed(2)}`,
@@ -107,9 +144,19 @@ export const LifeSummaryStrip: React.FC<LifeSummaryStripProps> = ({ metrics, onS
     },
   ];
 
+  const visibleItems = items.filter((item) => {
+    if (!matchesLifeFocusFilter(item.widgetId, focusFilter)) return false;
+    if (visibleWidgetIds && !visibleWidgetIds.has(item.widgetId)) return false;
+    return true;
+  });
+
+  if (visibleItems.length === 0) {
+    return null;
+  }
+
   return (
     <div className={styles.summaryStrip} data-testid='life-summary-strip'>
-      {items.map((item) => (
+      {visibleItems.map((item) => (
         <div
           key={item.widgetId}
           role='button'

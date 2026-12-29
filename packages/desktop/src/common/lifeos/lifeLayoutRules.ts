@@ -10,13 +10,14 @@ export type LifeWidgetId =
   | 'goals_milestones'
   | 'youtube_social'
   | 'departments_projects'
+  | 'scheduled_tasks'
   | 'briefing_approvals'
   | 'apps_freelance'
   | 'daily_inbox_digest'
   | 'org_ops_health'
   | 'connectors_sync';
 
-export type LifeFocusFilter = 'all' | 'health' | 'plans' | 'social' | 'org';
+export type LifeFocusFilter = 'summary' | 'all' | 'health' | 'plans' | 'social' | 'org';
 
 export type LifeTimeframe = '7d' | '30d' | '90d' | '2027';
 
@@ -31,6 +32,10 @@ export type LifeWidgetPlacement = {
   visible: boolean;
   span: LifeWidgetSpan;
   density: LifeWidgetDensity;
+  /** Optional custom 12-column grid span (3–12) set via interactive widget resizing. */
+  colSpan?: number;
+  /** Optional custom body height in pixels (220–1400) set via vertical widget resizing. */
+  heightPx?: number;
 };
 
 export type LifeLayoutConfig = {
@@ -49,6 +54,7 @@ export type SidebarCardId =
   | 'planner'
   | 'jarvis'
   | 'automation'
+  | 'email_routing'
   | 'canvas'
   | 'digest'
   | 'costs'
@@ -70,7 +76,7 @@ export type SidebarCardsConfig = {
 export type LifeWidgetMeta = {
   id: LifeWidgetId;
   defaultTitle: string;
-  focusGroup: Exclude<LifeFocusFilter, 'all'>;
+  focusGroup: Exclude<LifeFocusFilter, 'all' | 'summary'>;
   defaultSpan: LifeWidgetSpan;
   defaultDensity: LifeWidgetDensity;
   /** Aliases matched by natural-language / agent layout commands. */
@@ -89,7 +95,7 @@ export const LIFE_WIDGET_CATALOG: readonly LifeWidgetMeta[] = [
     id: 'health_readiness',
     defaultTitle: 'Health & Readiness',
     focusGroup: 'health',
-    defaultSpan: 'half',
+    defaultSpan: 'full',
     defaultDensity: 'expanded',
     aliases: ['health', 'readiness', 'fitness', 'workout', 'workouts', 'gym', 'mood', 'sleep', 'steps', 'life_health'],
     legacyTab: 'life',
@@ -129,9 +135,27 @@ export const LIFE_WIDGET_CATALOG: readonly LifeWidgetMeta[] = [
     aliases: ['departments', 'department', 'projects', 'project', 'org', 'teams', 'pins', 'active'],
   },
   {
+    id: 'scheduled_tasks',
+    defaultTitle: 'Scheduled Tasks',
+    focusGroup: 'org',
+    defaultSpan: 'full',
+    defaultDensity: 'expanded',
+    aliases: [
+      'scheduled_tasks',
+      'scheduled_task',
+      'scheduled',
+      'schedules',
+      'cron',
+      'crons',
+      'cron_jobs',
+      'recurring_tasks',
+    ],
+    legacyTab: 'scheduled',
+  },
+  {
     id: 'briefing_approvals',
     defaultTitle: 'Morning Briefing & Approvals',
-    focusGroup: 'org',
+    focusGroup: 'plans',
     defaultSpan: 'half',
     defaultDensity: 'compact',
     aliases: ['briefing', 'morning', 'approvals', 'overnight', 'digest', 'morning_briefing'],
@@ -181,6 +205,7 @@ export const DEFAULT_SIDEBAR_CARD_ORDER: readonly SidebarCardId[] = [
   'canvas',
   'jarvis',
   'automation',
+  'email_routing',
   'costs',
   'health',
   'digest',
@@ -195,6 +220,7 @@ const SIDEBAR_CARD_ALIASES: Record<SidebarCardId, readonly string[]> = {
   canvas: ['canvas', 'org_chart', 'chart', 'network'],
   jarvis: ['jarvis', 'voice'],
   automation: ['automation', 'automations', 'cron', 'jobs'],
+  email_routing: ['email_routing', 'email', 'emails', 'mail', 'mailcraft', 'routing'],
   costs: ['costs', 'cost', 'budget', 'budgets'],
   health: ['health', 'org_health', 'system_health'],
   digest: ['digest', 'today', 'morning_digest'],
@@ -215,6 +241,7 @@ export function resolveLegacyTabToWidgetId(tab: string | null | undefined): Life
   if (norm === 'sync') return 'connectors_sync';
   if (norm === 'goals') return 'goals_milestones';
   if (norm === 'departments') return 'departments_projects';
+  if (norm === 'scheduled' || norm === 'cron' || norm === 'schedules') return 'scheduled_tasks';
   if (norm === 'inbox') return 'daily_inbox_digest';
   if (norm === 'ops' || norm === 'health') return 'org_ops_health';
   return null;
@@ -271,7 +298,7 @@ export function createDefaultLifeLayout(now = Date.now()): LifeLayoutConfig {
       span: meta.defaultSpan,
       density: meta.defaultDensity,
     })),
-    summaryStripVisible: true,
+    summaryStripVisible: false,
     focusFilter: 'all',
     timeframe: '30d',
     updatedAt: now,
@@ -289,6 +316,7 @@ export function buildLifeLayoutPreset(preset: LifeLayoutPresetId, now = Date.now
       'briefing_approvals',
       'health_readiness',
       'planner_today',
+      'scheduled_tasks',
       'goals_milestones',
       'daily_inbox_digest',
       'departments_projects',
@@ -299,6 +327,7 @@ export function buildLifeLayoutPreset(preset: LifeLayoutPresetId, now = Date.now
     ],
     creator_studio: [
       'youtube_social',
+      'scheduled_tasks',
       'daily_inbox_digest',
       'planner_today',
       'goals_milestones',
@@ -311,6 +340,7 @@ export function buildLifeLayoutPreset(preset: LifeLayoutPresetId, now = Date.now
     ],
     executive_org: [
       'departments_projects',
+      'scheduled_tasks',
       'goals_milestones',
       'briefing_approvals',
       'org_ops_health',
@@ -356,7 +386,7 @@ export function reconcileLifeLayout(raw: Partial<LifeLayoutConfig> | null | unde
       if (!VALID_LIFE_WIDGET_IDS.has(item.id) || seen.has(item.id)) continue;
       seen.add(item.id);
       const meta = catalogMap.get(item.id)!;
-      validWidgets.push({
+      const placement: LifeWidgetPlacement = {
         id: item.id,
         visible: typeof item.visible === 'boolean' ? item.visible : true,
         span: item.span === 'full' || item.span === 'half' ? item.span : meta.defaultSpan,
@@ -364,7 +394,14 @@ export function reconcileLifeLayout(raw: Partial<LifeLayoutConfig> | null | unde
           item.density === 'compact' || item.density === 'expanded' || item.density === 'collapsed'
             ? item.density
             : meta.defaultDensity,
-      });
+      };
+      if (typeof item.colSpan === 'number' && Number.isFinite(item.colSpan)) {
+        placement.colSpan = Math.max(3, Math.min(12, Math.round(item.colSpan)));
+      }
+      if (typeof item.heightPx === 'number' && Number.isFinite(item.heightPx)) {
+        placement.heightPx = Math.max(220, Math.min(1400, Math.round(item.heightPx)));
+      }
+      validWidgets.push(placement);
     }
   }
 
@@ -379,13 +416,13 @@ export function reconcileLifeLayout(raw: Partial<LifeLayoutConfig> | null | unde
     }
   }
 
-  const validFocus: readonly LifeFocusFilter[] = ['all', 'health', 'plans', 'social', 'org'];
+  const validFocus: readonly LifeFocusFilter[] = ['summary', 'all', 'health', 'plans', 'social', 'org'];
   const validTimeframes: readonly LifeTimeframe[] = ['7d', '30d', '90d', '2027'];
 
   return {
     schemaVersion: 1,
     widgets: validWidgets,
-    summaryStripVisible: typeof raw.summaryStripVisible === 'boolean' ? raw.summaryStripVisible : true,
+    summaryStripVisible: typeof raw.summaryStripVisible === 'boolean' ? raw.summaryStripVisible : false,
     focusFilter: validFocus.includes(raw.focusFilter as LifeFocusFilter) ? (raw.focusFilter as LifeFocusFilter) : 'all',
     timeframe: validTimeframes.includes(raw.timeframe as LifeTimeframe) ? (raw.timeframe as LifeTimeframe) : '30d',
     updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : fallback.updatedAt,
@@ -447,4 +484,15 @@ export function reconcileSidebarCards(raw: Partial<SidebarCardsConfig> | null | 
 /** Get the default human-readable title for a widget ID. */
 export function getLifeWidgetDefaultTitle(id: LifeWidgetId): string {
   return LIFE_WIDGET_CATALOG.find((item) => item.id === id)?.defaultTitle ?? id;
+}
+
+/** Get the focus group (`health` | `plans` | `social` | `org`) a widget belongs to. */
+export function getLifeWidgetFocusGroup(id: LifeWidgetId): Exclude<LifeFocusFilter, 'all' | 'summary'> | undefined {
+  return LIFE_WIDGET_CATALOG.find((item) => item.id === id)?.focusGroup;
+}
+
+/** Single source of truth for whether a widget (or its summary KPI card) belongs to the active focus filter. */
+export function matchesLifeFocusFilter(id: LifeWidgetId, focusFilter: LifeFocusFilter): boolean {
+  if (focusFilter === 'all' || focusFilter === 'summary') return true;
+  return getLifeWidgetFocusGroup(id) === focusFilter;
 }

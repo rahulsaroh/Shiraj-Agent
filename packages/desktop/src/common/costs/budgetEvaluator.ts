@@ -12,10 +12,57 @@ import {
   setBudget,
   updateRunStatus,
 } from './costLedgerStore';
-import type { BudgetEvaluation, BudgetScopeType } from './types';
+import type { BudgetEvaluation, BudgetScopeType, SpendThresholdLevel, SpendThresholdStatus } from './types';
 
+export const SPEND_WARNING_THRESHOLD = 0.7;
+export const SPEND_CRITICAL_THRESHOLD = 0.85;
 export const BUDGET_WARN_THRESHOLD = 0.8;
 export const BUDGET_HARD_PAUSE_THRESHOLD = 1.0;
+
+/**
+ * Classifies current spend against an optional budget limit using tiered thresholds:
+ * - none: no positive finite budget limit configured
+ * - normal: < 70%
+ * - warning: >= 70% and < 85%
+ * - critical: >= 85% and < 100%
+ * - exceeded: >= 100%
+ */
+export function getSpendThresholdStatus(currentSpend: number, limitAmount?: number | null): SpendThresholdStatus {
+  const safeSpend =
+    typeof currentSpend === 'number' && Number.isFinite(currentSpend) && currentSpend > 0 ? currentSpend : 0;
+
+  if (typeof limitAmount !== 'number' || !Number.isFinite(limitAmount) || limitAmount <= 0) {
+    return {
+      level: 'none',
+      ratio: 0,
+      percentUsed: 0,
+      spend: safeSpend,
+      limit: null,
+    };
+  }
+
+  const ratio = safeSpend / limitAmount;
+  const percentUsed = Math.round(ratio * 100);
+
+  let level: SpendThresholdLevel;
+  if (ratio >= BUDGET_HARD_PAUSE_THRESHOLD) {
+    level = 'exceeded';
+  } else if (ratio >= SPEND_CRITICAL_THRESHOLD) {
+    level = 'critical';
+  } else if (ratio >= SPEND_WARNING_THRESHOLD) {
+    level = 'warning';
+  } else {
+    level = 'normal';
+  }
+
+  return {
+    level,
+    ratio,
+    percentUsed,
+    spend: safeSpend,
+    limit: limitAmount,
+  };
+}
 
 export function evaluateBudgetThreshold(
   scopeType: BudgetScopeType,

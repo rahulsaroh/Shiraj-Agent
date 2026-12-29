@@ -588,7 +588,7 @@ describe('Phase 5B/6B UI: Connected Custom Apps Hub & 4 Visual Dashboards', () =
     expect(screen.getByText(/Optimal readiness: push progressive overload/i)).toBeTruthy();
     expect(screen.getByText('+ Pour a glass')).toBeTruthy();
     expect(screen.getByText('4-7-8 Breathing Reset Pacer')).toBeTruthy();
-    expect(screen.getAllByText(/Gym Mentor Sheet · Watch Steps/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Samsung Health · Google Fit · Watch Steps/i)).toBeTruthy();
     expect(screen.getByText('Coach')).toBeTruthy();
     expect(screen.getByText('Recovery')).toBeTruthy();
     expect(screen.getByText('Mindset')).toBeTruthy();

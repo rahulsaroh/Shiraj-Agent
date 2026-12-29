@@ -397,7 +397,7 @@ export function CostDashboard({
           }
           provenance={{ sourceLabel: 'SQLite ROI & Usage Ledger', status: roiState.error ? 'degraded' : 'live' }}
         >
-          <ProfitCostWaterfall mode='waterfall' waterfall={roiPayload.waterfall} height={220} />
+          <ProfitCostWaterfall mode='waterfall' waterfall={roiPayload.waterfall} minHeight={220} />
         </MetricCardShell>
 
         <MetricCardShell
@@ -415,7 +415,7 @@ export function CostDashboard({
             monthlySeries={roiPayload.monthlySeries ?? []}
             monthsWindow={roiMonths}
             onMonthsWindowChange={setRoiMonths}
-            height={200}
+            minHeight={200}
           />
         </MetricCardShell>
       </div>

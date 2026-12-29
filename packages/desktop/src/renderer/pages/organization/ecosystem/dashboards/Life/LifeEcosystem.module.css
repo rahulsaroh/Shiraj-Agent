@@ -95,28 +95,37 @@
   gap: 16px;
   width: 100%;
   align-items: start;
+  grid-auto-flow: dense;
 }
 
 .widgetCell {
   min-width: 0;
   grid-column: span 1;
+  position: relative;
 }
 
-@container (min-width: 780px) {
+@container (min-width: 720px) {
   .widgetGrid {
     grid-template-columns: repeat(12, minmax(0, 1fr));
   }
 
+  .widgetCell {
+    grid-column: span var(--widget-col-span, 6);
+  }
+
   .widgetCellHalf {
-    grid-column: span 6;
+    grid-column: span var(--widget-col-span, 6);
   }
 
   .widgetCellFull {
-    grid-column: span 12;
+    grid-column: span var(--widget-col-span, 12);
   }
 }
 
 .widgetCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   border-radius: 12px;
   background: var(--color-bg-1);
   border: 1px solid var(--color-border-2);
@@ -124,6 +133,12 @@
     border-color 0.2s ease,
     box-shadow 0.2s ease;
   overflow: hidden;
+}
+
+.widgetResizing {
+  border-color: rgb(var(--primary-6));
+  box-shadow: 0 0 0 2px rgba(var(--primary-6), 0.22);
+  user-select: none;
 }
 
 .widgetHighlighted {
@@ -148,15 +163,145 @@
 }
 
 .widgetBodyCompact {
-  padding: 12px 14px;
-  max-height: 440px;
-  overflow-y: auto;
+  padding: var(--card-pad-y, 10px) var(--card-pad-x, 12px);
+  overflow: hidden;
   min-width: 0;
+  font-size: var(--card-body-size, 11.5px);
 }
 
 .widgetBodyExpanded {
-  padding: 14px;
+  padding: var(--card-pad-y, 14px) var(--card-pad-x, 14px);
   min-width: 0;
+  font-size: var(--card-body-size, 12px);
+}
+
+.widgetBodyCustomHeight {
+  overflow: hidden;
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.widgetBodyInner {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+}
+
+.resizeHandleRight {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  bottom: 16px;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.resizeHandleRight::after {
+  content: '';
+  width: 3px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--color-border-3);
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.widgetCard:hover .resizeHandleRight::after,
+.resizeHandleRight:hover::after,
+.widgetResizing .resizeHandleRight::after {
+  opacity: 0.9;
+  background: rgb(var(--primary-6));
+}
+
+.resizeHandleBottom {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 8px;
+  cursor: ns-resize;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.resizeHandleBottom::after {
+  content: '';
+  width: 40px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--color-border-3);
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.widgetCard:hover .resizeHandleBottom::after,
+.resizeHandleBottom:hover::after,
+.widgetResizing .resizeHandleBottom::after {
+  opacity: 0.9;
+  background: rgb(var(--primary-6));
+}
+
+.resizeHandleCorner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  z-index: 7;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 3px;
+}
+
+.resizeHandleCorner::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--color-text-3);
+  border-bottom: 2px solid var(--color-text-3);
+  border-radius: 0 0 2px 0;
+  opacity: 0.45;
+  transition:
+    opacity 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.widgetCard:hover .resizeHandleCorner::after,
+.resizeHandleCorner:hover::after,
+.widgetResizing .resizeHandleCorner::after {
+  opacity: 1;
+  border-color: rgb(var(--primary-6));
+}
+
+.resizeBadge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 10;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(var(--primary-6));
+  color: var(--color-white);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 .dragHandle {
@@ -169,6 +314,191 @@
 
 .dragHandle:active {
   cursor: grabbing;
+}
+
+/* ─── Daily Summary Single-Page Tab ───────────────────────────────────────── */
+
+.dailySummaryRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.dailyPulseCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--color-bg-2);
+  border: 1px solid var(--color-border-2);
+}
+
+.dailyPulseStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 8px;
+}
+
+.dailyPulseStatBtn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-bg-1);
+  border: 1px solid var(--color-border-1);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.dailyPulseStatBtn:hover,
+.dailyPulseStatBtn:focus-visible {
+  border-color: rgb(var(--primary-6));
+  background: var(--color-fill-1);
+  outline: none;
+}
+
+.dailySummaryGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  width: 100%;
+  align-items: stretch;
+}
+
+@container (min-width: 780px) {
+  .dailySummaryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dailySummaryCard {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--color-bg-1);
+  border: 1px solid var(--color-border-2);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.dailySummaryCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border-1);
+  background: var(--color-bg-2);
+  min-width: 0;
+}
+
+.dailySummaryCardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dailyMetricRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(105px, 100%), 1fr));
+  gap: 8px;
+}
+
+.dailyMetricTile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-bg-2);
+  border: 1px solid var(--color-border-1);
+  min-width: 0;
+}
+
+.dailyMetricLabel {
+  font-size: 11px;
+  color: var(--color-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dailyMetricValue {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text-1);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.dailyMetricValueRow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dailyDeltaPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dailyDeltaGain {
+  color: rgb(var(--green-6, 0, 180, 42));
+  background: rgba(var(--green-6, 0, 180, 42), 0.12);
+}
+
+.dailyDeltaLoss {
+  color: rgb(var(--red-6, 245, 63, 63));
+  background: rgba(var(--red-6, 245, 63, 63), 0.12);
+}
+
+.dailyDeltaFlat {
+  color: var(--color-text-3);
+  background: var(--color-fill-2);
+}
+
+.dailyMetricSub {
+  font-size: 10.5px;
+  color: var(--color-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dailyCompactList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dailyCompactRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--color-bg-2);
+  border: 1px solid var(--color-border-1);
+  min-width: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

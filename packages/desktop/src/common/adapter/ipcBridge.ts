@@ -5088,6 +5088,25 @@ export const ecosystem = {
     }
     return ECO_UNAVAILABLE;
   },
+  syncLifeMetricsFiles: async (): Promise<
+    import('../ecosystem/types').EcoIpcResult<{
+      scannedDirs: number;
+      filesFound: number;
+      channelsSynced: number;
+      snapshotsUpserted: number;
+      contentItemsUpserted: number;
+      healthDaysSynced: number;
+      workoutsUpserted: number;
+      skipped: number;
+      errors: Array<{ filePath: string; error: string }>;
+      syncedAt: number;
+    }>
+  > => {
+    if (typeof window !== 'undefined' && window.electronAPI?.ecosystemSyncLifeMetricsFiles) {
+      return window.electronAPI.ecosystemSyncLifeMetricsFiles();
+    }
+    return ECO_UNAVAILABLE;
+  },
   getAppDevSummaries: async (
     productId?: string
   ): Promise<import('../ecosystem/types').EcoIpcResult<Record<string, unknown>[]>> => {

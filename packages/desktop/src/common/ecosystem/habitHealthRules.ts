@@ -209,14 +209,18 @@ function intensityLevel(value: number, maxValue: number): 0 | 1 | 2 | 3 | 4 {
 }
 
 /**
- * Builds a deterministic 38-week or 52-week contribution heatmap grid ending on `referenceDateKey`.
+ * Builds a deterministic rolling contribution heatmap grid ending on `referenceDateKey`
+ * for any timeframe window (e.g. 7d, 30d, 90d, or 38/52 weeks).
+ * Columns are weekday-aligned (Mon=0 .. Sun=6) so grid rows always match weekdays cleanly.
  */
 export function buildRollingWeeksHeatmap(
   valuesByDate: Record<string, number>,
-  weeks: 38 | 52,
-  referenceDateKey: string
+  weeks: number,
+  referenceDateKey: string,
+  exactDays?: number
 ): RollingWeeksHeatmap {
-  const totalDays = weeks * 7;
+  const safeWeeks = Math.max(1, Math.round(weeks));
+  const totalDays = exactDays && exactDays > 0 ? Math.round(exactDays) : safeWeeks * 7;
   const startDateKey = addDays(referenceDateKey, -(totalDays - 1));
 
   let maxValue = 0;
@@ -228,12 +232,16 @@ export function buildRollingWeeksHeatmap(
     rawValues.push({ dateKey: dk, value: val });
   }
 
+  const firstJsDay = parseUtc(startDateKey).getUTCDay();
+  const firstDayOffset = firstJsDay === 0 ? 6 : firstJsDay - 1;
+
   const cells: HeatmapCell[] = rawValues.map((item, idx) => {
     const jsDay = parseUtc(item.dateKey).getUTCDay();
     const dayOfWeek = jsDay === 0 ? 6 : jsDay - 1;
+    const weekIndex = Math.floor((idx + firstDayOffset) / 7);
     return {
       dateKey: item.dateKey,
-      weekIndex: Math.floor(idx / 7),
+      weekIndex,
       dayOfWeek,
       value: item.value,
       level: intensityLevel(item.value, maxValue),
@@ -241,7 +249,7 @@ export function buildRollingWeeksHeatmap(
   });
 
   return {
-    weeks,
+    weeks: exactDays ? Math.ceil(totalDays / 7) : safeWeeks,
     startDateKey,
     endDateKey: referenceDateKey,
     maxValue,

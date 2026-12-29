@@ -63,6 +63,7 @@ import {
   freelancePipelineService,
   growthTrackerService,
   habitHealthService,
+  lifeMetricsSyncService,
   morningBriefingService,
   onboardingService,
   type CloseTheDayInput,
@@ -378,6 +379,9 @@ async function wrap<T>(fn: () => Promise<T>): Promise<EcoIpcResult<T>> {
 export function registerEcosystemBridge(): void {
   if (registered) return;
   registered = true;
+
+  // Start automatic project `life_metrics.json` watcher + periodic rescan (non-blocking)
+  lifeMetricsSyncService.startWatching();
 
   // Overview
   ipcMain.handle('ecosystem:getOverview', (_event, dateKey?: string) =>
@@ -711,6 +715,7 @@ export function registerEcosystemBridge(): void {
         })
       )
   );
+  ipcMain.handle('ecosystem:syncLifeMetricsFiles', () => wrap(() => lifeMetricsSyncService.syncAll()));
   ipcMain.handle('ecosystem:getAppDevSummaries', (_event, productId?: string) =>
     wrap(() => growthTrackerService.getAppDevSummaries(productId))
   );

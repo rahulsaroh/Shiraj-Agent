@@ -921,6 +921,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ecosystemGetSocialGrowthSummary: (params?: unknown) => ipcRenderer.invoke('ecosystem:getSocialGrowthSummary', params),
   ecosystemSetChannelAutonomyPolicy: (params: unknown) =>
     ipcRenderer.invoke('ecosystem:setChannelAutonomyPolicy', params),
+  ecosystemSyncLifeMetricsFiles: () => ipcRenderer.invoke('ecosystem:syncLifeMetricsFiles'),
   ecosystemGetAppDevSummaries: (productId?: string) => ipcRenderer.invoke('ecosystem:getAppDevSummaries', productId),
   ecosystemRecordLaunchCheck: (input: unknown) => ipcRenderer.invoke('ecosystem:recordLaunchCheck', input),
   ecosystemReadLocalGitRepoSummary: (params: unknown) =>

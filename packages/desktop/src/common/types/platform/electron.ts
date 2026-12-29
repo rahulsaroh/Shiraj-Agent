@@ -1299,6 +1299,7 @@ export interface ElectronBridgeAPI {
     policy: import('../../ecosystem/types').AutonomyPolicy;
     verifiedAccount?: boolean;
   }) => Promise<import('../../ecosystem/types').EcoIpcResult<import('../../ecosystem/types').EcoSocialChannel>>;
+  ecosystemSyncLifeMetricsFiles?: () => Promise<
     import('../../ecosystem/types').EcoIpcResult<{
       scannedDirs: number;
       filesFound: number;

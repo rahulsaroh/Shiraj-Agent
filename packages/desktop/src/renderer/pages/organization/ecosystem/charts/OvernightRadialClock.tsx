@@ -8,6 +8,7 @@ import React from 'react';
 import { Empty, Tag, Tooltip } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
 import type { OvernightClockGeometry, RadialClockArc } from '@/common/ecosystem';
+import { useCardSize } from './cardSizeContext';
 import { ECOSYSTEM_PALETTE_VARS } from './echartsSetup';
 
 export type OvernightRadialClockProps = {
@@ -59,6 +60,8 @@ export const OvernightRadialClock: React.FC<OvernightRadialClockProps> = ({
   size = 240,
 }) => {
   const { t } = useTranslation();
+  const cardSize = useCardSize();
+  const renderSize = Math.round(Math.max(130, Math.min(340, size * cardSize.scale)));
 
   if (geometry.arcs.length === 0) {
     return (
@@ -99,13 +102,15 @@ export const OvernightRadialClock: React.FC<OvernightRadialClockProps> = ({
   });
 
   return (
-    <div className='flex flex-col items-center gap-3'>
+    <div className='flex flex-col items-center justify-center gap-2 w-full flex-1 min-h-0 overflow-hidden'>
       <svg
-        width={size}
-        height={size}
+        width={renderSize}
+        height={renderSize}
         viewBox={`${-viewBoxPad} ${-viewBoxPad} ${size + viewBoxPad * 2} ${size + viewBoxPad * 2}`}
+        preserveAspectRatio='xMidYMid meet'
         role='img'
         aria-label={ariaLabel}
+        style={{ width: renderSize, height: 'auto', maxWidth: '100%', maxHeight: '100%' }}
         className='overflow-visible select-none'
       >
         {/* Clock tick labels */}

@@ -207,6 +207,7 @@ export type EcoSocialMetricSnapshot = {
   watchHours: number;
   likes: number;
   comments: number;
+  unrepliedComments?: number | null;
   shares: number;
   subscribersTotal: number;
   subscriberDelta: number;

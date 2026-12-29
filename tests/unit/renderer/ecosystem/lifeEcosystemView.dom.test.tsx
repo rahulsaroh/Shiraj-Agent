@@ -57,11 +57,48 @@ vi.mock('@/common/adapter/ipcBridge', () => ({
     }),
     listMountainHabits: vi.fn().mockResolvedValue({
       success: true,
-      data: [{ habit: { id: 'h1', name: 'Walk' }, completedToday: true }],
+      data: [
+        { habitId: 'h1', name: 'Walk', completedToday: true },
+        { habitId: 'h2', name: 'Stretch', completedToday: false },
+      ],
     }),
     getSocialGrowthSummary: vi.fn().mockResolvedValue({
       success: true,
-      data: { channels: [{ channel: { id: 'yt1' } }], totalViews: 14500 },
+      data: {
+        channels: [
+          {
+            channel: { id: 'yt1', displayName: 'Weekly Tech Brief', platform: 'youtube' },
+            latestSnapshot: {
+              views: 14500,
+              subscribersTotal: 280,
+              subscriberDelta: -2,
+              comments: 24,
+              unrepliedComments: 5,
+            },
+            dailyDelta: {
+              baselineDateKey: '2026-12-27',
+              viewsDelta: 423,
+              subscribersDelta: -2,
+              commentsDelta: 3,
+              unrepliedCommentsDelta: -1,
+            },
+            scheduledCount: 2,
+            publishedCount: 4,
+          },
+        ],
+        totalViews: 14500,
+        totalSubscribers: 280,
+        totalVideosPosted: 4,
+        totalComments: 24,
+        totalUnrepliedComments: 5,
+        dailyDelta: {
+          baselineDateKey: '2026-12-27',
+          viewsDelta: 423,
+          subscribersDelta: -2,
+          commentsDelta: 3,
+          unrepliedCommentsDelta: -1,
+        },
+      },
     }),
     listSheetBindings: vi.fn().mockResolvedValue({ success: true, data: [] }),
     listCompanionDevices: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -211,12 +248,13 @@ describe('LifeEcosystemView unified cockpit', () => {
     );
 
     expect(screen.getByTestId('org-life-view')).toBeTruthy();
-    expect(screen.getByTestId('life-summary-strip')).toBeTruthy();
+    expect(screen.queryByTestId('life-summary-strip')).toBeNull();
     expect(screen.getByTestId('life-widget-health_readiness')).toBeTruthy();
     expect(screen.getByTestId('life-widget-planner_today')).toBeTruthy();
     expect(screen.getByTestId('life-widget-goals_milestones')).toBeTruthy();
     expect(screen.getByTestId('life-widget-youtube_social')).toBeTruthy();
     expect(screen.getByTestId('life-widget-departments_projects')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-scheduled_tasks')).toBeTruthy();
     expect(screen.getByTestId('life-daily-inbox-digest-placeholder')).toBeTruthy();
     expect(screen.getByTestId('docked-org-chat-panel')).toBeTruthy();
     await waitFor(() => {
@@ -251,5 +289,140 @@ describe('LifeEcosystemView unified cockpit', () => {
     expect(screen.getByTestId('life-drilldown-header')).toBeTruthy();
     expect(screen.getByTestId('life-drilldown-header').textContent).toContain('Life Dept');
     expect(screen.getByTestId('docked-org-chat-panel')).toBeTruthy();
+  });
+
+  it('strictly filters both KPI summary cards and widgets for every focus tab', () => {
+    render(
+      <MemoryRouter initialEntries={['/organization']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+
+    // Enable summary strip explicitly to verify focus-filter synchronization when toggled on
+    act(() => {
+      dispatchLifeLayoutCommand({ op: 'toggle_summary_strip', visible: true }, 'user');
+      dispatchLifeLayoutCommand({ op: 'set_focus_filter', focusFilter: 'org' }, 'user');
+    });
+    expect(screen.getByTestId('life-summary-pill-departments_projects')).toBeTruthy();
+    expect(screen.getByTestId('life-summary-pill-scheduled_tasks')).toBeTruthy();
+    expect(screen.getByTestId('life-summary-pill-org_ops_health')).toBeTruthy();
+    expect(screen.queryByTestId('life-summary-pill-health_readiness')).toBeNull();
+    expect(screen.queryByTestId('life-summary-pill-planner_today')).toBeNull();
+    expect(screen.queryByTestId('life-summary-pill-goals_milestones')).toBeNull();
+    expect(screen.queryByTestId('life-summary-pill-youtube_social')).toBeNull();
+
+    expect(screen.getByTestId('life-widget-departments_projects')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-scheduled_tasks')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-apps_freelance')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-org_ops_health')).toBeTruthy();
+    expect(screen.queryByTestId('life-widget-briefing_approvals')).toBeNull();
+    expect(screen.queryByTestId('life-widget-health_readiness')).toBeNull();
+    expect(screen.queryByTestId('life-widget-youtube_social')).toBeNull();
+
+    // 2. YouTube & Social -> only social KPI pill + social widgets
+    act(() => {
+      dispatchLifeLayoutCommand({ op: 'set_focus_filter', focusFilter: 'social' }, 'user');
+    });
+    expect(screen.getByTestId('life-summary-pill-youtube_social')).toBeTruthy();
+    expect(screen.queryByTestId('life-summary-pill-departments_projects')).toBeNull();
+    expect(screen.queryByTestId('life-summary-pill-health_readiness')).toBeNull();
+    expect(screen.getByTestId('life-widget-youtube_social')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-daily_inbox_digest')).toBeTruthy();
+    expect(screen.queryByTestId('life-widget-departments_projects')).toBeNull();
+
+    // 3. Health & Habits -> only health KPI pill + health widgets
+    act(() => {
+      dispatchLifeLayoutCommand({ op: 'set_focus_filter', focusFilter: 'health' }, 'user');
+    });
+    expect(screen.getByTestId('life-summary-pill-health_readiness')).toBeTruthy();
+    expect(screen.queryByTestId('life-summary-pill-goals_milestones')).toBeNull();
+    expect(screen.getByTestId('life-widget-health_readiness')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-connectors_sync')).toBeTruthy();
+    expect(screen.queryByTestId('life-widget-planner_today')).toBeNull();
+
+    // 4. Plans & Goals -> only plans/goals KPI pills + planner/goals/briefing widgets
+    act(() => {
+      dispatchLifeLayoutCommand({ op: 'set_focus_filter', focusFilter: 'plans' }, 'user');
+    });
+    expect(screen.getByTestId('life-summary-pill-planner_today')).toBeTruthy();
+    expect(screen.getByTestId('life-summary-pill-goals_milestones')).toBeTruthy();
+    expect(screen.queryByTestId('life-summary-pill-youtube_social')).toBeNull();
+    expect(screen.getByTestId('life-widget-planner_today')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-goals_milestones')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-briefing_approvals')).toBeTruthy();
+    expect(screen.queryByTestId('life-widget-departments_projects')).toBeNull();
+  });
+
+  it('auto-expands solo active health widget to full 12-column canvas and exposes interactive resize handles', () => {
+    render(
+      <MemoryRouter initialEntries={['/organization']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+
+    // Even if health_readiness was explicitly set to half width, focusing Health with connectors collapsed auto-fits it to full width
+    act(() => {
+      dispatchLifeLayoutCommand({ op: 'set_span', widgetId: 'health_readiness', span: 'half' }, 'user');
+      dispatchLifeLayoutCommand({ op: 'set_focus_filter', focusFilter: 'health' }, 'user');
+    });
+
+    const healthWidget = screen.getByTestId('life-widget-health_readiness');
+    expect(healthWidget.getAttribute('data-widget-span')).toBe('full');
+    expect(healthWidget.getAttribute('data-widget-col-span')).toBe('12');
+    expect(screen.getByTestId('life-widget-resize-width-health_readiness')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-resize-height-health_readiness')).toBeTruthy();
+    expect(screen.getByTestId('life-widget-resize-corner-health_readiness')).toBeTruthy();
+  });
+
+  it('opens Daily Summary with unfinished habits and lists only those still due', async () => {
+    render(
+      <MemoryRouter initialEntries={['/organization?tab=summary']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('daily-summary-health').textContent).toContain('Stretch'));
+    expect(screen.getByTestId('daily-summary-health').textContent).not.toContain('Walk');
+  });
+
+  it('renders a single-page Daily Summary tab showing Health, YouTube/Social (views & unreplied comments), Plans, Inbox, Org, and Ops summaries', async () => {
+    render(
+      <MemoryRouter initialEntries={['/organization']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+
+    act(() => {
+      dispatchLifeLayoutCommand({ op: 'set_focus_filter', focusFilter: 'summary' }, 'user');
+    });
+
+    expect(screen.getByTestId('life-daily-summary-view')).toBeTruthy();
+    expect(screen.queryByTestId('life-widget-grid')).toBeNull();
+    expect(screen.queryByTestId('life-summary-strip')).toBeNull();
+
+    // All single-page summary cards are rendered
+    const healthCard = screen.getByTestId('daily-summary-health');
+    const socialCard = screen.getByTestId('daily-summary-social');
+    await waitFor(() => {
+      expect(healthCard.textContent).toContain('82/100');
+      expect(healthCard.textContent).toContain('7,200');
+      expect(socialCard.textContent).toContain('14,500');
+      expect(socialCard.textContent).toContain('Weekly Tech Brief');
+      expect(socialCard.textContent).toContain('5 unreplied');
+      expect(screen.getByTestId('daily-social-views-delta').textContent).toBe('+423');
+      expect(screen.getByTestId('daily-social-subs-delta').textContent).toBe('-2');
+      expect(screen.getByTestId('daily-social-comments-delta').textContent).toBe('+3');
+      expect(screen.getByTestId('daily-social-unreplied-delta').textContent).toBe('-1');
+    });
+
+    expect(screen.getByTestId('daily-summary-plans').textContent).toContain('Run 10K');
+    expect(screen.getByTestId('daily-summary-inbox')).toBeTruthy();
+    expect(screen.getByTestId('daily-summary-org').textContent).toContain('Gym Mentor');
+    expect(screen.getByTestId('daily-summary-ops')).toBeTruthy();
+
+    // Clicking a pulse stat jumps directly into that full tab
+    fireEvent.click(screen.getByTestId('daily-pulse-views'));
+    expect(screen.queryByTestId('life-daily-summary-view')).toBeNull();
+    expect(screen.getByTestId('life-widget-youtube_social')).toBeTruthy();
   });
 });

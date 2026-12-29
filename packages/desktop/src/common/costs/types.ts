@@ -73,6 +73,16 @@ export type BudgetEvaluation = {
   scopeId: string;
 };
 
+export type SpendThresholdLevel = 'none' | 'normal' | 'warning' | 'critical' | 'exceeded';
+
+export type SpendThresholdStatus = {
+  level: SpendThresholdLevel;
+  ratio: number;
+  percentUsed: number;
+  spend: number;
+  limit: number | null;
+};
+
 export type PriceEntry = {
   inputPricePerM: number; // USD per 1M input tokens
   outputPricePerM: number; // USD per 1M output tokens

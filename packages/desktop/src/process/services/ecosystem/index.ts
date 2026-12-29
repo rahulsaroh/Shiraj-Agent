@@ -55,3 +55,20 @@ export {
   validateSaveConnectorCredentialInput,
   type OnboardingServiceDeps,
 } from './onboardingService';
+export {
+  BIOMETRICS_STATE_KEY,
+  DEFAULT_LIFE_METRICS_POLL_MS,
+  GYM_MENTOR_METRICS_FILENAME,
+  GYM_MENTOR_STATE_KEY,
+  HEALTH_METRICS_FILENAME,
+  LIFE_METRICS_FILENAME,
+  LifeMetricsSyncService,
+  lifeMetricsSyncService,
+  type GymMentorMetricsFilePayload,
+  type HealthMetricsFilePayload,
+  type LifeMetricsContentItemPayload,
+  type LifeMetricsFilePayload,
+  type LifeMetricsSyncError,
+  type LifeMetricsSyncSummary,
+  type LifeMetricsWindowPayload,
+} from './lifeMetricsSyncService';

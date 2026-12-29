@@ -33,9 +33,19 @@ import { EcosystemRepository } from './ecosystemRepository';
 
 const execFileAsync = promisify(execFile);
 
+export type SocialDailyDelta = {
+  baselineDateKey: string | null;
+  viewsDelta: number | null;
+  subscribersDelta: number | null;
+  commentsDelta: number | null;
+  unrepliedCommentsDelta: number | null;
+};
+
 export type SocialChannelSummary = {
   channel: EcoSocialChannel;
   latestSnapshot: EcoSocialMetricSnapshot | null;
+  previousSnapshot: EcoSocialMetricSnapshot | null;
+  dailyDelta: SocialDailyDelta;
   scheduledCount: number;
   publishedCount: number;
   paceGauge: PaceVelocityGaugeMetrics;
@@ -47,6 +57,9 @@ export type SocialGrowthSummaryPayload = {
   totalViews: number;
   totalSubscribers: number;
   totalVideosPosted: number;
+  totalComments: number;
+  totalUnrepliedComments: number | null;
+  dailyDelta: SocialDailyDelta;
   contentItems: EcoContentItem[];
 };
 
@@ -113,18 +126,36 @@ export class GrowthTrackerService {
     ]);
 
     const latestByChannel = new Map<string, EcoSocialMetricSnapshot>();
+    const previousByChannel = new Map<string, EcoSocialMetricSnapshot>();
     for (const snap of metrics) {
-      if (!latestByChannel.has(snap.channelId)) {
+      const latest = latestByChannel.get(snap.channelId);
+      if (!latest) {
         latestByChannel.set(snap.channelId, snap);
+      } else if (!previousByChannel.has(snap.channelId) && snap.dateKey !== latest.dateKey) {
+        previousByChannel.set(snap.channelId, snap);
       }
     }
 
     let totalViews = 0;
     let totalSubscribers = 0;
     let totalVideosPosted = 0;
+    let totalComments = 0;
+    let unrepliedSum = 0;
+    let hasUnrepliedData = false;
+
+    let aggViewsDelta = 0;
+    let hasViewsDelta = false;
+    let aggSubsDelta = 0;
+    let hasSubsDelta = false;
+    let aggCommentsDelta = 0;
+    let hasCommentsDelta = false;
+    let aggUnrepliedDelta = 0;
+    let hasUnrepliedDelta = false;
+    let aggBaselineDateKey: string | null = null;
 
     const channelSummaries: SocialChannelSummary[] = channels.map((channel) => {
       const latestSnapshot = latestByChannel.get(channel.id) ?? null;
+      const previousSnapshot = previousByChannel.get(channel.id) ?? null;
       const channelContent = contentItems.filter((c) => c.channelId === channel.id);
       const scheduledCount = channelContent.filter((c) => c.stage === 'scheduled').length;
       const publishedCount = channelContent.filter((c) => c.stage === 'published').length;
@@ -133,6 +164,45 @@ export class GrowthTrackerService {
       totalViews += latestSnapshot?.views ?? 0;
       totalSubscribers += latestSnapshot?.subscribersTotal ?? 0;
       totalVideosPosted += videosPosted;
+      totalComments += latestSnapshot?.comments ?? 0;
+      if (latestSnapshot?.unrepliedComments != null) {
+        unrepliedSum += latestSnapshot.unrepliedComments;
+        hasUnrepliedData = true;
+      }
+
+      const viewsDelta = latestSnapshot && previousSnapshot ? latestSnapshot.views - previousSnapshot.views : null;
+      const subscribersDelta =
+        latestSnapshot && previousSnapshot
+          ? latestSnapshot.subscribersTotal - previousSnapshot.subscribersTotal
+          : latestSnapshot
+            ? latestSnapshot.subscriberDelta
+            : null;
+      const commentsDelta =
+        latestSnapshot && previousSnapshot ? latestSnapshot.comments - previousSnapshot.comments : null;
+      const unrepliedCommentsDelta =
+        latestSnapshot?.unrepliedComments != null && previousSnapshot?.unrepliedComments != null
+          ? latestSnapshot.unrepliedComments - previousSnapshot.unrepliedComments
+          : null;
+
+      if (viewsDelta !== null) {
+        aggViewsDelta += viewsDelta;
+        hasViewsDelta = true;
+      }
+      if (subscribersDelta !== null) {
+        aggSubsDelta += subscribersDelta;
+        hasSubsDelta = true;
+      }
+      if (commentsDelta !== null) {
+        aggCommentsDelta += commentsDelta;
+        hasCommentsDelta = true;
+      }
+      if (unrepliedCommentsDelta !== null) {
+        aggUnrepliedDelta += unrepliedCommentsDelta;
+        hasUnrepliedDelta = true;
+      }
+      if (previousSnapshot?.dateKey && (!aggBaselineDateKey || previousSnapshot.dateKey > aggBaselineDateKey)) {
+        aggBaselineDateKey = previousSnapshot.dateKey;
+      }
 
       const paceGauge = calculatePaceVelocityGauge({
         current: videosPosted,
@@ -144,6 +214,14 @@ export class GrowthTrackerService {
       return {
         channel,
         latestSnapshot,
+        previousSnapshot,
+        dailyDelta: {
+          baselineDateKey: previousSnapshot?.dateKey ?? null,
+          viewsDelta,
+          subscribersDelta,
+          commentsDelta,
+          unrepliedCommentsDelta,
+        },
         scheduledCount,
         publishedCount,
         paceGauge,
@@ -164,6 +242,15 @@ export class GrowthTrackerService {
       totalViews,
       totalSubscribers,
       totalVideosPosted,
+      totalComments,
+      totalUnrepliedComments: hasUnrepliedData ? unrepliedSum : null,
+      dailyDelta: {
+        baselineDateKey: aggBaselineDateKey,
+        viewsDelta: hasViewsDelta ? aggViewsDelta : null,
+        subscribersDelta: hasSubsDelta ? aggSubsDelta : null,
+        commentsDelta: hasCommentsDelta ? aggCommentsDelta : null,
+        unrepliedCommentsDelta: hasUnrepliedDelta ? aggUnrepliedDelta : null,
+      },
       contentItems,
     };
   }

@@ -9,11 +9,13 @@ import { Button, Drawer, Empty, Message, Radio, Tag, Tooltip } from '@arco-desig
 import { MessageOne, PauseOne, Refresh, SettingConfig, SunOne, Undo } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { ipcBridge } from '@/common';
+import type { ICronJob } from '@/common/adapter/ipcBridge';
 import { computeGoalProgress } from '@/common/org/orgTaskRules';
 import type { ActiveOrgCardContext } from '@/common/lifeos/cardCommandProtocol';
 import {
   getLifeWidgetDefaultTitle,
-  LIFE_WIDGET_CATALOG,
+  matchesLifeFocusFilter,
   resolveLegacyTabToWidgetId,
   type LifeFocusFilter,
   type LifeTimeframe,
@@ -38,6 +40,8 @@ import {
   useMorningBriefing,
   useSocialGrowth,
 } from '../../store';
+import { filterRecordsByTimeframe, timeframeToDays } from '../../charts/timeframeUtils';
+import { LifeDailySummaryView } from './LifeDailySummaryView';
 import { LifeDrilldownDrawer } from './LifeDrilldownDrawer';
 import { LifeSummaryStrip, type LifeSummaryMetrics } from './LifeSummaryStrip';
 import { LifeWidgetCatalogModal } from './LifeWidgetCatalogModal';
@@ -46,6 +50,7 @@ import { LIFE_WIDGET_DESCRIPTORS, type LifeWidgetRenderContext } from './lifeWid
 import styles from './LifeEcosystem.module.css';
 
 const FOCUS_FILTERS: Array<{ id: LifeFocusFilter; labelKey: string; defaultLabel: string }> = [
+  { id: 'summary', labelKey: 'ecosystem.lifeCard.focusSummary', defaultLabel: 'Daily Summary' },
   { id: 'all', labelKey: 'ecosystem.lifeCard.focusAll', defaultLabel: 'All' },
   { id: 'health', labelKey: 'ecosystem.lifeCard.focusHealth', defaultLabel: 'Health & Habits' },
   { id: 'plans', labelKey: 'ecosystem.lifeCard.focusPlans', defaultLabel: 'Plans & Goals' },
@@ -54,8 +59,6 @@ const FOCUS_FILTERS: Array<{ id: LifeFocusFilter; labelKey: string; defaultLabel
 ];
 
 const TIMEFRAMES: readonly LifeTimeframe[] = ['7d', '30d', '90d', '2027'];
-
-const FOCUS_GROUP_BY_ID = new Map(LIFE_WIDGET_CATALOG.map((m) => [m.id, m.focusGroup]));
 
 export type LifeEcosystemViewProps = {
   /** Optional focused Life widget when opened inside a dedicated widget pop-out window. */
@@ -70,7 +73,15 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
   const isInsidePopout = useIsInsidePopoutCard();
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const { hierarchy, projects, conversations, nodeStatuses, setOrgViewMode, setSelectedConversationId } = useOrgStore();
+  const {
+    hierarchy,
+    projects,
+    conversations,
+    nodeStatuses,
+    cronJobs = [],
+    setOrgViewMode,
+    setSelectedConversationId,
+  } = useOrgStore();
   const { goals, allTasks, refreshGoals, refreshAllTasks } = useOrgTasksStore();
   const {
     pins,
@@ -105,17 +116,44 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
   const briefing = useMorningBriefing({ kind: 'morning' });
   const lifeHealth = useLifeHealthDashboard();
   const social = useSocialGrowth({
-    windowDays: layout.timeframe === '7d' ? 7 : layout.timeframe === '2027' ? 365 : 30,
+    windowDays: timeframeToDays(layout.timeframe),
   });
   const ops = useEcosystemConnectorsAndJobs();
 
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [draggedWidgetId, setDraggedWidgetId] = useState<LifeWidgetId | null>(null);
+  const [appCronJobsSummary, setAppCronJobsSummary] = useState<ICronJob[]>([]);
 
   useEffect(() => {
     void refreshGoals();
     void refreshAllTasks();
   }, [refreshGoals, refreshAllTasks]);
+
+  useEffect(() => {
+    let active = true;
+    const listFn = ipcBridge?.cron?.listJobs?.invoke;
+    if (typeof listFn !== 'function') return;
+    void listFn()
+      .then((res) => {
+        if (active && Array.isArray(res)) setAppCronJobsSummary(res);
+      })
+      .catch(() => {});
+    const unsubCreated = ipcBridge?.cron?.onJobCreated?.on?.((job: ICronJob) => {
+      setAppCronJobsSummary((prev) => (prev.some((j) => j.id === job.id) ? prev : [...prev, job]));
+    });
+    const unsubUpdated = ipcBridge?.cron?.onJobUpdated?.on?.((job: ICronJob) => {
+      setAppCronJobsSummary((prev) => prev.map((j) => (j.id === job.id ? job : j)));
+    });
+    const unsubRemoved = ipcBridge?.cron?.onJobRemoved?.on?.(({ job_id }: { job_id: string }) => {
+      setAppCronJobsSummary((prev) => prev.filter((j) => j.id !== job_id));
+    });
+    return () => {
+      active = false;
+      unsubCreated?.();
+      unsubUpdated?.();
+      unsubRemoved?.();
+    };
+  }, []);
 
   // Deep-linking `/organization?tab=planner|life|...` or `?widget=<widgetId>` smoothly focuses that widget
   const lastHandledSearchRef = useRef<string>('');
@@ -124,10 +162,15 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
     const searchKey = `${location.search}|${popoutWidget ?? ''}`;
     if (searchKey === lastHandledSearchRef.current) return;
     const tab = new URLSearchParams(location.search).get('tab');
+    if (tab === 'summary' || tab === 'daily_summary') {
+      lastHandledSearchRef.current = searchKey;
+      applyCommand({ op: 'set_focus_filter', focusFilter: 'summary' });
+      return;
+    }
     const targetWidget = popoutWidget ?? resolveLegacyTabToWidgetId(tab);
     if (!targetWidget) return;
     lastHandledSearchRef.current = searchKey;
-    if (layout.focusFilter !== 'all' && FOCUS_GROUP_BY_ID.get(targetWidget) !== layout.focusFilter) {
+    if (layout.focusFilter === 'summary' || !matchesLifeFocusFilter(targetWidget, layout.focusFilter)) {
       applyCommand({ op: 'set_focus_filter', focusFilter: 'all' });
     }
     focusWidget(targetWidget, { ensureVisible: true });
@@ -143,18 +186,27 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
   );
 
   const visibleWidgets = useMemo(() => {
-    return layout.widgets.filter((w) => {
-      if (!w.visible) return false;
-      if (layout.focusFilter === 'all') return true;
-      return FOCUS_GROUP_BY_ID.get(w.id) === layout.focusFilter;
-    });
+    return layout.widgets.filter((w) => w.visible && matchesLifeFocusFilter(w.id, layout.focusFilter));
   }, [layout.widgets, layout.focusFilter]);
+
+  const visibleWidgetIdSet = useMemo(() => new Set(visibleWidgets.map((w) => w.id)), [visibleWidgets]);
 
   const summaryMetrics = useMemo<LifeSummaryMetrics>(() => {
     const healthData = (lifeHealth.dashboard.data ?? {}) as {
+      dateKey?: string;
       readiness?: { score?: number };
       todaySteps?: { steps?: number };
+      recentDays?: Array<{ dateKey: string; steps: number }>;
     };
+    const filteredHealthDays = filterRecordsByTimeframe(
+      healthData.recentDays ?? [],
+      layout.timeframe,
+      healthData.dateKey ?? null
+    );
+    const windowStepsTotal =
+      filteredHealthDays.length > 0
+        ? filteredHealthDays.reduce((sum, d) => sum + (d.steps ?? 0), 0)
+        : (healthData.todaySteps?.steps ?? overview.data?.stepsToday ?? 0);
     const habits = lifeHealth.mountainHabits.data ?? [];
     const briefingData = (briefing.data ?? {}) as {
       snapshot?: { overnightSpendUsd?: number; nightlyBudgetUsd?: number };
@@ -180,8 +232,9 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
 
     return {
       loading: overview.loading && !overview.data && lifeHealth.dashboard.loading,
+      timeframe: layout.timeframe,
       readinessScore: healthData.readiness?.score ?? null,
-      stepsToday: healthData.todaySteps?.steps ?? overview.data?.stepsToday ?? 0,
+      stepsToday: windowStepsTotal,
       habitsDone: habits.filter((h) => h.completedToday).length,
       habitsTotal: habits.length,
       activeGoalsCount: activeGoals.length,
@@ -194,8 +247,16 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
       overnightSpendUsd: briefingData.snapshot?.overnightSpendUsd ?? 0,
       nightlyCapUsd: briefingData.snapshot?.nightlyBudgetUsd ?? 5,
       inboxPendingCount: null,
+      scheduledActiveCount:
+        appCronJobsSummary.filter((j) => j.enabled).length +
+        cronJobs.filter((c) => c.enabled && !appCronJobsSummary.some((a) => a.id === c.backendJobId || a.id === c.id))
+          .length,
+      scheduledErrorCount: appCronJobsSummary.filter(
+        (j) => j.state?.last_status === 'error' || j.state?.last_status === 'missed'
+      ).length,
     };
   }, [
+    layout.timeframe,
     overview.loading,
     overview.data,
     lifeHealth.dashboard.loading,
@@ -207,6 +268,8 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
     allTasks,
     hierarchy.departments.length,
     projects.length,
+    appCronJobsSummary,
+    cronJobs,
   ]);
 
   const verdictHeadline = useMemo(() => {
@@ -221,7 +284,7 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
 
   const handleScrollToWidget = useCallback(
     (widgetId: LifeWidgetId) => {
-      if (layout.focusFilter !== 'all' && FOCUS_GROUP_BY_ID.get(widgetId) !== layout.focusFilter) {
+      if (layout.focusFilter === 'summary' || !matchesLifeFocusFilter(widgetId, layout.focusFilter)) {
         applyCommand({ op: 'set_focus_filter', focusFilter: 'all' });
       }
       focusWidget(widgetId, { ensureVisible: true });
@@ -232,6 +295,19 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
     },
     [layout.focusFilter, applyCommand, focusWidget]
   );
+
+  const handleRefreshSummary = useCallback(async () => {
+    await Promise.all([
+      overview.refresh(),
+      briefing.refresh(),
+      lifeHealth.dashboard.refresh(),
+      lifeHealth.mountainHabits.refresh(),
+      social.refresh(),
+      ops.refresh(),
+      refreshGoals(),
+      refreshAllTasks(),
+    ]);
+  }, [overview, briefing, lifeHealth.dashboard, lifeHealth.mountainHabits, social, ops, refreshGoals, refreshAllTasks]);
 
   const handleTogglePinProject = useCallback(
     (project: OrgProject) => {
@@ -328,6 +404,14 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
         }
         void navigate('/social-browser');
       },
+      onOpenConversation: handleOpenConversation,
+      onOpenAutomation: () => {
+        if (isInsidePopout) {
+          void openOrgCardPopout({ cardKey: 'automation', route: '/automation', title: 'Automation' });
+          return;
+        }
+        void navigate('/automation');
+      },
     }),
     [
       hierarchy.departments,
@@ -339,6 +423,7 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
       openDrilldown,
       reorderPins,
       unpinItem,
+      handleOpenConversation,
       isInsidePopout,
       navigate,
     ]
@@ -503,11 +588,41 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
               />
             )}
 
-            {layout.summaryStripVisible && (
-              <LifeSummaryStrip metrics={summaryMetrics} onSelectWidget={handleScrollToWidget} />
+            {layout.summaryStripVisible && layout.focusFilter !== 'summary' && (
+              <LifeSummaryStrip
+                metrics={summaryMetrics}
+                focusFilter={layout.focusFilter}
+                visibleWidgetIds={visibleWidgetIdSet}
+                onSelectWidget={handleScrollToWidget}
+              />
             )}
 
-            {visibleWidgets.length === 0 ? (
+            {layout.focusFilter === 'summary' ? (
+              <LifeDailySummaryView
+                timeframe={layout.timeframe}
+                verdictHeadline={verdictHeadline}
+                loading={summaryMetrics.loading}
+                healthData={lifeHealth.dashboard.data}
+                habits={lifeHealth.mountainHabits.data ?? []}
+                socialData={social.data}
+                briefingData={briefing.data}
+                goals={goals}
+                allTasks={allTasks}
+                departments={hierarchy.departments}
+                projects={projects}
+                nodeStatuses={nodeStatuses}
+                appCronJobs={appCronJobsSummary}
+                orgCronJobs={cronJobs}
+                connectors={ops.connectors}
+                pauseAll={ops.pauseAll}
+                onSelectTab={(focus) => applyCommand({ op: 'set_focus_filter', focusFilter: focus })}
+                onJumpToWidget={handleScrollToWidget}
+                onOpenDrilldown={openDrilldown}
+                onOpenSocialBrowser={widgetContext.onOpenSocialBrowser}
+                onOpenAutomation={widgetContext.onOpenAutomation}
+                onRefreshAll={handleRefreshSummary}
+              />
+            ) : visibleWidgets.length === 0 ? (
               <div className='p-24px rounded-12px bg-2 border border-b-light flex flex-col items-center gap-12px'>
                 <Empty
                   description={
@@ -536,70 +651,92 @@ export const LifeEcosystemView: React.FC<LifeEcosystemViewProps> = ({ focusedWid
               </div>
             ) : (
               <div className={styles.widgetGrid} data-testid='life-widget-grid'>
-                {visibleWidgets.map((widget, visibleIdx) => {
-                  const descriptor = LIFE_WIDGET_DESCRIPTORS[widget.id];
-                  const fullIndex = layout.widgets.findIndex((w) => w.id === widget.id);
-                  const title = t(descriptor.titleKey, { defaultValue: descriptor.defaultTitle });
+                {(() => {
+                  const nonCollapsedCount = visibleWidgets.filter((w) => w.density !== 'collapsed').length;
+                  return visibleWidgets.map((widget, visibleIdx) => {
+                    const descriptor = LIFE_WIDGET_DESCRIPTORS[widget.id];
+                    const fullIndex = layout.widgets.findIndex((w) => w.id === widget.id);
+                    const title = t(descriptor.titleKey, { defaultValue: descriptor.defaultTitle });
+                    // When filtered to a focus tab (e.g. Health) and only one active widget is expanded,
+                    // auto-fit it across the full 12-column canvas unless the user dragged a custom colSpan.
+                    const isSoloFocusedActive =
+                      layout.focusFilter !== 'all' &&
+                      nonCollapsedCount === 1 &&
+                      widget.density !== 'collapsed' &&
+                      widget.colSpan == null;
+                    const effectiveSpan = isSoloFocusedActive ? 'full' : widget.span;
+                    const effectiveColSpan = isSoloFocusedActive ? 12 : widget.colSpan;
 
-                  return (
-                    <LifeWidgetFrame
-                      key={widget.id}
-                      id={widget.id}
-                      title={title}
-                      icon={descriptor.icon}
-                      span={widget.span}
-                      density={widget.density}
-                      isFirst={visibleIdx === 0}
-                      isLast={visibleIdx === visibleWidgets.length - 1}
-                      highlighted={highlightedWidgetId === widget.id}
-                      dragging={draggedWidgetId === widget.id}
-                      onMoveUp={() => {
-                        const prevVisible = visibleWidgets[visibleIdx - 1];
-                        if (prevVisible) {
-                          applyCommand({ op: 'move_before', widgetId: widget.id, targetWidgetId: prevVisible.id });
-                        } else if (fullIndex > 0) {
-                          applyCommand({ op: 'move_to_index', widgetId: widget.id, index: fullIndex - 1 });
+                    return (
+                      <LifeWidgetFrame
+                        key={widget.id}
+                        id={widget.id}
+                        title={title}
+                        icon={descriptor.icon}
+                        span={effectiveSpan}
+                        colSpan={effectiveColSpan}
+                        heightPx={widget.heightPx}
+                        density={widget.density}
+                        isFirst={visibleIdx === 0}
+                        isLast={visibleIdx === visibleWidgets.length - 1}
+                        highlighted={highlightedWidgetId === widget.id}
+                        dragging={draggedWidgetId === widget.id}
+                        onMoveUp={() => {
+                          const prevVisible = visibleWidgets[visibleIdx - 1];
+                          if (prevVisible) {
+                            applyCommand({ op: 'move_before', widgetId: widget.id, targetWidgetId: prevVisible.id });
+                          } else if (fullIndex > 0) {
+                            applyCommand({ op: 'move_to_index', widgetId: widget.id, index: fullIndex - 1 });
+                          }
+                        }}
+                        onMoveDown={() => {
+                          const nextVisible = visibleWidgets[visibleIdx + 1];
+                          if (nextVisible) {
+                            applyCommand({ op: 'move_after', widgetId: widget.id, targetWidgetId: nextVisible.id });
+                          } else if (fullIndex < layout.widgets.length - 1) {
+                            applyCommand({ op: 'move_to_index', widgetId: widget.id, index: fullIndex + 1 });
+                          }
+                        }}
+                        onToggleSpan={() =>
+                          applyCommand({
+                            op: 'set_span',
+                            widgetId: widget.id,
+                            span: effectiveSpan === 'full' ? 'half' : 'full',
+                          })
                         }
-                      }}
-                      onMoveDown={() => {
-                        const nextVisible = visibleWidgets[visibleIdx + 1];
-                        if (nextVisible) {
-                          applyCommand({ op: 'move_after', widgetId: widget.id, targetWidgetId: nextVisible.id });
-                        } else if (fullIndex < layout.widgets.length - 1) {
-                          applyCommand({ op: 'move_to_index', widgetId: widget.id, index: fullIndex + 1 });
+                        onResize={(next) =>
+                          applyCommand({
+                            op: 'resize_widget',
+                            widgetId: widget.id,
+                            colSpan: next.colSpan,
+                            heightPx: next.heightPx,
+                          })
                         }
-                      }}
-                      onToggleSpan={() =>
-                        applyCommand({
-                          op: 'set_span',
-                          widgetId: widget.id,
-                          span: widget.span === 'full' ? 'half' : 'full',
-                        })
-                      }
-                      onChangeDensity={(density) => applyCommand({ op: 'set_density', widgetId: widget.id, density })}
-                      onHide={() => applyCommand({ op: 'set_visibility', widgetId: widget.id, visible: false })}
-                      onAskInChat={() => openDockedChat({ widgetId: widget.id })}
-                      onExpandDrilldown={() => openDrilldown({ kind: 'widget', id: widget.id, title })}
-                      onPopOut={() => {
-                        void openOrgCardPopout({
-                          cardKey: buildLifeWidgetCardKey(widget.id),
-                          route: `/organization?view=life&widget=${encodeURIComponent(widget.id)}`,
-                          title,
-                        });
-                      }}
-                      onDragStart={(id) => setDraggedWidgetId(id)}
-                      onDrop={(targetId) => {
-                        if (draggedWidgetId && draggedWidgetId !== targetId) {
-                          applyCommand({ op: 'move_before', widgetId: draggedWidgetId, targetWidgetId: targetId });
-                        }
-                        setDraggedWidgetId(null);
-                      }}
-                      onDragEnd={() => setDraggedWidgetId(null)}
-                    >
-                      {descriptor.render(widgetContext)}
-                    </LifeWidgetFrame>
-                  );
-                })}
+                        onChangeDensity={(density) => applyCommand({ op: 'set_density', widgetId: widget.id, density })}
+                        onHide={() => applyCommand({ op: 'set_visibility', widgetId: widget.id, visible: false })}
+                        onAskInChat={() => openDockedChat({ widgetId: widget.id })}
+                        onExpandDrilldown={() => openDrilldown({ kind: 'widget', id: widget.id, title })}
+                        onPopOut={() => {
+                          void openOrgCardPopout({
+                            cardKey: buildLifeWidgetCardKey(widget.id),
+                            route: `/organization?view=life&widget=${encodeURIComponent(widget.id)}`,
+                            title,
+                          });
+                        }}
+                        onDragStart={(id) => setDraggedWidgetId(id)}
+                        onDrop={(targetId) => {
+                          if (draggedWidgetId && draggedWidgetId !== targetId) {
+                            applyCommand({ op: 'move_before', widgetId: draggedWidgetId, targetWidgetId: targetId });
+                          }
+                          setDraggedWidgetId(null);
+                        }}
+                        onDragEnd={() => setDraggedWidgetId(null)}
+                      >
+                        {descriptor.render(widgetContext)}
+                      </LifeWidgetFrame>
+                    );
+                  });
+                })()}
               </div>
             )}
           </div>

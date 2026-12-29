@@ -8,6 +8,7 @@ import React from 'react';
 import { Tag } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
 import type { PaceVelocityGaugeMetrics } from '@/common/ecosystem';
+import { useCardSize } from './cardSizeContext';
 import { ECOSYSTEM_PALETTE_VARS } from './echartsSetup';
 
 export type PaceVelocityGaugeProps =
@@ -42,9 +43,11 @@ function arcPath(cx: number, cy: number, r: number, startAngle: number, endAngle
 
 export const PaceVelocityGauge: React.FC<PaceVelocityGaugeProps> = (props) => {
   const { t } = useTranslation();
+  const cardSize = useCardSize();
 
   if (props.variant === 'ring') {
     const size = props.size ?? 128;
+    const renderSize = Math.round(Math.max(68, Math.min(200, size * cardSize.scale)));
     const score = Math.max(0, Math.min(100, Math.round(props.score)));
     const strokeWidth = 10;
     const radius = (size - strokeWidth * 2) / 2;
@@ -60,13 +63,15 @@ export const PaceVelocityGauge: React.FC<PaceVelocityGaugeProps> = (props) => {
             : ECOSYSTEM_PALETTE_VARS.primary;
 
     return (
-      <div className='flex flex-col items-center gap-1.5'>
+      <div className='flex flex-col items-center justify-center gap-1 min-w-0 min-h-0'>
         <svg
-          width={size}
-          height={size}
+          width={renderSize}
+          height={renderSize}
           viewBox={`0 0 ${size} ${size}`}
+          preserveAspectRatio='xMidYMid meet'
           role='img'
           aria-label={`${props.label}: ${score} out of 100`}
+          style={{ width: renderSize, height: 'auto', maxWidth: '100%', maxHeight: '100%' }}
         >
           <circle
             cx={size / 2}
@@ -108,13 +113,26 @@ export const PaceVelocityGauge: React.FC<PaceVelocityGaugeProps> = (props) => {
             / 100
           </text>
         </svg>
-        <div className='text-xs font-medium text-t-primary text-center'>{props.label}</div>
-        {props.subtitle && <div className='text-[11px] text-t-secondary text-center'>{props.subtitle}</div>}
+        <div
+          className='font-medium text-t-primary text-center leading-tight'
+          style={{ fontSize: 'var(--card-body-size, 12px)' }}
+        >
+          {props.label}
+        </div>
+        {props.subtitle && (
+          <div
+            className='text-t-secondary text-center leading-tight'
+            style={{ fontSize: 'var(--card-sub-size, 10.5px)' }}
+          >
+            {props.subtitle}
+          </div>
+        )}
       </div>
     );
   }
 
   const { metrics, label, unit = '', size = 210 } = props;
+  const renderWidth = Math.round(Math.max(120, Math.min(300, size * cardSize.scale)));
   const cx = size / 2;
   const cy = size * 0.56;
   const radius = size * 0.39;
@@ -137,13 +155,15 @@ export const PaceVelocityGauge: React.FC<PaceVelocityGaugeProps> = (props) => {
   const deltaSign = metrics.aheadBehindDelta >= 0 ? '+' : '';
 
   return (
-    <div className='flex flex-col items-center gap-2'>
+    <div className='flex flex-col items-center justify-center gap-1.5 w-full min-w-0 min-h-0 flex-1'>
       <svg
-        width={size}
-        height={Math.round(size * 0.72)}
+        width={renderWidth}
+        height={Math.round(renderWidth * 0.72)}
         viewBox={`0 0 ${size} ${Math.round(size * 0.72)}`}
+        preserveAspectRatio='xMidYMid meet'
         role='img'
         aria-label={`${label}: ${metrics.percentOfTarget}% of target, ${metrics.paceStatus.replace('_', ' ')}`}
+        style={{ width: renderWidth, height: 'auto', maxWidth: '100%', maxHeight: '100%' }}
       >
         {/* 220° Track */}
         <path
@@ -192,7 +212,9 @@ export const PaceVelocityGauge: React.FC<PaceVelocityGaugeProps> = (props) => {
       </svg>
 
       <div className='flex items-center gap-2'>
-        <span className='text-xs font-medium text-t-primary'>{label}</span>
+        <span className='font-medium text-t-primary' style={{ fontSize: 'var(--card-body-size, 12px)' }}>
+          {label}
+        </span>
         <Tag size='small' color={tagColor}>
           {metrics.paceStatus === 'ahead'
             ? t('ecosystem.charts.paceAhead', { defaultValue: 'Ahead of pace' })
@@ -202,7 +224,10 @@ export const PaceVelocityGauge: React.FC<PaceVelocityGaugeProps> = (props) => {
         </Tag>
       </div>
 
-      <div className='grid grid-cols-3 gap-2 w-full text-center text-[11px] bg-1 rounded-md p-2 border border-b-light'>
+      <div
+        className='grid grid-cols-3 gap-2 w-full text-center bg-1 rounded-md p-1.5 border border-b-light'
+        style={{ fontSize: 'var(--card-sub-size, 11px)' }}
+      >
         <div>
           <div className='text-t-tertiary'>{t('ecosystem.charts.vsPace', { defaultValue: 'vs Pace' })}</div>
           <div className='font-semibold text-t-primary'>

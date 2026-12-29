@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Collapse, Empty, Tag } from '@arco-design/web-react';
 import { ApplicationOne, Branch, CheckCorrect, Info, Rocket } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,7 @@ import { DualOverlayChart } from '../charts/DualOverlayChart';
 import { MetricCardShell, type MetricTimeframe } from '../charts/MetricCardShell';
 import { PaceVelocityGauge } from '../charts/PaceVelocityGauge';
 import { useAppDevReadiness } from '../store';
+import { useLifeLayoutStore } from '../store/useLifeLayoutStore';
 import hubStyles from '../EcosystemHub.module.css';
 
 type AppSummaryItem = {
@@ -35,10 +36,17 @@ type LocalGitSummary = {
 export const AppDevDashboard: React.FC = () => {
   const { t } = useTranslation();
   const { data, recordLaunchCheck, readLocalGitSummary } = useAppDevReadiness();
+  const { layout: lifeLayout, applyCommand: applyLifeCommand } = useLifeLayoutStore();
   const summaries = useMemo(() => (Array.isArray(data) ? (data as AppSummaryItem[]) : []), [data]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [timeframe, setTimeframe] = useState<MetricTimeframe>('30d');
+  const timeframe: MetricTimeframe = lifeLayout.timeframe;
+  const setTimeframe = useCallback(
+    (next: MetricTimeframe) => {
+      applyLifeCommand({ op: 'set_timeframe', timeframe: next }, 'user');
+    },
+    [applyLifeCommand]
+  );
   const [gitSummary, setGitSummary] = useState<LocalGitSummary | null>(null);
 
   const activeSummary = useMemo(() => {

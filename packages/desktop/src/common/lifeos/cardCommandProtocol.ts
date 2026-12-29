@@ -33,6 +33,7 @@ export type OrgCardScreenId =
   | 'today'
   | 'health'
   | 'automation'
+  | 'email_routing'
   | 'costs';
 
 export type LifeDrilldownTarget =
@@ -73,6 +74,7 @@ export type OrgCardLayoutCommand =
   | { op: 'move_to_index'; widgetId: string; index: number }
   | { op: 'set_visibility'; widgetId: string; visible: boolean }
   | { op: 'set_span'; widgetId: string; span: LifeWidgetSpan }
+  | { op: 'resize_widget'; widgetId: string; colSpan?: number | null; heightPx?: number | null }
   | { op: 'set_density'; widgetId: string; density: LifeWidgetDensity }
   | { op: 'set_bulk_density'; keepExpanded: string[]; othersDensity: LifeWidgetDensity }
   | { op: 'apply_preset'; preset: LifeLayoutPresetId }
@@ -242,11 +244,52 @@ export function applyLifeLayoutCommand(
           affectedWidgetIds: [],
         };
       }
-      const widgets = safe.widgets.map((w) => (w.id === widgetId ? { ...w, span: command.span } : w));
+      const widgets = safe.widgets.map((w) => {
+        if (w.id !== widgetId) return w;
+        const next = { ...w, span: command.span };
+        delete next.colSpan;
+        return next;
+      });
       return {
         ok: true,
         layout: { ...safe, widgets, updatedAt: now, updatedBy: options.actor },
         summary: `Set ${getLifeWidgetDefaultTitle(widgetId)} to ${command.span === 'full' ? 'full width' : 'half width'}.`,
+        affectedWidgetIds: [widgetId],
+      };
+    }
+
+    case 'resize_widget': {
+      const widgetId = resolveLifeWidgetId(command.widgetId);
+      if (!widgetId) {
+        return {
+          ok: false,
+          layout: safe,
+          summary: '',
+          error: `Unknown widget "${command.widgetId}". Valid widgets: ${validWidgetListHint}.`,
+          affectedWidgetIds: [],
+        };
+      }
+      const widgets = safe.widgets.map((w) => {
+        if (w.id !== widgetId) return w;
+        const next = { ...w };
+        if (command.colSpan === null) {
+          delete next.colSpan;
+        } else if (typeof command.colSpan === 'number' && Number.isFinite(command.colSpan)) {
+          const clamped = Math.max(3, Math.min(12, Math.round(command.colSpan)));
+          next.colSpan = clamped;
+          next.span = clamped >= 9 ? 'full' : 'half';
+        }
+        if (command.heightPx === null) {
+          delete next.heightPx;
+        } else if (typeof command.heightPx === 'number' && Number.isFinite(command.heightPx)) {
+          next.heightPx = Math.max(220, Math.min(1400, Math.round(command.heightPx)));
+        }
+        return next;
+      });
+      return {
+        ok: true,
+        layout: { ...safe, widgets, updatedAt: now, updatedBy: options.actor },
+        summary: `Resized ${getLifeWidgetDefaultTitle(widgetId)}.`,
         affectedWidgetIds: [widgetId],
       };
     }
