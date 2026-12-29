@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.3.8](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.7...v2.3.8) (2026-12-29)
+
+### Desktop
+
+#### CI
+
+- **packaging:** avoid `SIGPIPE` (`Broken pipe`) in `Verify packaged Sharp runtime` by replacing `printf | grep -qE` with bash herestring `grep -cE <<< "$ASAR_LIST"`
+
+---
+
 ## [2.3.7](https://github.com/rahulsaroh/Shiraj-Agent/compare/v2.3.6...v2.3.7) (2026-12-29)
 
 ### Desktop
