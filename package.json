@@ -80,7 +80,7 @@
     "test:bun": "bun test packages/desktop/src/process/services/database/drivers/*.bun.test.ts"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^0.18.2",
+    "@agentclientprotocol/sdk": "^2.13.2",
     "@aionui/web-host": "workspace:*",
     "@anthropic-ai/sdk": "^0.71.2",
     "@arco-design/web-react": "^2.66.1",
