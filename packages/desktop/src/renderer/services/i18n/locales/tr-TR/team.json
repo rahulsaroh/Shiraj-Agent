@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "CLI çalışma zamanı geçersiz kılma",
+    "cliDefault": "Varsayılan CLI"
   },
   "removeAgent": {
     "confirmTitle": "TakÄ±m Ãœyesini KaldÄ±r",
@@ -130,7 +132,9 @@
     "noSearchResults": "No results found",
     "tellLeaderHint": "Not a good fit? You can also ask the Leader to arrange it.",
     "tellLeaderCta": "Tell the Leader â†’",
-    "tellLeaderPrefill": "Help me add a member good at ___ to the team"
+    "tellLeaderPrefill": "Help me add a member good at ___ to the team",
+    "runWithCli": "CLI ile çalıştır",
+    "cliDefault": "Asistan varsayılanı"
   },
   "view": {
     "label": "View",
@@ -1366,5 +1370,41 @@
     "reset": "Reset",
     "leaderRole": "Leader",
     "teammateRole": "Teammate"
+  },
+  "leader": {
+    "selectCliPlaceholder": "CLI veya Asistan seçin"
+  },
+  "selector": {
+    "groupCliAgents": "CLI / Kodlama Ajanları",
+    "groupAssistants": "Yerleşik ve Özel Asistanlar"
+  },
+  "chats": {
+    "defaultTitle": "Ana Sohbet",
+    "newChat": "Yeni Sohbet",
+    "renameChat": "Sohbeti Yeniden Adlandır",
+    "deleteChat": "Sohbeti Sil",
+    "renameTitle": "Sohbeti yeniden adlandır",
+    "renamePlaceholder": "Sohbet başlığı",
+    "deleteTitle": "Sohbet silinsin mi?",
+    "deleteContent": "\"{{title}}\" ve konuşma geçmişi silinsin mi?",
+    "chatActions": "Sohbet işlemleri",
+    "switcherAria": "Takım sohbetini değiştir",
+    "createdToast": "Yeni takım sohbeti başlatıldı.",
+    "createFailed": "Yeni sohbet oluşturulamadı.",
+    "renamedToast": "Sohbet yeniden adlandırıldı.",
+    "deletedToast": "Sohbet silindi.",
+    "deleteFailed": "Sohbet silinemedi."
+  },
+  "history": {
+    "tooltip": "Sohbet geçmişi",
+    "title": "Sohbet geçmişi",
+    "empty": "Henüz önceki sohbet yok",
+    "searchPlaceholder": "Önceki sohbetlerde ara...",
+    "current": "Geçerli",
+    "working": "Çalışıyor",
+    "untitled": "Adsız sohbet",
+    "newChat": "Yeni sohbet",
+    "messageCount": "{{count}} mesaj",
+    "entityTitle": "{{name}} geçmişi"
   }
 }

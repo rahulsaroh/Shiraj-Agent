@@ -5,7 +5,13 @@
  */
 
 import { WEBUI_DEFAULT_PORT } from '@/common/config/constants';
-import { shell, webui, type IWebUIStatus } from '@/common/adapter/ipcBridge';
+import {
+  shell,
+  tailscale,
+  webui,
+  type ITailscaleHttpsServeStatus,
+  type IWebUIStatus,
+} from '@/common/adapter/ipcBridge';
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import { configService } from '@/common/config/configService';
 import AionModal from '@/renderer/components/base/AionModal';
@@ -104,6 +110,9 @@ const WebuiModalContent: React.FC = () => {
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [qrExpiresAt, setQrExpiresAt] = useState<number | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
+  const [qrToken, setQrToken] = useState<string | null>(null);
+  const [qrTargetMode, setQrTargetMode] = useState<'https' | 'lan'>('https');
+  const [tailscaleHttpsStatus, setTailscaleHttpsStatus] = useState<ITailscaleHttpsServeStatus | null>(null);
   const qrRefreshTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // 加载状态 / Load status
@@ -115,7 +124,13 @@ const WebuiModalContent: React.FC = () => {
 
       // getStatus goes via IPC to the Electron main process which tracks the
       // WebUI lifecycle; backend does not know it's being wrapped.
-      const statusData: IWebUIStatus | null = await webui.getStatus.invoke();
+      const [statusData, httpsData] = await Promise.all([
+        webui.getStatus.invoke(),
+        tailscale.getHttpsServeStatus.invoke().catch((): ITailscaleHttpsServeStatus | null => null),
+      ]);
+      if (httpsData) {
+        setTailscaleHttpsStatus(httpsData);
+      }
 
       if (statusData) {
         setStatus(statusData);
@@ -469,6 +484,85 @@ const WebuiModalContent: React.FC = () => {
     }
   };
 
+  // Handle VPN-only binding change from TailscaleSection
+  const handleVpnOnlyChange = useCallback(
+    async (checked: boolean, bindAddress?: string) => {
+      if (!status?.running) return;
+      setStartLoading(true);
+      try {
+        try {
+          await Promise.race([webui.stop.invoke(), new Promise((resolve) => setTimeout(resolve, 1500))]);
+        } catch (err) {
+          console.error('[WebuiModal] WebUI stop error:', err);
+        }
+
+        const effectivePort = status.port || port;
+        const effectiveAllowRemote = checked ? false : allowRemotePreference;
+        const startResult = await webui.start.invoke({
+          port: effectivePort,
+          allowRemote: effectiveAllowRemote,
+          ...(bindAddress ? { bindAddress } : {}),
+        });
+
+        const responseIP = startResult.lanIP;
+        const responsePassword = startResult.initialPassword;
+        if (responseIP) setCachedIP(responseIP);
+        if (responsePassword) setCachedPassword(responsePassword);
+
+        setStatus((prev) => ({
+          ...(prev || { adminUsername: 'admin' }),
+          running: true,
+          port: effectivePort,
+          allowRemote: effectiveAllowRemote,
+          localUrl: `http://localhost:${effectivePort}`,
+          networkUrl: effectiveAllowRemote && responseIP ? `http://${responseIP}:${effectivePort}` : undefined,
+          lanIP: responseIP,
+          initialPassword: responsePassword || cachedPassword || prev?.initialPassword,
+        }));
+        Message.success(t('settings.webui.restartSuccess'));
+      } finally {
+        setStartLoading(false);
+      }
+    },
+    [allowRemotePreference, cachedPassword, port, status?.port, status?.running, t]
+  );
+
+  // Whether QR Code Login can be used (running + either LAN remote OR Tailscale HTTPS Serve)
+  const canShowQrLogin = Boolean(
+    status?.running && (status.allowRemote || (tailscaleHttpsStatus?.serving && tailscaleHttpsStatus?.httpsBaseUrl))
+  );
+
+  const hasBothQrTargets = Boolean(
+    tailscaleHttpsStatus?.serving && tailscaleHttpsStatus?.httpsBaseUrl && status?.allowRemote && status?.networkUrl
+  );
+
+  const buildQrLoginUrl = useCallback(
+    (token: string, mode: 'https' | 'lan') => {
+      const httpsBase = tailscaleHttpsStatus?.serving ? tailscaleHttpsStatus.httpsBaseUrl : undefined;
+      const lanBase = status?.allowRemote && status?.networkUrl ? status.networkUrl : undefined;
+      const fallbackBase = status?.localUrl ?? `http://localhost:${status?.port ?? port}`;
+
+      const selectedBase =
+        mode === 'lan' && lanBase ? lanBase : httpsBase ? httpsBase : lanBase ? lanBase : fallbackBase;
+      return `${selectedBase.replace(/\/+$/, '')}/qr-login?token=${encodeURIComponent(token)}`;
+    },
+    [
+      port,
+      status?.allowRemote,
+      status?.localUrl,
+      status?.networkUrl,
+      status?.port,
+      tailscaleHttpsStatus?.httpsBaseUrl,
+      tailscaleHttpsStatus?.serving,
+    ]
+  );
+
+  // Keep QR URL synced when target mode or Tailscale HTTPS status changes
+  useEffect(() => {
+    if (!qrToken) return;
+    setQrUrl(buildQrLoginUrl(qrToken, qrTargetMode));
+  }, [buildQrLoginUrl, qrTargetMode, qrToken]);
+
   // 生成二维码 / Generate QR code
   const generateQRCode = useCallback(async () => {
     if (!status?.running) return;
@@ -476,16 +570,12 @@ const WebuiModalContent: React.FC = () => {
     setQrLoading(true);
     try {
       // Backend returns only { token, expires_at_ms }; the scannable URL is
-      // composed here from the current status so it points at the right host
-      // (networkUrl for remote-enabled servers, localUrl otherwise).
+      // composed here from the active remote host (preferring Tailscale HTTPS Serve).
       const qrData = await webui.generateQRToken.invoke();
 
       if (qrData) {
-        const baseUrl =
-          status.allowRemote && status.networkUrl
-            ? status.networkUrl
-            : (status.localUrl ?? `http://localhost:${status.port ?? port}`);
-        setQrUrl(`${baseUrl}/qr-login?token=${qrData.token}`);
+        setQrToken(qrData.token);
+        setQrUrl(buildQrLoginUrl(qrData.token, qrTargetMode));
         setQrExpiresAt(qrData.expires_at_ms);
 
         // 设置自动刷新定时器（4分钟后自动刷新，因为 token 5分钟过期）
@@ -509,11 +599,11 @@ const WebuiModalContent: React.FC = () => {
     } finally {
       setQrLoading(false);
     }
-  }, [status?.running, status?.allowRemote, status?.networkUrl, status?.localUrl, status?.port, port, t]);
+  }, [buildQrLoginUrl, qrTargetMode, status?.running, t]);
 
-  // 当服务器启动且允许远程访问时自动生成二维码 / Auto-generate QR code when server starts and remote access is allowed
+  // Auto-generate QR code when WebUI is running and either LAN remote or Tailscale HTTPS Serve is active
   useEffect(() => {
-    if (status?.running && status.allowRemote && !qrUrl) {
+    if (canShowQrLogin && !qrUrl) {
       void generateQRCode();
     }
     // 清理定时器 / Cleanup timer
@@ -522,11 +612,12 @@ const WebuiModalContent: React.FC = () => {
         clearTimeout(qrRefreshTimerRef.current);
       }
     };
-  }, [status?.allowRemote, status?.running, generateQRCode, qrUrl]);
+  }, [canShowQrLogin, generateQRCode, qrUrl]);
 
-  // 服务器停止或关闭远程访问时清除二维码 / Clear QR code when server stops or remote access is disabled
+  // Clear QR code when neither LAN remote nor Tailscale HTTPS Serve is active
   useEffect(() => {
-    if (!status?.running || !status.allowRemote) {
+    if (!canShowQrLogin) {
+      setQrToken(null);
       setQrUrl(null);
       setQrExpiresAt(null);
       if (qrRefreshTimerRef.current) {
@@ -534,7 +625,7 @@ const WebuiModalContent: React.FC = () => {
         qrRefreshTimerRef.current = null;
       }
     }
-  }, [status?.allowRemote, status?.running]);
+  }, [canShowQrLogin]);
 
   // 格式化过期时间 / Format expiration time
   const formatExpiresAt = (timestamp: number) => {
@@ -738,12 +829,36 @@ const WebuiModalContent: React.FC = () => {
               </div>
             </div>
 
-            {/* 二维码登录（仅服务器运行且允许远程访问时显示）/ QR Code Login (only when server running and remote access allowed) */}
-            {status?.running && status.allowRemote && (
+            {/* QR Code Login (shown when running and either LAN remote or Tailscale HTTPS Serve is active) */}
+            {canShowQrLogin && (
               <>
                 <div className='border-t border-line my-12px' />
-                <div className='text-14px font-500 mb-4px text-t-primary'>{t('settings.webui.qrLogin')}</div>
-                <div className='text-12px text-t-tertiary mb-12px'>{t('settings.webui.qrLoginHint')}</div>
+                <div className='flex items-center justify-between gap-8px mb-4px'>
+                  <div className='text-14px font-500 text-t-primary'>{t('settings.webui.qrLogin')}</div>
+                  {hasBothQrTargets && (
+                    <div className='inline-flex items-center gap-4px'>
+                      <Button
+                        size='mini'
+                        type={qrTargetMode === 'https' ? 'primary' : 'text'}
+                        onClick={() => setQrTargetMode('https')}
+                      >
+                        {t('settings.webui.qrTargetHttps')}
+                      </Button>
+                      <Button
+                        size='mini'
+                        type={qrTargetMode === 'lan' ? 'primary' : 'text'}
+                        onClick={() => setQrTargetMode('lan')}
+                      >
+                        {t('settings.webui.qrTargetLan')}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                <div className='text-12px text-t-tertiary mb-12px'>
+                  {tailscaleHttpsStatus?.serving && qrTargetMode === 'https'
+                    ? t('settings.webui.qrLoginHintHttps')
+                    : t('settings.webui.qrLoginHint')}
+                </div>
 
                 <div className='flex flex-col items-center gap-12px'>
                   {/* 二维码显示区域 / QR Code display area */}
@@ -807,7 +922,13 @@ const WebuiModalContent: React.FC = () => {
           <Suspense
             fallback={<div className='px-[12px] md:px-[24px] text-13px text-t-secondary'>{t('common.loading')}</div>}
           >
-            <TailscaleSection />
+            <TailscaleSection
+              webuiPort={status?.port ?? port}
+              webuiRunning={status?.running ?? false}
+              httpsStatus={tailscaleHttpsStatus}
+              onHttpsStatusChange={setTailscaleHttpsStatus}
+              onVpnOnlyChange={handleVpnOnlyChange}
+            />
           </Suspense>
         </div>
       </div>

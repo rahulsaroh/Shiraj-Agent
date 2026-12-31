@@ -6,7 +6,7 @@
 
 import type { OrgTurnSnapshot } from '@/types/organization';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
-import { ipcMain } from 'electron';
+import { BrowserWindow, ipcMain } from 'electron';
 import { createLogger } from '@/common/utils/logger';
 const logger = createLogger('orgExecutionBridge');
 import { projectOrgRun, sortRunsForInbox } from '@/common/types/run/durableRun';
@@ -35,7 +35,7 @@ import { getTeamScopingManager } from '../services/teamwork/scopingManager';
 import { orgFolderGrantService } from '../services/org/orgFolderGrantService';
 import type { FolderGrantInput } from '@/common/types/run/folderGrant';
 import { orgStorageService } from '../services/org/orgStorageService';
-import { setOrgEventBroadcast, type OrgEvent } from '../services/org/orgEventBus';
+import { emitOrgEvent, setOrgEventBroadcast, type OrgEvent } from '../services/org/orgEventBus';
 import { orgMobilePushService } from '../services/org/orgMobilePush';
 
 let registered = false;
@@ -429,10 +429,88 @@ export function registerOrgExecutionBridge(): void {
   const orgRenderers = new Set<Electron.WebContents>();
   type LiveSnapshot = Extract<OrgTurnSnapshot, { status: 'running' }>;
   const directiveRenderers = new Set<{ sender: Electron.WebContents; runId: string; snapshot: LiveSnapshot }>();
+  const activeWorkingByConvId = new Map<string, { senderWebContentsId?: number; updatedAt: number }>();
+  const watchedWorkingSenders = new Map<number, () => void>();
+
+  const clearWorkingForSender = (senderId: number, unregister = false): void => {
+    if (unregister) {
+      const cleanup = watchedWorkingSenders.get(senderId);
+      watchedWorkingSenders.delete(senderId);
+      cleanup?.();
+    }
+    const removed: string[] = [];
+    for (const [convId, entry] of activeWorkingByConvId.entries()) {
+      if (entry.senderWebContentsId === senderId) {
+        activeWorkingByConvId.delete(convId);
+        removed.push(convId);
+      }
+    }
+    if (removed.length > 0) {
+      const remaining = [...activeWorkingByConvId.keys()];
+      for (const conversationId of removed) {
+        emitOrgEvent('org.workingStateChanged', {
+          conversationId,
+          working: false,
+          workingConversationIds: remaining,
+          senderWebContentsId: senderId,
+          timestamp: Date.now(),
+        });
+      }
+    }
+  };
+
+  ipcMain.handle('org:setWorkingState', (event, params: unknown): boolean => {
+    trackRenderer(event);
+    if (!isRecord(params) || typeof params.conversationId !== 'string' || typeof params.working !== 'boolean') {
+      return false;
+    }
+    const conversationId = params.conversationId.trim();
+    if (!conversationId || conversationId.length > 256) return false;
+    const sender = senderOf(event);
+    const senderId = typeof sender?.id === 'number' ? sender.id : undefined;
+
+    if (params.working) {
+      activeWorkingByConvId.set(conversationId, { senderWebContentsId: senderId, updatedAt: Date.now() });
+      if (sender && senderId !== undefined && !watchedWorkingSenders.has(senderId) && !sender.isDestroyed()) {
+        const handleReload = (_navEvent: unknown, _url: string, isInPlace: boolean, isMainFrame: boolean) => {
+          if (isMainFrame && !isInPlace) clearWorkingForSender(senderId, false);
+        };
+        const handleDestroyed = () => clearWorkingForSender(senderId, true);
+        sender.on('did-start-navigation', handleReload);
+        sender.once('destroyed', handleDestroyed);
+        watchedWorkingSenders.set(senderId, () => {
+          if (!sender.isDestroyed()) {
+            sender.removeListener('did-start-navigation', handleReload);
+          }
+        });
+      }
+    } else {
+      activeWorkingByConvId.delete(conversationId);
+    }
+
+    emitOrgEvent('org.workingStateChanged', {
+      conversationId,
+      working: params.working,
+      workingConversationIds: [...activeWorkingByConvId.keys()],
+      ...(senderId !== undefined ? { senderWebContentsId: senderId } : {}),
+      timestamp: Date.now(),
+    });
+    return true;
+  });
+
+  ipcMain.handle('org:getActiveWorking', (event): { conversationIds: string[]; runIds: string[] } => {
+    trackRenderer(event);
+    return {
+      conversationIds: [...activeWorkingByConvId.keys()],
+      runIds: [...new Set([...directiveRenderers].map((entry) => entry.runId))],
+    };
+  });
+
   ipcMain.handle('org:readTurn', async (event, runId: unknown): Promise<OrgTurnSnapshot | null> => {
+    trackRenderer(event);
     if (typeof runId !== 'string' || !runId.startsWith('run-') || runId.length > 256) return null;
-    // Reload keeps the original WebContents. Never replay commands to another window.
-    const active = [...directiveRenderers].find((entry) => entry.runId === runId && entry.sender === event.sender);
+    // Allow any open app window (main window or pop-out card) to observe live running turns.
+    const active = [...directiveRenderers].find((entry) => entry.runId === runId);
     if (active) return active.snapshot;
     const row = await orgRunManager.getRun(runId);
     if (row?.status !== 'completed' || !isRecord(row.resultPayload)) return null;
@@ -454,6 +532,24 @@ export function registerOrgExecutionBridge(): void {
     const s = senderOf(e);
     if (s) orgRenderers.add(s);
   };
+  const collectLiveAppWebContents = (): Set<Electron.WebContents> => {
+    const targets = new Set<Electron.WebContents>();
+    for (const wc of orgRenderers) {
+      if (!wc.isDestroyed()) targets.add(wc);
+      else orgRenderers.delete(wc);
+    }
+    for (const { sender } of directiveRenderers) {
+      if (!sender.isDestroyed()) targets.add(sender);
+    }
+    if (typeof BrowserWindow?.getAllWindows === 'function') {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+          targets.add(win.webContents);
+        }
+      }
+    }
+    return targets;
+  };
   const trackDirectiveRenderer = (event: unknown, runId: string): (() => void) => {
     const sender = senderOf(event);
     if (!sender) return () => {};
@@ -462,11 +558,13 @@ export function registerOrgExecutionBridge(): void {
     directiveRenderers.add(subscription);
     return () => {
       directiveRenderers.delete(subscription);
-      try {
-        if (!sender.isDestroyed())
-          sender.send('org:event', JSON.stringify({ type: 'org.directiveEnded', payload: { runId } }));
-      } catch {
-        // A closing window must not change the directive's outcome.
+      const endedPayload = JSON.stringify({ type: 'org.directiveEnded', payload: { runId } });
+      for (const wc of collectLiveAppWebContents()) {
+        try {
+          if (!wc.isDestroyed()) wc.send('org:event', endedPayload);
+        } catch {
+          // A closing window must not change the directive's outcome.
+        }
       }
     };
   };
@@ -491,24 +589,22 @@ export function registerOrgExecutionBridge(): void {
         }
       }
     }
-    // Tool frames contain commands and results for the renderer handling this directive.
-    const toolActivity =
-      event.type === 'org.directiveActivity' && isRecord(event.payload) && event.payload.phase === 'tool';
-    const recipients = toolActivity
-      ? new Set(
-          [...directiveRenderers]
-            .filter(({ runId }) => runId === (event.payload as { runId?: string }).runId)
-            .map(({ sender }) => sender)
-        )
-      : orgRenderers;
+    const senderWebContentsId =
+      isRecord(event.payload) && typeof event.payload.senderWebContentsId === 'number'
+        ? event.payload.senderWebContentsId
+        : undefined;
+    const recipients = collectLiveAppWebContents();
     const payload = JSON.stringify(event);
     for (const wc of recipients) {
+      if (senderWebContentsId !== undefined && wc.id === senderWebContentsId) continue;
       try {
         if (!wc.isDestroyed()) wc.send('org:event', payload);
       } catch {
         // Best-effort broadcast; individual renderer may be gone.
       }
     }
+    const toolActivity =
+      event.type === 'org.directiveActivity' && isRecord(event.payload) && event.payload.phase === 'tool';
     if (toolActivity) return;
     // Relay to WebUI/mobile WebSocket clients via the bridge adapter.
     try {

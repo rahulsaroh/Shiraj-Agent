@@ -904,7 +904,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "覆盖 CLI 运行时",
+    "cliDefault": "默认 CLI"
   },
   "removeAgent": {
     "confirmTitle": "移除团队成员",
@@ -931,7 +933,9 @@
     "noSearchResults": "未找到结果",
     "tellLeaderHint": "没有合适的？也可以直接让 Leader 帮你安排。",
     "tellLeaderCta": "告诉 Leader →",
-    "tellLeaderPrefill": "帮我在团队里加一个擅长 ___ 的成员"
+    "tellLeaderPrefill": "帮我在团队里加一个擅长 ___ 的成员",
+    "runWithCli": "使用 CLI 运行",
+    "cliDefault": "助手默认"
   },
   "view": {
     "label": "视图",
@@ -1368,5 +1372,41 @@
     "reset": "重置",
     "leaderRole": "负责人",
     "teammateRole": "成员"
+  },
+  "leader": {
+    "selectCliPlaceholder": "选择 CLI 或助手"
+  },
+  "selector": {
+    "groupCliAgents": "CLI / 编程智能体",
+    "groupAssistants": "内置与自定义助手"
+  },
+  "chats": {
+    "defaultTitle": "主对话",
+    "newChat": "新建对话",
+    "renameChat": "重命名对话",
+    "deleteChat": "删除对话",
+    "renameTitle": "重命名对话",
+    "renamePlaceholder": "对话标题",
+    "deleteTitle": "删除对话？",
+    "deleteContent": "删除“{{title}}”及其对话历史？",
+    "chatActions": "对话操作",
+    "switcherAria": "切换团队对话",
+    "createdToast": "已开始新的团队对话。",
+    "createFailed": "创建新对话失败。",
+    "renamedToast": "对话已重命名。",
+    "deletedToast": "对话已删除。",
+    "deleteFailed": "删除对话失败。"
+  },
+  "history": {
+    "tooltip": "聊天记录",
+    "title": "聊天记录",
+    "empty": "暂无历史聊天",
+    "searchPlaceholder": "搜索历史聊天...",
+    "current": "当前",
+    "working": "运行中",
+    "untitled": "未命名聊天",
+    "newChat": "新建聊天",
+    "messageCount": "{{count}} 条消息",
+    "entityTitle": "{{name}} 历史记录"
   }
 }

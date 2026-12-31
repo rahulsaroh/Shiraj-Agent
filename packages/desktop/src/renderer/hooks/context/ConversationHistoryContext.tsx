@@ -14,7 +14,7 @@ export type ConversationHistoryContextValue = ReturnType<typeof useConversationL
   groupedHistory: GroupedHistoryResult;
 };
 
-const ConversationHistoryContext = createContext<ConversationHistoryContextValue | null>(null);
+export const ConversationHistoryContext = createContext<ConversationHistoryContextValue | null>(null);
 
 export const ConversationHistoryProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const { t } = useTranslation();
@@ -47,6 +47,10 @@ export const ConversationHistoryProvider: React.FC<React.PropsWithChildren> = ({
   }, [conversationListSync, workplaceConversations, groupedHistory]);
 
   return <ConversationHistoryContext.Provider value={value}>{children}</ConversationHistoryContext.Provider>;
+};
+
+export const useOptionalConversationHistoryContext = (): ConversationHistoryContextValue | null => {
+  return useContext(ConversationHistoryContext);
 };
 
 export const useConversationHistoryContext = (): ConversationHistoryContextValue => {

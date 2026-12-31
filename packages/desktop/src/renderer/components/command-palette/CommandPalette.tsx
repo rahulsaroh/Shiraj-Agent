@@ -7,7 +7,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Input } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { prepareSplitViewForLeftNavigation } from '@/renderer/pages/conversation/splitViewStore';
 import * as Icons from '@icon-park/react';
 
 const { Search } = Icons;
@@ -30,6 +31,7 @@ type CommandPaletteProps = {
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ visible, onClose, onOpenShortcutCheatSheet }) => {
   const { t } = useTranslation();
+  const location = useLocation();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -66,7 +68,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ visible, onClose
         description: t('common.commandPalette.navigation.newChatDescription'),
         icon: <Icons.Plus size={16} />,
         keywords: ['new', 'chat', 'conversation', 'guid'],
-        action: () => navigate('/guid'),
+        action: () => {
+          prepareSplitViewForLeftNavigation(location.pathname);
+          void navigate('/guid');
+        },
         category: t('common.commandPalette.categories.navigation'),
       },
       {

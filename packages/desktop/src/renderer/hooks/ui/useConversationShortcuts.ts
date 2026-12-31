@@ -2,7 +2,11 @@ import { useEffect } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { useLocation } from 'react-router-dom';
 import { useVisibleConversationIds } from '@/renderer/pages/conversation/GroupedHistory/hooks/useVisibleConversationIds';
-import { getSplitSiderScopeOverride, setSplitSiderScopeOverride } from '@/renderer/pages/conversation/splitViewStore';
+import {
+  getSplitSiderScopeOverride,
+  prepareSplitViewForLeftNavigation,
+  setSplitSiderScopeOverride,
+} from '@/renderer/pages/conversation/splitViewStore';
 import { getOrgStoreSnapshot } from '@/renderer/pages/organization/store/useOrgStore';
 import { getStaticRouteMode } from '@/renderer/utils/navigation';
 import { isElectronDesktop } from '@/renderer/utils/platform';
@@ -77,6 +81,7 @@ export const useConversationShortcuts = ({
 
       if (isNewConversationShortcut(event)) {
         event.preventDefault();
+        prepareSplitViewForLeftNavigation(location.pathname);
         void navigate('/guid');
         return;
       }

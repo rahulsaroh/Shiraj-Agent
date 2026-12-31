@@ -651,6 +651,28 @@
     "planner": "2027 플래너"
   },
   "lifeCard": {
+    "summaryTodayTasks": "오늘의 할 일",
+    "openPlannerTasks": "플래너의 미완료 작업",
+    "todayTraining": "오늘의 운동",
+    "savedPlan": "저장된 주간 계획",
+    "loggedToday": "오늘 기록",
+    "noLogsToday": "오늘 동기화된 운동 없음",
+    "noDailySync": "오늘 동기화된 데이터 없음",
+    "dailyAutomation": "자동화",
+    "configured": "설정됨",
+    "doneToday": "오늘 완료",
+    "pendingToday": "오늘 대기 중",
+    "failedToday": "오늘 실패 또는 누락",
+    "windowDays": "{{days}}일",
+    "channelStats": "조회 {{views}} · 구독자 {{subs}} · 댓글 {{comments}}",
+    "pagesToday": "오늘 · {{pages}} / {{goal}}쪽",
+    "dailyReports": "일일 보고서",
+    "highPriority": "높은 우선순위",
+    "supplementName": "영양제 이름",
+    "startWorkoutTemplate": "운동 계획 예시 사용",
+    "ringExplanation": "신체, 마음, 일, 관계는 각각 25%입니다. 물 섭취와 독서는 진행률에 따라 반영됩니다.",
+    "summaryYesterdayAchievements": "어제의 성과",
+    "summaryYesterdayEmpty": "어제 완료한 것으로 기록된 할 일이 없습니다.",
     "title": "Life",
     "sidebarTooltip": "Life — Health, Planners, Goals, YouTube, Departments & Projects in one screen",
     "sidebarSubtitle": "Health · Plans · Goals · Org",
@@ -724,6 +746,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "Daily notification triage (useful vs noise counts and pending reply approvals across Mail, WhatsApp, Instagram & Facebook) will appear here once accounts sync to the personal digest.",
     "connectSources": "Connect accounts",
-    "openSocialBrowser": "Open Social Browser"
+    "openSocialBrowser": "Open Social Browser",
+    "cockpit": {
+      "allDoneToday": "모두 완료",
+      "ofTodayDone": "오늘 완료",
+      "heroRingAria": "오늘의 완료 진행률",
+      "greeting": {
+        "morning": "좋은 아침이에요",
+        "afternoon": "좋은 오후예요",
+        "evening": "좋은 저녁이에요"
+      },
+      "rail": {
+        "ariaLabel": "Life OS 탐색",
+        "today": "오늘",
+        "week": "이번 주",
+        "body": "신체",
+        "reading": "독서",
+        "goals": "목표",
+        "people": "인맥",
+        "org": "조직"
+      },
+      "pillars": {
+        "body": "신체",
+        "mind": "마음",
+        "work": "업무",
+        "people": "인맥"
+      },
+      "capture": {
+        "addBtn": "추가",
+        "appliedToast": "{{count}}개 항목 추가됨",
+        "placeholder": "오늘을 한 문장으로 기록하세요… 예: 아연 섭취, 20페이지 독서, 엄마에게 전화",
+        "undoBtn": "실행 취소",
+        "undoneToast": "마지막 기록을 취소했습니다.",
+        "voiceComingSoon": "한 문장을 입력하면 할 일, 영양제, 수분, 독서로 자동 분류됩니다.",
+        "voiceHint": "음성 입력 안내"
+      },
+      "timeline": {
+        "addBtn": "추가",
+        "addPlaceholder": "오늘의 할 일 추가…",
+        "deleteTask": "할 일 삭제",
+        "doneCount": "{{done}}/{{total}} 완료",
+        "now": "지금",
+        "title": "오늘"
+      },
+      "supplements": {
+        "streakBadge": "{{days}}일 연속",
+        "takenCount": "{{taken}}/{{total}} 복용함",
+        "title": "영양제"
+      },
+      "water": {
+        "ofGoalOz": "목표 {{goal}} oz",
+        "title": "수분",
+        "undo": "마지막 수분 기록 취소"
+      },
+      "workout": {
+        "continue": "계속",
+        "seeIt": "운동 보기",
+        "setsProgress": "{{done}}/{{total}} 세트"
+      },
+      "week": {
+        "completedDays": "{{count}}일 완료 기록",
+        "hydrationSupps": "수분 및 영양제",
+        "momentumTitle": "7일 리듬",
+        "readingToday": "오늘 독서",
+        "subtitle": "{{streak}}일 연속 완료 중",
+        "title": "이번 주",
+        "workouts": "운동",
+        "days": {
+          "mon": "월",
+          "tue": "화",
+          "wed": "수",
+          "thu": "목",
+          "fri": "금",
+          "sat": "토",
+          "sun": "일"
+        }
+      },
+      "body": {
+        "completedBtn": "완료됨",
+        "logAllBtn": "세션 기록",
+        "muscleMapTitle": "활성 근육",
+        "subtitle": "운동 기록, 활성 근육 맵 및 컨디션 지표",
+        "title": "신체 및 운동",
+        "todayScope": "오늘",
+        "weekScope": "최근 7일",
+        "durationShort": "{{min}}분",
+        "durationMin": "{{min}} 분",
+        "sevenDayTag": "7일"
+      },
+      "reading": {
+        "addBookBtn": "책 추가",
+        "addBookTitle": "책 추가하기",
+        "bookAuthorPlaceholder": "저자",
+        "bookTitlePlaceholder": "책 제목",
+        "empty": "추적을 시작할 책을 추가하세요.",
+        "favoriteLine": "인상 깊은 문장",
+        "finishedBtn": "완독",
+        "finishedMsg": "완독했습니다!",
+        "goalMeta": "일일 목표: {{goal}}페이지",
+        "noQuotes": "오른쪽 페이지에 이 장에서 기억에 남는 문장을 저장하세요.",
+        "notesTab": "인용구 및 메모",
+        "openSpread": "열기",
+        "paceForecast": "현재 속도 기준 약 {{days}}일 남음",
+        "pageNum": "{{page}}페이지",
+        "pageOf": "{{current}} / {{total}}페이지",
+        "pagePlaceholder": "페이지",
+        "progressTab": "진행률",
+        "quotePlaceholder": "인용구나 메모 작성…",
+        "readingNow": "읽는 중",
+        "saveBtn": "저장",
+        "savedCount": "{{count}}개 저장됨",
+        "shelfTitle": "책장",
+        "title": "읽는 중",
+        "totalPagesPlaceholder": "전체 페이지",
+        "whatStayed": "무엇이 기억에 남았나요?",
+        "whereYouAre": "현재 위치",
+        "unknownAuthor": "알 수 없음"
+      },
+      "goals": {
+        "activeGoals": "진행 중인 목표",
+        "addBtn": "목표 추가",
+        "addPlaceholder": "목표 추가 (예: 책 12권 읽기)",
+        "completedDays": "완료한 날",
+        "currentStreak": "현재 연속 기록",
+        "streakTag": "{{days}}일 연속",
+        "tabs": {
+          "goals": "목표",
+          "habits": "습관",
+          "orgOkrs": "조직 OKR",
+          "streaks": "연속 기록"
+        },
+        "title": "2027년에 이루고 싶은 것",
+        "defaultStep1": "마일스톤 1 정의",
+        "defaultStep2": "주간 진행 상황 추적"
+      },
+      "people": {
+        "addBtn": "사람 추가",
+        "addTitle": "사람 추가",
+        "cadenceMeta": "{{days}}일마다 연락",
+        "cadencePlaceholder": "연락 주기(일)",
+        "called": "통화함",
+        "contactedToday": "오늘 연락함",
+        "namePlaceholder": "이름",
+        "saw": "만남",
+        "subtitle": "원탭 체크인으로 소중한 관계를 따뜻하게 유지하세요",
+        "texted": "문자함",
+        "title": "인맥",
+        "relations": {
+          "family": "가족",
+          "friend": "친구",
+          "mentor": "멘토",
+          "colleague": "동료",
+          "client": "고객"
+        }
+      }
+    }
   }
 }

@@ -5,6 +5,7 @@
  */
 
 import { stripTaskBreakdownPrompt } from '@/common/chat/slash/antigravityCommands';
+import { stripCliHandoffBlock } from '@/common/team/teamCliHandoff';
 import type { IMessageText } from '@/common/chat/chatLib';
 import { parseFileMarker, resolveMessageFilePath } from './fileMarker';
 import SessionMentionAction from './SessionMentionAction';
@@ -155,7 +156,7 @@ const MessageText: React.FC<{
     [isUserMessage, textWithoutMentions]
   );
   const visibleText = useMemo(
-    () => (isUserMessage ? stripTaskBreakdownPrompt(textWithoutTaskGuide) : textWithoutTaskGuide),
+    () => (isUserMessage ? stripTaskBreakdownPrompt(stripCliHandoffBlock(textWithoutTaskGuide)) : textWithoutTaskGuide),
     [isUserMessage, textWithoutTaskGuide]
   );
   const contextResetNotice = useMemo(

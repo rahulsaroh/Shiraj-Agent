@@ -56,7 +56,15 @@ import { rebaseDepartmentPath, requestDepartmentFolder, validateOrgFolder } from
 import type { OrgChatTarget } from '../utils/agentTurn';
 import i18next from 'i18next';
 import { computeNextCronRunAt } from '@/common/org/orgCronRules';
+import { getDockedConversationIds } from '../ecosystem/store/useDockedOrgChatStore';
 import {
+  getPinnedPrimaryPane,
+  getSplitPanes,
+  registerOrgRightPaneDetacher,
+} from '@/renderer/pages/conversation/splitViewStore';
+import {
+  applyOrgTeamCliChanges,
+  applyOrgTeamModels,
   attachRepoTeamHeadToBackendTeam,
   createProjectBackendTeam,
   createTeamChatBackend,
@@ -103,20 +111,32 @@ function loadStored<T>(key: string, fallback: () => T): T {
   }
 }
 
+type SaveOrgDataOptions = {
+  deletedIds?: string[];
+  replaceAll?: boolean;
+};
+
 const pendingSavePromises = new Set<Promise<boolean>>();
 
-async function saveStoredWithRetryOnce<T>(key: string, value: T, isRetry = false): Promise<boolean> {
+async function saveStoredWithRetryOnce<T>(
+  key: string,
+  value: T,
+  isRetry = false,
+  options?: SaveOrgDataOptions
+): Promise<boolean> {
   try {
     const serialized = JSON.stringify(value);
     // Phase R2 read model: SQLite (main) is the source of truth. Renderer
     // localStorage is a legacy import source only and is never written.
-    const savePromise = ipcBridge.org?.saveData?.(key, serialized);
+    const savePromise = options
+      ? ipcBridge.org?.saveData?.(key, serialized, options)
+      : ipcBridge.org?.saveData?.(key, serialized);
     if (savePromise) {
       const ok = await savePromise;
       if (ok === false) {
         if (!isRetry) {
           console.warn(`[useOrgStore] ipc saveData returned false for key "${key}", retrying once...`);
-          return await saveStoredWithRetry(key, value, true);
+          return await saveStoredWithRetry(key, value, true, options);
         }
         console.warn(`[useOrgStore] Persistence warning: ipc saveData failed for key "${key}" after retry`);
         return false;
@@ -126,15 +146,20 @@ async function saveStoredWithRetryOnce<T>(key: string, value: T, isRetry = false
   } catch (err) {
     if (!isRetry) {
       console.warn(`[useOrgStore] Failed to save key "${key}", retrying once:`, err);
-      return await saveStoredWithRetry(key, value, true);
+      return await saveStoredWithRetry(key, value, true, options);
     }
     console.warn(`[useOrgStore] Persistence error: failed to save key "${key}":`, err);
     return false;
   }
 }
 
-async function saveStoredWithRetry<T>(key: string, value: T, isRetry = false): Promise<boolean> {
-  const promise = saveStoredWithRetryOnce(key, value, isRetry);
+async function saveStoredWithRetry<T>(
+  key: string,
+  value: T,
+  isRetry = false,
+  options?: SaveOrgDataOptions
+): Promise<boolean> {
+  const promise = saveStoredWithRetryOnce(key, value, isRetry, options);
   pendingSavePromises.add(promise);
   try {
     return await promise;
@@ -268,6 +293,8 @@ function reconcileOpenConversationIds(
 
 let conversationSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingConversationsToSave: OrgConversation[] | null = null;
+const pendingDeletedConversationIds = new Set<string>();
+let pendingReplaceAllConversations = false;
 
 export async function flushPendingConversations(): Promise<boolean> {
   if (conversationSaveTimer) {
@@ -276,8 +303,16 @@ export async function flushPendingConversations(): Promise<boolean> {
   }
   if (pendingConversationsToSave) {
     const convs = pendingConversationsToSave;
+    const deletedIds = Array.from(pendingDeletedConversationIds);
+    const replaceAll = pendingReplaceAllConversations;
     pendingConversationsToSave = null;
-    return saveStoredWithRetry(STORAGE_KEYS.CONVERSATIONS, convs);
+    pendingDeletedConversationIds.clear();
+    pendingReplaceAllConversations = false;
+    const options: SaveOrgDataOptions | undefined =
+      deletedIds.length > 0 || replaceAll
+        ? { ...(deletedIds.length > 0 ? { deletedIds } : {}), ...(replaceAll ? { replaceAll: true } : {}) }
+        : undefined;
+    return saveStoredWithRetry(STORAGE_KEYS.CONVERSATIONS, convs, false, options);
   }
   return true;
 }
@@ -303,6 +338,7 @@ let lastActiveConversationByScope: Record<OrgScope, string | null> = {
 };
 
 const deletedProjectIds = new Set<string>();
+const deletedConversationIds = new Set<string>();
 
 function mergeProjects(local: OrgProject[], remote: OrgProject[]): { merged: OrgProject[]; hasChanges: boolean } {
   const map = new Map<string, OrgProject>();
@@ -330,26 +366,36 @@ function mergeProjects(local: OrgProject[], remote: OrgProject[]): { merged: Org
   return { merged: Array.from(map.values()), hasChanges };
 }
 
+function getConversationRecency(conv: OrgConversation): number {
+  const lastMsgTs = conv.messages?.length ? (conv.messages[conv.messages.length - 1]?.timestamp ?? 0) : 0;
+  return Math.max(conv.updatedAt ?? 0, conv.timestamp ?? 0, lastMsgTs);
+}
+
 function mergeConversations(
   local: OrgConversation[],
   remote: OrgConversation[]
 ): { merged: OrgConversation[]; hasChanges: boolean } {
   const map = new Map<string, OrgConversation>();
   for (const c of local) {
+    if (deletedConversationIds.has(c.id)) continue;
     map.set(c.id, c);
   }
   let hasChanges = false;
   for (const r of remote) {
+    if (deletedConversationIds.has(r.id)) continue;
     const existing = map.get(r.id);
     if (!existing) {
       map.set(r.id, r);
       hasChanges = true;
     } else {
-      const remoteTime = r.updatedAt ?? r.timestamp ?? 0;
-      const localTime = existing.updatedAt ?? existing.timestamp ?? 0;
+      const remoteTime = getConversationRecency(r);
+      const localTime = getConversationRecency(existing);
       const remoteMsgCount = r.messages?.length ?? 0;
       const localMsgCount = existing.messages?.length ?? 0;
-      if (remoteTime > localTime || (remoteMsgCount > localMsgCount && localMsgCount === 0)) {
+      if (
+        remoteMsgCount > localMsgCount ||
+        (remoteTime > localTime && (remoteMsgCount >= localMsgCount || (r.updatedAt ?? 0) > localTime))
+      ) {
         map.set(r.id, { ...existing, ...r });
         hasChanges = true;
       }
@@ -795,7 +841,8 @@ function subscribeToOrgStore(listener: () => void): () => void {
 function saveScopedConversations(
   conversations: OrgConversation[],
   scope = globalState.activeScope,
-  includeLegacy = true
+  includeLegacy = true,
+  options?: SaveOrgDataOptions
 ): void {
   conversationsByScope[scope] = conversations;
   const scopedConversations = conversations
@@ -815,12 +862,20 @@ function saveScopedConversations(
     } catch {}
   }
 
+  if (options?.deletedIds?.length) {
+    for (const id of options.deletedIds) pendingDeletedConversationIds.add(id);
+  }
+  if (options?.replaceAll) {
+    pendingReplaceAllConversations = true;
+    pendingDeletedConversationIds.clear();
+  }
+
   pendingConversationsToSave = combined;
   if (conversationSaveTimer) {
     clearTimeout(conversationSaveTimer);
   }
   conversationSaveTimer = setTimeout(() => {
-    flushPendingConversations();
+    void flushPendingConversations();
   }, 300);
 }
 
@@ -882,19 +937,21 @@ function pruneExpiredOrgChats(): void {
   if (!days) return;
   const { activeScope, selectedConversationId, workingConversationIds } = globalState;
   const now = Date.now();
-  const organization = retainOrgChats(conversationsByScope.organization, days, workingConversationIds, now);
-  const workplace = retainOrgChats(conversationsByScope.workplace, days, workingConversationIds, now);
-  if (
-    organization.length === conversationsByScope.organization.length &&
-    workplace.length === conversationsByScope.workplace.length
-  )
-    return;
+  const protectedWorkingIds = [...workingConversationIds, ...getDockedConversationIds()];
+  const prevOrg = conversationsByScope.organization;
+  const prevWorkplace = conversationsByScope.workplace;
+  const organization = retainOrgChats(prevOrg, days, protectedWorkingIds, now);
+  const workplace = retainOrgChats(prevWorkplace, days, protectedWorkingIds, now);
+  if (organization.length === prevOrg.length && workplace.length === prevWorkplace.length) return;
+  const retainedIds = new Set([...organization, ...workplace].map((c) => c.id));
+  const removedIds = [...prevOrg, ...prevWorkplace].filter((c) => !retainedIds.has(c.id)).map((c) => c.id);
+  for (const id of removedIds) deletedConversationIds.add(id);
   conversationsByScope = { organization, workplace };
   const conversations = conversationsByScope[activeScope];
   const selection = conversations.some((chat) => chat.id === selectedConversationId) ? selectedConversationId : null;
   globalState = { ...globalState, conversations, selectedConversationId: selection };
   if (selection !== selectedConversationId) saveSelectedConversation(selection);
-  saveScopedConversations(conversations, activeScope, false);
+  saveScopedConversations(conversations, activeScope, false, { deletedIds: removedIds });
   notify();
 }
 
@@ -977,21 +1034,27 @@ async function refreshFromPersistentStore(): Promise<void> {
       if (durable.conversations) {
         const durableOrg = durable.conversations.filter((chat) => belongsToScope(chat, 'organization'));
         const durableWorkplace = durable.conversations.filter((chat) => belongsToScope(chat, 'workplace'));
-        // Preserve any locally active open/selected conversations not yet flushed to SQLite
-        // so a background refresh from another window can never drop active side-by-side panes
-        // or silently switch the user back to Root CEO.
+        // Merge local and durable conversations while protecting open, selected,
+        // working, and docked card chats so a background refresh from another window
+        // can never drop active panes or yank a docked Root CEO card back to a previous chat.
         const protectedIds = new Set<string>(
-          [...globalState.openConversationIds, globalState.selectedConversationId].filter((id): id is string =>
-            Boolean(id)
-          )
+          [
+            ...globalState.openConversationIds,
+            globalState.selectedConversationId,
+            ...globalState.workingConversationIds,
+            ...getDockedConversationIds(),
+          ].filter((id): id is string => Boolean(id))
         );
-        const keepProtected = (durableList: OrgConversation[], localList: OrgConversation[]) => {
-          const existingIds = new Set(durableList.map((chat) => chat.id));
-          const missingProtected = localList.filter((chat) => protectedIds.has(chat.id) && !existingIds.has(chat.id));
-          return missingProtected.length > 0 ? [...durableList, ...missingProtected] : durableList;
+        const reconcileScope = (durableList: OrgConversation[], localList: OrgConversation[]) => {
+          const { merged } = mergeConversations(localList, durableList);
+          const mergedIds = new Set(merged.map((chat) => chat.id));
+          const missingProtected = localList.filter(
+            (chat) => protectedIds.has(chat.id) && !mergedIds.has(chat.id) && !deletedConversationIds.has(chat.id)
+          );
+          return missingProtected.length > 0 ? [...merged, ...missingProtected] : merged;
         };
-        conversationsByScope.organization = keepProtected(durableOrg, conversationsByScope.organization);
-        conversationsByScope.workplace = keepProtected(durableWorkplace, conversationsByScope.workplace);
+        conversationsByScope.organization = reconcileScope(durableOrg, conversationsByScope.organization);
+        conversationsByScope.workplace = reconcileScope(durableWorkplace, conversationsByScope.workplace);
       }
       const chats = conversationsByScope[active] ?? globalState.conversations;
       const current = globalState.selectedConversationId;
@@ -1041,6 +1104,94 @@ async function refreshFromPersistentStore(): Promise<void> {
     // Read-model refresh is best-effort; the next stateChanged/hydration re-syncs.
   } finally {
     refreshRunning = false;
+  }
+}
+
+let convRefreshRunning = false;
+let convRefreshQueued = false;
+
+/**
+ * Lightweight cross-window conversation sync triggered by `org.conversationsChanged`.
+ * Merges updates from other windows (e.g., pop-out cards or main window) while respecting
+ * explicit deletions and never dropping locally working or docked conversations.
+ */
+async function refreshConversationsFromPersistentStore(options?: {
+  deletedIds?: string[];
+  replaceAll?: boolean;
+}): Promise<void> {
+  if (options?.replaceAll) {
+    deletedConversationIds.clear();
+  }
+  if (options?.deletedIds?.length) {
+    for (const id of options.deletedIds) deletedConversationIds.add(id);
+  }
+  if (convRefreshRunning) {
+    convRefreshQueued = true;
+    return;
+  }
+  convRefreshRunning = true;
+  try {
+    do {
+      convRefreshQueued = false;
+      await drainPendingSaves();
+      const raw = await ipcBridge.org.loadData?.(STORAGE_KEYS.CONVERSATIONS);
+      if (!raw) continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(parsed)) continue;
+      const remoteAll = parsed as OrgConversation[];
+      const remoteOrg = remoteAll.filter((chat) => belongsToScope(chat, 'organization'));
+      const remoteWorkplace = remoteAll.filter((chat) => belongsToScope(chat, 'workplace'));
+
+      if (options?.replaceAll) {
+        conversationsByScope.organization = remoteOrg;
+        conversationsByScope.workplace = remoteWorkplace;
+      } else {
+        const protectedIds = new Set<string>(
+          [
+            ...globalState.openConversationIds,
+            globalState.selectedConversationId,
+            ...globalState.workingConversationIds,
+            ...getDockedConversationIds(),
+          ].filter((id): id is string => Boolean(id))
+        );
+        const reconcile = (localList: OrgConversation[], remoteList: OrgConversation[]) => {
+          const { merged } = mergeConversations(localList, remoteList);
+          const mergedIds = new Set(merged.map((chat) => chat.id));
+          const missingProtected = localList.filter(
+            (chat) => protectedIds.has(chat.id) && !mergedIds.has(chat.id) && !deletedConversationIds.has(chat.id)
+          );
+          return missingProtected.length > 0 ? [...merged, ...missingProtected] : merged;
+        };
+        conversationsByScope.organization = reconcile(conversationsByScope.organization, remoteOrg);
+        conversationsByScope.workplace = reconcile(conversationsByScope.workplace, remoteWorkplace);
+      }
+
+      const active = globalState.activeScope;
+      const activeChats = conversationsByScope[active];
+      const filteredOpen = globalState.openConversationIds.filter((id) => activeChats.some((c) => c.id === id));
+      const selectedConversationId =
+        globalState.selectedConversationId && activeChats.some((c) => c.id === globalState.selectedConversationId)
+          ? globalState.selectedConversationId
+          : (filteredOpen[filteredOpen.length - 1] ?? activeChats[0]?.id ?? null);
+
+      globalState = {
+        ...globalState,
+        conversations: activeChats,
+        organizationConversations: conversationsByScope.organization,
+        openConversationIds: filteredOpen,
+        selectedConversationId,
+      };
+      notify();
+    } while (convRefreshQueued);
+  } catch {
+    // Best-effort cross-window sync; next event or hydration will reconcile.
+  } finally {
+    convRefreshRunning = false;
   }
 }
 
@@ -1375,7 +1526,62 @@ export function setOrgNodeStatus(nodeId: string, status: OrgNodeStatus, duration
   }
 }
 
+/**
+ * When Organization side-by-side multi-chat (`openConversationIds.length > 1`)
+ * is currently active on `/organization` and the user starts a new chat that
+ * navigates the primary route away (or resets selection to null), detach the
+ * right-side Organization pane(s) so the caller can promote them into
+ * `SplitViewLayout` and keep them open beside the new left-side chat.
+ */
+export function detachOrgSideBySideRightPanes(
+  pathname: string,
+  acceptPane?: (pane: { scope: 'organization'; conversationId: string; name?: string }) => boolean
+): Array<{ scope: 'organization'; conversationId: string; name?: string }> {
+  if (pathname !== '/organization') return [];
+  if (globalState.orgViewMode !== 'chat' && globalState.orgViewMode !== 'split') return [];
+  const orgChats = globalState.organizationConversations ?? globalState.conversations ?? [];
+  const validOpenIds = globalState.openConversationIds.filter((id) => orgChats.some((chat) => chat.id === id));
+  if (validOpenIds.length <= 1) return [];
+
+  const [leftId, ...rightIds] = validOpenIds;
+  const promoted: Array<{ scope: 'organization'; conversationId: string; name?: string }> = [];
+  const remainingRightIds: string[] = [];
+
+  for (const conversationId of rightIds) {
+    const chat = orgChats.find((item) => item.id === conversationId);
+    const candidate = {
+      scope: 'organization' as const,
+      conversationId,
+      name: chat?.targetAgentName || chat?.title,
+    };
+    if (!acceptPane || acceptPane(candidate)) {
+      promoted.push(candidate);
+    } else {
+      remainingRightIds.push(conversationId);
+    }
+  }
+
+  if (promoted.length === 0) return [];
+
+  const nextOpenIds = [leftId, ...remainingRightIds];
+  const nextSelectedId = nextOpenIds.includes(globalState.selectedConversationId ?? '')
+    ? globalState.selectedConversationId
+    : leftId;
+  globalState = {
+    ...globalState,
+    openConversationIds: nextOpenIds,
+    selectedConversationId: nextSelectedId,
+  };
+  saveSelectedConversation(nextSelectedId);
+  saveOpenConversations(globalState.activeScope, nextOpenIds);
+  notify();
+  return promoted;
+}
+
+registerOrgRightPaneDetacher(detachOrgSideBySideRightPanes);
+
 export function addOrgConversationImperative(conv: OrgConversation): void {
+  deletedConversationIds.delete(conv.id);
   const scope: OrgScope =
     conv.mode ??
     (conversationsByScope.organization.some((c) => c.id === conv.id)
@@ -1387,18 +1593,29 @@ export function addOrgConversationImperative(conv: OrgConversation): void {
   const existingConversations = isActiveScope ? globalState.conversations : (conversationsByScope[scope] ?? []);
   const selectedId = isActiveScope ? globalState.selectedConversationId : lastActiveConversationByScope[scope];
   const openIds = isActiveScope ? globalState.openConversationIds : [];
+  const splitPaneIds = getSplitPanes().map((pane) => pane.conversationId);
+  const pinnedPrimaryId = getPinnedPrimaryPane()?.conversationId;
+  const protectedIds = new Set<string>(
+    [
+      ...openIds,
+      ...splitPaneIds,
+      pinnedPrimaryId,
+      selectedId,
+      ...globalState.workingConversationIds,
+      ...getDockedConversationIds(),
+    ].filter((id): id is string => Boolean(id))
+  );
+  const now = Date.now();
   const conversation: OrgConversation = {
     ...conv,
     mode: scope,
     ...(conv.createdAt !== undefined ? { createdAt: conv.createdAt } : {}),
-    ...(conv.updatedAt !== undefined ? { updatedAt: conv.updatedAt } : {}),
+    updatedAt: Math.max(conv.updatedAt ?? 0, now),
   };
   const nextConversations = [
     conversation,
     ...existingConversations.filter(
-      (c) =>
-        c.id !== conversation.id &&
-        (c.backendTeamId || c.messages.length > 0 || openIds.includes(c.id) || c.id === selectedId)
+      (c) => c.id !== conversation.id && (c.backendTeamId || c.messages.length > 0 || protectedIds.has(c.id))
     ),
   ];
   if (isActiveScope) globalState = { ...globalState, conversations: nextConversations };
@@ -2108,6 +2325,7 @@ async function syncFromPersistentStore(): Promise<void> {
       notify();
     }
     await applyPersistedSettings();
+    await syncActiveWorkingFromMain();
   } catch (err) {
     console.warn('[useOrgStore] Backend sync notice:', err);
   } finally {
@@ -2115,6 +2333,74 @@ async function syncFromPersistentStore(): Promise<void> {
       globalState = { ...globalState, isHydrated: true };
       notify();
     }
+  }
+}
+
+function findConversationIdsForRun(runId: string, backendConversationId?: string): string[] {
+  const matched = new Set<string>();
+  const allConvs = [...conversationsByScope.organization, ...conversationsByScope.workplace];
+  for (const conv of allConvs) {
+    if (!conv?.id) continue;
+    if (backendConversationId && conv.backendConversationId === backendConversationId) {
+      matched.add(conv.id);
+      continue;
+    }
+    if (
+      runId &&
+      Array.isArray(conv.messages) &&
+      conv.messages.some((msg) => msg?.mainRunKey && `run-${msg.mainRunKey}` === runId)
+    ) {
+      matched.add(conv.id);
+    }
+  }
+  return [...matched];
+}
+
+function applyRemoteWorkingDelta(addIds: readonly string[], removeIds: readonly string[] = []): boolean {
+  const current = globalState.workingConversationIds;
+  const nextSet = new Set(current);
+  let changed = false;
+  for (const id of addIds) {
+    if (id && !nextSet.has(id)) {
+      nextSet.add(id);
+      changed = true;
+    }
+  }
+  for (const id of removeIds) {
+    if (id && nextSet.has(id)) {
+      nextSet.delete(id);
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+  globalState = { ...globalState, workingConversationIds: [...nextSet] };
+  notify();
+  return true;
+}
+
+async function syncActiveWorkingFromMain(): Promise<void> {
+  try {
+    const orgApi = ipcBridge.org as {
+      getActiveWorking?: () => Promise<{ conversationIds?: string[]; runIds?: string[] } | null>;
+    };
+    const active = await orgApi.getActiveWorking?.();
+    if (!active) return;
+    const toAdd = new Set<string>(
+      Array.isArray(active.conversationIds)
+        ? active.conversationIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        : []
+    );
+    if (Array.isArray(active.runIds)) {
+      for (const runId of active.runIds) {
+        if (typeof runId !== 'string' || !runId) continue;
+        for (const id of findConversationIdsForRun(runId)) toAdd.add(id);
+      }
+    }
+    if (toAdd.size > 0) {
+      applyRemoteWorkingDelta([...toAdd]);
+    }
+  } catch {
+    // Non-fatal in tests or environments without Electron main working registry
   }
 }
 
@@ -2148,7 +2434,53 @@ export function useOrgStore() {
           const event = rawEvent as { type?: string; payload?: unknown } | undefined;
           if (!event?.type) return;
           if (event.type === 'org.stateChanged') {
-            void refreshFromPersistentStore();
+            void refreshFromPersistentStore().then(syncActiveWorkingFromMain);
+            return;
+          }
+          if (event.type === 'org.conversationsChanged') {
+            const payload = event.payload as { deletedIds?: string[]; replaceAll?: boolean } | undefined;
+            void refreshConversationsFromPersistentStore({
+              deletedIds: Array.isArray(payload?.deletedIds) ? payload.deletedIds : undefined,
+              replaceAll: payload?.replaceAll === true,
+            });
+            return;
+          }
+          if (event.type === 'org.workingStateChanged') {
+            const payload = event.payload as
+              | { conversationId?: string; working?: boolean; workingConversationIds?: string[] }
+              | undefined;
+            if (typeof payload?.conversationId === 'string' && typeof payload?.working === 'boolean') {
+              if (payload.working) {
+                applyRemoteWorkingDelta([payload.conversationId]);
+                const known =
+                  conversationsByScope.organization.some((c) => c.id === payload.conversationId) ||
+                  conversationsByScope.workplace.some((c) => c.id === payload.conversationId);
+                if (!known) {
+                  void refreshConversationsFromPersistentStore();
+                }
+              } else {
+                applyRemoteWorkingDelta([], [payload.conversationId]);
+              }
+            }
+            return;
+          }
+          if (event.type === 'org.directiveActivity') {
+            const payload = event.payload as { runId?: string; conversationId?: string } | undefined;
+            const runId = typeof payload?.runId === 'string' ? payload.runId : '';
+            const backendConvId = typeof payload?.conversationId === 'string' ? payload.conversationId : undefined;
+            const matchedIds = findConversationIdsForRun(runId, backendConvId);
+            if (matchedIds.length > 0) {
+              applyRemoteWorkingDelta(matchedIds);
+            }
+            return;
+          }
+          if (event.type === 'org.directiveEnded') {
+            const payload = event.payload as { runId?: string } | undefined;
+            const runId = typeof payload?.runId === 'string' ? payload.runId : '';
+            const matchedIds = findConversationIdsForRun(runId);
+            if (matchedIds.length > 0) {
+              applyRemoteWorkingDelta([], matchedIds);
+            }
             return;
           }
           const next = applyOrgEvent(globalState, { type: event.type, payload: event.payload });
@@ -2393,6 +2725,10 @@ export function useOrgStore() {
     const next = working ? [...current, conversationId] : current.filter((id) => id !== conversationId);
     globalState = { ...globalState, workingConversationIds: next };
     notify();
+    const orgApi = ipcBridge.org as {
+      setWorkingState?: (id: string, isWorking: boolean) => Promise<boolean>;
+    };
+    void orgApi.setWorkingState?.(conversationId, working)?.catch(() => {});
   }, []);
 
   const openConversationSideBySide = useCallback((conversationId: string) => {
@@ -2441,6 +2777,7 @@ export function useOrgStore() {
           : globalState.activeScope;
     const sourceConversations =
       targetScope === globalState.activeScope ? globalState.conversations : conversationsByScope[targetScope];
+    deletedConversationIds.add(conversationId);
     const nextConversations = sourceConversations.filter((c) => c.id !== conversationId);
     const nextWorking = globalState.workingConversationIds.filter((id) => id !== conversationId);
 
@@ -2457,7 +2794,7 @@ export function useOrgStore() {
         workingConversationIds: nextWorking,
         selectedConversationId: nextSelected,
       };
-      saveScopedConversations(nextConversations, targetScope);
+      saveScopedConversations(nextConversations, targetScope, true, { deletedIds: [conversationId] });
       saveSelectedConversation(nextSelected);
       saveOpenConversations(targetScope, nextOpen);
     } else {
@@ -2466,7 +2803,7 @@ export function useOrgStore() {
         lastActiveConversationByScope[targetScope] = nextConversations[0]?.id ?? null;
       }
       globalState = { ...globalState, workingConversationIds: nextWorking };
-      saveScopedConversations(nextConversations, targetScope);
+      saveScopedConversations(nextConversations, targetScope, true, { deletedIds: [conversationId] });
       const storedOpen = readStoredOpenConversations(targetScope);
       if (storedOpen?.includes(conversationId)) {
         saveOpenConversations(
@@ -2490,7 +2827,9 @@ export function useOrgStore() {
           : globalState.activeScope;
     const sourceConversations =
       targetScope === globalState.activeScope ? globalState.conversations : conversationsByScope[targetScope];
-    const nextConversations = sourceConversations.map((c) => (c.id === conversationId ? { ...c, title: trimmed } : c));
+    const nextConversations = sourceConversations.map((c) =>
+      c.id === conversationId ? { ...c, title: trimmed, updatedAt: Date.now() } : c
+    );
     if (targetScope === globalState.activeScope) {
       globalState = { ...globalState, conversations: nextConversations };
     } else {
@@ -2523,8 +2862,9 @@ export function useOrgStore() {
       cronJobs: defCron,
       nodeStatuses: {},
     };
+    deletedConversationIds.clear();
     persistHierarchyAndProjects(reconciled, 'organization');
-    saveScopedConversations(defConversations, 'organization');
+    saveScopedConversations(defConversations, 'organization', true, { replaceAll: true });
     if (globalState.activeScope === 'organization') saveOpenConversations('organization', []);
     saveStored(STORAGE_KEYS.CRON_JOBS, defCron);
     notify();
@@ -3263,8 +3603,23 @@ export function useOrgStore() {
           };
           saveSelectedConversation(chat.id);
           saveOpenConversations('organization', nextOpen);
-        } else if (globalState.activeScope === 'organization' && paneConversationId) {
-          setSelectedConversationId(chat.id, paneConversationId);
+        } else if (
+          globalState.activeScope === 'organization' &&
+          paneConversationId &&
+          globalState.openConversationIds.includes(paneConversationId)
+        ) {
+          const openIds = globalState.openConversationIds;
+          const nextOpen = openIds.includes(chat.id)
+            ? openIds
+            : openIds.map((openId) => (openId === paneConversationId ? chat.id : openId));
+          globalState = {
+            ...globalState,
+            selectedConversationId: chat.id,
+            openConversationIds: nextOpen,
+            orgViewMode: globalState.orgViewMode === 'split' ? 'split' : 'chat',
+          };
+          saveSelectedConversation(chat.id);
+          saveOpenConversations('organization', nextOpen);
         } else if (globalState.activeScope === 'organization') {
           globalState = {
             ...globalState,
@@ -3391,16 +3746,23 @@ export function useOrgStore() {
         const roster = assignmentMembers(project, department);
         const settings = cliOverrides ?? employeeSettings(localSettings, roster, assignedLead, candidateBackendTeamId);
         let verifiedBackendTeamId: string | undefined;
-        if (candidateBackendTeamId && !createNew && !switchCli) {
+        if (candidateBackendTeamId && !createNew) {
+          let existingTeam: Awaited<ReturnType<typeof ipcBridge.team.get.invoke>> | undefined;
           try {
-            const existingTeam = await ipcBridge.team.get.invoke({ id: candidateBackendTeamId });
-            if (existingTeam?.id) {
-              verifiedBackendTeamId = existingTeam.id;
-            }
+            existingTeam = await ipcBridge.team.get.invoke({ id: candidateBackendTeamId });
           } catch {
             console.warn(
               `[useOrgStore] Stale project backendTeamId '${candidateBackendTeamId}' for project '${projectId}'; recreating.`
             );
+          }
+          if (existingTeam?.id) {
+            if (switchCli && settings) {
+              // Propagate in-place CLI switch errors so we never silently fall through to creating a new chat.
+              await applyOrgTeamCliChanges(existingTeam, settings);
+              const refreshed = (await ipcBridge.team.get.invoke({ id: existingTeam.id })) ?? existingTeam;
+              await applyOrgTeamModels(refreshed, settings).catch(() => {});
+            }
+            verifiedBackendTeamId = existingTeam.id;
           }
         }
 
@@ -3511,8 +3873,23 @@ export function useOrgStore() {
           };
           saveSelectedConversation(chat.id);
           saveOpenConversations('organization', nextOpen);
-        } else if (globalState.activeScope === 'organization' && paneConversationId) {
-          setSelectedConversationId(chat.id, paneConversationId);
+        } else if (
+          globalState.activeScope === 'organization' &&
+          paneConversationId &&
+          globalState.openConversationIds.includes(paneConversationId)
+        ) {
+          const openIds = globalState.openConversationIds;
+          const nextOpen = openIds.includes(chat.id)
+            ? openIds
+            : openIds.map((openId) => (openId === paneConversationId ? chat.id : openId));
+          globalState = {
+            ...globalState,
+            selectedConversationId: chat.id,
+            openConversationIds: nextOpen,
+            orgViewMode: globalState.orgViewMode === 'split' ? 'split' : 'chat',
+          };
+          saveSelectedConversation(chat.id);
+          saveOpenConversations('organization', nextOpen);
         } else if (globalState.activeScope === 'organization') {
           globalState = {
             ...globalState,
@@ -3610,6 +3987,29 @@ export function useOrgStore() {
           saveChat(chat);
           notify();
         }
+        if (chat?.backendTeamId && !createNew && settings) {
+          let existingDeptTeam: Awaited<ReturnType<typeof ipcBridge.team.get.invoke>> | undefined;
+          try {
+            existingDeptTeam = await ipcBridge.team.get.invoke({ id: chat.backendTeamId });
+          } catch {
+            // Stale backend team id; allow fallback below if needed.
+          }
+          if (existingDeptTeam?.id) {
+            if (cliOverrides) {
+              await applyOrgTeamCliChanges(existingDeptTeam, settings);
+              const refreshed = (await ipcBridge.team.get.invoke({ id: existingDeptTeam.id })) ?? existingDeptTeam;
+              await applyOrgTeamModels(refreshed, settings).catch(() => {});
+            } else {
+              try {
+                await applyOrgTeamCliChanges(existingDeptTeam, settings);
+                const refreshed = (await ipcBridge.team.get.invoke({ id: existingDeptTeam.id })) ?? existingDeptTeam;
+                await applyOrgTeamModels(refreshed, settings).catch(() => {});
+              } catch {
+                // Best-effort sync on routine open without explicit CLI switch overrides.
+              }
+            }
+          }
+        }
         if (!chat || createNew) {
           const deptHead = department.departmentCeoAgent;
           const backendTeamId =
@@ -3684,8 +4084,23 @@ export function useOrgStore() {
           };
           saveSelectedConversation(chat.id);
           saveOpenConversations('organization', nextOpen);
-        } else if (globalState.activeScope === 'organization' && paneConversationId) {
-          setSelectedConversationId(chat.id, paneConversationId);
+        } else if (
+          globalState.activeScope === 'organization' &&
+          paneConversationId &&
+          globalState.openConversationIds.includes(paneConversationId)
+        ) {
+          const openIds = globalState.openConversationIds;
+          const nextOpen = openIds.includes(chat.id)
+            ? openIds
+            : openIds.map((openId) => (openId === paneConversationId ? chat.id : openId));
+          globalState = {
+            ...globalState,
+            selectedConversationId: chat.id,
+            openConversationIds: nextOpen,
+            orgViewMode: globalState.orgViewMode === 'split' ? 'split' : 'chat',
+          };
+          saveSelectedConversation(chat.id);
+          saveOpenConversations('organization', nextOpen);
         } else if (globalState.activeScope === 'organization') {
           globalState = {
             ...globalState,
@@ -4123,7 +4538,7 @@ export function useOrgStore() {
   const openChat = useCallback(
     function openChat(
       target: OrgChatTarget,
-      options?: { scope?: OrgScope; select?: boolean }
+      options?: { scope?: OrgScope; select?: boolean; paneConversationId?: string }
     ): { ok: boolean; conversationId?: string; error?: string } {
       const t = (key: string, opts?: Record<string, unknown>) =>
         (opts?.defaultValue as string) ||
@@ -4139,9 +4554,11 @@ export function useOrgStore() {
       if (target.type === 'project_head' && targetScope === 'organization') {
         const project = scopedProjects.find((item) => item.id === target.id);
         if (project) {
-          void openProjectTeamChat(project.id, Boolean(target.createNew)).catch((error: unknown) => {
-            reportOrganizationError(String(error), () => openChat(target, options));
-          });
+          void openProjectTeamChat(project.id, Boolean(target.createNew), undefined, options?.paneConversationId).catch(
+            (error: unknown) => {
+              reportOrganizationError(String(error), () => openChat(target, options));
+            }
+          );
           const existingProjectChat = scopedConversations
             .filter((item) => item.projectId === project.id)
             .toSorted((a, b) => b.timestamp - a.timestamp)[0];
@@ -4264,8 +4681,19 @@ export function useOrgStore() {
         }
 
         // Normal chat selection focuses the chosen conversation as the single active pane;
-        // explicit side-by-side split uses openDirectReportPane / openConversationSideBySide.
-        const nextOpen = [resolvedConv.id];
+        // explicit side-by-side split uses openDirectReportPane / openConversationSideBySide,
+        // and replacing a specific side-by-side pane (e.g. left pane on New chat) preserves other panes.
+        const paneConversationId = options?.paneConversationId;
+        const openIds = globalState.openConversationIds;
+        const replaceInPlace = Boolean(paneConversationId && openIds.includes(paneConversationId));
+        if (replaceInPlace && globalState.orgViewMode === 'split') {
+          nextState.orgViewMode = 'split';
+        }
+        const nextOpen = replaceInPlace
+          ? openIds.includes(resolvedConv.id)
+            ? openIds
+            : openIds.map((openId) => (openId === paneConversationId ? resolvedConv.id : openId))
+          : [resolvedConv.id];
         nextState.openConversationIds = nextOpen;
         lastActiveConversationByScope[targetScope] = resolvedConv.id;
         saveSelectedConversation(resolvedConv.id);
@@ -5227,6 +5655,9 @@ export function setOrgStoreSnapshot(next: Partial<OrgStoreState>): void {
   }
   if (next.conversations) {
     conversationsByScope[globalState.activeScope] = next.conversations;
+    deletedConversationIds.clear();
+    pendingDeletedConversationIds.clear();
+    pendingReplaceAllConversations = false;
   }
   notify();
 }

@@ -1,4 +1,5 @@
 export const COMPANION_APPS = {
+  handy: 'Handy',
   voicestudio: 'VoiceStudio',
   mailcraft: 'MailCraft',
   hyperframes: 'HyperFrames',

@@ -2,8 +2,8 @@
 // (index.html) for failed script requests, causing "module script MIME text/html"
 // errors when the server was down or served a different asset hash. The v2
 // activate handler deletes v1, flushing any poisoned cached entries.
-const CACHE_NAME = 'aionui-webui-v2';
-const NON_CACHEABLE_PATHS = new Set(['/qr-login']);
+const CACHE_NAME = 'aionui-webui-v4';
+const NON_CACHEABLE_PATHS = new Set(['/qr-login', '/login', '/logout']);
 const OFFLINE_PAGE_URL = new URL('./index.html', self.location.href).toString();
 const PRECACHE_URLS = [
   new URL('./', self.location.href).toString(),
@@ -61,7 +61,18 @@ function shouldHandleRequest(request) {
     return false;
   }
 
-  return !url.pathname.startsWith('/api/') && !NON_CACHEABLE_PATHS.has(url.pathname);
+  if (request.headers.has('authorization')) {
+    return false;
+  }
+
+  const normalizedPath = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname;
+
+  return (
+    !normalizedPath.startsWith('/api/') &&
+    normalizedPath !== '/api' &&
+    !normalizedPath.startsWith('/api/org-remote') &&
+    !NON_CACHEABLE_PATHS.has(normalizedPath)
+  );
 }
 
 async function networkFirst(request) {

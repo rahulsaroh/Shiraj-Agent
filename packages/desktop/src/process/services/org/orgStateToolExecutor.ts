@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createLogger } from '@/common/utils/logger';
+import { resolveAssistantForRuntime } from '../assistant';
 import type { OrgRoutingContract } from '@/common/types/routing/routingContract';
 import {
   resolveOrgRouting,
@@ -705,7 +706,8 @@ type AssistantRecord = {
   enabled_skills?: string[];
   custom_skill_names?: string[];
   models?: string[];
-  agent?: { type?: string };
+  agent_id?: string;
+  agent?: { type?: string; acp_backend?: string };
 };
 
 async function listAssistantsFromBackend(): Promise<AssistantRecord[]> {
@@ -2476,7 +2478,18 @@ export async function executeOrgStateTool(
 
     case 'list_assistants': {
       const assistants = await listAssistantsFromBackend();
-      const eligible = assistants.filter((a) => a.enabled !== false && a.team_selectable !== false);
+      const availableClis = Array.from(
+        new Set(
+          assistants
+            .filter((a) => a.enabled !== false && a.team_selectable !== false && a.agent?.type)
+            .map((a) => (a.agent?.acp_backend || a.agent?.type || '').trim())
+            .filter(Boolean)
+        )
+      );
+      const hasOnlineCli = availableClis.length > 0;
+      const eligible = assistants.filter(
+        (a) => a.enabled !== false && (a.team_selectable !== false || (a.source === 'builtin' && hasOnlineCli))
+      );
       return {
         assistants: eligible.map((a) => ({
           id: a.id,
@@ -2487,7 +2500,10 @@ export async function executeOrgStateTool(
           custom_skill_names: a.custom_skill_names || [],
           models: a.models || [],
           agent_type: a.agent?.type || null,
+          supports_cli_override: true,
         })),
+        available_clis: availableClis,
+        supports_cli_override: true,
         count: eligible.length,
       };
     }
@@ -2607,6 +2623,10 @@ export async function executeOrgStateTool(
         const fresh = await loadState();
         const departmentId = String(args.departmentId || meta?.deptId || '').trim();
         const teamId = String(args.teamId || '').trim();
+        const requestedCli = String(args.cli || args.backend || '')
+          .trim()
+          .toLowerCase();
+        const requestedAgentId = String(args.agent_id || args.agentId || '').trim();
         const assistantIds = Array.isArray(args.assistantIds)
           ? args.assistantIds.map((id: unknown) => String(id).trim()).filter(Boolean)
           : [];
@@ -2619,6 +2639,21 @@ export async function executeOrgStateTool(
         if (teamId && !targetTeam) throw new Error(`Team "${teamId}" not found in department "${departmentId}".`);
 
         const assistants = await listAssistantsFromBackend();
+        const cliMatch = requestedCli
+          ? assistants.find(
+              (a) =>
+                a.enabled !== false &&
+                a.team_selectable !== false &&
+                ((a.agent?.acp_backend || '').toLowerCase() === requestedCli ||
+                  (a.agent?.type || '').toLowerCase() === requestedCli ||
+                  a.id.toLowerCase() === `bare:${requestedCli}`)
+            )
+          : undefined;
+        const resolvedOverrideAgentId = requestedAgentId || cliMatch?.agent_id || '';
+        if (requestedCli && !resolvedOverrideAgentId) {
+          throw new Error(`Requested CLI "${requestedCli}" is not available or has no enabled assistant.`);
+        }
+        const hasAnyOnlineCli = assistants.some((a) => a.enabled !== false && a.team_selectable !== false);
         const assigned: Array<{ assistantId: string; memberId: string; name: string; created: boolean }> = [];
         const missing: string[] = [];
         const ineligible: string[] = [];
@@ -2632,12 +2667,23 @@ export async function executeOrgStateTool(
             missing.push(assistantId);
             continue;
           }
-          if (assistant.enabled === false || assistant.team_selectable === false) {
+          const canUseWithOverride =
+            Boolean(resolvedOverrideAgentId) || (assistant.source === 'builtin' && hasAnyOnlineCli);
+          if (assistant.enabled === false || (assistant.team_selectable === false && !canUseWithOverride)) {
             ineligible.push(assistantId);
             continue;
           }
+          let effectiveAssistantId = assistantId;
+          if (resolvedOverrideAgentId) {
+            const bound = await resolveAssistantForRuntime({
+              assistantId,
+              targetAgentId: resolvedOverrideAgentId,
+            });
+            effectiveAssistantId = bound.assistantId;
+          }
           let member = [...known, ...newMembers].find(
             (m) =>
+              m.linkedAssistantId === effectiveAssistantId ||
               m.linkedAssistantId === assistantId ||
               m.canonicalAgentId === assistantId ||
               m.canonicalAgentId === `canonical-${assistantId}`
@@ -2655,8 +2701,8 @@ export async function executeOrgStateTool(
               assignedTeamIds: targetTeam ? [targetTeam.id] : [],
               lastActiveAt: null,
               departmentId,
-              linkedAssistantId: assistantId,
-              assistant_backend: assistant.agent?.type,
+              linkedAssistantId: effectiveAssistantId,
+              assistant_backend: requestedCli || assistant.agent?.type,
               skills: Array.from(
                 new Set([...(assistant.enabled_skills || []), ...(assistant.custom_skill_names || [])])
               ),

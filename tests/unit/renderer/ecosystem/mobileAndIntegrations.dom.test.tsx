@@ -141,7 +141,7 @@ describe('Phase 4C/5C/6C UI — MobileCompanionApp, FocusMindMap2027 & Live OrgH
     }
   });
 
-  it('renders MobileCompanionApp across all 5 tabs, queues offline logs, and enforces 2-step guardrail confirmation', async () => {
+  it('renders MobileCompanionApp across all 4 tabs (without internal Jarvis mic tab), queues offline logs, and enforces 2-step guardrail confirmation', async () => {
     const queue = new MobileOfflineQueue();
     render(<MobileCompanionApp queue={queue} />);
 
@@ -155,11 +155,10 @@ describe('Phase 4C/5C/6C UI — MobileCompanionApp, FocusMindMap2027 & Live OrgH
     expect(screen.getByText('Ship Gym Mentor v2.2')).toBeInTheDocument();
     expect(screen.getByText('Morning Walk')).toBeInTheDocument();
 
-    // Tab 3: Jarvis
-    fireEvent.click(screen.getByRole('button', { name: 'Jarvis' }));
-    expect(screen.getByRole('button', { name: /Talk to Jarvis/i })).toBeInTheDocument();
+    // Retired internal Jarvis mic tab must not exist
+    expect(screen.queryByRole('button', { name: 'Jarvis' })).not.toBeInTheDocument();
 
-    // Tab 4: Log -> save gym entry into offline queue
+    // Tab 3: Log -> save gym entry into offline queue
     fireEvent.click(screen.getByRole('button', { name: 'Log' }));
     fireEvent.click(screen.getByRole('button', { name: /Save & Sync/i }));
     await waitFor(async () => {

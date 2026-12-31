@@ -9,7 +9,7 @@ import { Button, Dropdown, Input, Menu, Modal } from '@arco-design/web-react';
 import useSWR from 'swr';
 import { ipcBridge } from '@/common';
 import type { ITeamRunEvent } from '@/common/types/team/teamTypes';
-import { MessageOne, MoreOne, Robot } from '@icon-park/react';
+import { MessageOne, MoreOne, Peoples, Robot } from '@icon-park/react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import type { OrgConversation } from '@/types/organization';
@@ -46,6 +46,8 @@ type SiderChatRowProps = {
   isWorking?: boolean;
   inlinePreview?: boolean;
   badge?: string;
+  iconKind?: 'ceo' | 'team' | 'chat';
+  previewOverride?: string;
   relativeTime: string;
   onSelect: () => void;
   onOpenSideBySide?: () => void;
@@ -59,6 +61,8 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
   isWorking = false,
   inlinePreview = false,
   badge,
+  iconKind,
+  previewOverride,
   relativeTime,
   onSelect,
   onOpenSideBySide,
@@ -108,7 +112,11 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
   const workingColor = ORG_THEME_PALETTE.working.borderColor;
 
   // Step 1c: show last user/assistant message text, never engine status text
-  const preview = useMemo(() => getLastMessagePreview(conversation), [conversation]);
+  const preview = useMemo(
+    () => (previewOverride !== undefined ? previewOverride : getLastMessagePreview(conversation)),
+    [conversation, previewOverride]
+  );
+  const resolvedIconKind = iconKind ?? (conversation.type === 'ceo_directive' ? 'ceo' : 'chat');
   const hasMenuActions = Boolean(onOpenSideBySide || onRename || onDelete);
   const previewLabel = preview && (
     <span
@@ -136,11 +144,18 @@ export const SiderChatRow: React.FC<SiderChatRowProps> = ({
     >
       <div className={classNames('flex items-center gap-4px', !inlinePreview && 'justify-between')}>
         <div className={classNames('flex items-center gap-6px min-w-0', inlinePreview && preview && 'max-w-1/2')}>
-          {conversation.type === 'ceo_directive' ? (
+          {resolvedIconKind === 'ceo' ? (
             <Robot
               size={13}
               theme='outline'
               className={classNames('shrink-0', rowIsWorking ? 'animate-pulse' : 'text-warning')}
+              style={rowIsWorking ? { color: workingColor, filter: `drop-shadow(0 0 6px ${workingColor})` } : undefined}
+            />
+          ) : resolvedIconKind === 'team' ? (
+            <Peoples
+              size={13}
+              theme='outline'
+              className={classNames('shrink-0', rowIsWorking ? 'animate-pulse' : 'text-t-secondary')}
               style={rowIsWorking ? { color: workingColor, filter: `drop-shadow(0 0 6px ${workingColor})` } : undefined}
             />
           ) : (

@@ -538,3 +538,13 @@ export type EcoOverviewSnapshot = {
   nightlyBudgetUsd: number;
   connectors: ConnectorStatusSummary[];
 };
+
+/** Read-only observations for one local day. A missing observation is distinct from false. */
+export type DailyCompanions = {
+  dateKey: string;
+  habitSource: 'bridge' | 'vault' | 'sync' | null;
+  habits: { habitId: string; name: string; completedToday: boolean | null }[];
+  gymPlan: { name: string; savedAt: string; exercises: string[]; live: boolean } | null;
+  gymLogs: string[];
+  gymUpdatedAt: string | null;
+};

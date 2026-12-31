@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "Anulación de entorno CLI",
+    "cliDefault": "CLI predeterminado"
   },
   "removeAgent": {
     "confirmTitle": "Quitar miembro del equipo",
@@ -130,7 +132,9 @@
     "noSearchResults": "No results found",
     "tellLeaderHint": "Not a good fit? You can also ask the Leader to arrange it.",
     "tellLeaderCta": "Tell the Leader â†’",
-    "tellLeaderPrefill": "Help me add a member good at ___ to the team"
+    "tellLeaderPrefill": "Help me add a member good at ___ to the team",
+    "runWithCli": "Ejecutar con CLI",
+    "cliDefault": "Predeterminado del asistente"
   },
   "view": {
     "label": "View",
@@ -1366,5 +1370,41 @@
     "reset": "Reset",
     "leaderRole": "Leader",
     "teammateRole": "Teammate"
+  },
+  "leader": {
+    "selectCliPlaceholder": "Seleccionar CLI o Asistente"
+  },
+  "selector": {
+    "groupCliAgents": "Agentes CLI / de programación",
+    "groupAssistants": "Asistentes integrados y personalizados"
+  },
+  "chats": {
+    "defaultTitle": "Chat principal",
+    "newChat": "Nuevo chat",
+    "renameChat": "Renombrar chat",
+    "deleteChat": "Eliminar chat",
+    "renameTitle": "Renombrar chat",
+    "renamePlaceholder": "Título del chat",
+    "deleteTitle": "¿Eliminar chat?",
+    "deleteContent": "¿Eliminar \"{{title}}\" y su historial de conversación?",
+    "chatActions": "Acciones del chat",
+    "switcherAria": "Cambiar chat del equipo",
+    "createdToast": "Se inició un nuevo chat del equipo.",
+    "createFailed": "No se pudo crear un nuevo chat.",
+    "renamedToast": "Chat renombrado.",
+    "deletedToast": "Chat eliminado.",
+    "deleteFailed": "No se pudo eliminar el chat."
+  },
+  "history": {
+    "tooltip": "Historial de chat",
+    "title": "Historial de chat",
+    "empty": "Aún no hay chats anteriores",
+    "searchPlaceholder": "Buscar chats anteriores...",
+    "current": "Actual",
+    "working": "Trabajando",
+    "untitled": "Chat sin título",
+    "newChat": "Nuevo chat",
+    "messageCount": "{{count}} mensajes",
+    "entityTitle": "Historial de {{name}}"
   }
 }

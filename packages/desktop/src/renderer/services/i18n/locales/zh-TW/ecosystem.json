@@ -651,6 +651,28 @@
     "planner": "2027 規劃"
   },
   "lifeCard": {
+    "summaryTodayTasks": "今日任務",
+    "openPlannerTasks": "待辦計畫任務",
+    "todayTraining": "今日訓練",
+    "savedPlan": "已儲存的週計畫",
+    "loggedToday": "今日紀錄",
+    "noLogsToday": "今天尚未同步運動",
+    "noDailySync": "尚未同步今天的資料",
+    "dailyAutomation": "自動任務",
+    "configured": "已設定",
+    "doneToday": "今日完成",
+    "pendingToday": "今日待處理",
+    "failedToday": "今日失敗或錯過",
+    "windowDays": "{{days}} 天",
+    "channelStats": "{{views}} 次觀看 · {{subs}} 位訂閱者 · {{comments}} 則留言",
+    "pagesToday": "今日 · {{pages}} / {{goal}} 頁",
+    "dailyReports": "每日報告",
+    "highPriority": "高優先順序",
+    "supplementName": "補充品名稱",
+    "startWorkoutTemplate": "使用範例訓練計畫",
+    "ringExplanation": "身體、心智、工作和人際關係各占 25%。飲水和閱讀依進度計分。",
+    "summaryYesterdayAchievements": "昨日成果",
+    "summaryYesterdayEmpty": "昨天沒有任務完成紀錄。",
     "title": "生活",
     "sidebarTooltip": "生活 — 在同一頁面檢視健康、計畫、目標、YouTube、部門與專案",
     "sidebarSubtitle": "健康 · 計畫 · 目標 · 組織",
@@ -724,6 +746,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "帳號同步至個人摘要後，將在此顯示郵件、WhatsApp、Instagram 與 Facebook 的每日通知分類與待核准回覆。",
     "connectSources": "連結帳號",
-    "openSocialBrowser": "開啟社群瀏覽器"
+    "openSocialBrowser": "開啟社群瀏覽器",
+    "cockpit": {
+      "allDoneToday": "今日全部完成",
+      "ofTodayDone": "今日已完成",
+      "heroRingAria": "今日完成進度",
+      "greeting": {
+        "morning": "早安",
+        "afternoon": "午安",
+        "evening": "晚安"
+      },
+      "rail": {
+        "ariaLabel": "Life OS 導覽",
+        "today": "今日",
+        "week": "本週",
+        "body": "身體",
+        "reading": "閱讀",
+        "goals": "目標",
+        "people": "人脈",
+        "org": "組織"
+      },
+      "pillars": {
+        "body": "身體",
+        "mind": "心智",
+        "work": "工作",
+        "people": "人脈"
+      },
+      "capture": {
+        "addBtn": "新增",
+        "appliedToast": "已新增 {{count}} 項內容",
+        "placeholder": "用一句話記錄今天… 例如：吃了鋅片、讀了20頁、打給媽媽",
+        "undoBtn": "復原",
+        "undoneToast": "已復原上次記錄。",
+        "voiceComingSoon": "輸入一句話即可自動歸類任務、補充品、飲水與閱讀。",
+        "voiceHint": "語音輸入提示"
+      },
+      "timeline": {
+        "addBtn": "新增",
+        "addPlaceholder": "新增今天的任務…",
+        "deleteTask": "刪除任務",
+        "doneCount": "已完成 {{done}}/{{total}}",
+        "now": "現在",
+        "title": "今日"
+      },
+      "supplements": {
+        "streakBadge": "連續 {{days}} 天",
+        "takenCount": "已服用 {{taken}}/{{total}}",
+        "title": "補充品"
+      },
+      "water": {
+        "ofGoalOz": "目標 {{goal}} oz",
+        "title": "飲水",
+        "undo": "復原上次飲水記錄"
+      },
+      "workout": {
+        "continue": "繼續",
+        "seeIt": "檢視訓練",
+        "setsProgress": "已完成 {{done}}/{{total}} 組"
+      },
+      "week": {
+        "completedDays": "已完整記錄 {{count}} 天",
+        "hydrationSupps": "飲水與補充品",
+        "momentumTitle": "7天節奏",
+        "readingToday": "今日閱讀",
+        "subtitle": "連續完成 {{streak}} 天",
+        "title": "本週",
+        "workouts": "訓練",
+        "days": {
+          "mon": "週一",
+          "tue": "週二",
+          "wed": "週三",
+          "thu": "週四",
+          "fri": "週五",
+          "sat": "週六",
+          "sun": "週日"
+        }
+      },
+      "body": {
+        "completedBtn": "已完成",
+        "logAllBtn": "記錄本次訓練",
+        "muscleMapTitle": "啟動肌群",
+        "subtitle": "訓練記錄、啟動肌群圖與恢復狀態",
+        "title": "身體與訓練",
+        "todayScope": "今日",
+        "weekScope": "最近 7 天",
+        "durationShort": "{{min}}分鐘",
+        "durationMin": "{{min}} 分鐘",
+        "sevenDayTag": "7天"
+      },
+      "reading": {
+        "addBookBtn": "新增書籍",
+        "addBookTitle": "新增一本書",
+        "bookAuthorPlaceholder": "作者",
+        "bookTitlePlaceholder": "書名",
+        "empty": "新增一本書以開始追蹤。",
+        "favoriteLine": "最喜歡的句子",
+        "finishedBtn": "已讀完",
+        "finishedMsg": "已讀完此書！",
+        "goalMeta": "每日目標：{{goal}} 頁",
+        "noQuotes": "在右頁記錄這一章你最喜歡的句子。",
+        "notesTab": "摘錄與筆記",
+        "openSpread": "開啟",
+        "paceForecast": "依目前進度約剩 {{days}} 天",
+        "pageNum": "第 {{page}} 頁",
+        "pageOf": "第 {{current}} / {{total}} 頁",
+        "pagePlaceholder": "頁碼",
+        "progressTab": "進度",
+        "quotePlaceholder": "寫下摘錄或筆記…",
+        "readingNow": "正在閱讀",
+        "saveBtn": "儲存",
+        "savedCount": "已儲存 {{count}} 則",
+        "shelfTitle": "書架",
+        "title": "正在閱讀",
+        "totalPagesPlaceholder": "總頁數",
+        "whatStayed": "有什麼打動了你？",
+        "whereYouAre": "閱讀進度",
+        "unknownAuthor": "未知作者"
+      },
+      "goals": {
+        "activeGoals": "進行中的目標",
+        "addBtn": "新增目標",
+        "addPlaceholder": "新增一個目標，例如：讀完 12 本書",
+        "completedDays": "完成天數",
+        "currentStreak": "目前連續天數",
+        "streakTag": "連續 {{days}} 天",
+        "tabs": {
+          "goals": "目標",
+          "habits": "習慣",
+          "orgOkrs": "組織 OKR",
+          "streaks": "連續記錄"
+        },
+        "title": "2027 年你想達成什麼",
+        "defaultStep1": "定義里程碑 1",
+        "defaultStep2": "追蹤每週進度"
+      },
+      "people": {
+        "addBtn": "新增聯絡人",
+        "addTitle": "新增聯絡人",
+        "cadenceMeta": "每 {{days}} 天聯絡一次",
+        "cadencePlaceholder": "聯絡週期（天）",
+        "called": "已通話",
+        "contactedToday": "今日已聯絡",
+        "namePlaceholder": "姓名",
+        "saw": "已見面",
+        "subtitle": "一鍵記錄聯絡，維繫重要關係",
+        "texted": "已傳訊息",
+        "title": "人脈",
+        "relations": {
+          "family": "家人",
+          "friend": "朋友",
+          "mentor": "導師",
+          "colleague": "同事",
+          "client": "客戶"
+        }
+      }
+    }
   }
 }

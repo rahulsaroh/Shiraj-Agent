@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "Перевизначення середовища CLI",
+    "cliDefault": "CLI за замовчуванням"
   },
   "removeAgent": {
     "confirmTitle": "Ð’Ð¸Ð´Ð°Ð»Ð¸Ñ‚Ð¸ ÑƒÑ‡Ð°ÑÐ½Ð¸ÐºÐ° ÐºÐ¾Ð¼Ð°Ð½Ð´Ð¸",
@@ -130,7 +132,9 @@
     "noSearchResults": "No results found",
     "tellLeaderHint": "Not a good fit? You can also ask the Leader to arrange it.",
     "tellLeaderCta": "Tell the Leader â†’",
-    "tellLeaderPrefill": "Help me add a member good at ___ to the team"
+    "tellLeaderPrefill": "Help me add a member good at ___ to the team",
+    "runWithCli": "Запускати через CLI",
+    "cliDefault": "За замовчуванням для асистента"
   },
   "view": {
     "label": "View",
@@ -1368,5 +1372,41 @@
     "reset": "Reset",
     "leaderRole": "Leader",
     "teammateRole": "Teammate"
+  },
+  "leader": {
+    "selectCliPlaceholder": "Оберіть CLI або асистента"
+  },
+  "selector": {
+    "groupCliAgents": "CLI / Агенти програмування",
+    "groupAssistants": "Вбудовані та власні асистенти"
+  },
+  "chats": {
+    "defaultTitle": "Основний чат",
+    "newChat": "Новий чат",
+    "renameChat": "Перейменувати чат",
+    "deleteChat": "Видалити чат",
+    "renameTitle": "Перейменувати чат",
+    "renamePlaceholder": "Назва чату",
+    "deleteTitle": "Видалити чат?",
+    "deleteContent": "Видалити «{{title}}» та історію розмов?",
+    "chatActions": "Дії з чатом",
+    "switcherAria": "Перемкнути чат команди",
+    "createdToast": "Розпочато новий командний чат.",
+    "createFailed": "Не вдалося створити новий чат.",
+    "renamedToast": "Чат перейменовано.",
+    "deletedToast": "Чат видалено.",
+    "deleteFailed": "Не вдалося видалити чат."
+  },
+  "history": {
+    "tooltip": "Історія чатів",
+    "title": "Історія чатів",
+    "empty": "Попередніх чатів ще немає",
+    "searchPlaceholder": "Пошук попередніх чатів...",
+    "current": "Поточний",
+    "working": "Працює",
+    "untitled": "Чат без назви",
+    "newChat": "Новий чат",
+    "messageCount": "{{count}} повід.",
+    "entityTitle": "Історія: {{name}}"
   }
 }

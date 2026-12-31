@@ -47,4 +47,27 @@ describe('CompanionAppService', () => {
 
     await expect(service.install('keyvault')).resolves.toBeUndefined();
   });
+
+  it('rejects an altered Handy installer before executing it', async () => {
+    const installers = path.join(temp, 'Shiraj Agent Launcher', 'Installers');
+    await mkdir(installers, { recursive: true });
+    await writeFile(path.join(installers, 'Handy_0.10.3_x64-setup.exe'), 'altered');
+
+    await expect(service.install('handy')).rejects.toThrow('checksum');
+    await expect(service.run('handy')).rejects.toThrow('Install the app');
+  });
+
+  it('detects official Handy under %LOCALAPPDATA%\\Handy\\handy.exe and rejects run when missing', async () => {
+    const initial = await service.list();
+    const handyBefore = initial.find((entry) => entry.id === 'handy');
+    expect(handyBefore?.installed).toBe(false);
+    await expect(service.run('handy')).rejects.toThrow('Install the app');
+
+    await mkdir(path.join(temp, 'Handy'), { recursive: true });
+    await writeFile(path.join(temp, 'Handy', 'handy.exe'), 'handy fixture');
+
+    const after = await service.list();
+    expect(after.find((entry) => entry.id === 'handy')?.installed).toBe(true);
+    await expect(service.install('handy')).resolves.toBeUndefined();
+  });
 });

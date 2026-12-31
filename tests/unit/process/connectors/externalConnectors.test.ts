@@ -545,7 +545,7 @@ describe('Phase 6 External Connectors, PublishService Adapters & Wear OS Sync', 
       expect(tiles.tiles.dailyScoreStepsRing.exerciseMinutes).toBe(55);
       expect(tiles.tiles.top3Tasks.tileId).toBe('top3_tasks');
       expect(tiles.tiles.quickExerciseJarvis.offWristPublishLocked).toBe(true);
-      expect(tiles.tiles.quickExerciseJarvis.sttEndpoint).toBe('/api/stt/stream');
+      expect(tiles.tiles.quickExerciseJarvis.sttEndpoint).toBeNull();
 
       // 4. Single-file Drive snapshot fallback
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'health-snap-'));

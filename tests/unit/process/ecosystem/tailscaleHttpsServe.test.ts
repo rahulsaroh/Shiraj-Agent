@@ -7,10 +7,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildTailscaleServeUrls,
+  checkTailscaleInstalled,
   disableHttpsServe,
   enableHttpsServe,
   getHttpsServeStatus,
   parseTailscaleServeStatusJson,
+  resolveTailscaleExecutable,
 } from '@process/services/tailscale/tailscaleService';
 
 describe('Tailscale HTTPS Serve automation', () => {
@@ -21,7 +23,7 @@ describe('Tailscale HTTPS Serve automation', () => {
       httpsBaseUrl: 'https://shiraj-pc.tail9a2b.ts.net',
       mobilePwaUrl: 'https://shiraj-pc.tail9a2b.ts.net/m',
       companionApiBaseUrl: 'https://shiraj-pc.tail9a2b.ts.net/api/org-remote/companion/v1',
-      sttStreamUrl: 'wss://shiraj-pc.tail9a2b.ts.net/api/stt/stream',
+      sttStreamUrl: '',
     });
 
     const parsed = parseTailscaleServeStatusJson(
@@ -114,5 +116,80 @@ describe('Tailscale HTTPS Serve automation', () => {
     const disabled = await disableHttpsServe({ checkInstalled: async () => true, runCommand });
     expect(disabled.serving).toBe(false);
     expect(runCommand).toHaveBeenCalledWith(['serve', '--https=443', 'off']);
+  });
+
+  it('resolves Tailscale CLI from default Windows install dir or PATH fallback across platforms', async () => {
+    const winDefault = await resolveTailscaleExecutable({
+      platform: 'win32',
+      envPath: 'C:\\Tools;C:\\CustomBin',
+      accessFile: async (p) => p === 'C:\\Program Files\\Tailscale\\tailscale.exe',
+    });
+    expect(winDefault).toBe('C:\\Program Files\\Tailscale\\tailscale.exe');
+
+    const winPathFallback = await resolveTailscaleExecutable({
+      platform: 'win32',
+      envPath: 'C:\\Tools;C:\\CustomBin',
+      accessFile: async (p) => p === 'C:\\CustomBin\\tailscale.exe',
+    });
+    expect(winPathFallback).toBe('C:\\CustomBin\\tailscale.exe');
+
+    const linuxPathFallback = await resolveTailscaleExecutable({
+      platform: 'linux',
+      envPath: '/usr/local/sbin:/opt/tailscale/bin',
+      accessFile: async (p) => p === '/opt/tailscale/bin/tailscale',
+    });
+    expect(linuxPathFallback).toBe('/opt/tailscale/bin/tailscale');
+
+    // Trusted standard system paths take precedence over PATH on macOS/Linux
+    const linuxSystemBeforePath = await resolveTailscaleExecutable({
+      platform: 'linux',
+      envPath: '/tmp/untrusted:/opt/tailscale/bin',
+      accessFile: async (p) => p === '/tmp/untrusted/tailscale' || p === '/usr/bin/tailscale',
+    });
+    expect(linuxSystemBeforePath).toBe('/usr/bin/tailscale');
+
+    // Relative PATH entries (e.g., "." or "./bin") are ignored to prevent CWD hijacking
+    const relativePathIgnored = await resolveTailscaleExecutable({
+      platform: 'linux',
+      envPath: '.:./bin:relative/dir',
+      accessFile: async () => true,
+    });
+    expect(relativePathIgnored).toBe('/usr/bin/tailscale');
+
+    const onlyRelativePathRejected = await resolveTailscaleExecutable({
+      platform: 'win32',
+      envPath: '.;.\\bin;relative\\dir',
+      accessFile: async (p) => p !== 'C:\\Program Files\\Tailscale\\tailscale.exe',
+    });
+    expect(onlyRelativePathRejected).toBeNull();
+
+    const missing = await checkTailscaleInstalled({
+      platform: 'win32',
+      envPath: 'C:\\Tools',
+      accessFile: async () => false,
+    });
+    expect(missing).toBe(false);
+  });
+
+  it('exposes Tailscale HTTPS Serve channels and dnsName on ipcBridge.tailscale and wires tailscaleBridge', async () => {
+    const { tailscale } = await import('@/common/adapter/ipcBridge');
+    const { initTailscaleBridge } = await import('@process/bridge/tailscaleBridge');
+
+    const getStatusSpy = vi.spyOn(tailscale.getStatus, 'provider');
+    const getHttpsSpy = vi.spyOn(tailscale.getHttpsServeStatus, 'provider');
+    const enableHttpsSpy = vi.spyOn(tailscale.enableHttpsServe, 'provider');
+    const disableHttpsSpy = vi.spyOn(tailscale.disableHttpsServe, 'provider');
+
+    initTailscaleBridge();
+
+    expect(getStatusSpy).toHaveBeenCalledTimes(1);
+    expect(getHttpsSpy).toHaveBeenCalledTimes(1);
+    expect(enableHttpsSpy).toHaveBeenCalledTimes(1);
+    expect(disableHttpsSpy).toHaveBeenCalledTimes(1);
+
+    getStatusSpy.mockRestore();
+    getHttpsSpy.mockRestore();
+    enableHttpsSpy.mockRestore();
+    disableHttpsSpy.mockRestore();
   });
 });

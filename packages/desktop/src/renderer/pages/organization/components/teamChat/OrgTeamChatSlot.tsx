@@ -6,6 +6,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Input, Button, Tag, Tooltip, Popover } from '@arco-design/web-react';
+import HandyMicButton from '@/renderer/components/chat/HandyMicButton';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
 import { Send, Square, AllApplication, Robot, Peoples, Edit, BookOne, Copy, More, Crown } from '@icon-park/react';
 import { continueNumberedList, useCompositionInput } from '@/renderer/hooks/chat/useCompositionInput';
@@ -15,9 +16,10 @@ import { stripTaskBreakdownPrompt } from '@/common/chat/slash/antigravityCommand
 import type { ToolMessage } from '@/common/chat/normalizeToolCall';
 import type { ChatFileRef } from '@/common/types/chatFile';
 import { OrgChatAttachments, OrgMessageContent, useOrgChatAttachments } from './OrgMessageContent';
-import { OrgModelSelector } from '../OrgModelSelector';
+import { OrgCliSelector, OrgModelSelector } from '../OrgModelSelector';
 import styles from './TeamChat.module.css';
 import { isRoleDuplicate } from './OrgTeamChatHeader';
+import { ChatHistoryButton, type ChatHistoryItem } from './history';
 import type {
   OrgTeamNode,
   OrgAgentMember,
@@ -44,10 +46,16 @@ export interface OrgTeamChatSlotProps {
   streamingContent?: string;
   onToggleFullscreen: () => void;
   onSendMessage: (text: string, files?: ChatFileRef[]) => Promise<void>;
+  currentAssistantId?: string;
+  onSelectCli?: (assistantId: string | undefined) => void;
   onSelectModel: (model: OrgAgentModelConfig) => void;
   onSelectCreatedEntity?: (ref: OrgCreatedEntityRef) => void;
   onEditTeammate?: (member: OrgAgentMember) => void;
   onOpenKnowledge?: (member: OrgAgentMember) => void;
+  historyItems?: ChatHistoryItem[];
+  activeHistoryId?: string | null;
+  onSelectHistory?: (conversationId: string) => void;
+  onNewHistoryChat?: () => void;
 }
 
 export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
@@ -67,10 +75,16 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
   streamingContent,
   onToggleFullscreen,
   onSendMessage,
+  currentAssistantId,
+  onSelectCli,
   onSelectModel,
   onSelectCreatedEntity,
   onEditTeammate,
   onOpenKnowledge,
+  historyItems,
+  activeHistoryId,
+  onSelectHistory,
+  onNewHistoryChat,
 }) => {
   const { t } = useTranslation();
   const { compositionHandlers, createKeyDownHandler } = useCompositionInput();
@@ -177,6 +191,20 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
         </div>
 
         <div className={styles.slotControls}>
+          {historyItems && onSelectHistory && (
+            <ChatHistoryButton
+              items={historyItems}
+              activeId={activeHistoryId ?? conversation?.id}
+              onSelect={onSelectHistory}
+              onNewChat={onNewHistoryChat}
+              size='mini'
+              title={t('team.history.entityTitle', {
+                defaultValue: '{{name}} history',
+                name: memberDisplayName,
+              })}
+              testId={`org-team-slot-history-btn-${member.id}`}
+            />
+          )}
           <Button
             type='text'
             size='mini'
@@ -475,6 +503,14 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
             />
           </div>
           <div className={styles.composerToolbar} data-chat-composer-layout={isFullscreen ? 'single' : 'parallel'}>
+            {onSelectCli && (
+              <OrgCliSelector
+                allowDefault={false}
+                currentAssistantId={currentAssistantId}
+                onSelectAssistant={onSelectCli}
+                disabled={isExecuting || isChangingModel}
+              />
+            )}
             <OrgModelSelector
               currentModel={member.model}
               onSelectModel={onSelectModel}
@@ -505,6 +541,12 @@ export const OrgTeamChatSlot: React.FC<OrgTeamChatSlotProps> = ({
                 onClick={() => void copyToClipboard(inputText, 'input')}
                 aria-label={t('common.copy')}
                 className='!rounded-8px !size-28px !p-0 flex items-center justify-center shrink-0 text-t-secondary hover:text-t-primary disabled:opacity-45'
+              />
+              <HandyMicButton
+                conversationId={conversation?.backendConversationId ?? conversation?.id}
+                getDraft={() => inputText}
+                onDraftChange={setInputText}
+                onSend={(transcript) => onSendMessage(transcript)}
               />
               <JarvisVoiceButton
                 active={isActive}

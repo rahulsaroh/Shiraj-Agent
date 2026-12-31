@@ -69,7 +69,7 @@ vi.mock('@/renderer/pages/conversation/hooks/useConversationAssistants', () => (
     ],
   }),
 }));
-import { TeamLeaderControl } from '@/renderer/pages/team/components/TeamLeaderControl';
+import { TeamLeaderControl, TeamMemberCliControl } from '@/renderer/pages/team/components/TeamLeaderControl';
 import TeamChatView from '@/renderer/pages/team/components/TeamChatView';
 import { TEAM_LEADER_DELEGATION_RULE } from '@/renderer/pages/organization/store/orgTeamKnowledge';
 import * as orgTeamKnowledgeModule from '@/renderer/pages/organization/store/orgTeamKnowledge';
@@ -871,6 +871,224 @@ describe('TeamChatView', () => {
       expect(sendAgentSpy.mock.calls[0]?.[0]?.input).toBe('Implement camera posture check');
     } finally {
       sendAgentSpy.mockRestore();
+    }
+  });
+
+  it('makes connected CLI choices available in a teammate composer and confirms switching CLI via popup', async () => {
+    const onSwitchTeammate = vi.fn().mockResolvedValue(undefined);
+    const teammate = {
+      slot_id: 'slot-worker-1',
+      conversation_id: 'conv-worker-1',
+      role: 'teammate' as const,
+      assistant_id: 'bare:aion',
+      assistant_name: 'Frontend Engineer',
+      assistant_backend: 'aionrs',
+      status: 'idle' as const,
+      context_reset: { supported: true, availability: 'ready' as const },
+    };
+    render(
+      <TeamMemberCliControl
+        team={{
+          id: 'team-1',
+          user_id: 'u1',
+          name: 'Techie Guy',
+          workspace: '/tmp',
+          workspace_mode: 'shared',
+          leader_assistant_id: 'bare:aion',
+          assistants: [teammate],
+          created_at: 1,
+          updated_at: 1,
+          mode: 'organization',
+        }}
+        assistant={teammate}
+        onSwitchTeammate={onSwitchTeammate}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.switchCli' }));
+    expect(await screen.findByText('Antigravity')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Codex CLI'));
+    expect(onSwitchTeammate).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Switch CLI' }));
+    await waitFor(() =>
+      expect(onSwitchTeammate).toHaveBeenCalledWith(
+        teammate,
+        expect.objectContaining({ assistantId: 'bare:codex', backend: 'codex', isGeneratedCli: true })
+      )
+    );
+  });
+
+  it('forwards the composer CLI control to non-leader teammates in both ACP and AionRS chats', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'Worker', backend: 'codex' } });
+    const controlNode = <div data-testid='teammate-cli-control' />;
+
+    const { rerender } = render(
+      <TeamChatView
+        team_id='team-1'
+        slot_id='slot-worker'
+        isLeader={false}
+        leaderControl={controlNode}
+        conversation={{
+          id: 'conv-worker-acp',
+          type: 'acp',
+          name: 'Worker ACP',
+          created_at: 1,
+          updated_at: 1,
+          extra: { backend: 'codex', workspace: '/tmp' },
+        }}
+      />
+    );
+
+    await screen.findByTestId('mock-acp-chat');
+    expect(acpChatMock.mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({
+        teamRuntime: expect.objectContaining({ leaderControl: controlNode }),
+      })
+    );
+
+    rerender(
+      <TeamChatView
+        team_id='team-1'
+        slot_id='slot-worker'
+        isLeader={false}
+        leaderControl={controlNode}
+        conversation={{
+          id: 'conv-worker-aionrs',
+          type: 'aionrs',
+          name: 'Worker AionRS',
+          created_at: 1,
+          updated_at: 1,
+          extra: { workspace: '/tmp' },
+          model: {
+            id: 'provider-1',
+            name: 'Provider',
+            type: 'openai',
+            api_key: '',
+            api_base_url: '',
+            use_model: 'model-1',
+          },
+        }}
+      />
+    );
+
+    await screen.findByTestId('mock-aionrs-chat');
+    expect(aionrsChatMock.mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({
+        teamRuntime: expect.objectContaining({ leaderControl: controlNode }),
+      })
+    );
+  });
+
+  it('injects one-shot CLI handoff context on the first leader or teammate turn after a mid-chat CLI switch', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: { name: 'Lead', backend: 'codex' } });
+    const getMessagesSpy = vi.spyOn(ipcBridge.database.getConversationMessages, 'invoke').mockResolvedValue({
+      items: [
+        {
+          id: 'm1',
+          conversation_id: 'conv-handoff-lead',
+          type: 'text',
+          position: 'right',
+          content: { content: 'Build the billing module' },
+          created_at: 100,
+        },
+        {
+          id: 'm2',
+          conversation_id: 'conv-handoff-lead',
+          type: 'text',
+          position: 'left',
+          content: { content: 'Invoice schema is done; next is webhook verification.' },
+          created_at: 200,
+        },
+      ],
+      hasMore: false,
+    } as never);
+    const sendLeaderSpy = vi.spyOn(ipcBridge.team.sendMessage, 'invoke').mockResolvedValue({
+      message_id: 'ack-1',
+    } as never);
+    const sendAgentSpy = vi.spyOn(ipcBridge.team.sendMessageToAgent, 'invoke').mockResolvedValue({
+      message_id: 'ack-2',
+    } as never);
+    const getTeamSpy = vi.spyOn(ipcBridge.team.get, 'invoke').mockResolvedValue({ assistants: [] } as never);
+
+    try {
+      const { unmount } = render(
+        <TeamChatView
+          team_id='team-handoff'
+          slot_id='slot-lead'
+          assistant_name='Lead'
+          assistant_backend='codex'
+          isLeader
+          conversation={{
+            id: 'conv-handoff-lead',
+            type: 'acp',
+            name: 'Lead',
+            created_at: 1,
+            updated_at: 300,
+            extra: {
+              backend: 'codex',
+              workspace: '/tmp',
+              cli_handoff_from: 'claude',
+              cli_handoff_at: 300,
+            },
+          }}
+        />
+      );
+      await screen.findByTestId('mock-acp-chat');
+      const leaderProps = acpChatMock.mock.calls.at(-1) as unknown as [
+        { teamSendMessage: (p: { input: string; files: never[] }) => Promise<void> },
+      ];
+
+      await leaderProps[0].teamSendMessage({ input: 'Proceed with webhook verification', files: [] });
+      expect(sendLeaderSpy).toHaveBeenCalledTimes(1);
+      const firstSent = sendLeaderSpy.mock.calls[0]?.[0]?.input ?? '';
+      expect(firstSent).toContain('[[AION_CLI_HANDOFF]]');
+      expect(firstSent).toContain('Build the billing module');
+      expect(firstSent).toContain('Invoice schema is done; next is webhook verification.');
+      expect(firstSent).toContain('Proceed with webhook verification');
+
+      await leaderProps[0].teamSendMessage({ input: 'Now add unit tests', files: [] });
+      expect(sendLeaderSpy).toHaveBeenCalledTimes(2);
+      const secondSent = sendLeaderSpy.mock.calls[1]?.[0]?.input ?? '';
+      expect(secondSent).not.toContain('[[AION_CLI_HANDOFF]]');
+      expect(secondSent).toContain('Now add unit tests');
+      unmount();
+
+      render(
+        <TeamChatView
+          team_id='team-handoff'
+          slot_id='slot-worker'
+          assistant_name='Architect'
+          assistant_backend='codex'
+          isLeader={false}
+          conversation={{
+            id: 'conv-handoff-worker',
+            type: 'acp',
+            name: 'Architect',
+            created_at: 1,
+            updated_at: 300,
+            extra: {
+              backend: 'codex',
+              workspace: '/tmp',
+              cli_handoff_from: 'claude',
+              cli_handoff_at: 400,
+            },
+          }}
+        />
+      );
+      await screen.findByTestId('mock-acp-chat');
+      const workerProps = acpChatMock.mock.calls.at(-1) as unknown as [
+        { teamSendMessage: (p: { input: string; files: never[] }) => Promise<void> },
+      ];
+
+      await workerProps[0].teamSendMessage({ input: 'Continue implementing tests', files: [] });
+      expect(sendAgentSpy).toHaveBeenCalledTimes(1);
+      expect(sendAgentSpy.mock.calls[0]?.[0]?.slot_id).toBe('slot-worker');
+      expect(sendAgentSpy.mock.calls[0]?.[0]?.input).toContain('[[AION_CLI_HANDOFF]]');
+      expect(sendAgentSpy.mock.calls[0]?.[0]?.input).toContain('Continue implementing tests');
+    } finally {
+      getMessagesSpy.mockRestore();
+      sendLeaderSpy.mockRestore();
+      sendAgentSpy.mockRestore();
+      getTeamSpy.mockRestore();
     }
   });
 });

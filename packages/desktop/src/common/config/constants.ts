@@ -67,6 +67,10 @@ export const AIONUI_SESSIONS_END_MARKER = '[[/AION_SESSIONS]]';
 export const AIONUI_SESSION_MESSAGE_MARKER = '[[AION_SESSION_MESSAGE]]';
 export const AIONUI_SESSION_MESSAGE_END_MARKER = '[[/AION_SESSION_MESSAGE]]';
 
+/** Mid-chat CLI switch handoff transcript block injected once on the next turn and hidden in user bubbles. */
+export const AIONUI_CLI_HANDOFF_MARKER = '[[AION_CLI_HANDOFF]]';
+export const AIONUI_CLI_HANDOFF_END_MARKER = '[[/AION_CLI_HANDOFF]]';
+
 // ===== 媒体类型相关常量 =====
 
 /** 支持的图片文件扩展名 */

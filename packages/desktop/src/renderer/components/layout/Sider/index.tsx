@@ -1,5 +1,6 @@
 import classNames from 'classnames';
-import React, { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getStaticRouteMode, rememberWorkplaceRoute } from '@/renderer/utils/navigation';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePreviewContext } from '@renderer/pages/conversation/Preview/context/PreviewContext';
@@ -10,10 +11,15 @@ import { blurActiveElement } from '@renderer/utils/ui/focus';
 import { useThemeContext } from '@renderer/hooks/context/ThemeContext';
 import { SiderToolbar, SiderSearchEntry, SiderScheduledEntry, SiderAssistantEntry } from './SiderNav';
 import SiderFooter from './SiderFooter';
+import SiderChatRow from './SiderChatRow';
 import TeamSiderSection from './TeamSiderSection';
 import OrganizationSiderContent from './OrganizationSiderContent';
 import { useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
-import { setSplitSiderScopeOverride, useSplitSiderScopeOverride } from '@/renderer/pages/conversation/splitViewStore';
+import {
+  prepareSplitViewForLeftNavigation,
+  setSplitSiderScopeOverride,
+  useSplitSiderScopeOverride,
+} from '@/renderer/pages/conversation/splitViewStore';
 import siderStyles from './Sider.module.css';
 
 const WorkspaceGroupedHistory = React.lazy(() => import('@renderer/pages/conversation/GroupedHistory'));
@@ -34,7 +40,24 @@ const Sider: React.FC<SiderProps> = ({ onSessionClick, collapsed = false }) => {
   const { closePreview, clearPreviewForScope } = usePreviewContext();
   const { logout, status } = useAuth();
   const { theme, setTheme } = useThemeContext();
-  const { activeScope, setActiveScope } = useOrgStore();
+  const { t } = useTranslation();
+  const {
+    activeScope,
+    setActiveScope,
+    organizationConversations,
+    conversations: scopedOrgConversations,
+    workingConversationIds = [],
+    setSelectedConversationId,
+    setOrgViewMode,
+  } = useOrgStore();
+  const workingOrgConversations = useMemo(() => {
+    if (!workingConversationIds.length) return [];
+    const workingSet = new Set(workingConversationIds);
+    const source = organizationConversations ?? scopedOrgConversations ?? [];
+    return source
+      .filter((conv) => conv?.id && workingSet.has(conv.id))
+      .toSorted((a, b) => (b.updatedAt ?? b.timestamp ?? 0) - (a.updatedAt ?? a.timestamp ?? 0));
+  }, [organizationConversations, scopedOrgConversations, workingConversationIds]);
   const splitSiderScopeOverride = useSplitSiderScopeOverride();
   const [isBatchMode, setIsBatchMode] = useState(false);
   const isSettings = pathname.startsWith('/settings');
@@ -69,6 +92,7 @@ const Sider: React.FC<SiderProps> = ({ onSessionClick, collapsed = false }) => {
     blurActiveElement();
     closePreview();
     setIsBatchMode(false);
+    prepareSplitViewForLeftNavigation(pathname);
     Promise.resolve(navigate('/guid', { state: { resetAssistant: true } })).catch((error) => {
       console.error('Navigation failed:', error);
     });
@@ -263,6 +287,40 @@ const Sider: React.FC<SiderProps> = ({ onSessionClick, collapsed = false }) => {
                       {...workspaceHistoryProps}
                       afterPinnedContent={
                         <>
+                          {!collapsed && workingOrgConversations.length > 0 && (
+                            <div
+                              data-testid='workplace-sider-working-org-chats'
+                              className='flex flex-col gap-1 px-8px mb-6px [&>div]:px-6px [&>div]:py-3px'
+                            >
+                              <div className='px-4px text-11px font-semibold uppercase tracking-wider text-t-secondary'>
+                                {t('org.recentChats.title', { defaultValue: 'Recent Chats' })}
+                              </div>
+                              {workingOrgConversations.map((conv) => (
+                                <SiderChatRow
+                                  key={conv.id}
+                                  conversation={conv}
+                                  isSelected={false}
+                                  isWorking={true}
+                                  relativeTime=''
+                                  badge={
+                                    conv.type === 'ceo_directive'
+                                      ? t('org.recentChats.rootCeo', { defaultValue: 'Root CEO' })
+                                      : conv.targetAgentName || undefined
+                                  }
+                                  onSelect={() => {
+                                    cleanupSiderTooltips();
+                                    blurActiveElement();
+                                    setSplitSiderScopeOverride(null);
+                                    setActiveScope('organization');
+                                    setSelectedConversationId?.(conv.id);
+                                    setOrgViewMode?.('chat');
+                                    onSessionClick?.();
+                                    void navigate('/organization');
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          )}
                           <TeamSiderSection
                             collapsed={collapsed}
                             pathname={pathname}

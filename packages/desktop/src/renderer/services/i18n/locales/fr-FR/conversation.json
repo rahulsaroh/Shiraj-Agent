@@ -598,6 +598,24 @@
       "cancelTooltip": "Cancel (Esc)",
       "settingsTooltip": "Handy Dictation Settings",
       "copiedClipboard": "Transcribed & copied to clipboard (no input box focused)"
+    },
+    "handyMic": {
+      "start": "Dictate with Handy (auto-writes & auto-sends after pause or second click; Esc to cancel)",
+      "startManual": "Dictate with Handy (auto-writes into input; auto-send off; Esc to cancel)",
+      "finishAndSend": "Finish & send (Handy)",
+      "finishAndInsert": "Finish & keep in input (Handy)",
+      "transcribing": "Finalizing with Handy...",
+      "cancel": "Cancel recording",
+      "settingsTitle": "Handy Voice Dictation",
+      "settingsTooltip": "Handy dictation options",
+      "autoSendLabel": "Auto-send after speaking",
+      "autoSendOn": "Auto-send ON",
+      "autoSendOff": "Auto-send OFF",
+      "autoSendOnHint": "Words auto-write into the chat box and send automatically after you pause.",
+      "autoSendOffHint": "Words auto-write into the chat box so you can review or edit before sending.",
+      "restartRequired": "Handy live streaming needs an app restart to load the updated bridge",
+      "restartRequiredHint": "Restart the desktop app to activate Handy live streaming.",
+      "browserFallbackHint": "Using browser speech recognition fallback. Restart the desktop app for local Handy streaming."
     }
   },
   "sideQuestion": {

@@ -56,6 +56,40 @@ describe('assistantSelectUtils', () => {
 
     expect(option.team_selectable).toBe(true);
   });
+
+  it('filters out internal rtv--* runtime variant assistants while keeping base assistants', () => {
+    const base = makeAssistant({
+      id: 'architect',
+      name: 'Architect',
+      source: 'builtin',
+      preset_agent_type: 'aionrs',
+    });
+    const variant = makeAssistant({
+      id: 'rtv--architect--claude',
+      name: 'Architect (Claude)',
+      source: 'user',
+      preset_agent_type: 'acp',
+    });
+
+    const filtered = filterTeamSupportedAssistants([assistantToOption(base), assistantToOption(variant)]);
+
+    expect(filtered.map((a) => a.id)).toEqual(['architect']);
+  });
+
+  it('preserves source and agent_id on mapped options', () => {
+    const assistant = makeAssistant({
+      id: 'engineer',
+      name: 'Engineer',
+      source: 'builtin',
+      agent_id: 'agent-codex',
+      preset_agent_type: 'acp',
+    });
+
+    const option = assistantToOption(assistant);
+
+    expect(option.source).toBe('builtin');
+    expect(option.agent_id).toBe('agent-codex');
+  });
 });
 
 function makeAssistant(

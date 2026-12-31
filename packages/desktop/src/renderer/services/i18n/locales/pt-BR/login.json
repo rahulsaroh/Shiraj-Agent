@@ -21,6 +21,10 @@
     "tooManyAttempts": "Muitas tentativas, por favor tente novamente mais tarde",
     "networkError": "Falha na conexão, por favor tente novamente",
     "serverError": "Erro no servidor, por favor tente novamente mais tarde",
-    "unknown": "O login falhou, por favor tente novamente"
+    "unknown": "O login falhou, por favor tente novamente",
+    "qrInvalid": "Link de login QR inválido. Escaneie um novo código.",
+    "qrExpired": "O link de login QR expirou. Escaneie um novo código.",
+    "qrAlreadyUsed": "Este link QR já foi usado. Atualize e escaneie novamente.",
+    "qrFailed": "Falha no login por QR Code. Tente novamente."
   }
 }

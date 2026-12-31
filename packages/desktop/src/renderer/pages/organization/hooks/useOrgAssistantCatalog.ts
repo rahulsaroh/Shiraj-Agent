@@ -6,6 +6,7 @@ import {
   type TeamAssistantOption,
 } from '@/renderer/pages/team/components/assistantSelectUtils';
 import { resolveLocaleKey } from '@/common/utils';
+import { isRuntimeVariantAssistant } from '@/common/team/assistantRuntimeResolver';
 
 export function useOrgAssistantCatalog(locale = 'en-US'): {
   assistants: TeamAssistantOption[];
@@ -19,7 +20,7 @@ export function useOrgAssistantCatalog(locale = 'en-US'): {
     () =>
       filterTeamSupportedAssistants(
         (result.presetAssistants ?? [])
-          .filter((a) => a.enabled !== false && a.team_selectable !== false)
+          .filter((a) => a.enabled !== false && !isRuntimeVariantAssistant(a) && a.team_selectable !== false)
           .map((assistant) => assistantToOption(assistant, localeKey))
       ),
     [result.presetAssistants, localeKey]

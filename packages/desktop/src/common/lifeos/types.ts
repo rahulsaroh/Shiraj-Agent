@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { LifeCockpitState } from './lifeCockpitTypes';
+
 export type LifeOsIpcResult<T> = { success: true; data: T } | { success: false; error: string };
 
 // ─── App Registry & Deep-Link Launching ──────────────────────────────────────
@@ -251,4 +253,6 @@ export type LifeOsStoreData = {
   okrs: LifeOsOkr[];
   contentPipeline: LifeOsContentItem[];
   roiLedger: LifeOsRoiEntry[];
+  /** Optional Life OS v2 cockpit state persisted alongside legacy LifeOS data. */
+  cockpitState?: LifeCockpitState;
 };

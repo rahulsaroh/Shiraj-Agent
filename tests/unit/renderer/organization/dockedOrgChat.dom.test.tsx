@@ -5,10 +5,12 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ipcBridge } from '@/common';
 import {
+  getDockedConversationIds,
   resetDockedOrgChatStoreForTest,
   resetLifeLayoutStoreForTest,
   resetOrgCardContextForTest,
@@ -48,6 +50,19 @@ vi.mock('@renderer/pages/organization/components/OrgChatView', () => ({
     );
   },
 }));
+
+type MockConv = {
+  id: string;
+  type: string;
+  targetNodeId?: string;
+  targetAgentId?: string;
+  timestamp: number;
+  updatedAt?: number;
+  messages: Array<{ id: string; role: string; content: string; timestamp: number }>;
+};
+
+let mockConversations: MockConv[] = [];
+let mockWorkingConversationIds: string[] = [];
 
 vi.mock('@renderer/pages/organization/store/useOrgStore', () => ({
   useOrgStore: () => ({
@@ -96,15 +111,9 @@ vi.mock('@renderer/pages/organization/store/useOrgStore', () => ({
         lastActiveAt: null,
       },
     ],
-    conversations: [
-      { id: 'conv-ceo', type: 'ceo_directive', targetNodeId: 'root-ceo', timestamp: 2, messages: [] },
-      { id: 'conv-alex', type: 'agent_direct', targetAgentId: 'mem-1', timestamp: 1, messages: [] },
-    ],
-    organizationConversations: [
-      { id: 'conv-ceo', type: 'ceo_directive', targetNodeId: 'root-ceo', timestamp: 2, messages: [] },
-      { id: 'conv-alex', type: 'agent_direct', targetAgentId: 'mem-1', timestamp: 1, messages: [] },
-    ],
-    workingConversationIds: [],
+    conversations: mockConversations,
+    organizationConversations: mockConversations,
+    workingConversationIds: mockWorkingConversationIds,
     openChat: vi.fn(() => ({ ok: true, conversationId: 'conv-ceo' })),
     setSelectedConversationId: vi.fn(),
     setOrgViewMode: vi.fn(),
@@ -115,6 +124,11 @@ describe('OrgCardShell & DockedOrgChatPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     capturedChatProps.length = 0;
+    mockConversations = [
+      { id: 'conv-ceo', type: 'ceo_directive', targetNodeId: 'root-ceo', timestamp: 2, messages: [] },
+      { id: 'conv-alex', type: 'agent_direct', targetAgentId: 'mem-1', timestamp: 1, messages: [] },
+    ];
+    mockWorkingConversationIds = [];
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1440 });
     resetLifeLayoutStoreForTest();
     resetDockedOrgChatStoreForTest({ collapsed: false, side: 'right', shareCardContext: true });
@@ -148,5 +162,215 @@ describe('OrgCardShell & DockedOrgChatPanel', () => {
 
     fireEvent.click(screen.getByTestId('docked-chat-expand-btn'));
     expect(screen.getByTestId('docked-org-chat-panel')).toBeTruthy();
+  });
+
+  it('keeps an actively working Root CEO conversation pinned instead of falling back to an older idle chat', () => {
+    mockConversations = [
+      {
+        id: 'conv-ceo-old',
+        type: 'ceo_directive',
+        targetNodeId: 'root-ceo',
+        timestamp: 1000,
+        updatedAt: 1000,
+        messages: [],
+      },
+      {
+        id: 'conv-ceo-active',
+        type: 'ceo_directive',
+        targetNodeId: 'root-ceo',
+        timestamp: 2000,
+        updatedAt: 2000,
+        messages: [{ id: 'm1', role: 'user', content: 'check why my sleep is not showing', timestamp: 2000 }],
+      },
+    ];
+    mockWorkingConversationIds = ['conv-ceo-active'];
+    resetDockedOrgChatStoreForTest({
+      collapsed: false,
+      side: 'right',
+      lastTargetKey: 'ceo:ceo-1',
+      lastConversationByTarget: { 'ceo:ceo-1': 'conv-ceo-active' },
+    });
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <OrgCardShell cardId='health' cardTitle='Org Health Dashboard' routePath='/org-health'>
+          <div>Card Body</div>
+        </OrgCardShell>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('mock-docked-chat').getAttribute('data-conv')).toBe('conv-ceo-active');
+
+    // Simulate transient store sync where conv-ceo-active is temporarily missing from conversations
+    // while still actively working — DockedOrgChatPanel must stay pinned on conv-ceo-active!
+    mockConversations = [
+      {
+        id: 'conv-ceo-old',
+        type: 'ceo_directive',
+        targetNodeId: 'root-ceo',
+        timestamp: 1000,
+        updatedAt: 1000,
+        messages: [],
+      },
+    ];
+    rerender(
+      <MemoryRouter>
+        <OrgCardShell cardId='health' cardTitle='Org Health Dashboard' routePath='/org-health'>
+          <div>Card Body</div>
+        </OrgCardShell>
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('mock-docked-chat').getAttribute('data-conv')).toBe('conv-ceo-active');
+  });
+
+  it('prefers an actively working Root CEO conversation over a newer idle chat when savedId is unset', () => {
+    mockConversations = [
+      {
+        id: 'conv-ceo-idle-newer',
+        type: 'ceo_directive',
+        targetNodeId: 'root-ceo',
+        timestamp: 5000,
+        updatedAt: 5000,
+        messages: [],
+      },
+      {
+        id: 'conv-ceo-working',
+        type: 'ceo_directive',
+        targetNodeId: 'root-ceo',
+        timestamp: 4000,
+        updatedAt: 4000,
+        messages: [],
+      },
+    ];
+    mockWorkingConversationIds = ['conv-ceo-working'];
+    resetDockedOrgChatStoreForTest({
+      collapsed: false,
+      side: 'right',
+      lastTargetKey: 'ceo:ceo-1',
+      lastConversationByTarget: {},
+    });
+
+    render(
+      <MemoryRouter>
+        <OrgCardShell cardId='health' cardTitle='Org Health Dashboard' routePath='/org-health'>
+          <div>Card Body</div>
+        </OrgCardShell>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('mock-docked-chat').getAttribute('data-conv')).toBe('conv-ceo-working');
+  });
+
+  it('syncs lastConversationByTarget across windows via org.dockedPrefsChanged without overriding local layout prefs', () => {
+    const orgEventListeners: Array<(event: unknown) => void> = [];
+    vi.mocked(ipcBridge.org.onOrgEvent).mockImplementation((cb) => {
+      const listener = cb as (event: unknown) => void;
+      orgEventListeners.push(listener);
+      return () => {
+        const idx = orgEventListeners.indexOf(listener);
+        if (idx >= 0) orgEventListeners.splice(idx, 1);
+      };
+    });
+
+    mockConversations = [
+      {
+        id: 'conv-ceo-old',
+        type: 'ceo_directive',
+        targetNodeId: 'root-ceo',
+        timestamp: 1000,
+        updatedAt: 1000,
+        messages: [],
+      },
+      {
+        id: 'conv-ceo-popout',
+        type: 'ceo_directive',
+        targetNodeId: 'root-ceo',
+        timestamp: 3000,
+        updatedAt: 3000,
+        messages: [],
+      },
+    ];
+    resetDockedOrgChatStoreForTest({
+      collapsed: false,
+      side: 'left',
+      lastTargetKey: 'ceo:ceo-1',
+      lastConversationByTarget: { 'ceo:ceo-1': 'conv-ceo-old' },
+    });
+
+    render(
+      <MemoryRouter>
+        <OrgCardShell cardId='health' cardTitle='Org Health Dashboard' routePath='/org-health'>
+          <div>Card Body</div>
+        </OrgCardShell>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('mock-docked-chat').getAttribute('data-conv')).toBe('conv-ceo-old');
+    expect(screen.getByTestId('docked-org-chat-panel').getAttribute('data-dock-side')).toBe('left');
+
+    act(() => {
+      for (const listener of orgEventListeners) {
+        listener({
+          type: 'org.dockedPrefsChanged',
+          payload: {
+            value: JSON.stringify({
+              side: 'right',
+              collapsed: true,
+              lastTargetKey: 'ceo:ceo-1',
+              lastConversationByTarget: { 'ceo:ceo-1': 'conv-ceo-popout' },
+            }),
+          },
+        });
+      }
+    });
+
+    expect(screen.getByTestId('mock-docked-chat').getAttribute('data-conv')).toBe('conv-ceo-popout');
+    expect(getDockedConversationIds()).toContain('conv-ceo-popout');
+    // Local dock side and collapsed state stay untouched
+    expect(screen.getByTestId('docked-org-chat-panel').getAttribute('data-dock-side')).toBe('left');
+  });
+
+  it('renders ChatHistoryButton for the docked target and switches to a selected previous chat', async () => {
+    mockConversations = [
+      {
+        id: 'conv-ceo-old',
+        title: 'Old CEO Thread',
+        type: 'ceo_directive',
+        targetNodeId: 'root-ceo',
+        timestamp: 1000,
+        updatedAt: 1000,
+        messages: [],
+      },
+      {
+        id: 'conv-ceo-current',
+        title: 'Current CEO Thread',
+        type: 'ceo_directive',
+        targetNodeId: 'root-ceo',
+        timestamp: 2000,
+        updatedAt: 2000,
+        messages: [],
+      },
+    ];
+    mockWorkingConversationIds = [];
+    resetDockedOrgChatStoreForTest({
+      collapsed: false,
+      side: 'right',
+      lastTargetKey: 'ceo:ceo-1',
+      lastConversationByTarget: { 'ceo:ceo-1': 'conv-ceo-current' },
+    });
+
+    render(
+      <MemoryRouter>
+        <OrgCardShell cardId='health' cardTitle='Org Health Dashboard' routePath='/org-health'>
+          <div>Card Body</div>
+        </OrgCardShell>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('mock-docked-chat').getAttribute('data-conv')).toBe('conv-ceo-current');
+    fireEvent.click(screen.getByTestId('docked-chat-history-btn'));
+    expect(await screen.findByText('Old CEO Thread')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('docked-chat-history-btn-item-conv-ceo-old'));
+    expect(screen.getByTestId('mock-docked-chat').getAttribute('data-conv')).toBe('conv-ceo-old');
   });
 });

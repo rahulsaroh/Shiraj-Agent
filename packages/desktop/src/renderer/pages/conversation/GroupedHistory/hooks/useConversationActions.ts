@@ -7,6 +7,7 @@
 import { ipcBridge } from '@/common';
 import type { TChatConversation } from '@/common/config/storage';
 import { requestConversationSendBoxPrefill } from '@/renderer/hooks/chat/useSendBoxDraft';
+import { prepareSplitViewForLeftNavigation } from '@/renderer/pages/conversation/splitViewStore';
 import { refreshConversationCache } from '@/renderer/pages/conversation/utils/conversationCache';
 import { isLegacyReadOnlyConversationType } from '@/renderer/pages/conversation/utils/conversationRuntime';
 import { emitter } from '@/renderer/utils/emitter';
@@ -234,6 +235,13 @@ export const useConversationActions = ({
       setDropdownVisibleId(null);
 
       if (isLegacyReadOnlyConversationType(conversation.type)) {
+        const currentPathname =
+          typeof window !== 'undefined'
+            ? window.location.hash.startsWith('#/')
+              ? window.location.hash.slice(1).split(/[?#]/, 1)[0]
+              : window.location.pathname
+            : undefined;
+        prepareSplitViewForLeftNavigation(currentPathname);
         void navigate('/guid', {
           state: {
             prefillPrompt,

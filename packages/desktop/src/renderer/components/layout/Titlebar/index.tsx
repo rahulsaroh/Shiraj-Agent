@@ -36,6 +36,7 @@ import {
   canOpenSplitPane,
   clearSplitPanes,
   openBlankSplitPane,
+  prepareSplitViewForLeftNavigation,
   setSplitSiderScopeOverride,
   useHasBlankSplitPane,
   useSplitPanes,
@@ -432,7 +433,10 @@ const Titlebar: React.FC<TitlebarProps> = ({ workspaceAvailable }) => {
           type='text'
           size='small'
           className='!size-30px !p-0 shrink-0'
-          onClick={() => void navigate('/guid')}
+          onClick={() => {
+            prepareSplitViewForLeftNavigation(location.pathname);
+            void navigate('/guid');
+          }}
           aria-label={appTitle}
           title={appTitle}
         >

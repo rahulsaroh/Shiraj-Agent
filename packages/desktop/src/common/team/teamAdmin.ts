@@ -1,7 +1,14 @@
 import { recommendModelCapacity, type ModelCapacityOptionLike, type ModelCapacityTier } from './modelCapacity';
 
 export type CliAssignment = { name: string; cli: string; model?: string };
-export type TeamCliChange = { slotId: string; from: string; cli: string; model: string };
+export type TeamCliChange = {
+  slotId: string;
+  from?: string;
+  cli: string;
+  model?: string;
+  assistantId?: string;
+  providerId?: string;
+};
 
 export type AdminRequest = {
   assignments?: CliAssignment[];

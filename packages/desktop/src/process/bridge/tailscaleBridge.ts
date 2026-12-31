@@ -14,6 +14,9 @@ import {
   runTailscaleInstaller,
   getTailscalePeers,
   checkTailscaleInstalled,
+  getHttpsServeStatus,
+  enableHttpsServe,
+  disableHttpsServe,
 } from '@/process/services/tailscale/tailscaleService';
 
 /**
@@ -27,6 +30,9 @@ export function initTailscaleBridge(): void {
   tailscale.openAuth.provider(openTailscaleAuth);
   tailscale.downloadInstaller.provider(downloadTailscaleInstaller);
   tailscale.runInstaller.provider(() => runTailscaleInstaller());
-  tailscale.checkInstalled.provider(checkTailscaleInstalled);
+  tailscale.checkInstalled.provider(() => checkTailscaleInstalled());
   tailscale.getPeers.provider(getTailscalePeers);
+  tailscale.getHttpsServeStatus.provider(() => getHttpsServeStatus());
+  tailscale.enableHttpsServe.provider((params) => enableHttpsServe(params.localPort));
+  tailscale.disableHttpsServe.provider(() => disableHttpsServe());
 }

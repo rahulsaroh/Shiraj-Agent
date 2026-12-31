@@ -18,9 +18,12 @@ import {
   hasSplitPane,
   openBlankSplitPane,
   openSplitPane,
+  prepareSplitViewForLeftNavigation,
+  registerOrgRightPaneDetacher,
   resetSplitPanesForTest,
   setPinnedPrimaryPane,
   setSplitSiderScopeOverride,
+  subscribeToSplitSession,
 } from '@/renderer/pages/conversation/splitViewStore';
 
 afterEach(() => {
@@ -114,5 +117,75 @@ describe('splitViewStore', () => {
     closeSplitPane('org-2');
     expect(getSplitPanes()).toEqual([]);
     expect(getPinnedPrimaryPane()).toBeNull();
+  });
+
+  it('prepares left-pane navigation for new chats by clearing pinnedPrimary while keeping right panes open', () => {
+    setPinnedPrimaryPane({ scope: 'workplace', conversationId: 'wp-1', name: 'Left Chat' });
+    openSplitPane({ scope: 'workplace', conversationId: 'wp-2', name: 'Right Chat' });
+
+    prepareSplitViewForLeftNavigation();
+
+    expect(getPinnedPrimaryPane()).toBeNull();
+    expect(getSplitPanes().map((p) => p.conversationId)).toEqual(['wp-2']);
+  });
+
+  it('promotes detached Organization right panes into SplitViewLayout on left-pane new chat navigation', () => {
+    registerOrgRightPaneDetacher((pathname, acceptPane) => {
+      if (pathname === '/organization') {
+        acceptPane({ scope: 'organization', conversationId: 'org-right', name: 'Right Org Chat' });
+      }
+    });
+    try {
+      prepareSplitViewForLeftNavigation('/organization');
+
+      expect(getPinnedPrimaryPane()).toBeNull();
+      expect(getSplitPanes()).toEqual([
+        {
+          id: 'org-right',
+          status: 'filled',
+          scope: 'organization',
+          conversationId: 'org-right',
+          name: 'Right Org Chat',
+        },
+      ]);
+    } finally {
+      registerOrgRightPaneDetacher(null);
+    }
+  });
+
+  it('notifies subscribers when pinnedPrimary clears even if SplitViewLayout is already at MAX_SPLIT_PANES', () => {
+    setPinnedPrimaryPane({ scope: 'workplace', conversationId: 'wp-pin', name: 'Pinned' });
+    openSplitPane({ scope: 'workplace', conversationId: 'wp-1', name: 'Right 1' });
+    openSplitPane({ scope: 'workplace', conversationId: 'wp-2', name: 'Right 2' });
+    expect(canOpenSplitPane()).toBe(false);
+
+    let accepted: boolean | null = null;
+    registerOrgRightPaneDetacher((_pathname, acceptPane) => {
+      accepted = acceptPane({ scope: 'organization', conversationId: 'org-overflow', name: 'Overflow Org' });
+    });
+
+    let notifications = 0;
+    const unsubscribe = subscribeToSplitSession(() => {
+      notifications += 1;
+    });
+
+    try {
+      prepareSplitViewForLeftNavigation('/organization');
+
+      expect(accepted).toBe(false);
+      expect(getPinnedPrimaryPane()).toBeNull();
+      expect(notifications).toBe(1);
+      expect(getSplitPanes().map((p) => p.conversationId)).toEqual(['wp-1', 'wp-2']);
+    } finally {
+      unsubscribe();
+      registerOrgRightPaneDetacher(null);
+    }
+  });
+
+  it('is a no-op when starting a new chat outside side-by-side mode', () => {
+    prepareSplitViewForLeftNavigation('/guid');
+
+    expect(getPinnedPrimaryPane()).toBeNull();
+    expect(getSplitPanes()).toEqual([]);
   });
 });

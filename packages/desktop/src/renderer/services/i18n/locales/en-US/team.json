@@ -909,7 +909,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "CLI runtime override",
+    "cliDefault": "Default CLI"
   },
   "removeAgent": {
     "confirmTitle": "Remove Team Member",
@@ -936,7 +938,9 @@
     "noSearchResults": "No results found",
     "tellLeaderHint": "Not a good fit? You can also ask the Leader to arrange it.",
     "tellLeaderCta": "Tell the Leader â†’",
-    "tellLeaderPrefill": "Help me add a member good at ___ to the team"
+    "tellLeaderPrefill": "Help me add a member good at ___ to the team",
+    "runWithCli": "Run with CLI",
+    "cliDefault": "Assistant default"
   },
   "view": {
     "label": "View",
@@ -1372,5 +1376,41 @@
     "reset": "Reset",
     "leaderRole": "Leader",
     "teammateRole": "Teammate"
+  },
+  "leader": {
+    "selectCliPlaceholder": "Select CLI or Assistant"
+  },
+  "selector": {
+    "groupCliAgents": "CLI / Coding Agents",
+    "groupAssistants": "Built-in & Custom Assistants"
+  },
+  "chats": {
+    "defaultTitle": "Main Chat",
+    "newChat": "New Chat",
+    "renameChat": "Rename Chat",
+    "deleteChat": "Delete Chat",
+    "renameTitle": "Rename chat",
+    "renamePlaceholder": "Chat title",
+    "deleteTitle": "Delete chat?",
+    "deleteContent": "Delete \"{{title}}\" and its conversation history?",
+    "chatActions": "Chat actions",
+    "switcherAria": "Switch team chat",
+    "createdToast": "Started a new team chat.",
+    "createFailed": "Failed to create a new chat.",
+    "renamedToast": "Chat renamed.",
+    "deletedToast": "Chat deleted.",
+    "deleteFailed": "Failed to delete chat."
+  },
+  "history": {
+    "tooltip": "Chat history",
+    "title": "Chat history",
+    "empty": "No previous chats yet",
+    "searchPlaceholder": "Search previous chats...",
+    "current": "Current",
+    "working": "Working",
+    "untitled": "Untitled chat",
+    "newChat": "New chat",
+    "messageCount": "{{count}} messages",
+    "entityTitle": "{{name}} history"
   }
 }

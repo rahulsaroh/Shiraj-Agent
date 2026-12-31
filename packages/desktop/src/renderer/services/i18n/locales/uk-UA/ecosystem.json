@@ -651,6 +651,28 @@
     "planner": "План 2027"
   },
   "lifeCard": {
+    "summaryTodayTasks": "Завдання на сьогодні",
+    "openPlannerTasks": "Відкриті завдання планувальника",
+    "todayTraining": "Тренування сьогодні",
+    "savedPlan": "Збережений тижневий план",
+    "loggedToday": "Записано сьогодні",
+    "noLogsToday": "Немає вправ за сьогодні",
+    "noDailySync": "Немає синхронізованих даних за сьогодні",
+    "dailyAutomation": "Автоматизації",
+    "configured": "Налаштовано",
+    "doneToday": "Завершено сьогодні",
+    "pendingToday": "Очікується сьогодні",
+    "failedToday": "Помилки та пропуски сьогодні",
+    "windowDays": "{{days}} дн.",
+    "channelStats": "{{views}} переглядів · {{subs}} підписників · {{comments}} коментарів",
+    "pagesToday": "Сьогодні · {{pages}} / {{goal}} стор.",
+    "dailyReports": "Щоденні звіти",
+    "highPriority": "Високий пріоритет",
+    "supplementName": "Назва добавки",
+    "startWorkoutTemplate": "Використати зразок плану тренувань",
+    "ringExplanation": "Тіло, розум, робота та спілкування дають по 25%. Вода й читання враховуються пропорційно до прогресу.",
+    "summaryYesterdayAchievements": "Учорашні досягнення",
+    "summaryYesterdayEmpty": "Немає записів про завдання, виконані вчора.",
     "title": "Life",
     "sidebarTooltip": "Life — Health, Planners, Goals, YouTube, Departments & Projects in one screen",
     "sidebarSubtitle": "Health · Plans · Goals · Org",
@@ -724,6 +746,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "Daily notification triage (useful vs noise counts and pending reply approvals across Mail, WhatsApp, Instagram & Facebook) will appear here once accounts sync to the personal digest.",
     "connectSources": "Connect accounts",
-    "openSocialBrowser": "Open Social Browser"
+    "openSocialBrowser": "Open Social Browser",
+    "cockpit": {
+      "allDoneToday": "Усе виконано",
+      "ofTodayDone": "виконано сьогодні",
+      "heroRingAria": "Прогрес виконання за сьогодні",
+      "greeting": {
+        "morning": "Доброго ранку",
+        "afternoon": "Доброго дня",
+        "evening": "Доброго вечора"
+      },
+      "rail": {
+        "ariaLabel": "Навігація Life OS",
+        "today": "Сьогодні",
+        "week": "Тиждень",
+        "body": "Тіло",
+        "reading": "Читання",
+        "goals": "Цілі",
+        "people": "Люди",
+        "org": "Орг"
+      },
+      "pillars": {
+        "body": "Тіло",
+        "mind": "Розум",
+        "work": "Робота",
+        "people": "Люди"
+      },
+      "capture": {
+        "addBtn": "Додати",
+        "appliedToast": "Додано елементів: {{count}}",
+        "placeholder": "Опишіть день одним реченням… напр., випив цинк, прочитав 20 стор., подзвонити мамі",
+        "undoBtn": "Скасувати",
+        "undoneToast": "Останній запис скасовано.",
+        "voiceComingSoon": "Введіть речення, щоб автоматично розподілити завдання, добавки, воду й читання.",
+        "voiceHint": "Підказка голосового вводу"
+      },
+      "timeline": {
+        "addBtn": "Додати",
+        "addPlaceholder": "Додати завдання на сьогодні…",
+        "deleteTask": "Видалити завдання",
+        "doneCount": "Виконано {{done}} із {{total}}",
+        "now": "Зараз",
+        "title": "Сьогодні"
+      },
+      "supplements": {
+        "streakBadge": "Серія {{days}} дн.",
+        "takenCount": "Прийнято {{taken}} із {{total}}",
+        "title": "Добавки"
+      },
+      "water": {
+        "ofGoalOz": "із {{goal}} oz",
+        "title": "Вода",
+        "undo": "Скасувати останній запис води"
+      },
+      "workout": {
+        "continue": "Продовжити",
+        "seeIt": "Дивитись тренування",
+        "setsProgress": "{{done}} із {{total}} підходів"
+      },
+      "week": {
+        "completedDays": "Повних днів записано: {{count}}",
+        "hydrationSupps": "Вода та добавки",
+        "momentumTitle": "Ритм за 7 днів",
+        "readingToday": "Читання сьогодні",
+        "subtitle": "Серія виконання: {{streak}} дн.",
+        "title": "Цей тиждень",
+        "workouts": "Тренування",
+        "days": {
+          "mon": "Пн",
+          "tue": "Вт",
+          "wed": "Ср",
+          "thu": "Чт",
+          "fri": "Пт",
+          "sat": "Сб",
+          "sun": "Нд"
+        }
+      },
+      "body": {
+        "completedBtn": "Завершено",
+        "logAllBtn": "Записати сесію",
+        "muscleMapTitle": "Активні м’язи",
+        "subtitle": "Журнал тренувань, мапа м’язів і готовність",
+        "title": "Тіло та тренування",
+        "todayScope": "Сьогодні",
+        "weekScope": "Останні 7 днів",
+        "durationShort": "{{min}}хв",
+        "durationMin": "{{min}} хв",
+        "sevenDayTag": "7д"
+      },
+      "reading": {
+        "addBookBtn": "Додати книгу",
+        "addBookTitle": "Додати книгу",
+        "bookAuthorPlaceholder": "Автор",
+        "bookTitlePlaceholder": "Назва книги",
+        "empty": "Додайте книгу, щоб почати відстеження.",
+        "favoriteLine": "Улюблений рядок",
+        "finishedBtn": "Прочитано",
+        "finishedMsg": "Книгу прочитано!",
+        "goalMeta": "Денна ціль: {{goal}} стор.",
+        "noQuotes": "Збережіть улюблену цитату з цього розділу на правій сторінці.",
+        "notesTab": "Цитати й нотатки",
+        "openSpread": "Відкрити",
+        "paceForecast": "Залишилось приблизно {{days}} дн. у вашому темпі",
+        "pageNum": "стор. {{page}}",
+        "pageOf": "Стор. {{current}} із {{total}}",
+        "pagePlaceholder": "Стор.",
+        "progressTab": "Прогрес",
+        "quotePlaceholder": "Запишіть цитату або нотатку…",
+        "readingNow": "Читаю зараз",
+        "saveBtn": "Зберегти",
+        "savedCount": "Збережено: {{count}}",
+        "shelfTitle": "Книжкова полиця",
+        "title": "Читаю зараз",
+        "totalPagesPlaceholder": "Усього сторінок",
+        "whatStayed": "Що запам’яталось?",
+        "whereYouAre": "Де ви зупинились",
+        "unknownAuthor": "Невідомий"
+      },
+      "goals": {
+        "activeGoals": "Активні цілі",
+        "addBtn": "Додати ціль",
+        "addPlaceholder": "Додайте ціль, напр.: прочитати 12 книг",
+        "completedDays": "Завершені дні",
+        "currentStreak": "Поточна серія",
+        "streakTag": "Серія {{days}} дн.",
+        "tabs": {
+          "goals": "Цілі",
+          "habits": "Звички",
+          "orgOkrs": "OKR орг.",
+          "streaks": "Серії"
+        },
+        "title": "Чого ви хочете від 2027 року",
+        "defaultStep1": "Визначити етап 1",
+        "defaultStep2": "Відстежувати тижневий прогрес"
+      },
+      "people": {
+        "addBtn": "Додати людину",
+        "addTitle": "Додати людину",
+        "cadenceMeta": "Зв’язуватися кожні {{days}} дн.",
+        "cadencePlaceholder": "Періодичність (дні)",
+        "called": "Подзвонив",
+        "contactedToday": "Сьогодні контактували",
+        "namePlaceholder": "Ім’я",
+        "saw": "Бачився",
+        "subtitle": "Підтримуйте теплі стосунки відмітками в 1 дотик",
+        "texted": "Написав",
+        "title": "Люди",
+        "relations": {
+          "family": "Родина",
+          "friend": "Друг",
+          "mentor": "Ментор",
+          "colleague": "Колега",
+          "client": "Клієнт"
+        }
+      }
+    }
   }
 }

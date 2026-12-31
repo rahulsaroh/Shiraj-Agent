@@ -6,6 +6,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setOrgBackendPortProviderForTests } from '@process/services/org/orgBackendClient';
+
+const { changeMemberClisMock } = vi.hoisted(() => ({
+  changeMemberClisMock: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('@process/services/org/confined/teamMetadata', () => ({
+  changeMemberClis: (...args: unknown[]) => changeMemberClisMock(...args),
+}));
+
 import { executeGetTeamCapacity, executeUpdateTeamConfig } from '@process/services/org/teamConfigTool';
 
 describe('executeUpdateTeamConfig', () => {
@@ -199,9 +208,9 @@ describe('executeUpdateTeamConfig', () => {
     expect(response.data?.updatedCount).toBe(0);
   });
 
-  it('switches CLI using agent.acp_backend and sends strict toBackendAssistant payload without unknown fields', async () => {
-    let addedBody: Record<string, unknown> | undefined;
+  it('switches CLI in place for teammates and leader without deleting or recreating slots', async () => {
     const deletedUrls: string[] = [];
+    const addedUrls: string[] = [];
 
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET';
@@ -257,12 +266,12 @@ describe('executeUpdateTeamConfig', () => {
           ],
         });
       }
-      if (method === 'DELETE' && url.endsWith('/api/teams/team-1/agents/slot-qa')) {
+      if (method === 'DELETE' && url.includes('/agents/')) {
         deletedUrls.push(url);
         return Response.json({ success: true });
       }
       if (method === 'POST' && url.endsWith('/api/teams/team-1/agents')) {
-        addedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        addedUrls.push(url);
         return Response.json({
           success: true,
           data: { slot_id: 'slot-qa-new', conversation_id: 'conv-qa-new' },
@@ -271,26 +280,53 @@ describe('executeUpdateTeamConfig', () => {
       return Response.json({ success: true, data: { config_options: [] } });
     });
 
-    const result = await executeUpdateTeamConfig({
+    const teammateResult = await executeUpdateTeamConfig({
       teamId: 'team-1',
       memberNames: ['QA Engineer'],
       cli: 'claude',
     });
 
-    expect(result.success).toBe(true);
-    expect(result.data?.updatedCount).toBe(1);
-    expect(result.data?.updatedMembers[0]?.assistantId).toBe('bare:632f31d2');
-    expect(result.data?.updatedMembers[0]?.newSlotId).toBe('slot-qa-new');
-    expect(deletedUrls).toEqual(['http://127.0.0.1:13400/api/teams/team-1/agents/slot-qa']);
-    // Must send strict TeamAgentInputCompat shape with no old CLI model leak or unknown metadata fields.
-    expect(addedBody).toEqual({
-      assistant: {
-        name: 'QA Engineer',
-        role: 'teammate',
-        model: 'default',
-        assistant_id: 'bare:632f31d2',
-      },
+    expect(teammateResult.success).toBe(true);
+    expect(teammateResult.data?.updatedCount).toBe(1);
+    expect(teammateResult.data?.updatedMembers[0]).toMatchObject({
+      slotId: 'slot-qa',
+      assistantId: 'bare:632f31d2',
+      cliUpdated: true,
     });
+    expect(teammateResult.data?.updatedMembers[0]?.newSlotId).toBeUndefined();
+    expect(changeMemberClisMock).toHaveBeenCalledWith('team-1', [
+      expect.objectContaining({
+        slotId: 'slot-qa',
+        from: 'antigravity',
+        cli: 'claude',
+        model: 'default',
+        assistantId: 'bare:632f31d2',
+      }),
+    ]);
+
+    changeMemberClisMock.mockClear();
+    const leaderResult = await executeUpdateTeamConfig({
+      teamId: 'team-1',
+      slotIds: ['slot-lead'],
+      includeLeader: true,
+      cli: 'claude',
+    });
+    expect(leaderResult.success).toBe(true);
+    expect(leaderResult.data?.updatedMembers[0]).toMatchObject({
+      slotId: 'slot-lead',
+      role: 'leader',
+      cliUpdated: true,
+    });
+    expect(changeMemberClisMock).toHaveBeenCalledWith('team-1', [
+      expect.objectContaining({
+        slotId: 'slot-lead',
+        from: 'antigravity',
+        cli: 'claude',
+        assistantId: 'bare:632f31d2',
+      }),
+    ]);
+    expect(deletedUrls).toEqual([]);
+    expect(addedUrls).toEqual([]);
   });
 
   it('fetches providers from /api/providers when switching provider', async () => {

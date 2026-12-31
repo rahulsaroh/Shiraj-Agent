@@ -5,35 +5,81 @@
  */
 
 import { ipcMain } from 'electron';
-import { createLogger } from '@/common/utils/logger';
-const logger = createLogger('orgStorageBridge');
+import { DOCKED_CHAT_PREFS_STORAGE_KEY } from '@/common/lifeos/lifeLayoutRules';
 import type { OrgAgentMember, OrgProject, OrgStorageBundle } from '@/types/organization';
-import { orgStorageService, isValidOrgStorageKey, isOrgStorageValueTooLarge } from '../services/org/orgStorageService';
+import { emitOrgEvent } from '../services/org/orgEventBus';
+import {
+  orgStorageService,
+  isValidOrgStorageKey,
+  isOrgStorageValueTooLarge,
+  type SaveOrgDataOptions,
+} from '../services/org/orgStorageService';
+
+const CONVERSATIONS_STORAGE_KEY = 'aionui:org-conversations';
+
+function parseSaveOptions(raw: { deletedIds?: unknown; replaceAll?: unknown }): SaveOrgDataOptions | undefined {
+  const deletedIds = Array.isArray(raw.deletedIds)
+    ? raw.deletedIds
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 256)
+        .slice(0, 500)
+    : undefined;
+  const replaceAll = raw.replaceAll === true ? true : undefined;
+  if (!deletedIds?.length && !replaceAll) return undefined;
+  return {
+    ...(deletedIds?.length ? { deletedIds } : {}),
+    ...(replaceAll ? { replaceAll } : {}),
+  };
+}
 
 export function registerOrgStorageBridge(): void {
-  ipcMain.handle('org:saveData', async (_event, params: { key: string; value: string }): Promise<boolean> => {
-    try {
-      if (!params || typeof params.key !== 'string' || typeof params.value !== 'string') {
+  ipcMain.handle(
+    'org:saveData',
+    async (
+      event,
+      params: { key: string; value: string; deletedIds?: string[]; replaceAll?: boolean }
+    ): Promise<boolean> => {
+      try {
+        if (!params || typeof params.key !== 'string' || typeof params.value !== 'string') {
+          return false;
+        }
+        if (params.key === 'master_root' || params.key === 'master_root_configured') {
+          console.error('[OrgStorageBridge] Rejected reserved key for external saveData:', params.key);
+          return false;
+        }
+        if (!isValidOrgStorageKey(params.key, false)) {
+          console.error('[OrgStorageBridge] Rejected unwhitelisted storage key:', params.key);
+          return false;
+        }
+        if (isOrgStorageValueTooLarge(params.key, params.value)) {
+          console.error('[OrgStorageBridge] Value exceeds storage limit for saveData key:', params.key);
+          return false;
+        }
+        const saveOptions = parseSaveOptions(params);
+        const saved = await orgStorageService.saveData(params.key, params.value, false, saveOptions);
+        if (saved) {
+          const senderWebContentsId = typeof event?.sender?.id === 'number' ? event.sender.id : undefined;
+          if (params.key === CONVERSATIONS_STORAGE_KEY) {
+            emitOrgEvent('org.conversationsChanged', {
+              ...(senderWebContentsId !== undefined ? { senderWebContentsId } : {}),
+              ...(saveOptions?.deletedIds?.length ? { deletedIds: saveOptions.deletedIds } : {}),
+              ...(saveOptions?.replaceAll ? { replaceAll: true } : {}),
+              timestamp: Date.now(),
+            });
+          } else if (params.key === DOCKED_CHAT_PREFS_STORAGE_KEY) {
+            emitOrgEvent('org.dockedPrefsChanged', {
+              ...(senderWebContentsId !== undefined ? { senderWebContentsId } : {}),
+              value: params.value,
+              timestamp: Date.now(),
+            });
+          }
+        }
+        return saved;
+      } catch (err) {
+        console.error('[OrgStorageBridge] saveData failed:', err);
         return false;
       }
-      if (params.key === 'master_root' || params.key === 'master_root_configured') {
-        console.error('[OrgStorageBridge] Rejected reserved key for external saveData:', params.key);
-        return false;
-      }
-      if (!isValidOrgStorageKey(params.key, false)) {
-        console.error('[OrgStorageBridge] Rejected unwhitelisted storage key:', params.key);
-        return false;
-      }
-      if (isOrgStorageValueTooLarge(params.key, params.value)) {
-        console.error('[OrgStorageBridge] Value exceeds storage limit for saveData key:', params.key);
-        return false;
-      }
-      return await orgStorageService.saveData(params.key, params.value, false);
-    } catch (err) {
-      console.error('[OrgStorageBridge] saveData failed:', err);
-      return false;
     }
-  });
+  );
 
   ipcMain.handle('org:loadData', async (_event, params: { key: string }): Promise<string | null> => {
     try {

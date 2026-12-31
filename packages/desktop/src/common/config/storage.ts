@@ -50,6 +50,8 @@ export interface IConfigStorageRefer {
   'webui.desktop.allowRemote'?: boolean;
   /** 桌面模式下 WebUI 端口 / WebUI port in desktop mode */
   'webui.desktop.port'?: number;
+  /** 桌面模式下仅允许 Tailscale VPN 绑定 / Restrict WebUI binding to Tailscale/loopback */
+  'webui.desktop.vpnOnly'?: boolean;
   /** Active unified theme ID */
   'theme.activeId': string;
   /** User-created themes */

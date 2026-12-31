@@ -6,9 +6,11 @@
 
 import type { AssistantListItem } from '../types';
 import { type AssistantEnabledFilter, filterByEnabled } from '../assistantUtils';
+import { isRuntimeVariantAssistant, isSupportedAssistantCli } from '@/common/team/assistantRuntimeResolver';
+import { useManagedAgentRuntimeCatalog } from '@/renderer/hooks/agent/useManagedAgents';
 import AssistantAvatar from '../AssistantAvatar';
 import RuntimeBadge from './RuntimeBadge';
-import { Button, Dropdown, Menu, Switch } from '@arco-design/web-react';
+import { Button, Dropdown, Menu, Message, Select, Switch } from '@arco-design/web-react';
 import { AllApplication, Down, MoreOne } from '@icon-park/react';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,6 +22,7 @@ type OfficialAssistantsGridProps = {
   onDuplicate: (assistant: AssistantListItem) => void;
   onToggleEnabled: (assistant: AssistantListItem, checked: boolean) => void;
   onStartChat: (assistant: AssistantListItem) => void;
+  onRefreshAssistants?: () => void | Promise<void>;
   searchActive?: boolean;
 };
 
@@ -37,14 +40,77 @@ const OfficialAssistantsGrid: React.FC<OfficialAssistantsGridProps> = ({
   onDuplicate,
   onToggleEnabled,
   onStartChat,
+  onRefreshAssistants,
   searchActive = false,
 }) => {
   const { t } = useTranslation();
+  const runtimeCatalog = useManagedAgentRuntimeCatalog();
   const [filter, setFilter] = useState<AssistantEnabledFilter>('all');
+  const [defaultCliAgentId, setDefaultCliAgentId] = useState<string | undefined>(undefined);
+  const [applyingDefaultCli, setApplyingDefaultCli] = useState(false);
+
+  const cliOptions = useMemo(
+    () =>
+      runtimeCatalog
+        .filter((agent) => isSupportedAssistantCli(agent))
+        .map((agent) => ({
+          id: agent.id,
+          label: agent.name_i18n?.[localeKey] || agent.name || agent.backend || agent.id,
+        })),
+    [runtimeCatalog, localeKey]
+  );
+
   const officialAssistants = useMemo(() => {
-    const builtins = assistants.filter((a) => a.source === 'builtin').toSorted((a, b) => a.sort_order - b.sort_order);
+    const builtins = assistants
+      .filter((a) => a.source === 'builtin' && !isRuntimeVariantAssistant(a))
+      .toSorted((a, b) => a.sort_order - b.sort_order);
     return filterByEnabled(builtins, filter);
   }, [assistants, filter]);
+
+  const handleApplyDefaultCli = async () => {
+    if (!defaultCliAgentId || applyingDefaultCli) return;
+    const applyFn = typeof window !== 'undefined' ? window.electronAPI?.assistantApplyDefaultCliToBuiltins : undefined;
+    if (typeof applyFn !== 'function') {
+      Message.error(
+        t('settings.assistantDefaultCliFailed', {
+          defaultValue: 'Failed to update built-in assistants.',
+        })
+      );
+      return;
+    }
+    setApplyingDefaultCli(true);
+    try {
+      const res = await applyFn({ targetAgentId: defaultCliAgentId });
+      if (res && res.success) {
+        const count = res.data?.updatedCount ?? 0;
+        Message.success(
+          t('settings.assistantDefaultCliApplied', {
+            count,
+            defaultValue: `Updated ${count} built-in assistant(s).`,
+          })
+        );
+        await onRefreshAssistants?.();
+      } else {
+        const errMsg = res && 'error' in res ? res.error : undefined;
+        Message.error(
+          errMsg ||
+            t('settings.assistantDefaultCliFailed', {
+              defaultValue: 'Failed to update built-in assistants.',
+            })
+        );
+      }
+    } catch (error) {
+      Message.error(
+        error instanceof Error
+          ? error.message
+          : t('settings.assistantDefaultCliFailed', {
+              defaultValue: 'Failed to update built-in assistants.',
+            })
+      );
+    } finally {
+      setApplyingDefaultCli(false);
+    }
+  };
 
   const filterMenu = (
     <Menu onClickMenuItem={(key) => setFilter(key as AssistantEnabledFilter)}>
@@ -60,6 +126,45 @@ const OfficialAssistantsGrid: React.FC<OfficialAssistantsGridProps> = ({
 
   return (
     <div data-testid='official-assistants-pane'>
+      {cliOptions.length > 0 && (
+        <div className='mb-12px flex flex-wrap items-center justify-between gap-10px rounded-12px border border-solid border-border-2 bg-fill-1 px-14px py-10px'>
+          <span className='text-12px font-500 text-t-primary'>
+            {t('settings.assistantDefaultCliLabel', {
+              defaultValue: 'Default CLI for all built-in assistants',
+            })}
+          </span>
+          <div className='flex items-center gap-8px'>
+            <Select
+              size='small'
+              value={defaultCliAgentId}
+              data-testid='official-default-cli-select'
+              aria-label={t('settings.assistantDefaultCliLabel', {
+                defaultValue: 'Default CLI for all built-in assistants',
+              })}
+              placeholder={t('settings.assistantDefaultCliPlaceholder', { defaultValue: 'Select coding agent' })}
+              style={{ width: 180 }}
+              onChange={(val) => setDefaultCliAgentId(String(val))}
+            >
+              {cliOptions.map((opt) => (
+                <Select.Option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </Select.Option>
+              ))}
+            </Select>
+            <Button
+              size='small'
+              type='primary'
+              loading={applyingDefaultCli}
+              disabled={!defaultCliAgentId}
+              data-testid='official-default-cli-apply'
+              onClick={() => void handleApplyDefaultCli()}
+            >
+              {t('settings.assistantDefaultCliApply', { defaultValue: 'Apply to all' })}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Compact toolbar: quiet one-line hint (full text on hover) + filter. */}
       <div className='mb-14px flex items-center justify-between gap-12px'>
         <span className='inline-flex min-w-0 items-center gap-6px text-12px text-t-tertiary'>
@@ -165,7 +270,7 @@ const OfficialAssistantsGrid: React.FC<OfficialAssistantsGridProps> = ({
                       type='text'
                       size='small'
                       data-testid={`btn-chat-${assistant.id}`}
-                      className='!inline-flex !h-28px !items-center !justify-center !rounded-9px !bg-fill-2 !px-12px !leading-none !text-t-secondary !opacity-0 transition-all hover:!bg-primary-6 hover:!text-white group-hover:!opacity-100'
+                      className='!inline-flex !h-28px !items-center !justify-center !rounded-9px !bg-fill-2 !px-12px !leading-none !text-t-secondary !opacity-0 transition-all hover:!bg-primary-6 hover:!text-white group-hover:!opacity-100 focus-visible:!opacity-100'
                       onClick={() => onStartChat(assistant)}
                     >
                       {t('settings.assistantGoChat', { defaultValue: 'Chat' })}

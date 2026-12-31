@@ -663,7 +663,7 @@ export function shouldRecreateTeamForFreshTask(team: TTeam, isWorkplaceTeam?: bo
   return isAionCliLeader(team);
 }
 
-function mapSlotPairs(
+export function mapSlotPairs(
   oldAssistants: TeamAssistant[],
   newAssistants: TeamAssistant[]
 ): Array<[TeamAssistant, TeamAssistant]> {
@@ -764,7 +764,7 @@ function clearOldTeamStorage(teamId: string): void {
   resetTaskMemoryInjected(teamId);
 }
 
-async function resolveRecreatedAssistantInputs(assistants: TeamAssistant[]): Promise<TeamAssistantInput[]> {
+export async function resolveRecreatedAssistantInputs(assistants: TeamAssistant[]): Promise<TeamAssistantInput[]> {
   let availableAssistants: Assistant[] | null = null;
   const loadAvailableAssistants = async (): Promise<Assistant[]> => {
     if (availableAssistants) return availableAssistants;

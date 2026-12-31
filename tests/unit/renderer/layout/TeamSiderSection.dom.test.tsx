@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TTeam } from '@/common/types/team/teamTypes';
+import { registerChatInGroup, resetWorkplaceTeamChatStoreForTest } from '@/renderer/pages/team/chats';
 import TeamSiderSection from '@/renderer/components/layout/Sider/TeamSiderSection';
 
 const fixtures = vi.hoisted(() => ({
@@ -135,8 +136,20 @@ vi.mock('@arco-design/web-react', async () => {
   Menu.Item = ({ children }: { children?: React.ReactNode }) => ReactModule.createElement('div', null, children);
   const Dropdown = ({ children }: { children?: React.ReactNode }) =>
     ReactModule.createElement(ReactModule.Fragment, null, children);
+  const Button = ({
+    children,
+    icon,
+    onClick,
+    ...rest
+  }: {
+    children?: React.ReactNode;
+    icon?: React.ReactNode;
+    onClick?: React.MouseEventHandler<HTMLButtonElement>;
+    [key: string]: unknown;
+  }) => ReactModule.createElement('button', { type: 'button', onClick, ...rest }, icon, children);
 
   return {
+    Button,
     Dropdown,
     Input: () => null,
     Menu,
@@ -158,9 +171,12 @@ vi.mock('@icon-park/react', async () => {
 
   return {
     Delete: icon('Delete'),
+    Down: icon('Down'),
     Edit: icon('Edit'),
     FolderClose: icon('FolderClose'),
     EditOne: icon('EditOne'),
+    MessageOne: icon('MessageOne'),
+    MoreOne: icon('MoreOne'),
     NetworkTree: icon('NetworkTree'),
     Peoples: icon('Peoples'),
     Plus: icon('Plus'),
@@ -175,6 +191,7 @@ const renderSection = (collapsed: boolean) =>
 describe('TeamSiderSection running state', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetWorkplaceTeamChatStoreForTest();
     fixtures.runningTeamIds.clear();
     fixtures.runningTeamIds.add('running-team');
     fixtures.teamBadgeCounts.clear();
@@ -260,5 +277,44 @@ describe('TeamSiderSection running state', () => {
     const confirmCall = (Modal.confirm as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
     await confirmCall.onOk();
     expect(fixtures.removeTeam).toHaveBeenCalledWith('idle-team');
+  });
+
+  it('groups sibling chat teams under one logical team row with nested chat rows and aggregated badges', () => {
+    localStorage.setItem('team-section-expanded', 'true');
+    registerChatInGroup(teams[0], teams[1], 'Bug Triage', 'Main Chat');
+    fixtures.teamBadgeCounts.set('idle-team', 3);
+
+    renderSection(false);
+
+    // Only one top-level team row emitted for the grouped pair
+    expect(screen.getByTestId('sider-item-Running team')).toBeInTheDocument();
+    expect(screen.queryByTestId('sider-item-Idle team')).not.toBeInTheDocument();
+    // Both nested chat rows visible when expanded
+    expect(screen.getByTestId('workplace-team-chat-row-running-team')).toBeInTheDocument();
+    expect(screen.getByTestId('workplace-team-chat-row-idle-team')).toBeInTheDocument();
+    expect(screen.getByTestId('workplace-team-chat-unread-idle-team').textContent).toBe('3');
+  });
+
+  it('toggles collapsing nested chats via team-toggle-collapse button', () => {
+    localStorage.setItem('team-section-expanded', 'true');
+    registerChatInGroup(teams[0], teams[1], 'Research Thread', 'Main Chat');
+
+    renderSection(false);
+
+    expect(screen.getByTestId('workplace-team-chats-running-team')).toBeInTheDocument();
+    // activeChatId defaults to the newly created chat ('idle-team'), so the row collapse toggle uses primaryTeam.id
+    fireEvent.click(screen.getByTestId('team-toggle-collapse-idle-team'));
+    expect(screen.queryByTestId('workplace-team-chats-running-team')).not.toBeInTheDocument();
+  });
+
+  it('includes newChat action in team menu and exposes hover New Chat button', () => {
+    localStorage.setItem('team-section-expanded', 'true');
+    renderSection(false);
+
+    expect(screen.getByTestId('sider-item-Idle team')).toHaveAttribute(
+      'data-menu-keys',
+      expect.stringContaining('newChat')
+    );
+    expect(screen.getByTestId('team-new-chat-btn-idle-team')).toBeInTheDocument();
   });
 });

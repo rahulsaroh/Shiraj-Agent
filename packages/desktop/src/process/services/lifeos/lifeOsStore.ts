@@ -6,6 +6,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { isValidLifeCockpitState, type LifeCockpitState } from '@/common/lifeos/lifeCockpitTypes';
 import type {
   LifeOsAppEntry,
   LifeOsContentItem,
@@ -71,9 +72,11 @@ export class LifeOsStore {
       }
       const raw = fs.readFileSync(this.filePath, 'utf-8');
       const parsed = JSON.parse(raw) as Partial<LifeOsStoreData>;
+      const validCockpit = isValidLifeCockpitState(parsed.cockpitState) ? parsed.cockpitState : undefined;
       return {
         ...createEmptyLifeOsStore(),
         ...parsed,
+        cockpitState: validCockpit,
         version: 1,
       };
     } catch {
@@ -205,5 +208,18 @@ export class LifeOsStore {
     this.update((draft) => {
       draft.offlineQueue = draft.offlineQueue.filter((item) => item.id !== id);
     });
+  }
+
+  /** Retrieve persisted Life OS v2 cockpit state, if saved. */
+  getCockpitState(): LifeCockpitState | null {
+    return this.data.cockpitState ?? null;
+  }
+
+  /** Persist the Life OS v2 cockpit state durably to disk. */
+  setCockpitState(cockpitState: LifeCockpitState): LifeCockpitState {
+    this.update((draft) => {
+      draft.cockpitState = cockpitState;
+    });
+    return cockpitState;
   }
 }

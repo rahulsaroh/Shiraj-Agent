@@ -5,7 +5,9 @@
  */
 
 import { fromBackendTeam } from '@/common/adapter/teamMapper';
+import { isBareAssistant, isRuntimeVariantAssistant, isSafeAgentId } from '@/common/team/assistantRuntimeResolver';
 import type { TeamCliChange } from '@/common/team/teamAdmin';
+import { resolveSessionModeForAgent } from '@/common/team/teamSessionMode';
 import { orgBackendJson } from '../orgBackendClient';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -40,6 +42,7 @@ async function openBackendDb() {
         prepare: (sql: string) => {
           run: (...params: unknown[]) => unknown;
           get: (...params: unknown[]) => unknown;
+          all: (...params: unknown[]) => unknown[];
         };
         close: () => void;
       };
@@ -51,6 +54,7 @@ async function openBackendDb() {
       run: (sql: string, ...params: unknown[]) => db.prepare(sql).run(...params),
       get: <T = unknown>(sql: string, ...params: unknown[]): T | undefined =>
         db.prepare(sql).get(...params) as T | undefined,
+      all: <T = unknown>(sql: string, ...params: unknown[]): T[] => db.prepare(sql).all(...params) as T[],
       close: () => db.close(),
     };
   }
@@ -62,6 +66,7 @@ async function openBackendDb() {
       run: (sql: string, ...params: unknown[]) => driver.prepare(sql).run(...params),
       get: <T = unknown>(sql: string, ...params: unknown[]): T | undefined =>
         driver.prepare(sql).get(...params) as T | undefined,
+      all: <T = unknown>(sql: string, ...params: unknown[]): T[] => driver.prepare(sql).all(...params) as T[],
       close: () => driver.close(),
     };
   } catch (err) {
@@ -261,14 +266,136 @@ export async function updateBackendTeamMetadata({
   }
 }
 
-/** Switch an idle Organization roster in place. Removing a slot would delete its conversation. */
+type AgentCatalogRow = {
+  agent_id: string;
+  backend: string | null;
+  agent_type: string;
+  agent_source: string;
+  available_models: string | null;
+  assistant_id: string;
+  definition: string;
+  assistant_source: string;
+};
+
+type ProviderRow = {
+  id: string;
+  platform: string;
+  models: string | null;
+  model_enabled: string | null;
+};
+
+function parseAvailableModelIds(raw: string | null | undefined): {
+  currentModelId?: string;
+  modelIds: string[];
+} {
+  if (!raw) return { modelIds: [] };
+  try {
+    const parsed = JSON.parse(raw) as {
+      current_model_id?: string;
+      available_models?: Array<{ id?: string }>;
+    };
+    const modelIds = Array.isArray(parsed.available_models)
+      ? parsed.available_models.map((item) => (typeof item?.id === 'string' ? item.id.trim() : '')).filter(Boolean)
+      : [];
+    const currentModelId =
+      typeof parsed.current_model_id === 'string' && parsed.current_model_id.trim()
+        ? parsed.current_model_id.trim()
+        : undefined;
+    return { currentModelId, modelIds };
+  } catch {
+    return { modelIds: [] };
+  }
+}
+
+function getEnabledModelsFromProvider(row: ProviderRow): string[] {
+  try {
+    const models = JSON.parse(row.models || '[]') as unknown;
+    if (!Array.isArray(models)) return [];
+    const enabledMap = row.model_enabled ? (JSON.parse(row.model_enabled) as Record<string, boolean>) : null;
+    return models
+      .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+      .filter((m) => !enabledMap || enabledMap[m] !== false);
+  } catch {
+    return [];
+  }
+}
+
+function resolveAionrsProviderModel(
+  providers: ProviderRow[],
+  requestedModel?: string,
+  requestedProviderId?: string
+): { providerId: string; model: string } | null {
+  const trimmedModel = requestedModel?.trim();
+  const explicitModel = trimmedModel && trimmedModel !== 'default' ? trimmedModel : undefined;
+  const nonGoogleAuth = providers.filter((p) => !p.platform?.toLowerCase().includes('gemini-with-google-auth'));
+  const pool = nonGoogleAuth.length > 0 ? nonGoogleAuth : providers;
+
+  if (requestedProviderId) {
+    const matched = providers.find((p) => p.id === requestedProviderId);
+    if (matched) {
+      const enabledModels = getEnabledModelsFromProvider(matched);
+      const chosenModel = explicitModel || enabledModels[0];
+      if (chosenModel) return { providerId: matched.id, model: chosenModel };
+    }
+  }
+
+  if (explicitModel) {
+    for (const provider of pool) {
+      const enabledModels = getEnabledModelsFromProvider(provider);
+      if (enabledModels.includes(explicitModel)) {
+        return { providerId: provider.id, model: explicitModel };
+      }
+    }
+    if (pool[0]) {
+      return { providerId: pool[0].id, model: explicitModel };
+    }
+  }
+
+  for (const provider of pool) {
+    const enabledModels = getEnabledModelsFromProvider(provider);
+    if (enabledModels[0]) {
+      return { providerId: provider.id, model: enabledModels[0] };
+    }
+  }
+  return null;
+}
+
+const CROSS_CLI_YOLO_MODES = new Set([
+  'yolo',
+  'yolonosandbox',
+  'all',
+  'bypasspermissions',
+  'full-access',
+  'agent-full-access',
+]);
+
+function normalizeModelForCompare(model: string | null | undefined): string {
+  const trimmed = (model ?? '').trim();
+  return trimmed === 'default' ? '' : trimmed;
+}
+
+function normalizeSessionModeForTargetCli(existingMode: string | undefined, targetCli: string): string | undefined {
+  const trimmed = existingMode?.trim();
+  if (!trimmed) return undefined;
+  const normalizedTarget = targetCli.trim().toLowerCase();
+  if (CROSS_CLI_YOLO_MODES.has(trimmed.toLowerCase())) {
+    if (normalizedTarget === 'claude') return 'bypassPermissions';
+    return resolveSessionModeForAgent('yolo', { assistant_backend: normalizedTarget });
+  }
+  return resolveSessionModeForAgent(trimmed, { assistant_backend: normalizedTarget });
+}
+
+/**
+ * Switch any idle team leader or teammate CLI in place in the current chat.
+ * Updates the team slot, conversation runtime, assistant snapshot, and ACP session
+ * atomically while keeping the same team ID, slot ID, conversation ID, and chat history.
+ */
 export async function changeMemberClis(id: string, changes: TeamCliChange[]): Promise<void> {
   if (
     !/^[a-z0-9-]+$/i.test(id) ||
     !Array.isArray(changes) ||
     !changes.length ||
-    new Set(changes.map((c) => c.slotId)).size !== changes.length ||
-    (await readBackendTeamMetadata([id]))[id]?.mode !== 'organization'
+    new Set(changes.map((c) => c.slotId)).size !== changes.length
   )
     throw new Error('scope');
   const url = '/api/teams/' + encodeURIComponent(id);
@@ -286,38 +413,131 @@ export async function changeMemberClis(id: string, changes: TeamCliChange[]): Pr
   const db = await openBackendDb();
   if (!db) throw new Error('database');
   try {
-    const targets = changes.map(({ slotId, from, cli, model }) => {
-      const member = team.assistants.find((m) => m.slot_id === slotId && m.role === 'teammate');
+    const enabledProviders = db.all<ProviderRow>(
+      `SELECT id, platform, models, model_enabled
+       FROM providers
+       WHERE enabled = 1
+         AND (user_id = (SELECT user_id FROM teams WHERE id = ?) OR user_id = 'system_default_user')`,
+      id
+    );
+
+    const targets = changes.map(({ slotId, from, cli, model, assistantId, providerId }) => {
+      const member = team.assistants.find((m) => m.slot_id === slotId);
+      const normalizedCli = typeof cli === 'string' ? cli.trim().toLowerCase() : '';
+      const currentBackend = (member?.assistant_backend ?? '').trim().toLowerCase();
       if (
         !member ||
-        member.assistant_backend !== from ||
-        typeof model !== 'string' ||
-        !model ||
-        typeof cli !== 'string' ||
-        !/^[a-z0-9-]+$/.test(cli)
-      )
+        (from && currentBackend && currentBackend !== from.trim().toLowerCase()) ||
+        !normalizedCli ||
+        !isSafeAgentId(normalizedCli)
+      ) {
         throw new Error('scope');
-      const agent = db.get<{ agent_id: string; agent_type: string; assistant_id: string; definition: string }>(
-        `SELECT a.agent_id, a.agent_type, d.assistant_id, d.id AS definition
-         FROM agent_metadata a JOIN assistant_definitions d ON d.agent_id=a.agent_id
-         WHERE a.backend=? AND a.enabled=1 AND a.last_check_status='online' AND a.agent_source='builtin'
-         AND a.agent_type IN ('acp','antigravity') AND d.assistant_id='bare:'||a.agent_id
-         AND d.user_id=(SELECT user_id FROM teams WHERE id=?) AND d.deleted_at IS NULL
-         AND EXISTS(SELECT 1 FROM json_each(a.available_models,'$.available_models') WHERE json_extract(value,'$.id')=?)`,
-        cli,
-        id,
-        model
-      );
+      }
+
+      let agent: AgentCatalogRow | undefined;
+      const trimmedAssistantId = typeof assistantId === 'string' && assistantId.trim() ? assistantId.trim() : undefined;
+      if (trimmedAssistantId) {
+        agent = db.get<AgentCatalogRow>(
+          `SELECT a.agent_id, a.backend, a.agent_type, a.agent_source, a.available_models,
+                  d.assistant_id, d.id AS definition, d.source AS assistant_source
+           FROM assistant_definitions d
+           JOIN agent_metadata a ON a.agent_id = d.agent_id
+           WHERE d.assistant_id = ?
+             AND (d.user_id = (SELECT user_id FROM teams WHERE id = ?) OR d.user_id IS NULL)
+             AND d.deleted_at IS NULL
+             AND a.enabled = 1
+             AND (a.last_check_status IS NULL OR a.last_check_status NOT IN ('offline', 'missing'))
+           LIMIT 1`,
+          trimmedAssistantId,
+          id
+        );
+      }
+
+      if (!agent) {
+        if (normalizedCli === 'aionrs') {
+          agent = db.get<AgentCatalogRow>(
+            `SELECT a.agent_id, a.backend, a.agent_type, a.agent_source, a.available_models,
+                    d.assistant_id, d.id AS definition, d.source AS assistant_source
+             FROM agent_metadata a
+             JOIN assistant_definitions d ON d.agent_id = a.agent_id
+             WHERE a.agent_type = 'aionrs'
+               AND a.enabled = 1
+               AND (d.user_id = (SELECT user_id FROM teams WHERE id = ?) OR d.user_id IS NULL)
+               AND d.deleted_at IS NULL
+             ORDER BY CASE WHEN d.assistant_id = 'bare:' || a.agent_id THEN 0 ELSE 1 END ASC, d.assistant_id ASC
+             LIMIT 1`,
+            id
+          );
+        } else {
+          agent = db.get<AgentCatalogRow>(
+            `SELECT a.agent_id, a.backend, a.agent_type, a.agent_source, a.available_models,
+                    d.assistant_id, d.id AS definition, d.source AS assistant_source
+             FROM agent_metadata a
+             JOIN assistant_definitions d ON d.agent_id = a.agent_id
+             WHERE (a.backend = ? OR a.agent_type = ?)
+               AND a.enabled = 1
+               AND (a.last_check_status IS NULL OR a.last_check_status NOT IN ('offline', 'missing'))
+               AND a.agent_type IN ('acp', 'antigravity')
+               AND (d.user_id = (SELECT user_id FROM teams WHERE id = ?) OR d.user_id IS NULL)
+               AND d.deleted_at IS NULL
+             ORDER BY CASE WHEN d.assistant_id = 'bare:' || a.agent_id THEN 0 ELSE 1 END ASC, d.assistant_id ASC
+             LIMIT 1`,
+            normalizedCli,
+            normalizedCli,
+            id
+          );
+        }
+      }
+
       if (!agent) throw new Error('catalog');
-      return { member, agent, cli, model };
+
+      const isAionrs = agent.agent_type === 'aionrs';
+      const effectiveBackend = isAionrs ? 'aionrs' : agent.backend || agent.agent_type || normalizedCli;
+      let resolvedModel: string;
+      let aionrsModelJson: string | null = null;
+
+      if (isAionrs) {
+        const providerChoice = resolveAionrsProviderModel(enabledProviders, model, providerId);
+        if (!providerChoice) throw new Error('catalog');
+        resolvedModel = providerChoice.model;
+        aionrsModelJson = JSON.stringify({
+          provider_id: providerChoice.providerId,
+          model: providerChoice.model,
+          use_model: null,
+        });
+      } else {
+        const { currentModelId, modelIds } = parseAvailableModelIds(agent.available_models);
+        const requestedModel = typeof model === 'string' && model.trim() ? model.trim() : undefined;
+        if (requestedModel && requestedModel !== 'default') {
+          if (!trimmedAssistantId && modelIds.length > 0 && !modelIds.includes(requestedModel)) {
+            throw new Error('catalog');
+          }
+          resolvedModel = requestedModel;
+        } else {
+          resolvedModel =
+            currentModelId ||
+            modelIds.find((candidate) => candidate !== 'default' && candidate !== 'auto') ||
+            'default';
+        }
+      }
+
+      return {
+        member,
+        agent,
+        cli: effectiveBackend,
+        model: resolvedModel,
+        aionrsModelJson,
+        explicitAssistantId: trimmedAssistantId,
+      };
     });
-    // Release idle cached runtimes before changing the backend. The next send attaches the new CLI.
-    if (targets.some(({ member }) => member.context_reset.availability !== 'session_stopped'))
-      await orgBackendJson(url + '/session', { method: 'DELETE' });
+
+    // Release cached runtimes before changing the backend. Subsequent ensureSession/send reloads fresh from SQLite.
+    await orgBackendJson(url + '/session', { method: 'DELETE' }).catch(() => {});
+
     db.run('BEGIN IMMEDIATE');
     try {
       const row = db.get<{ agents: string; user_id: string }>(
-        'SELECT agents,user_id FROM teams WHERE id=? AND archived_at IS NULL',
+        'SELECT agents, user_id FROM teams WHERE id = ? AND archived_at IS NULL',
         id
       );
       if (!row) throw new Error('scope');
@@ -325,67 +545,250 @@ export async function changeMemberClis(id: string, changes: TeamCliChange[]): Pr
         slot_id: string;
         role: string;
         conversation_id: string;
-        backend: string;
+        backend?: string | null;
         assistant_id: string;
-        model: string;
+        model?: string | null;
       }>;
       const now = Date.now();
-      for (const { member, agent, cli, model } of targets) {
+      for (const { member, agent, cli, model, aionrsModelJson, explicitAssistantId } of targets) {
         const cid = member.conversation_id;
-        const slot = slots.find(
-          (s) => s.slot_id === member.slot_id && s.role === 'teammate' && s.conversation_id === cid
+        const slot = slots.find((s) => s.slot_id === member.slot_id && s.conversation_id === cid);
+        const slotBackend = (slot?.backend ?? '').trim().toLowerCase();
+        const memberBackend = (member.assistant_backend ?? '').trim().toLowerCase();
+        const convRow = db.get<{ extra: string | null }>(
+          `SELECT c.extra FROM conversations c
+           WHERE c.id = ? AND c.user_id = ? AND c.status != 'running'
+             AND COALESCE(NULLIF(json_extract(c.extra, '$.team_id'), ''), NULLIF(json_extract(c.extra, '$.teamId'), '')) = ?
+             AND json_extract(c.extra, '$.slot_id') = ?`,
+          cid,
+          row.user_id,
+          id,
+          member.slot_id
         );
         if (
           !slot ||
-          slot.backend !== member.assistant_backend ||
+          (slotBackend && memberBackend && slotBackend !== memberBackend) ||
           slot.assistant_id !== member.assistant_id ||
-          slot.model !== member.model ||
-          !db.get(
-            `SELECT 1 FROM conversations c JOIN conversation_assistant_snapshots s ON c.id=s.conversation_id
-               WHERE c.id=? AND c.user_id=? AND c.status!='running' AND json_extract(c.extra,'$.teamId')=?
-               AND json_extract(c.extra,'$.slot_id')=?`,
-            cid,
-            row.user_id,
-            id,
-            member.slot_id
-          )
-        )
+          normalizeModelForCompare(slot.model) !== normalizeModelForCompare(member.model) ||
+          !convRow
+        ) {
           throw new Error('stale');
-        Object.assign(slot, { backend: cli, assistant_id: agent.assistant_id, model });
-        db.run(
-          `UPDATE conversations SET type=?,model=NULL,updated_at=?,extra=json_set(
-          json_remove(extra,'$.current_mode_id','$.thought_level','$.session_id','$.team_mcp_stdio_config'),
-          '$.backend',?,'$.assistant_id',?,'$.agent_id',?,'$.agent_source','builtin','$.provider_id',?,'$.current_model_id',?)
-          WHERE id=?`,
-          agent.agent_type,
-          now,
-          cli,
-          agent.assistant_id,
-          agent.agent_id,
-          cli,
-          model,
-          cid
+        }
+
+        let existingSessionMode: string | undefined;
+        try {
+          const parsedExtra = JSON.parse(convRow.extra || '{}') as { session_mode?: unknown };
+          if (typeof parsedExtra.session_mode === 'string') {
+            existingSessionMode = parsedExtra.session_mode;
+          }
+        } catch {
+          // ignore malformed extra
+        }
+        const normalizedSessionMode = normalizeSessionModeForTargetCli(existingSessionMode, cli);
+        const previousBackend = memberBackend || slotBackend;
+        const backendChanged = Boolean(previousBackend && previousBackend !== cli.trim().toLowerCase());
+        const hasPriorMessages = Boolean(db.get('SELECT 1 FROM messages WHERE conversation_id = ? LIMIT 1', cid));
+
+        const pickedExplicitNonBare = Boolean(
+          explicitAssistantId &&
+          (!isBareAssistant({ id: explicitAssistantId }) || isRuntimeVariantAssistant({ id: explicitAssistantId })) &&
+          agent.assistant_id === explicitAssistantId
         );
-        db.run(
-          `UPDATE conversation_assistant_snapshots SET assistant_definition_id=?, assistant_id=?, assistant_source='generated',
-          agent_id=?,resolved_model_id=?,updated_at=? WHERE conversation_id=?`,
-          agent.definition,
-          agent.assistant_id,
-          agent.agent_id,
-          model,
-          now,
-          cid
+        const keepExistingSpecialistPersona = Boolean(
+          !pickedExplicitNonBare &&
+          member.assistant_id &&
+          (!isBareAssistant({ id: member.assistant_id }) || isRuntimeVariantAssistant({ id: member.assistant_id }))
         );
-        db.run(
-          `INSERT INTO acp_session(conversation_id,agent_source,agent_id,session_config)
-          VALUES (?,'builtin',?,?) ON CONFLICT(conversation_id) DO UPDATE SET agent_source='builtin',agent_id=excluded.agent_id,
-          session_id=NULL,session_status='idle',session_config=excluded.session_config,suspended_at=NULL`,
-          cid,
-          agent.agent_id,
-          JSON.stringify({ runtime: { current_model_id: model, config_selections: { model } } })
-        );
+        const nextAssistantId = keepExistingSpecialistPersona ? member.assistant_id : agent.assistant_id;
+        Object.assign(slot, { backend: cli, assistant_id: nextAssistantId, model });
+
+        if (agent.agent_type === 'aionrs') {
+          db.run(
+            `UPDATE conversations
+             SET type = 'aionrs',
+                 model = ?,
+                 updated_at = ?,
+                 extra = json_set(
+                   json_remove(
+                     extra,
+                     '$.current_mode_id',
+                     '$.thought_level',
+                     '$.session_id',
+                     '$.team_mcp_stdio_config',
+                     '$.acp_session_id',
+                     '$.acp_session_conversation_id',
+                     '$.acp_session_updated_at',
+                     '$.provider_id',
+                     '$.cli_handoff_from',
+                     '$.cli_handoff_at'
+                   ),
+                   '$.backend', 'aionrs',
+                   '$.assistant_id', ?,
+                   '$.agent_id', ?,
+                   '$.agent_source', ?,
+                   '$.current_model_id', ?
+                 )
+             WHERE id = ?`,
+            aionrsModelJson,
+            now,
+            nextAssistantId,
+            agent.agent_id,
+            agent.agent_source || 'internal',
+            model,
+            cid
+          );
+          if (normalizedSessionMode) {
+            db.run(
+              `UPDATE conversations SET extra = json_set(extra, '$.session_mode', ?) WHERE id = ?`,
+              normalizedSessionMode,
+              cid
+            );
+          }
+          db.run('DELETE FROM acp_session WHERE conversation_id = ?', cid);
+        } else {
+          if (model && model !== 'default') {
+            db.run(
+              `UPDATE conversations
+               SET type = ?,
+                   model = NULL,
+                   updated_at = ?,
+                   extra = json_set(
+                     json_remove(
+                       extra,
+                       '$.current_mode_id',
+                       '$.thought_level',
+                       '$.session_id',
+                       '$.team_mcp_stdio_config',
+                       '$.acp_session_id',
+                       '$.acp_session_conversation_id',
+                       '$.acp_session_updated_at'
+                     ),
+                     '$.backend', ?,
+                     '$.assistant_id', ?,
+                     '$.agent_id', ?,
+                     '$.agent_source', ?,
+                     '$.provider_id', ?,
+                     '$.current_model_id', ?
+                   )
+               WHERE id = ?`,
+              agent.agent_type,
+              now,
+              cli,
+              nextAssistantId,
+              agent.agent_id,
+              agent.agent_source || 'builtin',
+              cli,
+              model,
+              cid
+            );
+          } else {
+            db.run(
+              `UPDATE conversations
+               SET type = ?,
+                   model = NULL,
+                   updated_at = ?,
+                   extra = json_set(
+                     json_remove(
+                       extra,
+                       '$.current_mode_id',
+                       '$.thought_level',
+                       '$.session_id',
+                       '$.team_mcp_stdio_config',
+                       '$.acp_session_id',
+                       '$.acp_session_conversation_id',
+                       '$.acp_session_updated_at',
+                       '$.current_model_id'
+                     ),
+                     '$.backend', ?,
+                     '$.assistant_id', ?,
+                     '$.agent_id', ?,
+                     '$.agent_source', ?,
+                     '$.provider_id', ?
+                   )
+               WHERE id = ?`,
+              agent.agent_type,
+              now,
+              cli,
+              nextAssistantId,
+              agent.agent_id,
+              agent.agent_source || 'builtin',
+              cli,
+              cid
+            );
+          }
+          if (normalizedSessionMode) {
+            db.run(
+              `UPDATE conversations SET extra = json_set(extra, '$.session_mode', ?) WHERE id = ?`,
+              normalizedSessionMode,
+              cid
+            );
+          }
+          if (backendChanged && hasPriorMessages) {
+            db.run(
+              `UPDATE conversations
+               SET extra = json_set(extra, '$.cli_handoff_from', ?, '$.cli_handoff_at', ?)
+               WHERE id = ?`,
+              previousBackend,
+              now,
+              cid
+            );
+          } else {
+            db.run(
+              `UPDATE conversations
+               SET extra = json_remove(extra, '$.cli_handoff_from', '$.cli_handoff_at')
+               WHERE id = ?`,
+              cid
+            );
+          }
+          db.run(
+            `INSERT INTO acp_session(conversation_id, agent_source, agent_id, session_config)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(conversation_id) DO UPDATE SET
+               agent_source = excluded.agent_source,
+               agent_id = excluded.agent_id,
+               session_id = NULL,
+               session_status = 'idle',
+               session_config = excluded.session_config,
+               suspended_at = NULL`,
+            cid,
+            agent.agent_source || 'builtin',
+            agent.agent_id,
+            JSON.stringify(
+              model && model !== 'default' ? { runtime: { current_model_id: model, config_selections: { model } } } : {}
+            )
+          );
+        }
+
+        const hasSnapshot = db.get('SELECT 1 FROM conversation_assistant_snapshots WHERE conversation_id = ?', cid);
+        if (hasSnapshot) {
+          if (keepExistingSpecialistPersona) {
+            db.run(
+              `UPDATE conversation_assistant_snapshots
+               SET agent_id = ?, resolved_model_id = ?, updated_at = ?
+               WHERE conversation_id = ?`,
+              agent.agent_id,
+              model === 'default' ? null : model,
+              now,
+              cid
+            );
+          } else {
+            db.run(
+              `UPDATE conversation_assistant_snapshots
+               SET assistant_definition_id = ?, assistant_id = ?, assistant_source = ?,
+                   agent_id = ?, resolved_model_id = ?, updated_at = ?
+               WHERE conversation_id = ?`,
+              agent.definition,
+              agent.assistant_id,
+              agent.assistant_source || 'generated',
+              agent.agent_id,
+              model === 'default' ? null : model,
+              now,
+              cid
+            );
+          }
+        }
       }
-      db.run('UPDATE teams SET agents=?,updated_at=? WHERE id=?', JSON.stringify(slots), now, id);
+      db.run('UPDATE teams SET agents = ?, updated_at = ? WHERE id = ?', JSON.stringify(slots), now, id);
       db.run('COMMIT');
     } catch (error) {
       db.run('ROLLBACK');

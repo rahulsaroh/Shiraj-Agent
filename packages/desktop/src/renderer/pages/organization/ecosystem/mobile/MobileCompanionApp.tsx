@@ -6,17 +6,16 @@
 
 import React, { useEffect, useState } from 'react';
 import { Button, Tag } from '@arco-design/web-react';
-import { CheckOne, Plus, Shield, SunOne, Voice } from '@icon-park/react';
+import { CheckOne, Plus, Shield, SunOne } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { useEcosystemConnectorsAndJobs, useEcosystemOverview, useLifeHealthDashboard, useMorningBriefing } from '../store';
 import { MobileBriefingTab } from './MobileBriefingTab';
-import { MobileJarvisTab } from './MobileJarvisTab';
 import { MobileLogTab } from './MobileLogTab';
 import { MobileOrgTab, type MobileApprovalItem } from './MobileOrgTab';
 import { MobileTodayTab } from './MobileTodayTab';
 import { mobileOfflineQueue, type MobileOfflineQueue } from './offlineQueue';
 
-export type MobileTabId = 'briefing' | 'today' | 'jarvis' | 'log' | 'org';
+export type MobileTabId = 'briefing' | 'today' | 'log' | 'org';
 
 export type MobileCompanionAppProps = {
   queue?: MobileOfflineQueue;
@@ -86,7 +85,6 @@ export const MobileCompanionApp: React.FC<MobileCompanionAppProps> = ({
   const navItems: Array<{ id: MobileTabId; label: string; icon: React.ReactNode }> = [
     { id: 'briefing', label: t('ecosystem.mobile.tabBriefing', { defaultValue: 'Briefing' }), icon: <SunOne size={16} /> },
     { id: 'today', label: t('ecosystem.mobile.tabToday', { defaultValue: 'Today' }), icon: <CheckOne size={16} /> },
-    { id: 'jarvis', label: t('ecosystem.mobile.tabJarvis', { defaultValue: 'Jarvis' }), icon: <Voice size={16} /> },
     { id: 'log', label: t('ecosystem.mobile.tabLog', { defaultValue: 'Log' }), icon: <Plus size={16} /> },
     { id: 'org', label: t('ecosystem.mobile.tabOrg', { defaultValue: 'Org' }), icon: <Shield size={16} /> },
   ];
@@ -160,23 +158,6 @@ export const MobileCompanionApp: React.FC<MobileCompanionAppProps> = ({
             />
           )}
 
-          {activeTab === 'jarvis' && (
-            <MobileJarvisTab
-              spokenSummary={
-                rawBriefing.snapshot?.spokenSummary ?? 'Good morning. Your command briefing is ready.'
-              }
-              onSubmitPrompt={async (text) => {
-                await queue.enqueue({
-                  appId: 'aionui_mobile_pwa',
-                  entityType: 'jarvis_note',
-                  entityId: `jarvis:${Date.now()}`,
-                  op: 'upsert',
-                  payload: { text },
-                });
-              }}
-            />
-          )}
-
           {activeTab === 'log' && (
             <MobileLogTab
               onQueueEvent={async (event) => {
@@ -215,10 +196,10 @@ export const MobileCompanionApp: React.FC<MobileCompanionAppProps> = ({
           )}
         </main>
 
-        {/* Thumb-First 5-Tab Bottom Navigation (>= 44px tap targets) */}
+        {/* Thumb-First 4-Tab Bottom Navigation (>= 44px tap targets) */}
         <nav
           aria-label={t('ecosystem.mobile.bottomNavAria', { defaultValue: 'Mobile navigation' })}
-          className='sticky bottom-0 z-20 grid grid-cols-5 gap-1 p-1.5 bg-1 border-t border-b-light'
+          className='sticky bottom-0 z-20 grid grid-cols-4 gap-1 p-1.5 bg-1 border-t border-b-light'
         >
           {navItems.map((tab) => (
             <Button

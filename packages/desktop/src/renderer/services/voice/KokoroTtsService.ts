@@ -93,7 +93,7 @@ export function splitIntoSentences(text: string): string[] {
     .filter((s) => /[\p{L}\p{N}]/u.test(s));
 }
 
-const EDGE_PREFETCH_LOOKAHEAD = 4;
+const EDGE_PREFETCH_LOOKAHEAD = 2;
 const SILENCE_TRIM_THRESHOLD = 0.004;
 const KEEP_LEADING_SILENCE_SEC = 0.02;
 const KEEP_TRAILING_SILENCE_SEC = 0.08;
@@ -323,7 +323,12 @@ class KokoroTtsService {
     const targetVoice = this.resolveEdgeVoice(item.text, item.edgeVoice);
     try {
       const res = await window.electronAPI.voiceSynthesizeEdge({ text: item.text, voice: targetVoice });
-      if (!res?.success || !res.data?.audioBase64) return null;
+      if (!res?.success || !res.data?.audioBase64) {
+        if (res?.error) {
+          console.warn(`[KokoroTtsService] Edge TTS synthesis failed for "${targetVoice}":`, res.error);
+        }
+        return null;
+      }
       const binary = atob(res.data.audioBase64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) {

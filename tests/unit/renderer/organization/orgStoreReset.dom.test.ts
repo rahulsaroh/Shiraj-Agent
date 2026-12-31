@@ -21,6 +21,9 @@ vi.mock('@/common', () => ({
       getSessionMcpServer: vi.fn().mockResolvedValue(null),
       saveData: vi.fn().mockResolvedValue(true),
       loadData: vi.fn().mockResolvedValue(null),
+      getFullBundle: vi.fn().mockResolvedValue(null),
+      setWorkingState: vi.fn().mockResolvedValue(true),
+      getActiveWorking: vi.fn().mockResolvedValue({ conversationIds: [], runIds: [] }),
       getProjects: vi.fn().mockResolvedValue([]),
       saveProjects: vi.fn().mockResolvedValue(true),
       saveMembers: vi.fn().mockResolvedValue(true),
@@ -71,11 +74,14 @@ vi.mock('@/renderer/pages/organization/utils/openOrgChat', () => ({
 
 import {
   useOrgStore,
+  addOrgConversationImperative,
   getOrgStoreSnapshot,
   mergeDepartmentsInStore,
   retainOrgChats,
   setOrgStoreSnapshot,
 } from '@/renderer/pages/organization/store/useOrgStore';
+import { resetDockedOrgChatStoreForTest } from '@/renderer/pages/organization/ecosystem/store';
+import { ipcBridge } from '@/common';
 import {
   createProjectBackendTeam,
   createTeamChatBackend,
@@ -424,5 +430,294 @@ describe('Department merge undo', () => {
     setOrgStoreSnapshot({ hierarchy: { ...getOrgStoreSnapshot().hierarchy, departments: [changed] } });
     await expect(merged.undo()).resolves.toEqual({ success: false });
     expect(getOrgStoreSnapshot().hierarchy.departments).toEqual([changed]);
+  });
+});
+
+describe('Multi-window org conversation protection & cross-window sync', () => {
+  let original: ReturnType<typeof getOrgStoreSnapshot>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    vi.clearAllMocks();
+    original = getOrgStoreSnapshot();
+    resetDockedOrgChatStoreForTest({
+      collapsed: false,
+      side: 'right',
+      lastTargetKey: 'ceo',
+      lastConversationByTarget: {},
+    });
+  });
+
+  afterEach(async () => {
+    await vi.runOnlyPendingTimersAsync();
+    setOrgStoreSnapshot(original);
+    resetDockedOrgChatStoreForTest();
+    localStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('protects newly created empty docked and working conversations in addOrgConversationImperative', () => {
+    resetDockedOrgChatStoreForTest({
+      collapsed: false,
+      side: 'right',
+      lastTargetKey: 'ceo',
+      lastConversationByTarget: { ceo: 'conv-ceo-docked-empty' },
+    });
+
+    setOrgStoreSnapshot({
+      activeScope: 'organization',
+      selectedConversationId: 'conv-other',
+      workingConversationIds: ['conv-ceo-working-empty'],
+      conversations: [
+        {
+          id: 'conv-ceo-docked-empty',
+          type: 'ceo_directive',
+          targetNodeId: 'root-ceo',
+          title: 'Root CEO Card',
+          timestamp: 1000,
+          updatedAt: 1000,
+          mode: 'organization',
+          messages: [],
+        },
+        {
+          id: 'conv-ceo-working-empty',
+          type: 'ceo_directive',
+          targetNodeId: 'root-ceo',
+          title: 'Root CEO Working',
+          timestamp: 1100,
+          updatedAt: 1100,
+          mode: 'organization',
+          messages: [],
+        },
+        {
+          id: 'conv-stale-unreferenced-empty',
+          type: 'ceo_directive',
+          targetNodeId: 'root-ceo',
+          title: 'Stale Empty',
+          timestamp: 900,
+          updatedAt: 900,
+          mode: 'organization',
+          messages: [],
+        },
+      ],
+    });
+
+    addOrgConversationImperative({
+      id: 'conv-another-chat',
+      type: 'ceo_directive',
+      targetNodeId: 'root-ceo',
+      title: 'Another Chat',
+      timestamp: 1200,
+      updatedAt: 1200,
+      mode: 'organization',
+      messages: [{ id: 'm1', role: 'user', content: 'hello', timestamp: 1200 }],
+    });
+
+    const ids = getOrgStoreSnapshot().conversations.map((c) => c.id);
+    expect(ids).toContain('conv-ceo-docked-empty');
+    expect(ids).toContain('conv-ceo-working-empty');
+    expect(ids).toContain('conv-another-chat');
+    expect(ids).not.toContain('conv-stale-unreferenced-empty');
+  });
+
+  it('merges remote conversations on org.stateChanged & org.conversationsChanged while keeping docked/working chats and applying deletions', async () => {
+    resetDockedOrgChatStoreForTest({
+      collapsed: false,
+      side: 'right',
+      lastTargetKey: 'ceo',
+      lastConversationByTarget: { ceo: 'conv-ceo-docked' },
+    });
+
+    let eventCallback: ((event: unknown) => void) | null = null;
+    vi.mocked(ipcBridge.org.onOrgEvent).mockImplementation((cb) => {
+      eventCallback = cb as (event: unknown) => void;
+      return vi.fn();
+    });
+
+    const localDocked = {
+      id: 'conv-ceo-docked',
+      type: 'ceo_directive' as const,
+      targetNodeId: 'root-ceo',
+      title: 'Root CEO Docked',
+      timestamp: 2000,
+      updatedAt: 2000,
+      mode: 'organization' as const,
+      messages: [],
+    };
+    const localWorking = {
+      id: 'conv-ceo-working',
+      type: 'ceo_directive' as const,
+      targetNodeId: 'root-ceo',
+      title: 'Root CEO Active Run',
+      timestamp: 2100,
+      updatedAt: 2100,
+      mode: 'organization' as const,
+      messages: [
+        { id: 'm-work', role: 'user' as const, content: 'check why my sleep is not showing', timestamp: 2100 },
+      ],
+    };
+    const remoteAdded = {
+      id: 'conv-remote-window',
+      type: 'ceo_directive' as const,
+      targetNodeId: 'root-ceo',
+      title: 'Remote Window Chat',
+      timestamp: 2200,
+      updatedAt: 2200,
+      mode: 'organization' as const,
+      messages: [{ id: 'm-rem', role: 'user' as const, content: 'from other window', timestamp: 2200 }],
+    };
+    const toBeDeleted = {
+      id: 'conv-deleted-remotely',
+      type: 'ceo_directive' as const,
+      targetNodeId: 'root-ceo',
+      title: 'Deleted Remotely',
+      timestamp: 1500,
+      updatedAt: 1500,
+      mode: 'organization' as const,
+      messages: [{ id: 'm-del', role: 'user' as const, content: 'bye', timestamp: 1500 }],
+    };
+
+    setOrgStoreSnapshot({
+      activeScope: 'organization',
+      workingConversationIds: ['conv-ceo-working'],
+      conversations: [localDocked, localWorking, toBeDeleted],
+    });
+
+    vi.mocked(ipcBridge.org.getFullBundle).mockResolvedValue({
+      hierarchy: original.hierarchy,
+      projects: [],
+      conversations: [remoteAdded],
+      members: [],
+      cronJobs: [],
+    });
+    vi.mocked(ipcBridge.org.loadData).mockImplementation(async (key: string) => {
+      if (key === 'aionui:org-conversations') {
+        return JSON.stringify([remoteAdded]);
+      }
+      return null;
+    });
+
+    const { result, unmount } = renderHook(() => useOrgStore());
+    try {
+      expect(eventCallback).not.toBeNull();
+      // Trigger org.stateChanged — durable store has only remoteAdded, but local docked + working must survive
+      await act(async () => {
+        eventCallback?.({ type: 'org.stateChanged', payload: { timestamp: Date.now() } });
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      const afterStateChange = getOrgStoreSnapshot().conversations.map((c) => c.id);
+      expect(afterStateChange).toContain('conv-ceo-docked');
+      expect(afterStateChange).toContain('conv-ceo-working');
+      expect(afterStateChange).toContain('conv-remote-window');
+
+      // Trigger org.conversationsChanged with deletedIds — deleted chat must be removed
+      await act(async () => {
+        eventCallback?.({
+          type: 'org.conversationsChanged',
+          payload: { deletedIds: ['conv-deleted-remotely'], timestamp: Date.now() },
+        });
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      const afterDeleteEvent = getOrgStoreSnapshot().conversations.map((c) => c.id);
+      expect(afterDeleteEvent).not.toContain('conv-deleted-remotely');
+      expect(afterDeleteEvent).toContain('conv-ceo-docked');
+      expect(afterDeleteEvent).toContain('conv-ceo-working');
+
+      // Local deleteOrgConversation sends deletedIds to ipcBridge.org.saveData
+      await act(async () => {
+        result.current.deleteOrgConversation('conv-remote-window');
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      const saveCalls = vi.mocked(ipcBridge.org.saveData).mock.calls.filter(([k]) => k === 'aionui:org-conversations');
+      expect(
+        saveCalls.some(
+          ([, , opts]) => Array.isArray(opts?.deletedIds) && opts.deletedIds.includes('conv-remote-window')
+        )
+      ).toBe(true);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('syncs workingConversationIds across windows via setWorkingState, org.workingStateChanged, and org.directiveActivity/Ended', async () => {
+    let eventCallback: ((event: unknown) => void) | null = null;
+    vi.mocked(ipcBridge.org.onOrgEvent).mockImplementation((cb) => {
+      eventCallback = cb as (event: unknown) => void;
+      return vi.fn();
+    });
+
+    setOrgStoreSnapshot({
+      activeScope: 'organization',
+      workingConversationIds: [],
+      conversations: [
+        {
+          id: 'conv-ceo-popout-run',
+          type: 'ceo_directive',
+          targetNodeId: 'root-ceo',
+          title: 'Root CEO Popout Run',
+          timestamp: 3000,
+          updatedAt: 3000,
+          mode: 'organization',
+          messages: [
+            {
+              id: 'm-run-1',
+              role: 'user',
+              content: 'check sleep',
+              timestamp: 3000,
+              mainRunKey: 'key-popout-1',
+            },
+          ],
+        },
+      ],
+    });
+
+    const { result, unmount } = renderHook(() => useOrgStore());
+    try {
+      expect(eventCallback).not.toBeNull();
+
+      // Local setConversationWorking broadcasts via ipcBridge.org.setWorkingState
+      act(() => {
+        result.current.setConversationWorking('conv-ceo-popout-run', true);
+      });
+      expect(getOrgStoreSnapshot().workingConversationIds).toContain('conv-ceo-popout-run');
+      expect(ipcBridge.org.setWorkingState).toHaveBeenCalledWith('conv-ceo-popout-run', true);
+
+      // Remote org.workingStateChanged clears and sets workingConversationIds across windows
+      act(() => {
+        eventCallback?.({
+          type: 'org.workingStateChanged',
+          payload: { conversationId: 'conv-ceo-popout-run', working: false },
+        });
+      });
+      expect(getOrgStoreSnapshot().workingConversationIds).not.toContain('conv-ceo-popout-run');
+
+      act(() => {
+        eventCallback?.({
+          type: 'org.workingStateChanged',
+          payload: { conversationId: 'conv-card-other-window', working: true },
+        });
+      });
+      expect(getOrgStoreSnapshot().workingConversationIds).toContain('conv-card-other-window');
+
+      // org.directiveActivity & org.directiveEnded sync workingConversationIds via mainRunKey
+      act(() => {
+        eventCallback?.({
+          type: 'org.directiveActivity',
+          payload: { runId: 'run-key-popout-1', phase: 'thought', text: 'Checking sleep metrics' },
+        });
+      });
+      expect(getOrgStoreSnapshot().workingConversationIds).toContain('conv-ceo-popout-run');
+
+      act(() => {
+        eventCallback?.({
+          type: 'org.directiveEnded',
+          payload: { runId: 'run-key-popout-1' },
+        });
+      });
+      expect(getOrgStoreSnapshot().workingConversationIds).not.toContain('conv-ceo-popout-run');
+    } finally {
+      unmount();
+    }
   });
 });

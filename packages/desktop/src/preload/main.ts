@@ -318,7 +318,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('org:assertWithinScope', params),
   orgDiscoverProjects: (params: { folderPath: string; allowedRoot?: string }) =>
     ipcRenderer.invoke('org:discoverProjects', params),
-  orgSaveData: (params: { key: string; value: string }) => ipcRenderer.invoke('org:saveData', params),
+  orgSaveData: (params: { key: string; value: string; deletedIds?: string[]; replaceAll?: boolean }) =>
+    ipcRenderer.invoke('org:saveData', params),
   orgLoadData: (params: { key: string }) => ipcRenderer.invoke('org:loadData', params),
   orgGetFullBundle: () => ipcRenderer.invoke('org:getFullBundle'),
   orgSaveFullBundle: (bundle: unknown) => ipcRenderer.invoke('org:saveFullBundle', bundle),
@@ -493,6 +494,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     };
   },
   orgReadTurn: (runId: string) => ipcRenderer.invoke('org:readTurn', runId),
+  orgSetWorkingState: (params: { conversationId: string; working: boolean }) =>
+    ipcRenderer.invoke('org:setWorkingState', params),
+  orgGetActiveWorking: () => ipcRenderer.invoke('org:getActiveWorking'),
   orgRunDirective: (params: {
     directive: string;
     fromNodeId: string;
@@ -800,37 +804,30 @@ contextBridge.exposeInMainWorld('electronAPI', {
     revoke: (id: string) => ipcRenderer.invoke('org:revokeFolderGrant', id),
   },
   orgExportLocalStorage: (params: { bundle: unknown }) => ipcRenderer.invoke('org:exportLocalStorage', params),
-  // Local Jarvis Voice & Adaptive Memory APIs
+  // Local Jarvis Voice Output (TTS) & Adaptive Memory APIs
+  // Speech input is handled externally by the official Handy desktop app.
   voiceGetStatus: () => ipcRenderer.invoke('voice:getStatus'),
   voiceGetSettings: () => ipcRenderer.invoke('voice:getSettings'),
   voiceUpdateSettings: (patch: unknown) => ipcRenderer.invoke('voice:updateSettings', patch),
   voiceWarmup: (model?: string) => ipcRenderer.invoke('voice:warmup', model),
-  voiceTranscribe: (request: unknown) => ipcRenderer.invoke('voice:transcribe', request),
-  voiceStreamStart: (request?: unknown) => ipcRenderer.invoke('voice:streamStart', request),
-  voiceStreamChunk: (request: unknown) => ipcRenderer.invoke('voice:streamChunk', request),
-  voiceStreamStop: (request: unknown) => ipcRenderer.invoke('voice:streamStop', request),
-  voiceStreamAbort: (request: unknown) => ipcRenderer.invoke('voice:streamAbort', request),
   voiceSynthesizeEdge: (request: unknown) => ipcRenderer.invoke('voice:synthesizeEdge', request),
+  handyStreamStart: (request: unknown) => ipcRenderer.invoke('voice:handyStreamStart', request),
+  handyStreamChunk: (request: unknown) => ipcRenderer.invoke('voice:handyStreamChunk', request),
+  handyStreamFinalize: (request: unknown) => ipcRenderer.invoke('voice:handyStreamFinalize', request),
+  handyStreamCancel: (request: unknown) => ipcRenderer.invoke('voice:handyStreamCancel', request),
+  onHandyStreamEvent: (callback: (event: unknown) => void) => {
+    const handler = (_ipcEvent: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on('voice:handyStreamEvent', handler);
+    return () => {
+      ipcRenderer.off('voice:handyStreamEvent', handler);
+    };
+  },
   voiceListMemories: (limit?: number) => ipcRenderer.invoke('voice:listMemories', limit),
   voiceAddMemory: (input: unknown) => ipcRenderer.invoke('voice:addMemory', input),
   voiceDeleteMemory: (id: string) => ipcRenderer.invoke('voice:deleteMemory', id),
   voiceClearMemories: () => ipcRenderer.invoke('voice:clearMemories'),
   voiceLearnFromTurn: (request: unknown) => ipcRenderer.invoke('voice:learnFromTurn', request),
   voiceBuildPromptContext: (query: string) => ipcRenderer.invoke('voice:buildPromptContext', query),
-  voiceGetHandyStatus: () => ipcRenderer.invoke('voice:getHandyStatus'),
-  voiceGetSuggestedModels: () => ipcRenderer.invoke('voice:getSuggestedModels'),
-  voiceDownloadModel: (modelId: string) => ipcRenderer.invoke('voice:downloadModel', modelId),
-  voiceCancelModelDownload: (modelId: string) => ipcRenderer.invoke('voice:cancelModelDownload', modelId),
-  onVoiceModelDownloadProgress: (callback: (progress: unknown) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, progress: unknown) => callback(progress);
-    ipcRenderer.on('voice:modelDownloadProgress', handler);
-    return () => {
-      ipcRenderer.removeListener('voice:modelDownloadProgress', handler);
-    };
-  },
-  voiceHandyToggleTranscription: () => ipcRenderer.invoke('voice:handyToggleTranscription'),
-  voiceHandyCancelTranscription: () => ipcRenderer.invoke('voice:handyCancelTranscription'),
-  voiceHandyReadTranscripts: (sinceId?: number) => ipcRenderer.invoke('voice:handyReadTranscripts', sinceId),
   // 2027 LifeOS Sync, Routines, App Registry & Mentor APIs
   lifeOsGetState: () => ipcRenderer.invoke('lifeos:getState'),
   lifeOsGetSyncState: () => ipcRenderer.invoke('lifeos:getSyncState'),
@@ -853,6 +850,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   lifeOsUpsertContentItem: (item: unknown) => ipcRenderer.invoke('lifeos:upsertContentItem', item),
   lifeOsAddRoiEntry: (entry: unknown) => ipcRenderer.invoke('lifeos:addRoiEntry', entry),
   lifeOsGetRoiSummary: () => ipcRenderer.invoke('lifeos:getRoiSummary'),
+  lifeOsGetCockpitState: () => ipcRenderer.invoke('lifeos:getCockpitState'),
+  lifeOsSaveCockpitState: (state: import('@/common/lifeos/lifeCockpitTypes').LifeCockpitState) =>
+    ipcRenderer.invoke('lifeos:saveCockpitState', state),
+  assistantResolveForRuntime: (input: import('@/common/team/assistantRuntimeResolver').ResolveRuntimeInput) =>
+    ipcRenderer.invoke('assistants:resolveForRuntime', input),
+  assistantApplyDefaultCliToBuiltins: (input: import('@/common/team/assistantRuntimeResolver').ApplyDefaultCliInput) =>
+    ipcRenderer.invoke('assistants:applyDefaultCliToBuiltins', input),
   // 2027 Ecosystem SQLite Unified APIs
   ecosystemGetOverview: (dateKey?: string) => ipcRenderer.invoke('ecosystem:getOverview', dateKey),
   ecosystemListHabits: (includeInactive?: boolean) => ipcRenderer.invoke('ecosystem:listHabits', includeInactive),
@@ -974,20 +978,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('ecosystem:connectFacebookPageAccount', input),
   ecosystemConnectInstagramAccount: (input: unknown) => ipcRenderer.invoke('ecosystem:connectInstagramAccount', input),
   ecosystemConnectHealthAccount: (input: unknown) => ipcRenderer.invoke('ecosystem:connectHealthAccount', input),
-  onVoiceDictateTrigger: (callback: () => void) => {
-    const handler = () => callback();
-    ipcRenderer.on('voice:dictateTrigger', handler);
-    return () => {
-      ipcRenderer.off('voice:dictateTrigger', handler);
-    };
-  },
-  onVoiceStreamEvent: (callback: (event: unknown) => void) => {
-    const handler = (_ipcEvent: unknown, payload: unknown) => callback(payload);
-    ipcRenderer.on('voice:streamEvent', handler);
-    return () => {
-      ipcRenderer.off('voice:streamEvent', handler);
-    };
-  },
   // In-app Social Browser hub (WhatsApp Web, Instagram, Facebook, Messenger)
   socialBrowserGetState: () => ipcRenderer.invoke('socialBrowser:getState'),
   socialBrowserAddAccount: (input: unknown) => ipcRenderer.invoke('socialBrowser:addAccount', input),

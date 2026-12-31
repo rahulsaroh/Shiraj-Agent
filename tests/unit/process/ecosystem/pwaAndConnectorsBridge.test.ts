@@ -87,7 +87,7 @@ describe('Phase 4B/6-Backend: Mobile PWA Host, Wear OS Endpoints & Live Subsyste
     }
   });
 
-  it('serves installable /manifest.webmanifest, /m/sw.js (no API/auth caching), /m/icon.svg, and /m/* SPA routes', async () => {
+  it('serves installable /manifest.webmanifest (full WebUI), /m/manifest.webmanifest (companion), /m/sw.js (no API/auth caching), /m/icon.svg, and /m/* SPA routes', async () => {
     const manifestObj = buildPwaManifest();
     expect(manifestObj.name).toBe('AionUi 2027 Companion');
     expect(manifestObj.short_name).toBe('AionUi 2027');
@@ -96,13 +96,30 @@ describe('Phase 4B/6-Backend: Mobile PWA Host, Wear OS Endpoints & Live Subsyste
 
     const swText = buildPwaServiceWorkerScript();
     expect(swText).toContain("url.pathname.startsWith('/api/')");
+    expect(swText).toContain("url.pathname === '/qr-login'");
+    expect(swText).toContain("url.pathname === '/qr-login/'");
     expect(swText).toContain("req.headers.has('authorization')");
 
     const backend = await startDummyBackend();
     stopBackend = backend.close;
     staticHandle = await startStaticServer({ staticDir, backendPort: backend.port, port: 0 });
 
-    const manifestRes = await fetch(`${staticHandle.localUrl}/manifest.webmanifest`);
+    const webuiManifestRes = await fetch(`${staticHandle.localUrl}/manifest.webmanifest`);
+    expect(webuiManifestRes.status).toBe(200);
+    expect(webuiManifestRes.headers.get('content-type')).toContain('application/manifest+json');
+    const servedWebuiManifest = (await webuiManifestRes.json()) as {
+      name: string;
+      start_url: string;
+      display: string;
+      icons: Array<{ src: string; sizes: string; type: string }>;
+    };
+    expect(servedWebuiManifest.name).toBe('Shiraj Agent');
+    expect(servedWebuiManifest.start_url).toBe('/');
+    expect(servedWebuiManifest.display).toBe('standalone');
+    expect(servedWebuiManifest.icons.some((i) => i.src === '/pwa/icon-192.png' && i.type === 'image/png')).toBe(true);
+    expect(servedWebuiManifest.icons.some((i) => i.src === '/pwa/icon-512.png' && i.type === 'image/png')).toBe(true);
+
+    const manifestRes = await fetch(`${staticHandle.localUrl}/m/manifest.webmanifest`);
     expect(manifestRes.status).toBe(200);
     expect(manifestRes.headers.get('content-type')).toContain('application/manifest+json');
     const servedManifest = (await manifestRes.json()) as { name: string; start_url: string };
@@ -113,7 +130,7 @@ describe('Phase 4B/6-Backend: Mobile PWA Host, Wear OS Endpoints & Live Subsyste
     expect(swRes.status).toBe(200);
     expect(swRes.headers.get('content-type')).toContain('application/javascript');
     expect(swRes.headers.get('service-worker-allowed')).toBe('/');
-    expect(await swRes.text()).toContain('aionui-2027-companion-shell-v1');
+    expect(await swRes.text()).toContain('aionui-2027-companion-shell-v2');
 
     const iconRes = await fetch(`${staticHandle.localUrl}/m/icon.svg`);
     expect(iconRes.status).toBe(200);

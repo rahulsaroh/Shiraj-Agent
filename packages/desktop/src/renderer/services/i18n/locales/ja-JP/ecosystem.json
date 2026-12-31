@@ -651,6 +651,28 @@
     "planner": "2027 プランナー"
   },
   "lifeCard": {
+    "summaryTodayTasks": "今日のタスク",
+    "openPlannerTasks": "プランナーの未完了タスク",
+    "todayTraining": "今日の運動",
+    "savedPlan": "保存済みの週間プラン",
+    "loggedToday": "今日の記録",
+    "noLogsToday": "今日の運動は未同期です",
+    "noDailySync": "今日のデータは未同期です",
+    "dailyAutomation": "自動化",
+    "configured": "設定済み",
+    "doneToday": "今日完了",
+    "pendingToday": "今日の保留分",
+    "failedToday": "今日失敗・未実行",
+    "windowDays": "{{days}} 日間",
+    "channelStats": "視聴 {{views}} · 登録者 {{subs}} · コメント {{comments}}",
+    "pagesToday": "今日 · {{pages}} / {{goal}} ページ",
+    "dailyReports": "日次レポート",
+    "highPriority": "優先度高",
+    "supplementName": "サプリメント名",
+    "startWorkoutTemplate": "サンプルの運動プランを使う",
+    "ringExplanation": "身体・心・仕事・人間関係は各25%です。水分補給と読書は進捗に応じて加算されます。",
+    "summaryYesterdayAchievements": "昨日の成果",
+    "summaryYesterdayEmpty": "昨日完了したタスクの記録はありません。",
     "title": "Life",
     "sidebarTooltip": "Life — Health, Planners, Goals, YouTube, Departments & Projects in one screen",
     "sidebarSubtitle": "Health · Plans · Goals · Org",
@@ -724,6 +746,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "Daily notification triage (useful vs noise counts and pending reply approvals across Mail, WhatsApp, Instagram & Facebook) will appear here once accounts sync to the personal digest.",
     "connectSources": "Connect accounts",
-    "openSocialBrowser": "Open Social Browser"
+    "openSocialBrowser": "Open Social Browser",
+    "cockpit": {
+      "allDoneToday": "すべて完了",
+      "ofTodayDone": "今日の達成率",
+      "heroRingAria": "今日の達成進捗",
+      "greeting": {
+        "morning": "おはようございます",
+        "afternoon": "こんにちは",
+        "evening": "こんばんは"
+      },
+      "rail": {
+        "ariaLabel": "Life OS ナビゲーション",
+        "today": "今日",
+        "week": "今週",
+        "body": "体",
+        "reading": "読書",
+        "goals": "目標",
+        "people": "人脈",
+        "org": "組織"
+      },
+      "pillars": {
+        "body": "体",
+        "mind": "心",
+        "work": "仕事",
+        "people": "人脈"
+      },
+      "capture": {
+        "addBtn": "追加",
+        "appliedToast": "{{count}} 件を追加しました",
+        "placeholder": "一文で今日を記録… 例：亜鉛を飲んだ、20ページ読んだ、母に電話",
+        "undoBtn": "元に戻す",
+        "undoneToast": "直前の記録を取り消しました。",
+        "voiceComingSoon": "一文を入力するとタスク・サプリ・水分・読書に自動分類されます。",
+        "voiceHint": "音声入力のヒント"
+      },
+      "timeline": {
+        "addBtn": "追加",
+        "addPlaceholder": "今日のタスクを追加…",
+        "deleteTask": "タスクを削除",
+        "doneCount": "{{done}}/{{total}} 完了",
+        "now": "現在",
+        "title": "今日"
+      },
+      "supplements": {
+        "streakBadge": "{{days}}日連続",
+        "takenCount": "{{taken}}/{{total}} 服用済み",
+        "title": "サプリメント"
+      },
+      "water": {
+        "ofGoalOz": "目標 {{goal}} oz",
+        "title": "水分",
+        "undo": "直前の水分記録を元に戻す"
+      },
+      "workout": {
+        "continue": "続ける",
+        "seeIt": "ワークアウトを見る",
+        "setsProgress": "{{done}}/{{total}} セット"
+      },
+      "week": {
+        "completedDays": "{{count}} 日分の完全記録",
+        "hydrationSupps": "水分・サプリ",
+        "momentumTitle": "7日間のリズム",
+        "readingToday": "今日の読書",
+        "subtitle": "{{streak}} 日連続達成中",
+        "title": "今週",
+        "workouts": "トレーニング",
+        "days": {
+          "mon": "月",
+          "tue": "火",
+          "wed": "水",
+          "thu": "木",
+          "fri": "金",
+          "sat": "土",
+          "sun": "日"
+        }
+      },
+      "body": {
+        "completedBtn": "完了",
+        "logAllBtn": "セッションを記録",
+        "muscleMapTitle": "活動中の筋肉",
+        "subtitle": "ワークアウト記録・筋肉マップ・コンディション",
+        "title": "体とトレーニング",
+        "todayScope": "今日",
+        "weekScope": "過去7日間",
+        "durationShort": "{{min}}分",
+        "durationMin": "{{min}} 分",
+        "sevenDayTag": "7日"
+      },
+      "reading": {
+        "addBookBtn": "本を追加",
+        "addBookTitle": "本を追加する",
+        "bookAuthorPlaceholder": "著者",
+        "bookTitlePlaceholder": "書名",
+        "empty": "本を追加して記録を始めましょう。",
+        "favoriteLine": "お気に入りの一節",
+        "finishedBtn": "読了",
+        "finishedMsg": "読了しました！",
+        "goalMeta": "1日の目標：{{goal}} ページ",
+        "noQuotes": "右ページにこの章のお気に入りの一節を保存しましょう。",
+        "notesTab": "引用とメモ",
+        "openSpread": "開く",
+        "paceForecast": "このペースであと約 {{days}} 日",
+        "pageNum": "{{page}} ページ",
+        "pageOf": "{{current}} / {{total}} ページ",
+        "pagePlaceholder": "ページ",
+        "progressTab": "進捗",
+        "quotePlaceholder": "引用やメモを書く…",
+        "readingNow": "読書中",
+        "saveBtn": "保存",
+        "savedCount": "{{count}} 件保存済み",
+        "shelfTitle": "本棚",
+        "title": "読書中",
+        "totalPagesPlaceholder": "総ページ数",
+        "whatStayed": "心に残ったことは？",
+        "whereYouAre": "現在の位置",
+        "unknownAuthor": "不明"
+      },
+      "goals": {
+        "activeGoals": "進行中の目標",
+        "addBtn": "目標を追加",
+        "addPlaceholder": "目標を追加（例：本を12冊読む）",
+        "completedDays": "達成日数",
+        "currentStreak": "現在の連続日数",
+        "streakTag": "{{days}}日連続",
+        "tabs": {
+          "goals": "目標",
+          "habits": "習慣",
+          "orgOkrs": "組織OKR",
+          "streaks": "連続記録"
+        },
+        "title": "2027年に叶えたいこと",
+        "defaultStep1": "マイルストーン1を定義",
+        "defaultStep2": "毎週の進捗を記録"
+      },
+      "people": {
+        "addBtn": "人を追加",
+        "addTitle": "人を追加",
+        "cadenceMeta": "{{days}}日ごとに連絡",
+        "cadencePlaceholder": "連絡頻度（日）",
+        "called": "電話した",
+        "contactedToday": "今日連絡済み",
+        "namePlaceholder": "名前",
+        "saw": "会った",
+        "subtitle": "ワンタップの記録で大切な人とのつながりを保つ",
+        "texted": "連絡した",
+        "title": "人脈",
+        "relations": {
+          "family": "家族",
+          "friend": "友人",
+          "mentor": "メンター",
+          "colleague": "同僚",
+          "client": "クライアント"
+        }
+      }
+    }
   }
 }

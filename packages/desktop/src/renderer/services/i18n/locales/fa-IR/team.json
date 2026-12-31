@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "بازنویسی زمان اجرای CLI",
+    "cliDefault": "CLI پیش‌فرض"
   },
   "removeAgent": {
     "confirmTitle": "Ø­Ø°Ù Ø¹Ø¶Ùˆ ØªÛŒÙ…",
@@ -130,7 +132,9 @@
     "noSearchResults": "No results found",
     "tellLeaderHint": "Not a good fit? You can also ask the Leader to arrange it.",
     "tellLeaderCta": "Tell the Leader â†’",
-    "tellLeaderPrefill": "Help me add a member good at ___ to the team"
+    "tellLeaderPrefill": "Help me add a member good at ___ to the team",
+    "runWithCli": "اجرا با CLI",
+    "cliDefault": "پیش‌فرض دستیار"
   },
   "view": {
     "label": "View",
@@ -1366,5 +1370,41 @@
     "reset": "Reset",
     "leaderRole": "Leader",
     "teammateRole": "Teammate"
+  },
+  "leader": {
+    "selectCliPlaceholder": "انتخاب CLI یا دستیار"
+  },
+  "selector": {
+    "groupCliAgents": "عامل‌های CLI / کدنویسی",
+    "groupAssistants": "دستیارهای داخلی و سفارشی"
+  },
+  "chats": {
+    "defaultTitle": "گفتگوی اصلی",
+    "newChat": "گفتگوی جدید",
+    "renameChat": "تغییر نام گفتگو",
+    "deleteChat": "حذف گفتگو",
+    "renameTitle": "تغییر نام گفتگو",
+    "renamePlaceholder": "عنوان گفتگو",
+    "deleteTitle": "گفتگو حذف شود؟",
+    "deleteContent": "«{{title}}» و تاریخچه مکالمه آن حذف شود؟",
+    "chatActions": "عملیات گفتگو",
+    "switcherAria": "تغییر گفتگوی تیم",
+    "createdToast": "گفتگوی جدید تیم شروع شد.",
+    "createFailed": "ایجاد گفتگوی جدید ناموفق بود.",
+    "renamedToast": "نام گفتگو تغییر کرد.",
+    "deletedToast": "گفتگو حذف شد.",
+    "deleteFailed": "حذف گفتگو ناموفق بود."
+  },
+  "history": {
+    "tooltip": "تاریخچه گفتگو",
+    "title": "تاریخچه گفتگو",
+    "empty": "هنوز گفتگوی قبلی وجود ندارد",
+    "searchPlaceholder": "جستجو در گفتگوهای قبلی...",
+    "current": "فعلی",
+    "working": "در حال اجرا",
+    "untitled": "گفتگوی بدون عنوان",
+    "newChat": "گفتگوی جدید",
+    "messageCount": "{{count}} پیام",
+    "entityTitle": "تاریخچه {{name}}"
   }
 }

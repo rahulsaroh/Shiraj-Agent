@@ -15,6 +15,7 @@ import { isMacOS } from '@renderer/utils/platform';
 import { useTeamList } from '@/renderer/pages/team/hooks/useTeamList';
 import { useOrgTelemetryStore } from '@/renderer/pages/organization/store/useOrgTelemetryStore';
 import { useApprovalsInbox } from '@/common/autonomy';
+import { prepareSplitViewForLeftNavigation } from '@/renderer/pages/conversation/splitViewStore';
 
 interface SiderPrimaryNavProps {
   isMobile: boolean;
@@ -62,6 +63,7 @@ export const SiderPrimaryNav: React.FC<SiderPrimaryNavProps> = ({
         } else if (teams.length > 0) {
           void navigate(`/team/${teams[0].id}`);
         } else {
+          prepareSplitViewForLeftNavigation(location.pathname);
           void navigate('/guid');
         }
       },
@@ -89,6 +91,7 @@ export const SiderPrimaryNav: React.FC<SiderPrimaryNavProps> = ({
       shortcut: `${mod}3`,
       onClick: () => {
         onSessionClick?.();
+        prepareSplitViewForLeftNavigation(location.pathname);
         void navigate('/guid');
       },
     },

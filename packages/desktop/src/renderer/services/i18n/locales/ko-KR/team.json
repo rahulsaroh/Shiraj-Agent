@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "CLI 런타임 재정의",
+    "cliDefault": "기본 CLI"
   },
   "removeAgent": {
     "confirmTitle": "íŒ€ ë©¤ë²„ ì œê±°",
@@ -130,7 +132,9 @@
     "noSearchResults": "No results found",
     "tellLeaderHint": "Not a good fit? You can also ask the Leader to arrange it.",
     "tellLeaderCta": "Tell the Leader â†’",
-    "tellLeaderPrefill": "Help me add a member good at ___ to the team"
+    "tellLeaderPrefill": "Help me add a member good at ___ to the team",
+    "runWithCli": "실행할 CLI",
+    "cliDefault": "어시스턴트 기본값"
   },
   "view": {
     "label": "View",
@@ -1366,5 +1370,41 @@
     "reset": "초기화",
     "leaderRole": "리더",
     "teammateRole": "팀원"
+  },
+  "leader": {
+    "selectCliPlaceholder": "CLI 또는 어시스턴트 선택"
+  },
+  "selector": {
+    "groupCliAgents": "CLI / 코딩 에이전트",
+    "groupAssistants": "기본 및 사용자 지정 어시스턴트"
+  },
+  "chats": {
+    "defaultTitle": "기본 채팅",
+    "newChat": "새 채팅",
+    "renameChat": "채팅 이름 바꾸기",
+    "deleteChat": "채팅 삭제",
+    "renameTitle": "채팅 이름 바꾸기",
+    "renamePlaceholder": "채팅 제목",
+    "deleteTitle": "채팅을 삭제할까요?",
+    "deleteContent": "\"{{title}}\" 및 대화 기록을 삭제하시겠습니까?",
+    "chatActions": "채팅 작업",
+    "switcherAria": "팀 채팅 전환",
+    "createdToast": "새 팀 채팅을 시작했습니다.",
+    "createFailed": "새 채팅을 만들지 못했습니다.",
+    "renamedToast": "채팅 이름이 변경되었습니다.",
+    "deletedToast": "채팅이 삭제되었습니다.",
+    "deleteFailed": "채팅을 삭제하지 못했습니다."
+  },
+  "history": {
+    "tooltip": "채팅 기록",
+    "title": "채팅 기록",
+    "empty": "이전 채팅이 없습니다",
+    "searchPlaceholder": "이전 채팅 검색...",
+    "current": "현재",
+    "working": "작업 중",
+    "untitled": "제목 없는 채팅",
+    "newChat": "새 채팅",
+    "messageCount": "{{count}}개 메시지",
+    "entityTitle": "{{name}} 기록"
   }
 }

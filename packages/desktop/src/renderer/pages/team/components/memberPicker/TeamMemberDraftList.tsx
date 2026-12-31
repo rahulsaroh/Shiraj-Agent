@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from '@arco-design/web-react';
+import { Button, Select } from '@arco-design/web-react';
 import { CloseSmall, Crown } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { AssistantOptionLabel, type TeamAssistantOption } from '../assistantSelectUtils';
@@ -7,11 +7,21 @@ import { AssistantOptionLabel, type TeamAssistantOption } from '../assistantSele
 export type TeamMemberDraft = {
   selectionId: string;
   assistant: TeamAssistantOption;
+  overrideAgentId?: string;
+  overrideBackend?: string;
+};
+
+export type TeamCliOverrideOption = {
+  id: string;
+  label: string;
+  backend: string;
 };
 
 type Props = {
   members: TeamMemberDraft[];
   leaderSelectionId?: string;
+  cliOptions?: TeamCliOverrideOption[];
+  onCliOverrideChange?: (selectionId: string, agentId: string | undefined, backend: string | undefined) => void;
   onLeaderChange: (selectionId: string) => void;
   onRemove: (selectionId: string) => void;
   /**
@@ -30,6 +40,8 @@ type Props = {
 const TeamMemberDraftList: React.FC<Props> = ({
   members,
   leaderSelectionId,
+  cliOptions = [],
+  onCliOverrideChange,
   onLeaderChange,
   onRemove,
   headerAction,
@@ -91,7 +103,36 @@ const TeamMemberDraftList: React.FC<Props> = ({
                 data-testid={`team-create-member-draft-${member.selectionId}`}
               >
                 <AssistantOptionLabel assistant={member.assistant} size='large' />
-                <div className='flex flex-1 items-center justify-end gap-10px'>
+                <div className='flex flex-1 items-center justify-end gap-8px min-w-0'>
+                  {cliOptions.length > 0 && onCliOverrideChange && (
+                    <Select
+                      size='mini'
+                      value={member.overrideAgentId ?? '__default__'}
+                      data-testid={`team-create-member-cli-${member.selectionId}`}
+                      aria-label={t('team.create.cliOverrideAria', {
+                        defaultValue: 'CLI runtime override',
+                      })}
+                      style={{ width: 118, flexShrink: 0 }}
+                      onChange={(val) => {
+                        const next = String(val);
+                        if (next === '__default__') {
+                          onCliOverrideChange(member.selectionId, undefined, undefined);
+                          return;
+                        }
+                        const matched = cliOptions.find((opt) => opt.id === next);
+                        onCliOverrideChange(member.selectionId, next, matched?.backend);
+                      }}
+                    >
+                      <Select.Option value='__default__'>
+                        {t('team.create.cliDefault', { defaultValue: 'Default CLI' })}
+                      </Select.Option>
+                      {cliOptions.map((opt) => (
+                        <Select.Option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </Select.Option>
+                      ))}
+                    </Select>
+                  )}
                   <Button
                     type='text'
                     className={`!h-26px !w-26px !min-w-26px !rounded-6px !p-0 ${
@@ -115,6 +156,7 @@ const TeamMemberDraftList: React.FC<Props> = ({
                     type='text'
                     icon={<CloseSmall theme='outline' size='16' />}
                     className='!h-24px !w-24px !min-w-24px !p-0 text-t-tertiary'
+                    aria-label={t('team.create.removeMember', { defaultValue: 'Remove member' })}
                     onClick={() => onRemove(member.selectionId)}
                     data-testid={`team-create-member-remove-${member.selectionId}`}
                   />

@@ -72,10 +72,8 @@ import { useUploadState } from '@renderer/hooks/file/useUploadState';
 import { useAbortUploadsOnConversationChange } from '@renderer/hooks/file/useAbortUploadsOnConversationChange';
 import UploadProgressBar from '@renderer/components/media/UploadProgressBar';
 import { allSupportedExts } from '@renderer/services/FileService';
-import SpeechInputButton from '@/renderer/components/chat/SpeechInputButton';
+import HandyMicButton from '@/renderer/components/chat/HandyMicButton';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
-import { appendSpeechTranscript } from '@/renderer/hooks/system/useSpeechInput';
-import { createChainedDispatch, useLiveTranscriptInsertion } from '@/renderer/hooks/system/useLiveTranscriptInsertion';
 import { getConversationInputHistory, isCaretOnFirstLine } from '@/renderer/utils/chat/messageHistory';
 import { hasOverflowMenuMode } from './toolbarLayout';
 import { useToolbarLayout } from './useToolbarLayout';
@@ -885,7 +883,6 @@ const SendBox: React.FC<{
   }, [input, isInputFocused, isMobile, isSingleLine, syncHighlightTextMetrics]);
 
   const handleTextAreaChange = (value: string) => {
-    setJarvisCancelSignal((prev) => prev + 1);
     if (historyNavigationIndex !== null) {
       historyDraftRef.current = null;
       setHistoryNavigationIndex(null);
@@ -1591,7 +1588,6 @@ const SendBox: React.FC<{
   );
 
   const sendMessageHandler = () => {
-    setJarvisCancelSignal((prev) => prev + 1);
     if (isUploading) return;
     if (enableBtw && btwQuestion !== null) {
       const normalizedQuestion = btwQuestion.trim();
@@ -1782,26 +1778,6 @@ const SendBox: React.FC<{
   // into a functional-update dispatch. Same-tick updates (live-region restore
   // followed by the terminal transcript append) must chain through a pending
   // value — the committed `input` prop only catches up on the next render.
-  const speechDispatch = useMemo(
-    () =>
-      createChainedDispatch(
-        () => latestInputRef.current,
-        (value) => setInputRef.current(value)
-      ),
-    [latestInputRef, setInputRef]
-  );
-  useEffect(() => {
-    // The committed input caught up (or the user typed) — drop the chain.
-    speechDispatch.reset();
-  }, [input, speechDispatch]);
-  const handleSpeechTranscript = useCallback(
-    (transcript: string) => {
-      speechDispatch.dispatch((prev) => appendSpeechTranscript(prev, transcript));
-    },
-    [speechDispatch]
-  );
-  const [jarvisCancelSignal, setJarvisCancelSignal] = useState(0);
-  const { handleLiveTranscript } = useLiveTranscriptInsertion(speechDispatch.dispatch);
 
   const hasDraftToSend = input.trim().length > 0 || domSnippets.length > 0;
 
@@ -2053,14 +2029,14 @@ const SendBox: React.FC<{
   ) : null;
   const renderedSpeechButton = (
     <div className='flex items-center gap-1'>
-      <JarvisVoiceButton
+      <HandyMicButton
         conversationId={conversationContext?.conversation_id}
-        onSendPrompt={onSend}
-        onLiveTranscript={handleLiveTranscript}
-        onCommitTranscript={handleSpeechTranscript}
-        cancelAutoSendSignal={jarvisCancelSignal}
+        disabled={sendDisabled}
+        getDraft={() => latestInputRef.current}
+        onDraftChange={(value) => setInputRef.current(value)}
+        onSend={(transcript) => onSend(transcript)}
       />
-      <SpeechInputButton onLiveTranscript={handleLiveTranscript} onTranscript={handleSpeechTranscript} />
+      <JarvisVoiceButton conversationId={conversationContext?.conversation_id} onSendPrompt={onSend} />
     </div>
   );
 

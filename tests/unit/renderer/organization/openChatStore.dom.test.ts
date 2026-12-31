@@ -340,7 +340,9 @@ describe('useOrgStore.openChat', () => {
       result.current.addOrgConversation(makeConversation());
     });
 
-    expect(readStoredConversations()).toEqual([{ ...makeConversation(), mode: 'organization' }]);
+    expect(readStoredConversations()).toEqual([
+      { ...makeConversation(), mode: 'organization', updatedAt: expect.any(Number) },
+    ]);
   });
 
   it('retains organization chats when a workplace chat is saved', async () => {
@@ -354,8 +356,8 @@ describe('useOrgStore.openChat', () => {
     });
 
     expect(readStoredConversations()).toEqual([
-      { ...makeConversation(), id: 'workplace-conversation', mode: 'workplace' },
-      { ...makeConversation(), mode: 'organization' },
+      { ...makeConversation(), id: 'workplace-conversation', mode: 'workplace', updatedAt: expect.any(Number) },
+      { ...makeConversation(), mode: 'organization', updatedAt: expect.any(Number) },
     ]);
   });
 
@@ -547,5 +549,153 @@ describe('useOrgStore.openChat', () => {
     expect(secondConv?.assistantId).toBe('claude-cli');
     expect(secondConv?.assistantModel).toBeUndefined();
     expect(secondConv?.assistantThoughtLevel).toBeUndefined();
+  });
+
+  it('replaces only the left pane when starting a new chat in side-by-side mode and keeps the right pane open', async () => {
+    localStorage.setItem('aionui:active-scope', 'organization');
+    const { result } = await mountStore();
+
+    act(() => {
+      result.current.addOrgConversation({
+        ...makeConversation(),
+        id: 'left-chat',
+        title: 'Left Chat',
+        mode: 'organization',
+      });
+      result.current.addOrgConversation({
+        ...makeConversation(),
+        id: 'right-chat',
+        title: 'Right Chat',
+        mode: 'organization',
+      });
+      result.current.setSelectedConversationId('left-chat');
+      result.current.openConversationSideBySide('right-chat');
+    });
+
+    expect(result.current.openConversationIds).toEqual(['left-chat', 'right-chat']);
+    expect(result.current.selectedConversationId).toBe('right-chat');
+
+    // Start a new department head chat targeting the left pane
+    let deptOutcome: { ok: boolean; conversationId?: string } | undefined;
+    act(() => {
+      deptOutcome = result.current.openChat(
+        { type: 'department_head', id: 'dept-1', createNew: true },
+        { paneConversationId: 'left-chat' }
+      );
+    });
+    expect(deptOutcome?.ok).toBe(true);
+    const newDeptId = deptOutcome!.conversationId!;
+    expect(result.current.openConversationIds).toEqual([newDeptId, 'right-chat']);
+    expect(result.current.selectedConversationId).toBe(newDeptId);
+
+    // Start a new team chat targeting the left pane
+    let newTeamChatId: string | undefined;
+    await act(async () => {
+      newTeamChatId = await result.current.openTeamChat('team-1', true, newDeptId);
+    });
+    expect(newTeamChatId).toBeTruthy();
+    expect(result.current.openConversationIds).toEqual([newTeamChatId, 'right-chat']);
+    expect(result.current.selectedConversationId).toBe(newTeamChatId);
+  });
+
+  it('detaches right-side Organization panes for SplitViewLayout promotion and protects empty split panes from pruning', async () => {
+    localStorage.setItem('aionui:active-scope', 'organization');
+    const { useOrgStore, detachOrgSideBySideRightPanes } =
+      await import('@/renderer/pages/organization/store/useOrgStore');
+    const { openSplitPane, resetSplitPanesForTest } = await import('@/renderer/pages/conversation/splitViewStore');
+    resetSplitPanesForTest();
+
+    const { result } = renderHook(() => useOrgStore());
+    act(() => {
+      result.current.addOrgConversation({
+        ...makeConversation(),
+        id: 'org-left',
+        title: 'Left Org',
+        mode: 'organization',
+      });
+      result.current.addOrgConversation({
+        ...makeConversation(),
+        id: 'org-right-empty',
+        title: 'Right Org',
+        messages: [],
+        mode: 'organization',
+      });
+      result.current.setSelectedConversationId('org-left');
+      result.current.openConversationSideBySide('org-right-empty');
+    });
+
+    // Not on /organization -> no-op
+    expect(detachOrgSideBySideRightPanes('/guid')).toEqual([]);
+    expect(result.current.openConversationIds).toEqual(['org-left', 'org-right-empty']);
+
+    // On /organization -> detaches right pane so caller can promote it to SplitViewLayout
+    let detached: ReturnType<typeof detachOrgSideBySideRightPanes> = [];
+    act(() => {
+      detached = detachOrgSideBySideRightPanes('/organization');
+    });
+    expect(detached).toEqual([{ scope: 'organization', conversationId: 'org-right-empty', name: 'Right Org' }]);
+    expect(result.current.openConversationIds).toEqual(['org-left']);
+
+    // Once open in SplitViewLayout, adding another Org conversation must not prune the empty right pane
+    openSplitPane(detached[0]);
+    act(() => {
+      result.current.addOrgConversation({
+        ...makeConversation(),
+        id: 'org-brand-new',
+        title: 'Brand New',
+        messages: [],
+        mode: 'organization',
+      });
+    });
+    expect(result.current.organizationConversations.some((c) => c.id === 'org-right-empty')).toBe(true);
+    resetSplitPanesForTest();
+  });
+
+  it('does not detach Organization right panes that cannot fit when SplitViewLayout is at capacity', async () => {
+    localStorage.setItem('aionui:active-scope', 'organization');
+    const { useOrgStore } = await import('@/renderer/pages/organization/store/useOrgStore');
+    const {
+      getPinnedPrimaryPane,
+      getSplitPanes,
+      openSplitPane,
+      prepareSplitViewForLeftNavigation,
+      resetSplitPanesForTest,
+      setPinnedPrimaryPane,
+    } = await import('@/renderer/pages/conversation/splitViewStore');
+    resetSplitPanesForTest();
+
+    const { result } = renderHook(() => useOrgStore());
+    act(() => {
+      result.current.addOrgConversation({ ...makeConversation(), id: 'org-left', title: 'Left', mode: 'organization' });
+      result.current.addOrgConversation({
+        ...makeConversation(),
+        id: 'org-right-1',
+        title: 'Right 1',
+        mode: 'organization',
+      });
+      result.current.addOrgConversation({
+        ...makeConversation(),
+        id: 'org-right-2',
+        title: 'Right 2',
+        mode: 'organization',
+      });
+      result.current.setSelectedConversationId('org-left');
+      result.current.openConversationSideBySide('org-right-1');
+      result.current.openConversationSideBySide('org-right-2');
+    });
+
+    // Fill SplitViewLayout to 1 remaining slot (1 already open, MAX_SPLIT_PANES - 1 = 2)
+    setPinnedPrimaryPane({ scope: 'workplace', conversationId: 'wp-pin', name: 'Pinned' });
+    openSplitPane({ scope: 'workplace', conversationId: 'wp-existing', name: 'Existing Right' });
+
+    act(() => {
+      prepareSplitViewForLeftNavigation('/organization');
+    });
+
+    // pinnedPrimary is cleared, org-right-1 fits and is promoted, org-right-2 stays preserved in org store
+    expect(getPinnedPrimaryPane()).toBeNull();
+    expect(getSplitPanes().map((p) => p.conversationId)).toEqual(['wp-existing', 'org-right-1']);
+    expect(result.current.openConversationIds).toEqual(['org-left', 'org-right-2']);
+    resetSplitPanesForTest();
   });
 });

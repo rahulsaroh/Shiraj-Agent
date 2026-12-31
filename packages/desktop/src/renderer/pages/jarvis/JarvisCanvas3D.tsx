@@ -1,6 +1,7 @@
 import type { VoiceModeState } from '@/common/voice/types';
-import { getLiveMicAudioLevel } from '@/renderer/services/voice/WebAudioVad';
 import React, { useEffect, useRef } from 'react';
+
+const getLiveMicAudioLevel = (): number => 0;
 
 type JarvisCanvas3DProps = {
   voiceState: VoiceModeState;

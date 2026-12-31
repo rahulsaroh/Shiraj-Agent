@@ -651,6 +651,28 @@
     "planner": "Planner 2027"
   },
   "lifeCard": {
+    "summaryTodayTasks": "Today’s Tasks",
+    "openPlannerTasks": "Open planner tasks",
+    "todayTraining": "Today’s workout",
+    "savedPlan": "Saved weekly plan",
+    "loggedToday": "Logged today",
+    "noLogsToday": "No synced exercise today",
+    "noDailySync": "No data synced for today",
+    "dailyAutomation": "Automations",
+    "configured": "Set up",
+    "doneToday": "Completed today",
+    "pendingToday": "Pending today",
+    "failedToday": "Failed or missed today",
+    "windowDays": "{{days}} days",
+    "channelStats": "{{views}} views · {{subs}} subscribers · {{comments}} comments",
+    "pagesToday": "Today · {{pages}} / {{goal}} pages",
+    "dailyReports": "Daily reports",
+    "highPriority": "High priority",
+    "supplementName": "Supplement name",
+    "startWorkoutTemplate": "Use sample workout plan",
+    "ringExplanation": "Body, Mind, Work and People each count for 25%. Water and reading earn partial credit.",
+    "summaryYesterdayAchievements": "Yesterday’s Achievements",
+    "summaryYesterdayEmpty": "No tasks were recorded as completed yesterday.",
     "title": "Life",
     "sidebarTooltip": "Life — Health, Planners, Goals, YouTube, Departments & Projects in one screen",
     "sidebarSubtitle": "Health · Plans · Goals · Org",
@@ -766,6 +788,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "Daily notification triage (useful vs noise counts and pending reply approvals across Mail, WhatsApp, Instagram & Facebook) will appear here once accounts sync to the personal digest.",
     "connectSources": "Connect accounts",
-    "openSocialBrowser": "Open Social Browser"
+    "openSocialBrowser": "Open Social Browser",
+    "cockpit": {
+      "allDoneToday": "Everything done",
+      "ofTodayDone": "of today done",
+      "heroRingAria": "Today's completion progress",
+      "greeting": {
+        "morning": "Good morning",
+        "afternoon": "Good afternoon",
+        "evening": "Good evening"
+      },
+      "rail": {
+        "ariaLabel": "Life OS navigation",
+        "today": "Today",
+        "week": "Week",
+        "body": "Body",
+        "reading": "Reading",
+        "goals": "Goals",
+        "people": "People",
+        "org": "Org"
+      },
+      "pillars": {
+        "body": "Body",
+        "mind": "Mind",
+        "work": "Work",
+        "people": "People"
+      },
+      "capture": {
+        "addBtn": "Add",
+        "appliedToast": "Added {{count}} thing(s)",
+        "placeholder": "Type your day in one sentence… e.g. took zinc, read 20 pages, call Mom",
+        "undoBtn": "Undo",
+        "undoneToast": "Undid last capture.",
+        "voiceComingSoon": "Type a sentence to auto-sort tasks, supplements, water & reading.",
+        "voiceHint": "Voice input hint"
+      },
+      "timeline": {
+        "addBtn": "Add",
+        "addPlaceholder": "Add a task for today…",
+        "deleteTask": "Delete task",
+        "doneCount": "{{done}} of {{total}} done",
+        "now": "Now",
+        "title": "Today"
+      },
+      "supplements": {
+        "streakBadge": "{{days}}d streak",
+        "takenCount": "{{taken}} of {{total}} taken",
+        "title": "Supplements"
+      },
+      "water": {
+        "ofGoalOz": "of {{goal}} oz",
+        "title": "Water",
+        "undo": "Undo last water log"
+      },
+      "workout": {
+        "continue": "Continue",
+        "seeIt": "See workout",
+        "setsProgress": "{{done}} of {{total}} sets"
+      },
+      "week": {
+        "completedDays": "{{count}} full days logged",
+        "hydrationSupps": "Water & Supplements",
+        "momentumTitle": "7-day rhythm",
+        "readingToday": "Reading today",
+        "subtitle": "{{streak}}-day completion streak",
+        "title": "This Week",
+        "workouts": "Workouts",
+        "days": {
+          "mon": "Mon",
+          "tue": "Tue",
+          "wed": "Wed",
+          "thu": "Thu",
+          "fri": "Fri",
+          "sat": "Sat",
+          "sun": "Sun"
+        }
+      },
+      "body": {
+        "completedBtn": "Completed",
+        "logAllBtn": "Log session",
+        "muscleMapTitle": "Active muscles",
+        "subtitle": "Workout logger, active muscle map & readiness telemetry",
+        "title": "Body & Training",
+        "todayScope": "Today",
+        "weekScope": "Last 7 days",
+        "durationShort": "{{min}}m",
+        "durationMin": "{{min}} min",
+        "sevenDayTag": "7d"
+      },
+      "reading": {
+        "addBookBtn": "Add book",
+        "addBookTitle": "Add a book",
+        "bookAuthorPlaceholder": "Author",
+        "bookTitlePlaceholder": "Book title",
+        "empty": "Add a book to start tracking.",
+        "favoriteLine": "Favorite line",
+        "finishedBtn": "Finished",
+        "finishedMsg": "Book finished!",
+        "goalMeta": "Daily target: {{goal}} pages",
+        "noQuotes": "Save a favorite line from this chapter on the right page.",
+        "notesTab": "Quotes & Notes",
+        "openSpread": "Open",
+        "paceForecast": "About {{days}} day(s) left at your pace",
+        "pageNum": "page {{page}}",
+        "pageOf": "Page {{current}} of {{total}}",
+        "pagePlaceholder": "Page",
+        "progressTab": "Progress",
+        "quotePlaceholder": "Write a quote or note…",
+        "readingNow": "Reading now",
+        "saveBtn": "Save",
+        "savedCount": "{{count}} saved",
+        "shelfTitle": "Reading Shelf",
+        "title": "Reading now",
+        "totalPagesPlaceholder": "Total pages",
+        "whatStayed": "What stayed with you?",
+        "whereYouAre": "Where you are",
+        "unknownAuthor": "Unknown"
+      },
+      "goals": {
+        "activeGoals": "Active goals",
+        "addBtn": "Add goal",
+        "addPlaceholder": "Add a goal, like: read 12 books",
+        "completedDays": "Completed days",
+        "currentStreak": "Current streak",
+        "streakTag": "{{days}}d streak",
+        "tabs": {
+          "goals": "Goals",
+          "habits": "Habits",
+          "orgOkrs": "Org OKRs",
+          "streaks": "Streaks"
+        },
+        "title": "What you want from 2027",
+        "defaultStep1": "Define milestone 1",
+        "defaultStep2": "Track weekly progress"
+      },
+      "people": {
+        "addBtn": "Add person",
+        "addTitle": "Add person",
+        "cadenceMeta": "Check in every {{days}}d",
+        "cadencePlaceholder": "Cadence (days)",
+        "called": "Called",
+        "contactedToday": "Contacted today",
+        "namePlaceholder": "Name",
+        "saw": "Saw",
+        "subtitle": "Keep close relationships warm with 1-tap check-ins",
+        "texted": "Texted",
+        "title": "People",
+        "relations": {
+          "family": "Family",
+          "friend": "Friend",
+          "mentor": "Mentor",
+          "colleague": "Colleague",
+          "client": "Client"
+        }
+      }
+    }
   }
 }

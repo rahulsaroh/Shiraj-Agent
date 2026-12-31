@@ -5,16 +5,20 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   dispatchLifeLayoutCommand,
   resetDockedOrgChatStoreForTest,
+  resetLifeCockpitStoreForTest,
   resetLifeLayoutStoreForTest,
   resetOrgCardContextForTest,
 } from '@renderer/pages/organization/ecosystem/store';
+import { dailyAutomation } from '@renderer/pages/organization/ecosystem/dashboards/Life/scheduledTasksUtils';
+import type { ICronJob } from '@/common/adapter/ipcBridge';
 import { LifeEcosystemView } from '@renderer/pages/organization/ecosystem/dashboards/Life';
+import { createStarterLifeCockpitState } from '@renderer/pages/organization/ecosystem/store/useLifeCockpitStore';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -51,9 +55,34 @@ vi.mock('@/common/adapter/ipcBridge', () => ({
         waitingForYou: [],
       },
     }),
-    getLifeHealthDashboard: vi.fn().mockResolvedValue({
+    getLifeHealthDashboard: vi.fn().mockImplementation(async () => ({
       success: true,
-      data: { readiness: { score: 82 }, todaySteps: { steps: 7200 } },
+      data: {
+        readiness: { score: 82 },
+        dailySources: {
+          dateKey: createStarterLifeCockpitState().dateKey,
+          habitSource: 'bridge',
+          habits: [
+            { habitId: 'flow1', name: 'Walk', completedToday: true },
+            { habitId: 'flow2', name: 'Stretch', completedToday: false },
+          ],
+          gymPlan: { savedAt: '2026-12-22', name: 'Leg day', exercises: ['Front squat'] },
+          gymLogs: ['Lunges'],
+        },
+
+        todaySteps: { steps: 7200, goalSteps: 9000 },
+        recentDays: [
+          { dateKey: '2026-12-29', steps: 3000 },
+          { dateKey: '2026-12-30', steps: 7200 },
+        ],
+      },
+    })),
+    listOrgTasks: vi.fn().mockResolvedValue({
+      success: true,
+      data: [
+        { title: 'Current plan', status: 'planned' },
+        { title: 'Past work', status: 'completed' },
+      ],
     }),
     listMountainHabits: vi.fn().mockResolvedValue({
       success: true,
@@ -235,14 +264,55 @@ vi.mock('@renderer/pages/organization/OrgHealthDashboard', () => ({
 describe('LifeEcosystemView unified cockpit', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLifeCockpitStoreForTest();
     resetLifeLayoutStoreForTest();
     resetDockedOrgChatStoreForTest({ collapsed: false, side: 'right' });
     resetOrgCardContextForTest();
   });
 
-  it('renders summary strip, all default widgets, Daily Inbox Digest placeholder, and docked chat panel in one screen', async () => {
+  it('prioritizes flagged tasks, keeps one summary and does not offer sample workouts', () => {
     render(
       <MemoryRouter initialEntries={['/organization']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+    expect(screen.getAllByTestId('life-daily-summary-view')).toHaveLength(1);
+    expect(screen.getByTestId('cockpit-rail-today').getAttribute('aria-current')).toBe('page');
+    expect(screen.getByTestId('cockpit-water-amount').textContent).toBe('0');
+    expect(screen.queryByTestId('workout-template')).toBeNull();
+    fireEvent.change(screen.getByTestId('supplement-name'), { target: { value: 'Test item' } });
+    fireEvent.click(screen.getByTestId('supplement-add'));
+    expect(screen.getByText('Test item')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('task-priority'));
+    for (const value of ['Priority item', 'Normal item']) {
+      fireEvent.change(screen.getByTestId('cockpit-timeline-add-input'), { target: { value } });
+      fireEvent.click(screen.getByTestId('cockpit-timeline-add-btn'));
+    }
+    const timeline = within(screen.getByTestId('cockpit-timeline'));
+    expect(timeline.getAllByRole('checkbox')[0]).toBe(timeline.getByRole('checkbox', { name: 'Priority item' }));
+    fireEvent.click(screen.getByTestId('cockpit-rail-org'));
+    fireEvent.click(screen.getByTestId('cockpit-rail-today'));
+    expect(screen.getAllByTestId('life-daily-summary-view')).toHaveLength(1);
+  });
+
+  it('defaults to the futuristic Today Life OS cockpit and switches cleanly to Org grid', () => {
+    render(
+      <MemoryRouter initialEntries={['/organization']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('cockpit-rail')).toBeTruthy();
+    expect(screen.getByTestId('cockpit-today-bento')).toBeTruthy();
+    expect(screen.getByTestId('docked-org-chat-panel')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('cockpit-rail-org'));
+    expect(screen.getByTestId('life-widget-grid')).toBeTruthy();
+  });
+
+  it('renders summary strip, all default widgets, Daily Inbox Digest placeholder, and docked chat panel in one screen', async () => {
+    render(
+      <MemoryRouter initialEntries={['/organization?rail=org']}>
         <LifeEcosystemView />
       </MemoryRouter>
     );
@@ -280,7 +350,7 @@ describe('LifeEcosystemView unified cockpit', () => {
 
   it('opens in-place LifeDrilldownDrawer when clicking a department without leaving Life', () => {
     render(
-      <MemoryRouter initialEntries={['/organization']}>
+      <MemoryRouter initialEntries={['/organization?rail=org']}>
         <LifeEcosystemView />
       </MemoryRouter>
     );
@@ -353,6 +423,56 @@ describe('LifeEcosystemView unified cockpit', () => {
     expect(screen.queryByTestId('life-widget-departments_projects')).toBeNull();
   });
 
+  it('uses current source values for the focused metric cards and hides details with their widget', async () => {
+    render(
+      <MemoryRouter initialEntries={['/organization?rail=org']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+    act(() => {
+      dispatchLifeLayoutCommand({ op: 'toggle_summary_strip', visible: true }, 'user');
+      dispatchLifeLayoutCommand({ op: 'set_focus_filter', focusFilter: 'social' }, 'user');
+    });
+    await waitFor(() => expect(screen.getByTestId('life-summary-pill-subscribers').textContent).toContain('280'));
+    expect(screen.getByTestId('life-summary-pill-comments').textContent).toContain('24');
+    act(() => dispatchLifeLayoutCommand({ op: 'set_visibility', widgetId: 'youtube_social', visible: false }, 'user'));
+    expect(screen.queryByTestId('life-summary-strip')).toBeNull();
+  });
+
+  it('keeps today’s steps separate from the timeframe total and shows completed habits', async () => {
+    render(
+      <MemoryRouter initialEntries={['/organization?rail=org']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+    act(() => {
+      dispatchLifeLayoutCommand({ op: 'toggle_summary_strip', visible: true }, 'user');
+      dispatchLifeLayoutCommand({ op: 'set_focus_filter', focusFilter: 'health' }, 'user');
+    });
+    await waitFor(() => expect(screen.getByTestId('life-summary-pill-steps').textContent).toContain('7,200'));
+    expect(screen.getByTestId('life-summary-pill-habits').textContent).toContain('1/2');
+    expect(screen.getByTestId('life-summary-pill-health_readiness').textContent).toContain('10,200');
+  });
+
+  it('shows an unavailable social total separately from a measured zero', async () => {
+    const { ecosystem } = await import('@/common/adapter/ipcBridge');
+    vi.mocked(ecosystem.getSocialGrowthSummary).mockResolvedValueOnce({
+      success: true,
+      data: { channels: [], totalComments: 0 },
+    });
+    render(
+      <MemoryRouter initialEntries={['/organization?rail=org']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+    act(() => {
+      dispatchLifeLayoutCommand({ op: 'toggle_summary_strip', visible: true }, 'user');
+      dispatchLifeLayoutCommand({ op: 'set_focus_filter', focusFilter: 'social' }, 'user');
+    });
+    await waitFor(() => expect(screen.getByTestId('life-summary-pill-comments').textContent).toContain('0'));
+    expect(screen.getByTestId('life-summary-pill-subscribers').textContent).toContain('—');
+  });
+
   it('auto-expands solo active health widget to full 12-column canvas and exposes interactive resize handles', () => {
     render(
       <MemoryRouter initialEntries={['/organization']}>
@@ -374,6 +494,59 @@ describe('LifeEcosystemView unified cockpit', () => {
     expect(screen.getByTestId('life-widget-resize-corner-health_readiness')).toBeTruthy();
   });
 
+  it('shows synced daily sources and excludes historical planner items', async () => {
+    render(
+      <MemoryRouter initialEntries={['/organization?tab=summary']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByTestId('daily-flow').textContent).toContain('Current plan'));
+    expect(screen.getByTestId('daily-flow').textContent).not.toContain('Past work');
+    expect(screen.getByTestId('daily-flow').textContent).toContain('Walk');
+    expect(screen.getByTestId('cockpit-workout-card').textContent).toContain('Front squat');
+    expect(screen.getByTestId('cockpit-workout-card').textContent).toContain('Lunges');
+    expect(screen.getByTestId('daily-youtube').textContent).toContain('Weekly Tech Brief');
+    expect(screen.getByTestId('daily-automations')).toBeTruthy();
+  });
+
+  it('counts linked automations once and separates success from errors, paused and future schedules', () => {
+    const now = new Date(2026, 11, 30, 10).getTime();
+    const job = (id: string, status: string, ts: number, enabled = true) =>
+      ({
+        id,
+        name: id,
+        enabled,
+        state: { last_status: status, last_run_at_ms: ts, next_run_at_ms: now + 60000 },
+      }) as ICronJob;
+    const summary = dailyAutomation(
+      {
+        appCronJobs: [job('a', 'ok', now), job('b', 'error', now, false), job('c', 'ok', now - 86400000, false)],
+        orgCronJobs: [
+          {
+            id: 'org',
+            name: 'a',
+            backendJobId: 'a',
+            departmentId: 'd',
+            enabled: true,
+            cronExpression: '* * * * *',
+            taskDirective: '',
+          },
+        ],
+        queueJobs: [],
+        orgTasks: [],
+        departments: [],
+        projects: [],
+        conversations: [],
+        now,
+      },
+      '2026-12-30'
+    );
+    expect(summary.configured).toHaveLength(3);
+    expect(summary.done).toEqual(['a']);
+    expect(summary.pending).toEqual(['a']);
+    expect(summary.failed).toEqual(['b']);
+  });
+
   it('opens Daily Summary with unfinished habits and lists only those still due', async () => {
     render(
       <MemoryRouter initialEntries={['/organization?tab=summary']}>
@@ -383,6 +556,50 @@ describe('LifeEcosystemView unified cockpit', () => {
 
     await waitFor(() => expect(screen.getByTestId('daily-summary-health').textContent).toContain('Stretch'));
     expect(screen.getByTestId('daily-summary-health').textContent).not.toContain('Walk');
+  });
+
+  it('shares task edits between Daily Summary and the Today rail and shows prior-day achievements', async () => {
+    resetLifeCockpitStoreForTest({
+      ...createStarterLifeCockpitState(),
+      tasks: [],
+      yesterdayAchievements: [{ id: 'finished', title: 'Finished yesterday' }],
+    });
+    render(
+      <MemoryRouter initialEntries={['/organization?tab=summary']}>
+        <LifeEcosystemView />
+      </MemoryRouter>
+    );
+
+    const summary = await screen.findByTestId('life-daily-summary-view');
+    const dashboard = within(summary).getByTestId('cockpit-today-bento');
+    for (const card of ['hero-ring', 'workout-card', 'supplements-card', 'reading-card', 'water-card']) {
+      expect(within(dashboard).getByTestId(`cockpit-${card}`)).toBeTruthy();
+    }
+    const timeline = within(dashboard).getByTestId('cockpit-timeline');
+    expect(timeline.nextElementSibling?.textContent).toContain('Finished yesterday');
+    fireEvent.change(screen.getByTestId('cockpit-timeline-add-input'), { target: { value: 'Review today' } });
+    fireEvent.click(screen.getByTestId('cockpit-timeline-add-btn'));
+
+    fireEvent.click(screen.getByTestId('cockpit-rail-today'));
+    fireEvent.click(screen.getByTestId('achievements-toggle'));
+    expect(screen.getByTestId('achievements-toggle').getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByTestId('daily-reports-toggle'));
+    expect(screen.getByTestId('daily-reports-toggle').getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByTestId('daily-reports-toggle'));
+    fireEvent.click(screen.getByTestId('cockpit-water-add-18'));
+    const task = screen.getByRole('checkbox', { name: 'Review today' });
+    expect((task as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(task);
+    fireEvent.click(screen.getByTestId('cockpit-water-undo'));
+    expect(screen.getByTestId('cockpit-water-amount').textContent).toBe('0');
+
+    fireEvent.click(screen.getByTestId('cockpit-rail-org'));
+    expect(screen.getByTestId('life-widget-grid')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('cockpit-rail-today'));
+    expect(screen.getByTestId('life-daily-summary-view')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Review today' })).toBeNull();
+    fireEvent.click(screen.getByTestId('completed-toggle'));
+    expect((screen.getByRole('checkbox', { name: 'Review today' }) as HTMLInputElement).checked).toBe(true);
   });
 
   it('renders a single-page Daily Summary tab showing Health, YouTube/Social (views & unreplied comments), Plans, Inbox, Org, and Ops summaries', async () => {

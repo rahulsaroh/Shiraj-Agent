@@ -22,6 +22,7 @@ import {
 } from '@/common/ecosystem';
 import type { EcoHabit, EcoHabitLog, EcoHealthDailyLog, EcoStepsDaily } from '@/common/ecosystem/types';
 import type { ISqliteDriver } from '@process/services/database/drivers/ISqliteDriver';
+import { dailyCompanions } from '../lifeos/dailyCompanions';
 import { EcosystemRepository } from './ecosystemRepository';
 
 const ABSTINENCE_STATE_KEY = 'aionui:eco-abstinence-trackers';
@@ -237,6 +238,7 @@ export type LatestHealthBiometrics = {
 };
 
 export type LifeHealthDashboardPayload = {
+  dailySources: Awaited<ReturnType<typeof dailyCompanions>>;
   dateKey: string;
   todayHealth: EcoHealthDailyLog | null;
   todaySteps: EcoStepsDaily | null;
@@ -478,6 +480,16 @@ export class HabitHealthService {
         this.repo.listWorkouts(yearAgo, referenceDateKey, 200),
       ]);
 
+    const root = tableExists(db, 'org_state')
+      ? (db.prepare("SELECT value FROM org_state WHERE key = 'master_root'").get() as { value?: string } | undefined)
+      : undefined;
+    const sources = dailyCompanions(root?.value ?? '', {
+      dateKey: referenceDateKey,
+      habits,
+      logs: allLogs,
+      workouts: recentWorkouts,
+      gymSnapshot: readJsonState<GymMentorDashboardSnapshot | null>(db, GYM_MENTOR_STATE_KEY, null),
+    });
     const mountainHabits = habits.map((h) => calculateMountainClimbHabit(h, allLogs, referenceDateKey));
     const todayCompleted = mountainHabits.filter((h) => h.completedToday).length;
     const habitsRatio = habits.length > 0 ? todayCompleted / habits.length : null;
@@ -735,6 +747,7 @@ export class HabitHealthService {
       todaySteps,
       readiness,
       habits: mountainHabits,
+      dailySources: await sources,
       abstinence,
       medicinesTakenToday,
       heatmap38w,

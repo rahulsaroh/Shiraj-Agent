@@ -218,6 +218,11 @@ asarUnpack:
   - '**/node_modules/sharp/**/*'
   - '**/node_modules/@img/colour/**/*'
   - '**/node_modules/semver/**/*'
+  # transcribe-cpp + koffi native FFI bindings and platform DLL/ggml backends
+  # must be unpacked outside ASAR so dlopen/LoadLibrary works in packaged builds.
+  - '**/node_modules/transcribe-cpp/**/*'
+  - '**/node_modules/@transcribe-cpp/**/*'
+  - '**/node_modules/koffi/**/*'
   # Builtin MCP server scripts must be unpacked so external node processes can execute them
   - 'out/main/builtin-mcp-image-gen.js'
   - 'out/main/builtin-mcp-browser.js'

@@ -21,6 +21,10 @@
     "tooManyAttempts": "Demasiados intentos, vuelve a intentarlo más tarde",
     "networkError": "Error de conexión, intenta de nuevo",
     "serverError": "Error del servidor, intenta más tarde",
-    "unknown": "Error al iniciar sesión, intenta de nuevo"
+    "unknown": "Error al iniciar sesión, intenta de nuevo",
+    "qrInvalid": "Enlace de inicio de sesión QR no válido. Escanea un código nuevo.",
+    "qrExpired": "El enlace de inicio de sesión QR ha caducado. Escanea un código nuevo.",
+    "qrAlreadyUsed": "Este enlace QR ya ha sido utilizado. Actualiza y vuelve a escanear.",
+    "qrFailed": "Falló el inicio de sesión con QR. Inténtalo de nuevo."
   }
 }

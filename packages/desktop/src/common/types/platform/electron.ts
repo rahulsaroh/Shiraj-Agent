@@ -463,7 +463,14 @@ export interface ElectronBridgeAPI {
     folderPath: string;
     allowedRoot?: string;
   }) => Promise<Array<{ name: string; path: string; projectType?: string; description?: string }>>;
-  orgSaveData?: (params: { key: string; value: string }) => Promise<boolean>;
+  orgSaveData?: (params: {
+    key: string;
+    value: string;
+    deletedIds?: string[];
+    replaceAll?: boolean;
+  }) => Promise<boolean>;
+  orgSetWorkingState?: (params: { conversationId: string; working: boolean }) => Promise<boolean>;
+  orgGetActiveWorking?: () => Promise<{ conversationIds: string[]; runIds: string[] }>;
   orgLoadData?: (params: { key: string }) => Promise<string | null>;
   orgGetFullBundle?: () => Promise<unknown>;
   orgSaveFullBundle?: (bundle: unknown) => Promise<boolean>;
@@ -975,24 +982,43 @@ export interface ElectronBridgeAPI {
   voiceWarmup?: (
     model?: string
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceWhisperStatus>>;
-  voiceTranscribe?: (
-    request: import('../../voice/types').VoiceTranscribeRequest
-  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceTranscribeResult>>;
-  voiceStreamStart?: (
-    request?: import('../../voice/types').VoiceStreamStartRequest
-  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceStreamStartResult>>;
-  voiceStreamChunk?: (
-    request: import('../../voice/types').VoiceStreamChunkRequest
-  ) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
-  voiceStreamStop?: (
-    request: import('../../voice/types').VoiceStreamControlRequest
-  ) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
-  voiceStreamAbort?: (
-    request: import('../../voice/types').VoiceStreamControlRequest
-  ) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
   voiceSynthesizeEdge?: (
     request: import('../../voice/types').VoiceSynthesizeRequest
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceSynthesizeResult>>;
+  handyStreamStart?: (request: { sessionId: string }) => Promise<
+    import('../../voice/types').VoiceIpcResult<{
+      sessionId: string;
+      model: string;
+      modelPath: string;
+      language: string;
+      backend?: string;
+    }>
+  >;
+  handyStreamChunk?: (request: {
+    sessionId: string;
+    seq: number;
+    pcm: Float32Array | ArrayBuffer | number[];
+  }) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
+  handyStreamFinalize?: (request: { sessionId: string }) => Promise<
+    import('../../voice/types').VoiceIpcResult<{
+      sessionId: string;
+      text: string;
+      model: string;
+      backend?: string;
+      durationMs: number;
+    }>
+  >;
+  handyStreamCancel?: (request: { sessionId: string }) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
+  onHandyStreamEvent?: (
+    callback: (event: {
+      sessionId: string;
+      type: 'ready' | 'partial' | 'final' | 'done' | 'error';
+      text?: string;
+      model?: string;
+      code?: string;
+      message?: string;
+    }) => void
+  ) => () => void;
   voiceListMemories?: (
     limit?: number
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceMemoryEntry[]>>;
@@ -1008,30 +1034,6 @@ export interface ElectronBridgeAPI {
     request: import('../../voice/types').VoiceLearnRequest
   ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').VoiceMemoryEntry[]>>;
   voiceBuildPromptContext?: (query: string) => Promise<import('../../voice/types').VoiceIpcResult<string>>;
-  voiceGetHandyStatus?: () => Promise<
-    import('../../voice/types').VoiceIpcResult<import('../../voice/types').HandyStatus>
-  >;
-  voiceGetSuggestedModels?: () => Promise<
-    import('../../voice/types').VoiceIpcResult<import('../../voice/types').HandyModelCatalogEntry[]>
-  >;
-  voiceDownloadModel?: (
-    modelId: string
-  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').HandyModelDownloadProgress>>;
-  voiceCancelModelDownload?: (modelId: string) => Promise<import('../../voice/types').VoiceIpcResult<boolean>>;
-  onVoiceModelDownloadProgress?: (
-    callback: (progress: import('../../voice/types').HandyModelDownloadProgress) => void
-  ) => () => void;
-  voiceHandyToggleTranscription?: () => Promise<
-    import('../../voice/types').VoiceIpcResult<{ launched: boolean; error?: string }>
-  >;
-  voiceHandyCancelTranscription?: () => Promise<
-    import('../../voice/types').VoiceIpcResult<{ launched: boolean; error?: string }>
-  >;
-  voiceHandyReadTranscripts?: (
-    sinceId?: number
-  ) => Promise<import('../../voice/types').VoiceIpcResult<import('../../voice/types').HandyTranscriptEntry[]>>;
-  onVoiceDictateTrigger?: (callback: () => void) => () => void;
-  onVoiceStreamEvent?: (callback: (event: import('../../voice/types').VoiceStreamEvent) => void) => () => void;
   // 2027 LifeOS Sync, Routines, App Registry & Mentor APIs
   lifeOsGetState?: () => Promise<
     import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsStoreData>
@@ -1099,6 +1101,24 @@ export interface ElectronBridgeAPI {
   ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsRoiEntry>>;
   lifeOsGetRoiSummary?: () => Promise<
     import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/types').LifeOsRoiSummary>
+  >;
+  lifeOsGetCockpitState?: () => Promise<
+    import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/lifeCockpitTypes').LifeCockpitState | null>
+  >;
+  lifeOsSaveCockpitState?: (
+    state: import('../../lifeos/lifeCockpitTypes').LifeCockpitState
+  ) => Promise<import('../../lifeos/types').LifeOsIpcResult<import('../../lifeos/lifeCockpitTypes').LifeCockpitState>>;
+  assistantResolveForRuntime?: (
+    input: import('../../team/assistantRuntimeResolver').ResolveRuntimeInput
+  ) => Promise<
+    | { success: true; data: import('../../team/assistantRuntimeResolver').ResolveRuntimeResult }
+    | { success: false; error: string }
+  >;
+  assistantApplyDefaultCliToBuiltins?: (
+    input: import('../../team/assistantRuntimeResolver').ApplyDefaultCliInput
+  ) => Promise<
+    | { success: true; data: import('../../team/assistantRuntimeResolver').ApplyDefaultCliResult }
+    | { success: false; error: string }
   >;
   // 2027 Ecosystem SQLite Unified APIs
   ecosystemGetOverview?: (

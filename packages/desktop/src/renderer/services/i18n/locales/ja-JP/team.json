@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "CLI ランタイムの上書き",
+    "cliDefault": "デフォルト CLI"
   },
   "removeAgent": {
     "confirmTitle": "ãƒãƒ¼ãƒ ãƒ¡ãƒ³ãƒãƒ¼ã‚’å‰Šé™¤",
@@ -130,7 +132,9 @@
     "noSearchResults": "No results found",
     "tellLeaderHint": "Not a good fit? You can also ask the Leader to arrange it.",
     "tellLeaderCta": "Tell the Leader â†’",
-    "tellLeaderPrefill": "Help me add a member good at ___ to the team"
+    "tellLeaderPrefill": "Help me add a member good at ___ to the team",
+    "runWithCli": "使用する CLI",
+    "cliDefault": "アシスタントのデフォルト"
   },
   "view": {
     "label": "View",
@@ -1366,5 +1370,41 @@
     "reset": "リセット",
     "leaderRole": "リーダー",
     "teammateRole": "メンバー"
+  },
+  "leader": {
+    "selectCliPlaceholder": "CLI またはアシスタントを選択"
+  },
+  "selector": {
+    "groupCliAgents": "CLI / コーディングエージェント",
+    "groupAssistants": "組み込み・カスタムアシスタント"
+  },
+  "chats": {
+    "defaultTitle": "メインチャット",
+    "newChat": "新規チャット",
+    "renameChat": "チャット名を変更",
+    "deleteChat": "チャットを削除",
+    "renameTitle": "チャット名の変更",
+    "renamePlaceholder": "チャットタイトル",
+    "deleteTitle": "チャットを削除しますか？",
+    "deleteContent": "「{{title}}」とその会話履歴を削除しますか？",
+    "chatActions": "チャット操作",
+    "switcherAria": "チームチャットを切り替え",
+    "createdToast": "新しいチームチャットを開始しました。",
+    "createFailed": "新しいチャットの作成に失敗しました。",
+    "renamedToast": "チャット名を変更しました。",
+    "deletedToast": "チャットを削除しました。",
+    "deleteFailed": "チャットの削除に失敗しました。"
+  },
+  "history": {
+    "tooltip": "チャット履歴",
+    "title": "チャット履歴",
+    "empty": "以前のチャットはまだありません",
+    "searchPlaceholder": "以前のチャットを検索...",
+    "current": "現在",
+    "working": "実行中",
+    "untitled": "無題のチャット",
+    "newChat": "新しいチャット",
+    "messageCount": "{{count}} 件のメッセージ",
+    "entityTitle": "{{name}} の履歴"
   }
 }

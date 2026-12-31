@@ -1,6 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PREVIEW_SCOPE_KEY_PREFIX } from '@/renderer/pages/conversation/Preview/context/previewScope';
 import { refreshSession } from '@/common/adapter/sessionRefresh';
+import {
+  exchangeQrLoginToken,
+  extractQrLoginTokenFromLocation,
+  stripQrTokenFromUrl,
+  type QrLoginErrorCode,
+} from '@/renderer/utils/qrLogin';
 // M6: CSRF removed with legacy webserver — stub functions for compatibility, re-implement in M7
 const withCsrfToken = <T extends Record<string, unknown>>(data: T): T => data;
 const hasValidCsrfToken = (): boolean => true;
@@ -35,10 +41,17 @@ interface LoginResult {
   shouldClearCache?: boolean;
 }
 
+type AuthLoginError = {
+  code: QrLoginErrorCode;
+  message: string;
+};
+
 interface AuthContextValue {
   ready: boolean;
   user: AuthUser | null;
   status: AuthStatus;
+  qrLoginError: AuthLoginError | null;
+  clearQrLoginError: () => void;
   login: (params: LoginParams) => Promise<LoginResult>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -49,7 +62,7 @@ export const AuthContext = createContext<AuthContextValue | undefined>(undefined
 
 const AUTH_USER_ENDPOINT = '/api/auth/user';
 
-const isDesktopRuntime = typeof window !== 'undefined' && Boolean(window.electronAPI);
+const isDesktopRuntime = (): boolean => typeof window !== 'undefined' && Boolean(window.electronAPI);
 
 // Clear expired auth cache including cookies and localStorage
 // 清除过期的认证缓存，包括 Cookie 和 localStorage
@@ -132,10 +145,17 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   const [user, setUser] = useState<AuthUser | null>(null);
   const [status, setStatus] = useState<AuthStatus>('checking');
   const [ready, setReady] = useState(false);
+  const [qrLoginError, setQrLoginError] = useState<AuthLoginError | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const qrBootHandledRef = useRef(false);
+  const qrBootInFlightRef = useRef(false);
+
+  const clearQrLoginError = useCallback(() => {
+    setQrLoginError(null);
+  }, []);
 
   const refresh = useCallback(async () => {
-    if (isDesktopRuntime) {
+    if (isDesktopRuntime()) {
       setStatus('authenticated');
       setUser(null);
       setReady(true);
@@ -159,6 +179,53 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, []);
 
   useEffect(() => {
+    if (!isDesktopRuntime() && !qrBootHandledRef.current && typeof window !== 'undefined') {
+      const qrToken = extractQrLoginTokenFromLocation(window.location);
+      if (qrToken) {
+        qrBootHandledRef.current = true;
+        qrBootInFlightRef.current = true;
+        stripQrTokenFromUrl();
+        setStatus('checking');
+
+        void (async () => {
+          try {
+            const result = await exchangeQrLoginToken(qrToken);
+            if (result.success) {
+              setQrLoginError(null);
+              const authenticatedUser = result.user ?? (await fetchCurrentUser());
+              setUser(authenticatedUser ?? null);
+              setStatus('authenticated');
+              setReady(true);
+
+              const win = window as Window & { __websocketReconnect?: () => void };
+              win.__websocketReconnect?.();
+
+              if (window.location.hash !== '#/guid') {
+                window.location.hash = '#/guid';
+              }
+            } else if ('code' in result) {
+              setUser(null);
+              setStatus('unauthenticated');
+              setQrLoginError({ code: result.code, message: result.message });
+              setReady(true);
+            }
+          } finally {
+            qrBootInFlightRef.current = false;
+          }
+        })();
+
+        return () => {
+          abortRef.current?.abort();
+        };
+      }
+    }
+
+    if (qrBootInFlightRef.current) {
+      return () => {
+        abortRef.current?.abort();
+      };
+    }
+
     void refresh();
     return () => {
       abortRef.current?.abort();
@@ -167,7 +234,7 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   const login = useCallback(async ({ username, password, remember }: LoginParams): Promise<LoginResult> => {
     try {
-      if (isDesktopRuntime) {
+      if (isDesktopRuntime()) {
         setReady(true);
         return { success: true };
       }
@@ -270,7 +337,7 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, []);
 
   const logout = useCallback(async () => {
-    if (isDesktopRuntime) {
+    if (isDesktopRuntime()) {
       setUser(null);
       setStatus('authenticated');
       setReady(true);
@@ -302,12 +369,14 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       ready,
       user,
       status,
+      qrLoginError,
+      clearQrLoginError,
       login,
       logout,
       refresh,
       clearAuthCache,
     }),
-    [login, logout, ready, refresh, status, user]
+    [clearQrLoginError, login, logout, qrLoginError, ready, refresh, status, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

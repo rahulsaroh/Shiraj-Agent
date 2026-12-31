@@ -11,6 +11,7 @@ import {
   FolderClose,
   Browser,
   AllApplication,
+  Lightning,
   ViewGridList,
   Square,
   Plus,
@@ -29,6 +30,7 @@ import { dispatchWorkspaceToggleEvent } from '@/renderer/utils/workspace/workspa
 import type { OrgTeamNode, OrgAgentMember } from '@/types/organization';
 import type { OrgTeamChatViewMode } from './types';
 import { HeaderTools, UnifiedTeamHeader } from '@/renderer/pages/team/components/UnifiedTeamHeader';
+import { ChatHistoryButton, type ChatHistoryItem } from './history';
 import styles from './TeamChat.module.css';
 
 export function isRoleDuplicate(displayName: string, roleLabel: string): boolean {
@@ -64,6 +66,10 @@ export interface OrgTeamChatHeaderProps {
   isCanvasOpen?: boolean;
   onEditMember?: (member: OrgAgentMember) => void;
   onOpenConfigModal?: () => void;
+  historyItems?: ChatHistoryItem[];
+  activeHistoryId?: string | null;
+  onSelectHistory?: (conversationId: string) => void;
+  historySlot?: React.ReactNode;
 }
 
 export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
@@ -82,6 +88,10 @@ export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
   isCanvasOpen,
   onEditMember,
   onOpenConfigModal,
+  historyItems,
+  activeHistoryId,
+  onSelectHistory,
+  historySlot,
 }) => {
   const { t } = useTranslation();
   const tabsContainerRef = useRef<HTMLDivElement>(null);
@@ -201,6 +211,20 @@ export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
                   />
                 </Tooltip>
               )}
+              {historySlot ??
+                (historyItems && onSelectHistory ? (
+                  <ChatHistoryButton
+                    items={historyItems}
+                    activeId={activeHistoryId}
+                    onSelect={onSelectHistory}
+                    onNewChat={onNewConversation}
+                    title={t('team.history.entityTitle', {
+                      defaultValue: '{{name}} history',
+                      name: team.name,
+                    })}
+                    testId='org-team-header-history-btn'
+                  />
+                ) : null)}
               {onNewConversation && (
                 <Button
                   size='small'
@@ -239,6 +263,15 @@ export const OrgTeamChatHeader: React.FC<OrgTeamChatHeaderProps> = ({
               >
                 <AllApplication size={14} />
                 {t('team.view.parallel', { defaultValue: 'Parallel' })}
+              </Button>
+              <Button
+                type='text'
+                size='small'
+                aria-pressed={viewMode === 'active'}
+                onClick={() => onChangeViewMode('active')}
+              >
+                <Lightning size={14} />
+                {t('team.view.active', { defaultValue: 'Active only' })}
               </Button>
               <Button
                 type='text'

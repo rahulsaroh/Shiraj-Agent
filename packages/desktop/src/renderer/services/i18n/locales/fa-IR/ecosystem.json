@@ -651,6 +651,28 @@
     "planner": "برنامه ۲۰۲۷"
   },
   "lifeCard": {
+    "summaryTodayTasks": "کارهای امروز",
+    "openPlannerTasks": "کارهای باز برنامه‌ریز",
+    "todayTraining": "تمرین امروز",
+    "savedPlan": "برنامه هفتگی ذخیره‌شده",
+    "loggedToday": "ثبت‌شده امروز",
+    "noLogsToday": "امروز تمرینی همگام نشده است",
+    "noDailySync": "داده‌ای برای امروز همگام نشده است",
+    "dailyAutomation": "خودکارسازی‌ها",
+    "configured": "تنظیم‌شده",
+    "doneToday": "تکمیل‌شده امروز",
+    "pendingToday": "در انتظار امروز",
+    "failedToday": "ناموفق یا ازدست‌رفته امروز",
+    "windowDays": "{{days}} روز",
+    "channelStats": "{{views}} بازدید · {{subs}} مشترک · {{comments}} نظر",
+    "pagesToday": "امروز · {{pages}} / {{goal}} صفحه",
+    "dailyReports": "گزارش‌های روزانه",
+    "highPriority": "اولویت بالا",
+    "supplementName": "نام مکمل",
+    "startWorkoutTemplate": "استفاده از برنامه تمرینی نمونه",
+    "ringExplanation": "بدن، ذهن، کار و روابط هر کدام ۲۵٪ سهم دارند. آب و مطالعه به نسبت پیشرفت محاسبه می‌شوند.",
+    "summaryYesterdayAchievements": "دستاوردهای دیروز",
+    "summaryYesterdayEmpty": "هیچ کار تکمیل‌شده‌ای برای دیروز ثبت نشده است.",
     "title": "Life",
     "sidebarTooltip": "Life — Health, Planners, Goals, YouTube, Departments & Projects in one screen",
     "sidebarSubtitle": "Health · Plans · Goals · Org",
@@ -724,6 +746,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "Daily notification triage (useful vs noise counts and pending reply approvals across Mail, WhatsApp, Instagram & Facebook) will appear here once accounts sync to the personal digest.",
     "connectSources": "Connect accounts",
-    "openSocialBrowser": "Open Social Browser"
+    "openSocialBrowser": "Open Social Browser",
+    "cockpit": {
+      "allDoneToday": "همه کارها انجام شد",
+      "ofTodayDone": "از امروز انجام شده",
+      "heroRingAria": "پیشرفت تکمیل امروز",
+      "greeting": {
+        "morning": "صبح بخیر",
+        "afternoon": "عصر بخیر",
+        "evening": "شب بخیر"
+      },
+      "rail": {
+        "ariaLabel": "ناوبری Life OS",
+        "today": "امروز",
+        "week": "هفته",
+        "body": "بدن",
+        "reading": "مطالعه",
+        "goals": "اهداف",
+        "people": "افراد",
+        "org": "سازمان"
+      },
+      "pillars": {
+        "body": "بدن",
+        "mind": "ذهن",
+        "work": "کار",
+        "people": "افراد"
+      },
+      "capture": {
+        "addBtn": "افزودن",
+        "appliedToast": "{{count}} مورد اضافه شد",
+        "placeholder": "روزتان را در یک جمله بنویسید… مثلاً: روی خوردم، ۲۰ صفحه خواندم، زنگ به مامان",
+        "undoBtn": "واگرد",
+        "undoneToast": "آخرین ثبت واگرد شد.",
+        "voiceComingSoon": "یک جمله بنویسید تا کارها، مکمل‌ها، آب و مطالعه خودکار دسته‌بندی شوند.",
+        "voiceHint": "راهنمای ورودی صوتی"
+      },
+      "timeline": {
+        "addBtn": "افزودن",
+        "addPlaceholder": "افزودن کار برای امروز…",
+        "deleteTask": "حذف کار",
+        "doneCount": "{{done}} از {{total}} انجام شده",
+        "now": "اکنون",
+        "title": "امروز"
+      },
+      "supplements": {
+        "streakBadge": "زنجیره {{days}} روز",
+        "takenCount": "{{taken}} از {{total}} مصرف شده",
+        "title": "مکمل‌ها"
+      },
+      "water": {
+        "ofGoalOz": "از {{goal}} اونس",
+        "title": "آب",
+        "undo": "واگرد آخرین ثبت آب"
+      },
+      "workout": {
+        "continue": "ادامه",
+        "seeIt": "مشاهده تمرین",
+        "setsProgress": "{{done}} از {{total}} ست"
+      },
+      "week": {
+        "completedDays": "{{count}} روز کامل ثبت شده",
+        "hydrationSupps": "آب و مکمل‌ها",
+        "momentumTitle": "ریتم ۷ روزه",
+        "readingToday": "مطالعه امروز",
+        "subtitle": "زنجیره {{streak}} روزه تکمیل",
+        "title": "این هفته",
+        "workouts": "تمرین‌ها",
+        "days": {
+          "mon": "دو",
+          "tue": "سه",
+          "wed": "چه",
+          "thu": "پن",
+          "fri": "جم",
+          "sat": "شن",
+          "sun": "یک"
+        }
+      },
+      "body": {
+        "completedBtn": "تکمیل شد",
+        "logAllBtn": "ثبت جلسه",
+        "muscleMapTitle": "عضلات فعال",
+        "subtitle": "ثبت تمرین، نقشه عضلات فعال و شاخص آمادگی",
+        "title": "بدن و تمرین",
+        "todayScope": "امروز",
+        "weekScope": "۷ روز گذشته",
+        "durationShort": "{{min}}د",
+        "durationMin": "{{min}} دقیقه",
+        "sevenDayTag": "۷روز"
+      },
+      "reading": {
+        "addBookBtn": "افزودن کتاب",
+        "addBookTitle": "افزودن یک کتاب",
+        "bookAuthorPlaceholder": "نویسنده",
+        "bookTitlePlaceholder": "عنوان کتاب",
+        "empty": "برای شروع پیگیری یک کتاب اضافه کنید.",
+        "favoriteLine": "جمله محبوب",
+        "finishedBtn": "تمام شد",
+        "finishedMsg": "کتاب به پایان رسید!",
+        "goalMeta": "هدف روزانه: {{goal}} صفحه",
+        "noQuotes": "یک جمله محبوب از این فصل را در صفحه راست ذخیره کنید.",
+        "notesTab": "نقل‌قول‌ها و یادداشت‌ها",
+        "openSpread": "باز کردن",
+        "paceForecast": "با سرعت شما حدود {{days}} روز باقی مانده",
+        "pageNum": "صفحه {{page}}",
+        "pageOf": "صفحه {{current}} از {{total}}",
+        "pagePlaceholder": "صفحه",
+        "progressTab": "پیشرفت",
+        "quotePlaceholder": "یک نقل‌قول یا یادداشت بنویسید…",
+        "readingNow": "در حال مطالعه",
+        "saveBtn": "ذخیره",
+        "savedCount": "{{count}} ذخیره شده",
+        "shelfTitle": "قفسه مطالعه",
+        "title": "در حال مطالعه",
+        "totalPagesPlaceholder": "تعداد کل صفحات",
+        "whatStayed": "چه چیزی در ذهنتان ماند؟",
+        "whereYouAre": "کجای کتاب هستید",
+        "unknownAuthor": "ناشناس"
+      },
+      "goals": {
+        "activeGoals": "اهداف فعال",
+        "addBtn": "افزودن هدف",
+        "addPlaceholder": "هدفی اضافه کنید، مثلاً: خواندن ۱۲ کتاب",
+        "completedDays": "روزهای تکمیل شده",
+        "currentStreak": "زنجیره فعلی",
+        "streakTag": "زنجیره {{days}} روز",
+        "tabs": {
+          "goals": "اهداف",
+          "habits": "عادت‌ها",
+          "orgOkrs": "OKR سازمان",
+          "streaks": "زنجیره‌ها"
+        },
+        "title": "چه چیزی از ۲۰۲۷ می‌خواهید",
+        "defaultStep1": "تعیین نقطه عطف ۱",
+        "defaultStep2": "پیگیری پیشرفت هفتگی"
+      },
+      "people": {
+        "addBtn": "افزودن فرد",
+        "addTitle": "افزودن فرد",
+        "cadenceMeta": "هر {{days}} روز پیگیری",
+        "cadencePlaceholder": "دوره پیگیری (روز)",
+        "called": "تماس گرفتم",
+        "contactedToday": "امروز تماس گرفته شد",
+        "namePlaceholder": "نام",
+        "saw": "دیدم",
+        "subtitle": "روابط نزدیک را با ثبت‌های یک‌ضربه گرم نگه دارید",
+        "texted": "پیام دادم",
+        "title": "افراد",
+        "relations": {
+          "family": "خانواده",
+          "friend": "دوست",
+          "mentor": "مربی",
+          "colleague": "همکار",
+          "client": "مشتری"
+        }
+      }
+    }
   }
 }

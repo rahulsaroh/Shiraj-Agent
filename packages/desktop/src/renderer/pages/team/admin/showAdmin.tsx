@@ -67,6 +67,7 @@ export async function applyCliPrompt(t: TFunction, request: AdminRequest, ids?: 
   }
   if (!changes.length) return t('team.configModal.capacity.unchanged') + ' · ' + team.name;
   await ipcBridge.team.changeMemberClis.invoke({ id: team.id, changes });
+  await ipcBridge.team.ensureSession.invoke({ team_id: team.id }).catch(() => {});
   const current = await ipcBridge.team.get.invoke({ id: team.id });
   const confirmed = current.assistants.filter((m) =>
     changes.some((c) => c.slotId === m.slot_id && c.cli === m.assistant_backend && c.model === m.model)

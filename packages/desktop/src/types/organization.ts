@@ -63,6 +63,7 @@ export type OrgTeamCliOverrides = {
   leaderAssistantId?: string;
   leaderBackend?: string;
   leaderModel?: string;
+  leaderProviderId?: string;
   leaderSessionMode?: string;
   byMemberId?: Record<string, OrgMemberCliOverride>;
   byMemberName?: Record<string, OrgMemberCliOverride>;

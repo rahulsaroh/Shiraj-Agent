@@ -30,6 +30,10 @@ export type TeamConfigCliOption = {
   label: string;
   /** Optional assistant ID backing this CLI runtime (used by TeamPage addAgent / leader switch) */
   assistantId?: string;
+  /** Optional managed agent ID backing this CLI runtime (used when binding specialist variants) */
+  agentId?: string;
+  /** True when backed by a generated CLI assistant rather than a custom specialist persona */
+  isGeneratedCli?: boolean;
   /** Available models for this CLI runtime */
   models: TeamConfigModelOption[];
   /** Available permission / session modes for this CLI runtime */

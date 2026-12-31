@@ -85,7 +85,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   adaptiveMemoryEnabled: true,
   dictateShortcut: 'Ctrl+Shift+Space',
   dictateSendMode: 'manual',
-  dictateAutoSend: false,
+  dictateAutoSend: true,
   dictateGlobalHotkey: false,
   dictateButtonVisible: true,
 };

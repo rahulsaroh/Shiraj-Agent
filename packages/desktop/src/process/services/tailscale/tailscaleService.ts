@@ -5,13 +5,81 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants, promises as fs } from 'node:fs';
 import { app } from 'electron';
 import * as path from 'path';
 
-const TAILSCALE_EXE_NAME = 'tailscale.exe';
 const TAILSCALE_INSTALL_DIR = 'C:\\Program Files\\Tailscale';
-const TAILSCALE_EXE_PATH = path.join(TAILSCALE_INSTALL_DIR, TAILSCALE_EXE_NAME);
+const TAILSCALE_EXE_PATH = path.join(TAILSCALE_INSTALL_DIR, 'tailscale.exe');
+
+export type TailscaleExecutableDeps = {
+  platform?: NodeJS.Platform;
+  envPath?: string;
+  accessFile?: (candidate: string) => Promise<boolean>;
+};
+
+const defaultAccessFile = async (candidate: string, platform: NodeJS.Platform = process.platform): Promise<boolean> => {
+  try {
+    const stat = await fs.stat(candidate);
+    if (!stat.isFile()) return false;
+    await fs.access(candidate, platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Resolve the Tailscale CLI executable path.
+ * Checks trusted absolute system installation paths first on every platform,
+ * then falls back to absolute `PATH` entries verified as regular executable files.
+ */
+export async function resolveTailscaleExecutable(deps?: TailscaleExecutableDeps): Promise<string | null> {
+  const platform = deps?.platform ?? process.platform;
+  const envPath = deps?.envPath ?? process.env.PATH ?? '';
+  const accessFile = deps?.accessFile ?? ((candidate: string) => defaultAccessFile(candidate, platform));
+  const exeName = platform === 'win32' ? 'tailscale.exe' : 'tailscale';
+  const delimiter = platform === 'win32' ? ';' : ':';
+  const pathOps = platform === 'win32' ? path.win32 : path.posix;
+
+  const candidates: string[] = [];
+  const pushUnique = (candidate: string) => {
+    if (!candidates.includes(candidate)) {
+      candidates.push(candidate);
+    }
+  };
+
+  // 1. Check trusted absolute standard installation paths BEFORE PATH
+  if (platform === 'win32') {
+    pushUnique(TAILSCALE_EXE_PATH);
+  } else if (platform === 'darwin') {
+    for (const macPath of [
+      '/Applications/Tailscale.app/Contents/MacOS/Tailscale',
+      '/opt/homebrew/bin/tailscale',
+      '/usr/local/bin/tailscale',
+    ]) {
+      pushUnique(macPath);
+    }
+  } else {
+    for (const linuxPath of ['/usr/bin/tailscale', '/usr/local/bin/tailscale']) {
+      pushUnique(linuxPath);
+    }
+  }
+
+  // 2. Fallback to absolute PATH entries only (ignore relative entries such as "." to prevent CWD hijacking)
+  for (const rawDir of envPath.split(delimiter)) {
+    const dir = rawDir.trim().replace(/^"|"$/g, '');
+    if (!dir || !pathOps.isAbsolute(dir)) continue;
+    pushUnique(pathOps.join(dir, exeName));
+  }
+
+  for (const candidate of candidates) {
+    if (await accessFile(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
 
 export type TailscaleStatus = {
   installed: boolean;
@@ -160,8 +228,16 @@ async function runTailscaleCommand(
   args: string[],
   timeoutMs = 10000
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(TAILSCALE_EXE_PATH, args, {
+  const exePath = await resolveTailscaleExecutable();
+  if (!exePath) {
+    return {
+      stdout: '',
+      stderr: 'Tailscale CLI executable not found.',
+      exitCode: -1,
+    };
+  }
+  return new Promise((resolve) => {
+    const child = spawn(exePath, args, {
       windowsHide: true,
       timeout: timeoutMs,
     });
@@ -187,13 +263,8 @@ async function runTailscaleCommand(
   });
 }
 
-export async function checkTailscaleInstalled(): Promise<boolean> {
-  try {
-    await fs.access(TAILSCALE_EXE_PATH);
-    return true;
-  } catch {
-    return false;
-  }
+export async function checkTailscaleInstalled(deps?: TailscaleExecutableDeps): Promise<boolean> {
+  return (await resolveTailscaleExecutable(deps)) !== null;
 }
 
 export async function getTailscaleStatus(): Promise<TailscaleStatus> {
@@ -390,7 +461,7 @@ export function buildTailscaleServeUrls(rawDnsName: string): {
     httpsBaseUrl,
     mobilePwaUrl: `${httpsBaseUrl}/m`,
     companionApiBaseUrl: `${httpsBaseUrl}/api/org-remote/companion/v1`,
-    sttStreamUrl: `wss://${dnsName}/api/stt/stream`,
+    sttStreamUrl: '',
   };
 }
 
@@ -545,7 +616,7 @@ export async function getHttpsServeStatus(deps?: TailscaleServeDeps): Promise<Ta
 
 /**
  * Enable `tailscale serve --bg https / http://127.0.0.1:<localPort>` to serve the Mobile
- * Companion PWA (`/m`), Jarvis voice STT (`/api/stt/stream`), and Companion Sync API over HTTPS.
+ * Companion PWA (`/m`) and Companion Sync API over HTTPS.
  */
 export async function enableHttpsServe(
   localPort: number,

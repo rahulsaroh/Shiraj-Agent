@@ -35,6 +35,7 @@ import { registerSocialBrowserBridge } from './socialBrowserBridge';
 import { registerTriageBridge } from './triageBridge';
 import { registerOrgCardWindowBridge } from './orgCardWindowBridge';
 import { registerEmailRoutingBridge } from './emailRoutingBridge';
+import { registerAssistantRuntimeBridge } from './assistantRuntimeBridge';
 import { getGatewayService } from '../services/gateway';
 
 export type BridgeDependencies = Record<string, never>;
@@ -71,6 +72,7 @@ export function initAllBridges(_deps: BridgeDependencies = {}): void {
   registerTriageBridge();
   registerOrgCardWindowBridge();
   registerEmailRoutingBridge();
+  registerAssistantRuntimeBridge();
   void getGatewayService()
     .start()
     .catch((err) => {

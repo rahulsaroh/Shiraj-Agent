@@ -38,10 +38,12 @@ import { orgTelegramService } from './orgTelegramService';
 import { getMasterRoot } from './orgScope';
 import { assertWithinScope } from './pathGuard';
 import {
+  changeMemberClis,
   readBackendTeamMetadata,
   updateBackendTeamMetadata,
   type UpdateBackendTeamMetadataParams,
 } from './confined/teamMetadata';
+import type { TeamCliChange } from '@/common/team/teamAdmin';
 import { isOrgStorageValueTooLarge, isValidOrgStorageKey, orgStorageService } from './orgStorageService';
 import {
   orgTaskService,
@@ -279,7 +281,15 @@ async function handleWebUiOrgRequest(
       sendJson(res, 400, { success: false, error: 'Invalid, restricted, or oversized storage payload.' });
       return true;
     }
-    const success = await orgStorageService.saveData(key, value, false);
+    const deletedIds = Array.isArray(body.deletedIds)
+      ? body.deletedIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0).slice(0, 500)
+      : undefined;
+    const replaceAll = body.replaceAll === true ? true : undefined;
+    const saveOptions =
+      deletedIds?.length || replaceAll
+        ? { ...(deletedIds?.length ? { deletedIds } : {}), ...(replaceAll ? { replaceAll } : {}) }
+        : undefined;
+    const success = await orgStorageService.saveData(key, value, false, saveOptions);
     sendJson(res, 200, { success });
     return true;
   }
@@ -316,6 +326,17 @@ async function handleWebUiOrgRequest(
       return true;
     }
     await updateBackendTeamMetadata(body as unknown as UpdateBackendTeamMetadataParams);
+    sendJson(res, 200, { success: true });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/org-remote/webui/team-change-member-clis') {
+    const body = await readJsonBody(req);
+    if (typeof body.id !== 'string' || !body.id.trim() || !Array.isArray(body.changes)) {
+      sendJson(res, 400, { success: false, error: 'team id and changes array are required.' });
+      return true;
+    }
+    await changeMemberClis(body.id, body.changes as TeamCliChange[]);
     sendJson(res, 200, { success: true });
     return true;
   }

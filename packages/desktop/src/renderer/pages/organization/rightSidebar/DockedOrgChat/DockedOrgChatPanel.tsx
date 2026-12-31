@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Message, Spin, Tooltip } from '@arco-design/web-react';
 import { ExpandLeft, ExpandRight, FullScreen, MessageOne, Plus, TransferData } from '@icon-park/react';
 import classNames from 'classnames';
@@ -22,6 +22,11 @@ import { useIsInsidePopoutCard } from '../../popout';
 import { DockedContextChip } from './DockedContextChip';
 import { buildDockedChatPersonOptions, DockedTargetPicker, type DockedChatPersonOption } from './DockedTargetPicker';
 import { LayoutActionReceiptCard } from './LayoutActionReceiptCard';
+import {
+  ChatHistoryButton,
+  filterOrgConversationsForEntity,
+  toChatHistoryItems,
+} from '../../components/teamChat/history';
 import styles from './DockedOrgChat.module.css';
 
 type DockedOrgChatPanelProps = {
@@ -106,24 +111,54 @@ export const DockedOrgChatPanel: React.FC<DockedOrgChatPanelProps> = ({ inDrawer
     return personOptions[0];
   }, [personOptions, prefs.lastTargetKey]);
 
+  // Keep the active docked conversation pinned per target while it is working so
+  // background refreshes can never yank the card back to an older idle chat.
+  const pinnedConvByTargetRef = useRef<Record<string, string>>({});
+
   const activeConversationId = useMemo(() => {
     if (!selectedPerson) return undefined;
-    const savedId = prefs.lastConversationByTarget[selectedPerson.key];
-    if (savedId && conversations.some((c) => c.id === savedId && !c.backendTeamId)) {
+    const targetKey = selectedPerson.key;
+    const savedId = prefs.lastConversationByTarget[targetKey];
+    const hasConv = (id: string | undefined): id is string =>
+      Boolean(id && conversations.some((c) => c.id === id && !c.backendTeamId));
+
+    if (hasConv(savedId)) {
+      pinnedConvByTargetRef.current[targetKey] = savedId;
       return savedId;
     }
+    // If savedId is actively working, keep it pinned during transient store syncs.
+    if (savedId && workingConversationIds.includes(savedId)) {
+      pinnedConvByTargetRef.current[targetKey] = savedId;
+      return savedId;
+    }
+
+    const pinnedId = pinnedConvByTargetRef.current[targetKey];
+    if (pinnedId && (hasConv(pinnedId) || workingConversationIds.includes(pinnedId))) {
+      return pinnedId;
+    }
+
     // Look for an existing 1:1 conversation with this person
-    const existing = conversations
-      .filter((c) => {
-        if (c.backendTeamId) return false;
-        if (selectedPerson.targetType === 'ceo') {
-          return c.type === 'ceo_directive' || c.targetNodeId === 'root-ceo';
-        }
-        return c.targetAgentId === selectedPerson.agent.id;
-      })
-      .toSorted((a, b) => b.timestamp - a.timestamp)[0];
+    const matching = conversations.filter((c) => {
+      if (c.backendTeamId) return false;
+      if (selectedPerson.targetType === 'ceo') {
+        return c.type === 'ceo_directive' || c.targetNodeId === 'root-ceo';
+      }
+      return c.targetAgentId === selectedPerson.agent.id;
+    });
+    // Prefer any actively working conversation for this target over an older idle chat
+    const workingMatch = matching
+      .filter((c) => workingConversationIds.includes(c.id))
+      .toSorted((a, b) => (b.updatedAt ?? b.timestamp) - (a.updatedAt ?? a.timestamp))[0];
+    if (workingMatch) {
+      pinnedConvByTargetRef.current[targetKey] = workingMatch.id;
+      return workingMatch.id;
+    }
+    const existing = matching.toSorted((a, b) => (b.updatedAt ?? b.timestamp) - (a.updatedAt ?? a.timestamp))[0];
+    if (existing) {
+      pinnedConvByTargetRef.current[targetKey] = existing.id;
+    }
     return existing?.id;
-  }, [selectedPerson, prefs.lastConversationByTarget, conversations]);
+  }, [selectedPerson, prefs.lastConversationByTarget, conversations, workingConversationIds]);
 
   const ensureConversationForPerson = useCallback(
     (person: DockedChatPersonOption, createNew = false) => {
@@ -140,6 +175,7 @@ export const DockedOrgChatPanel: React.FC<DockedOrgChatPanelProps> = ({ inDrawer
         return;
       }
       if (res.conversationId) {
+        pinnedConvByTargetRef.current[person.key] = res.conversationId;
         setSelectedTarget(person.key, res.conversationId);
       } else {
         setSelectedTarget(person.key);
@@ -191,6 +227,50 @@ export const DockedOrgChatPanel: React.FC<DockedOrgChatPanelProps> = ({ inDrawer
 
   const isWorking = Boolean(activeConversationId && workingConversationIds.includes(activeConversationId));
   const latestReceipt = recentReceipts[0] ?? null;
+
+  const workingConversationIdSet = useMemo(() => new Set(workingConversationIds), [workingConversationIds]);
+  const selectedTargetHistoryItems = useMemo(() => {
+    if (!selectedPerson) return [];
+    const entity =
+      selectedPerson.targetType === 'ceo'
+        ? { kind: 'ceo' as const, agentId: hierarchy?.rootCeo?.ceoAgent?.id }
+        : selectedPerson.targetType === 'department_head'
+          ? {
+              kind: 'department' as const,
+              departmentId: selectedPerson.targetId,
+              headAgentId: selectedPerson.agent.id,
+            }
+          : {
+              kind: 'member' as const,
+              agentId: selectedPerson.agent.id,
+              canonicalAgentId: selectedPerson.agent.canonicalAgentId,
+            };
+    const filtered = filterOrgConversationsForEntity(
+      conversations.filter((c) => !c.backendTeamId),
+      entity
+    );
+    return toChatHistoryItems(filtered, {
+      activeConversationId,
+      workingConversationIds: workingConversationIdSet,
+      untitledLabel: t('team.history.untitled', { defaultValue: 'Untitled chat' }),
+    });
+  }, [
+    selectedPerson,
+    hierarchy?.rootCeo?.ceoAgent?.id,
+    conversations,
+    activeConversationId,
+    workingConversationIdSet,
+    t,
+  ]);
+
+  const handleSelectDockedHistory = useCallback(
+    (convId: string) => {
+      if (!selectedPerson) return;
+      pinnedConvByTargetRef.current[selectedPerson.key] = convId;
+      setTargetConversation(selectedPerson.key, convId);
+    },
+    [selectedPerson, setTargetConversation]
+  );
 
   const handlePopOut = () => {
     if (isInsidePopout) return;
@@ -315,6 +395,19 @@ export const DockedOrgChatPanel: React.FC<DockedOrgChatPanelProps> = ({ inDrawer
             />
 
             <div className='flex items-center gap-2px shrink-0'>
+              <ChatHistoryButton
+                items={selectedTargetHistoryItems}
+                activeId={activeConversationId}
+                onSelect={handleSelectDockedHistory}
+                onNewChat={selectedPerson ? () => ensureConversationForPerson(selectedPerson, true) : undefined}
+                size='mini'
+                disabled={!selectedPerson}
+                title={t('team.history.entityTitle', {
+                  defaultValue: '{{name}} history',
+                  name: selectedPerson?.name ?? t('org.dockedChat.title', { defaultValue: 'Docked Chat' }),
+                })}
+                testId='docked-chat-history-btn'
+              />
               <Tooltip content={t('org.dockedChat.newChat', { defaultValue: 'New 1:1 chat' })}>
                 <Button
                   type='text'

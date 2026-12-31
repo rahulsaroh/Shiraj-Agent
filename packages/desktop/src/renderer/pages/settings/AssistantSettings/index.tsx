@@ -232,6 +232,7 @@ const AssistantSettings: React.FC = () => {
               assistants={assistants}
               assistantOrder={assistantOrder}
               localeKey={localeKey}
+              onRefreshAssistants={loadAssistants}
               initialTab={homeTab}
               onTabChange={setHomeTab}
               onOpenDetail={(assistant) => {

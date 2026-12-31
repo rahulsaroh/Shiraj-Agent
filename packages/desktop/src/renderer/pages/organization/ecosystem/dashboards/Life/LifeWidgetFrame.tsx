@@ -274,8 +274,8 @@ export const LifeWidgetFrame: React.FC<LifeWidgetFrameProps> = ({
               icon={isCollapsed ? <Right size={12} /> : <Down size={12} />}
               onClick={() => onChangeDensity(isCollapsed ? 'expanded' : 'collapsed')}
             />
-            <span className='text-primary shrink-0 inline-flex items-center'>{icon}</span>
-            <h3 className='m-0 text-13px font-semibold text-t-primary truncate' title={title}>
+            <span className={styles.widgetIcon}>{icon}</span>
+            <h3 className={styles.widgetTitle} title={title}>
               {title}
             </h3>
             {statusTag && (

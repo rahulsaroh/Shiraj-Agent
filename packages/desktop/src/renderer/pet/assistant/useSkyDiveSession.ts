@@ -18,7 +18,6 @@ import {
 } from '@/common/desktopControl';
 import { useDesktopControlStatus } from '@/renderer/components/desktopControl/useDesktopControlStatus';
 import { kokoroTtsService } from '@/renderer/services/voice/KokoroTtsService';
-import { getLiveMicAudioLevel } from '@/renderer/services/voice/WebAudioVad';
 import { useJarvisVoice } from '@renderer/hooks/system/useJarvisVoice';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -424,18 +423,9 @@ export function useSkyDiveSession({
     };
   }
 
-  // Smooth mic RMS sampler for 5-bar waveform meter
+  // Internal mic capture is retired; Handy handles all speech input externally.
   useEffect(() => {
-    if (!active || !listening) {
-      setMicLevel(0);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setMicLevel(getLiveMicAudioLevel());
-    }, 80);
-    return () => {
-      window.clearInterval(timer);
-    };
+    setMicLevel(0);
   }, [active, listening]);
 
   const isRunning = Boolean(session && ACTIVE_PHASES.has(session.phase));

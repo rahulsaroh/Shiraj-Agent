@@ -21,6 +21,7 @@ import type { OrgTeamCliOverrides } from '../../store/orgBackendTeam';
 
 export type ParallelTeamRosterMember = {
   id: string;
+  slotId?: string;
   name: string;
   roleLabel: string;
   isLeader: boolean;
@@ -153,9 +154,11 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
 
   const [selectedByMemberId, setSelectedByMemberId] = useState<Record<string, string>>({});
   const [selectedModelByMemberId, setSelectedModelByMemberId] = useState<Record<string, string>>({});
+  const [selectedProviderByMemberId, setSelectedProviderByMemberId] = useState<Record<string, string | undefined>>({});
   const [selectedModeByMemberId, setSelectedModeByMemberId] = useState<Record<string, string>>({});
   const [applyAllValue, setApplyAllValue] = useState<string | undefined>(undefined);
   const [applyAllModel, setApplyAllModel] = useState<string | undefined>(undefined);
+  const [applyAllProviderId, setApplyAllProviderId] = useState<string | undefined>(undefined);
   const [applyAllMode, setApplyAllMode] = useState<string | undefined>(undefined);
   const [startFresh, setStartFresh] = useState(false);
   const [submitting, setSubmitting] = useState<'save' | 'launch' | null>(null);
@@ -224,11 +227,13 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
     initialized.current = signature;
     setSelectedByMemberId(nextCli);
     setSelectedModelByMemberId(nextModel);
+    setSelectedProviderByMemberId({});
     setSelectedModeByMemberId(nextMode);
     setApplyAllValue(cliDefaults ? undefined : initialCliAssistantId || undefined);
     setApplyAllModel(undefined);
+    setApplyAllProviderId(undefined);
     setApplyAllMode(undefined);
-    setStartFresh(hasExistingBackendTeam);
+    setStartFresh(false);
   }, [
     visible,
     roster,
@@ -258,20 +263,26 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
     }
     setSelectedByMemberId(nextCli);
     setSelectedModelByMemberId(nextModel);
+    setSelectedProviderByMemberId({});
     setSelectedModeByMemberId(nextMode);
     setApplyAllModel(opt?.defaultModel);
+    setApplyAllProviderId(undefined);
     setApplyAllMode(opt?.defaultMode);
-    if (hasExistingBackendTeam) setStartFresh(true);
   };
 
-  const handleApplyAllModel = (modelId: string | undefined) => {
+  const handleApplyAllModel = (modelId: string | undefined, providerId?: string) => {
     setApplyAllModel(modelId);
+    setApplyAllProviderId(providerId);
     const next: Record<string, string> = {};
+    const nextProviders: Record<string, string | undefined> = {};
     for (const entry of roster) {
-      if (modelId) next[entry.id] = modelId;
+      if (modelId) {
+        next[entry.id] = modelId;
+        nextProviders[entry.id] = providerId;
+      }
     }
     setSelectedModelByMemberId(next);
-    if (hasExistingBackendTeam) setStartFresh(true);
+    setSelectedProviderByMemberId(nextProviders);
   };
 
   const handleApplyAllMode = (modeValue: string | undefined) => {
@@ -281,7 +292,6 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
       if (modeValue) next[entry.id] = modeValue;
     }
     setSelectedModeByMemberId(next);
-    if (hasExistingBackendTeam) setStartFresh(true);
   };
 
   const handleMemberChange = (memberId: string, assistantId: string) => {
@@ -291,21 +301,23 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
       ...prev,
       [memberId]: opt?.defaultModel ?? '',
     }));
+    setSelectedProviderByMemberId((prev) => ({
+      ...prev,
+      [memberId]: undefined,
+    }));
     setSelectedModeByMemberId((prev) => ({
       ...prev,
       [memberId]: opt?.defaultMode ?? '',
     }));
-    if (hasExistingBackendTeam) setStartFresh(true);
   };
 
-  const handleMemberModelChange = (memberId: string, modelId: string | undefined) => {
+  const handleMemberModelChange = (memberId: string, modelId: string | undefined, providerId?: string) => {
     setSelectedModelByMemberId((prev) => ({ ...prev, [memberId]: modelId ?? '' }));
-    if (hasExistingBackendTeam) setStartFresh(true);
+    setSelectedProviderByMemberId((prev) => ({ ...prev, [memberId]: providerId }));
   };
 
   const handleMemberModeChange = (memberId: string, modeValue: string | undefined) => {
     setSelectedModeByMemberId((prev) => ({ ...prev, [memberId]: modeValue ?? '' }));
-    if (hasExistingBackendTeam) setStartFresh(true);
   };
 
   const rosterReady = roster.length > 0 && roster.every((entry) => cliOptionById.has(selectedByMemberId[entry.id]));
@@ -315,11 +327,11 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
     try {
       const byMemberId: Record<
         string,
-        { assistantId?: string; backend?: string; model?: string; sessionMode?: string }
+        { assistantId?: string; backend?: string; model?: string; providerId?: string; sessionMode?: string }
       > = {};
       const byMemberName: Record<
         string,
-        { assistantId?: string; backend?: string; model?: string; sessionMode?: string }
+        { assistantId?: string; backend?: string; model?: string; providerId?: string; sessionMode?: string }
       > = {};
       const assignments: Array<{
         id: string;
@@ -333,6 +345,7 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
       let leaderAssistantId: string | undefined;
       let leaderBackend: string | undefined;
       let leaderModel: string | undefined;
+      let leaderProviderId: string | undefined;
       let leaderSessionMode: string | undefined;
 
       for (const entry of roster) {
@@ -340,6 +353,7 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
         const opt = cliOptions.find((o) => o.assistantId === chosenId);
         if (!opt) continue;
         const chosenModel = selectedModelByMemberId[entry.id]?.trim() || undefined;
+        const chosenProviderId = selectedProviderByMemberId[entry.id] || undefined;
         const chosenMode = selectedModeByMemberId[entry.id]?.trim() || undefined;
         assignments.push({
           id: entry.id,
@@ -354,15 +368,20 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
           leaderAssistantId = opt.assistantId;
           leaderBackend = opt.backend;
           leaderModel = chosenModel;
+          leaderProviderId = chosenProviderId;
           leaderSessionMode = chosenMode;
         }
         const override = {
           assistantId: opt.assistantId,
           backend: opt.backend,
           model: chosenModel,
+          ...(chosenProviderId ? { providerId: chosenProviderId } : {}),
           sessionMode: chosenMode,
         };
         byMemberId[entry.id] = override;
+        if (entry.slotId) {
+          byMemberId[entry.slotId] = override;
+        }
         const normName = entry.name.trim().toLowerCase();
         if (normName) {
           byMemberName[normName] = override;
@@ -373,6 +392,7 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
         leaderAssistantId,
         leaderBackend,
         leaderModel,
+        ...(leaderProviderId ? { leaderProviderId } : {}),
         leaderSessionMode,
         byMemberId,
         byMemberName,
@@ -479,7 +499,8 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
                     allowClear
                     className='w-[220px]'
                     value={applyAllModel || undefined}
-                    onChange={(val) => handleApplyAllModel(val as string | undefined)}
+                    providerId={applyAllProviderId}
+                    onChange={(val, providerId) => handleApplyAllModel(val as string | undefined, providerId)}
                     placeholder={t('common.defaultModel', { defaultValue: 'Default Model' })}
                     models={applyAllOption.models.map((m) => ({ ...m, value: m.id }))}
                   />
@@ -549,7 +570,10 @@ export const OrgParallelTeamModal: React.FC<OrgParallelTeamModalProps> = ({
                           allowClear
                           className='w-[220px]'
                           value={selectedModelByMemberId[entry.id] || undefined}
-                          onChange={(val) => handleMemberModelChange(entry.id, val as string | undefined)}
+                          providerId={selectedProviderByMemberId[entry.id]}
+                          onChange={(val, providerId) =>
+                            handleMemberModelChange(entry.id, val as string | undefined, providerId)
+                          }
                           placeholder={t('common.defaultModel', { defaultValue: 'Default Model' })}
                           models={selectedOpt!.models.map((m) => ({ ...m, value: m.id }))}
                         />

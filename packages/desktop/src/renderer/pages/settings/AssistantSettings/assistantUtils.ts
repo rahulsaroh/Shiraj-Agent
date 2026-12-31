@@ -2,6 +2,7 @@ import { resolveExtensionAssetUrl } from '@/renderer/utils/platform';
 import { isBackendRelativeAssetPath, isLikelyLocalFilePath } from '@/renderer/utils/model/assistantAvatar';
 import type { AssistantListItem, AvailableBackend } from './types';
 import type { ManagedAgent } from '@/renderer/utils/model/agentTypes';
+import { isSupportedAssistantCli } from '@/common/team/assistantRuntimeResolver';
 
 export type AssistantListFilter = 'all' | 'enabled' | 'disabled' | 'builtin' | 'user';
 
@@ -137,25 +138,10 @@ export const filterByEnabled = (
 
 const byAssistantSortOrder = (a: AssistantListItem, b: AssistantListItem) => a.sort_order - b.sort_order;
 
-/// Agent types the assistant editor can drive.
-///
-/// This is a whitelist, so every new `AgentType` is invisible here until it is
-/// added — which is how Antigravity ended up missing from the Agent dropdown
-/// AND showing its raw id (`a9f3c21e`) instead of its name in the editor. Both
-/// symptoms are this one line: an agent filtered out here never reaches
-/// `availableBackends`, and `Select` with no matching Option falls back to
-/// rendering the bare value.
-///
-/// `antigravity` is a first-class agent type rather than an `acp` backend
-/// because agy is a direct-CLI integration (one process per turn), the same
-/// reason it has its own variant in `AgentType`.
-///
-/// Excluded on purpose: `gemini` and `codex` are legacy read-only variants kept
-/// so historical rows stay readable, and `remote` / `nanobot` /
-/// `openclaw-gateway` are not editor-driven.
-const ASSISTANT_EDITOR_AGENT_TYPES = new Set(['acp', 'aionrs', 'antigravity']);
-
-const isAssistantEditorAgent = (agent: ManagedAgent): boolean => ASSISTANT_EDITOR_AGENT_TYPES.has(agent.agent_type);
+/// Agent types the assistant editor can drive (delegates to the shared
+/// multi-CLI `isSupportedAssistantCli` contract so all enabled managed coding
+/// CLIs with valid IDs remain selectable).
+const isAssistantEditorAgent = (agent: ManagedAgent): boolean => isSupportedAssistantCli(agent);
 
 /**
  * Split the user's own assistants into the two "My Assistants" groups, each

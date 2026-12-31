@@ -5,9 +5,11 @@
  */
 
 import { orgBackendFetch, orgBackendJson } from './orgBackendClient';
-import { toBackendAssistant } from '@/common/adapter/teamMapper';
+import { changeMemberClis } from './confined/teamMetadata';
+import { isBareAssistant } from '@/common/team/assistantRuntimeResolver';
 import { recommendModelCapacity, type ModelCapacityTier } from '@/common/team/modelCapacity';
 import { isModelObviouslyIncompatibleWithCli, resolveCliFallbackModel } from '@/common/team/teamModelCompatibility';
+import { resolveAssistantForRuntime } from '../assistant';
 
 type BackendTeamAssistant = {
   slot_id: string;
@@ -616,70 +618,57 @@ export async function executeUpdateTeamConfig(
     let permissionUpdated: boolean | undefined;
     let cliUpdated: boolean | undefined;
     let providerUpdated: boolean | undefined;
-    let newSlotId: string | undefined;
-    let activeConversationId = member.conversation_id;
-    let activeSlotId = member.slot_id;
+    let switchedInPlace = false;
+    const activeConversationId = member.conversation_id;
+    const activeSlotId = member.slot_id;
     let activeAssistantId = member.assistant_id;
 
-    // Switching CLI/assistant replaces the teammate slot with the new runtime while preserving name/role/knowledge.
+    // Switch CLI/assistant in place so both leader and teammates continue the exact same chat and conversation ID.
     if (targetAssistant && targetAssistant.id !== member.assistant_id) {
-      if (member.role === 'leader') {
+      let nextAssistantId = targetAssistant.id;
+      const specialistSourceId = !isBareAssistant({ id: member.assistant_id }) ? member.assistant_id : undefined;
+      const targetAgentId = targetAssistant.agent_id;
+      if (specialistSourceId && targetAgentId && isBareAssistant(targetAssistant)) {
+        try {
+          const bound = await resolveAssistantForRuntime({
+            assistantId: specialistSourceId,
+            targetAgentId,
+          });
+          if (bound?.assistantId) {
+            nextAssistantId = bound.assistantId;
+          }
+        } catch (err) {
+          warnings.push(
+            `Failed to bind specialist assistant "${specialistSourceId}" to CLI "${targetCli}" for ${member.assistant_name}: ${err instanceof Error ? err.message : String(err)}`
+          );
+          cliUpdated = false;
+          continue;
+        }
+      }
+      const effectiveTargetCli = targetCli || getAssistantCli(targetAssistant) || (member.assistant_backend ?? '');
+      const nextModel = requestedModel
+        ? requestedModel
+        : (targetProvider?.model ?? resolveCliFallbackModel(effectiveTargetCli));
+      try {
+        await changeMemberClis(team.id, [
+          {
+            slotId: member.slot_id,
+            from: member.assistant_backend,
+            cli: effectiveTargetCli,
+            model: nextModel,
+            assistantId: nextAssistantId,
+            providerId: targetProvider?.provider.id,
+          },
+        ]);
+        cliUpdated = true;
+        switchedInPlace = true;
+        activeAssistantId = nextAssistantId;
+        if (targetProvider) providerUpdated = true;
+      } catch (err) {
         warnings.push(
-          `Cannot replace leader slot "${member.assistant_name}" in place via MCP; use the Team Leader switcher in the header instead.`
+          `Failed to switch CLI for ${member.assistant_name} to "${targetAssistant.id}": ${err instanceof Error ? err.message : String(err)}`
         );
         cliUpdated = false;
-      } else {
-        const delRes = await orgBackendFetch(
-          `/api/teams/${encodeURIComponent(team.id)}/agents/${encodeURIComponent(member.slot_id)}`,
-          { method: 'DELETE' }
-        ).catch((): Response | null => null);
-        if (!delRes?.ok) {
-          const body = delRes ? await delRes.text().catch(() => '') : 'network error';
-          warnings.push(`Failed to remove old slot for ${member.assistant_name}: ${delRes?.status ?? 'ERR'} ${body}`);
-          cliUpdated = false;
-        } else {
-          const nextModel = requestedModel
-            ? requestedModel
-            : (targetProvider?.model ?? resolveCliFallbackModel(targetCli));
-          const addRes = await orgBackendFetch(`/api/teams/${encodeURIComponent(team.id)}/agents`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              assistant: toBackendAssistant({
-                role: member.role === 'leader' ? 'leader' : 'teammate',
-                assistant_id: targetAssistant.id,
-                assistant_name: member.assistant_name,
-                model: nextModel,
-              }),
-            }),
-          }).catch((): Response | null => null);
-          if (addRes?.ok) {
-            cliUpdated = true;
-            activeAssistantId = targetAssistant.id;
-            const rawCreated = (await addRes.json().catch((): null => null)) as {
-              slot_id?: string;
-              conversation_id?: string;
-              data?: {
-                slot_id?: string;
-                conversation_id?: string;
-              };
-            } | null;
-            const created = rawCreated?.data ?? rawCreated;
-            if (created?.slot_id) {
-              newSlotId = created.slot_id;
-              activeSlotId = created.slot_id;
-            }
-            if (created?.conversation_id) {
-              activeConversationId = created.conversation_id;
-            }
-          } else {
-            const body = addRes ? await addRes.text().catch(() => '') : 'network error';
-            warnings.push(
-              `Failed to re-add ${member.assistant_name} on "${targetAssistant.id}": ${addRes?.status ?? 'ERR'} ${body}`
-            );
-            cliUpdated = false;
-          }
-        }
       }
     } else if (targetAssistant) {
       cliUpdated = true;
@@ -690,7 +679,7 @@ export async function executeUpdateTeamConfig(
       warnings.push('No provider conversation for ' + member.assistant_name);
       continue;
     }
-    if (targetProvider && activeConversationId) {
+    if (targetProvider && !switchedInPlace && activeConversationId) {
       const nextModel = resolvedModel?.value ?? requestedModel ?? targetProvider.model ?? member.model;
       const patchConvRes = await orgBackendFetch(`/api/conversations/${encodeURIComponent(activeConversationId)}`, {
         method: 'PATCH',
@@ -711,7 +700,7 @@ export async function executeUpdateTeamConfig(
       }
     }
 
-    if (resolvedModel && !newSlotId && providerUpdated !== false) {
+    if (resolvedModel && !switchedInPlace && providerUpdated !== false) {
       const patchRes = await orgBackendFetch(
         `/api/teams/${encodeURIComponent(team.id)}/agents/${encodeURIComponent(activeSlotId)}/model`,
         {
@@ -737,7 +726,7 @@ export async function executeUpdateTeamConfig(
         ).catch((): null => null);
         if (!live?.ok) warnings.push('Live model unconfirmed for ' + member.assistant_name);
       }
-    } else if (resolvedModel && cliUpdated && newSlotId) {
+    } else if (resolvedModel && cliUpdated && switchedInPlace) {
       modelUpdated = true;
     }
 
@@ -760,7 +749,6 @@ export async function executeUpdateTeamConfig(
 
     updatedMembers.push({
       slotId: member.slot_id,
-      ...(newSlotId ? { newSlotId } : {}),
       name: member.assistant_name,
       role: member.role,
       ...(resolvedModel ? { modelUpdated } : {}),

@@ -38,7 +38,7 @@ describe('org:teamMigration IPC handlers', () => {
     // Reset storage state
     await orgStorageService.saveData('aionui:org-project-migrations', '[]');
     await orgStorageService.saveData('aionui:org-project-migration-mappings', '[]');
-    await orgStorageService.saveData('aionui:org-conversations', '[]');
+    await orgStorageService.saveData('aionui:org-conversations', '[]', false, { replaceAll: true });
     await orgStorageService.saveData('aionui:org-directives', '[]');
     await orgStorageService.saveData('aionui:org-team-conversations', '[]');
     await orgStorageService.saveData('aionui:org-team-directives', '[]');

@@ -19,6 +19,7 @@
  */
 
 import type { ChatFileRef } from '@/common/types/chatFile';
+import { isBareAssistant, mergeAssistantPersona } from '@/common/team/assistantRuntimeResolver';
 import { FOLDER_BOUND_CONVERSATION_ERROR, orgFolderBoundaryService } from './orgFolderBoundaryService';
 import { reserveVerification, CONFINED_BACKEND_ID } from './confined/verification';
 import { confinedRun, openRunSocket } from './confined/pipeClient';
@@ -236,6 +237,9 @@ async function resolveAssistantAndModel(
     }
   }
   const linkedId = pinnedAssistant ? undefined : agent.linkedAssistantId || agent.canonicalAgentId;
+  const personaAssistant =
+    enabled.find((a) => a.id === (agent.linkedAssistantId || agent.canonicalAgentId)) ??
+    assistants.find((a) => a.id === (agent.linkedAssistantId || agent.canonicalAgentId));
   const requestedBackend = (agent.assistant_backend || '').trim().toLowerCase();
   let isAcp = requestedBackend === 'acp';
   let assistantId = '';
@@ -272,13 +276,25 @@ async function resolveAssistantAndModel(
     resolvedAssistant = preferred;
   }
 
-  const assistantSkillIds = Array.isArray(resolvedAssistant?.enabled_skills)
+  // Decouple persona from execution runtime so built-in rules & skills survive CLI switches.
+  const effectivePersonaSource =
+    personaAssistant && !isBareAssistant(personaAssistant) ? personaAssistant : resolvedAssistant;
+  const baseSkills = Array.isArray(effectivePersonaSource?.enabled_skills)
+    ? effectivePersonaSource.enabled_skills.map((s) => (typeof s === 'string' ? s : s.id || '')).filter(Boolean)
+    : [];
+  const runtimeSkills = Array.isArray(resolvedAssistant?.enabled_skills)
     ? resolvedAssistant.enabled_skills.map((s) => (typeof s === 'string' ? s : s.id || '')).filter(Boolean)
     : [];
   const memberSkillIds = Array.isArray(agent.skills)
     ? agent.skills.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
     : [];
-  const skillIds = Array.from(new Set([...assistantSkillIds, ...memberSkillIds]));
+  const mergedPersona = mergeAssistantPersona({
+    baseSkills: Array.from(new Set([...baseSkills, ...runtimeSkills])),
+    baseSystemPrompt: effectivePersonaSource?.rules?.content || resolvedAssistant?.rules?.content || '',
+    memberSkills: memberSkillIds,
+    memberSystemPrompt: agent.systemPrompt || '',
+  });
+  const skillIds = mergedPersona.skillIds;
 
   if (isAcp) {
     // CLI model IDs belong to the assistant runtime and need no API provider entry.
@@ -286,7 +302,7 @@ async function resolveAssistantAndModel(
       assistantId,
       isAcp,
       runtimeModelId: (pinnedAssistant ? assistantModel : agent.model)?.modelId?.trim() || undefined,
-      systemPrompt: resolvedAssistant?.rules?.content || agent.systemPrompt || '',
+      systemPrompt: mergedPersona.systemPrompt,
       skillIds,
     };
   }
@@ -321,7 +337,7 @@ async function resolveAssistantAndModel(
     return {
       assistantId,
       isAcp,
-      systemPrompt: pinnedAssistant.rules?.content || agent.systemPrompt || '',
+      systemPrompt: mergedPersona.systemPrompt,
       skillIds,
       model,
     };
@@ -362,7 +378,7 @@ async function resolveAssistantAndModel(
   return {
     assistantId,
     isAcp,
-    systemPrompt: resolvedAssistant?.rules?.content || agent.systemPrompt || '',
+    systemPrompt: mergedPersona.systemPrompt,
     skillIds,
     model,
   };

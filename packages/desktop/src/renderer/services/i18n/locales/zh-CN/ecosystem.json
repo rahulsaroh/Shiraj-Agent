@@ -651,6 +651,28 @@
     "planner": "2027 规划"
   },
   "lifeCard": {
+    "summaryTodayTasks": "今日任务",
+    "openPlannerTasks": "待办计划任务",
+    "todayTraining": "今日训练",
+    "savedPlan": "已保存的周计划",
+    "loggedToday": "今日记录",
+    "noLogsToday": "今天尚未同步运动",
+    "noDailySync": "尚未同步今天的数据",
+    "dailyAutomation": "自动任务",
+    "configured": "已设置",
+    "doneToday": "今日完成",
+    "pendingToday": "今日待处理",
+    "failedToday": "今日失败或错过",
+    "windowDays": "{{days}} 天",
+    "channelStats": "{{views}} 次观看 · {{subs}} 位订阅者 · {{comments}} 条评论",
+    "pagesToday": "今日 · {{pages}} / {{goal}} 页",
+    "dailyReports": "每日报告",
+    "highPriority": "高优先级",
+    "supplementName": "补充剂名称",
+    "startWorkoutTemplate": "使用示例训练计划",
+    "ringExplanation": "身体、心智、工作和人际关系各占 25%。饮水和阅读按进度计分。",
+    "summaryYesterdayAchievements": "昨日成果",
+    "summaryYesterdayEmpty": "昨天没有任务完成记录。",
     "title": "生活",
     "sidebarTooltip": "生活 — 在同一页面查看健康、计划、目标、YouTube、部门与项目",
     "sidebarSubtitle": "健康 · 计划 · 目标 · 组织",
@@ -724,6 +746,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "账号同步至个人摘要后，将在此显示邮件、WhatsApp、Instagram 与 Facebook 的每日通知分类与待审批回复。",
     "connectSources": "连接账号",
-    "openSocialBrowser": "打开社交浏览器"
+    "openSocialBrowser": "打开社交浏览器",
+    "cockpit": {
+      "allDoneToday": "今日全部完成",
+      "ofTodayDone": "今日已完成",
+      "heroRingAria": "今日完成进度",
+      "greeting": {
+        "morning": "早上好",
+        "afternoon": "下午好",
+        "evening": "晚上好"
+      },
+      "rail": {
+        "ariaLabel": "Life OS 导航",
+        "today": "今日",
+        "week": "本周",
+        "body": "身体",
+        "reading": "阅读",
+        "goals": "目标",
+        "people": "人脉",
+        "org": "组织"
+      },
+      "pillars": {
+        "body": "身体",
+        "mind": "心智",
+        "work": "工作",
+        "people": "人脉"
+      },
+      "capture": {
+        "addBtn": "添加",
+        "appliedToast": "已添加 {{count}} 项内容",
+        "placeholder": "用一句话记录今天… 例如：吃了锌片、读了20页、给妈妈打电话",
+        "undoBtn": "撤销",
+        "undoneToast": "已撤销上次记录。",
+        "voiceComingSoon": "输入一句话即可自动归类任务、补剂、饮水与阅读。",
+        "voiceHint": "语音输入提示"
+      },
+      "timeline": {
+        "addBtn": "添加",
+        "addPlaceholder": "添加今天的任务…",
+        "deleteTask": "删除任务",
+        "doneCount": "已完成 {{done}}/{{total}}",
+        "now": "现在",
+        "title": "今日"
+      },
+      "supplements": {
+        "streakBadge": "连续 {{days}} 天",
+        "takenCount": "已服用 {{taken}}/{{total}}",
+        "title": "补剂"
+      },
+      "water": {
+        "ofGoalOz": "目标 {{goal}} oz",
+        "title": "饮水",
+        "undo": "撤销上次饮水记录"
+      },
+      "workout": {
+        "continue": "继续",
+        "seeIt": "查看训练",
+        "setsProgress": "已完成 {{done}}/{{total}} 组"
+      },
+      "week": {
+        "completedDays": "已完整记录 {{count}} 天",
+        "hydrationSupps": "饮水与补剂",
+        "momentumTitle": "7天节奏",
+        "readingToday": "今日阅读",
+        "subtitle": "连续完成 {{streak}} 天",
+        "title": "本周",
+        "workouts": "训练",
+        "days": {
+          "mon": "周一",
+          "tue": "周二",
+          "wed": "周三",
+          "thu": "周四",
+          "fri": "周五",
+          "sat": "周六",
+          "sun": "周日"
+        }
+      },
+      "body": {
+        "completedBtn": "已完成",
+        "logAllBtn": "记录本次训练",
+        "muscleMapTitle": "激活肌群",
+        "subtitle": "训练记录、激活肌群图与恢复状态",
+        "title": "身体与训练",
+        "todayScope": "今日",
+        "weekScope": "最近 7 天",
+        "durationShort": "{{min}}分钟",
+        "durationMin": "{{min}} 分钟",
+        "sevenDayTag": "7天"
+      },
+      "reading": {
+        "addBookBtn": "添加书籍",
+        "addBookTitle": "添加一本书",
+        "bookAuthorPlaceholder": "作者",
+        "bookTitlePlaceholder": "书名",
+        "empty": "添加一本书以开始追踪。",
+        "favoriteLine": "最喜欢的句子",
+        "finishedBtn": "已读完",
+        "finishedMsg": "已读完此书！",
+        "goalMeta": "每日目标：{{goal}} 页",
+        "noQuotes": "在右页记录这一章你最喜欢的句子。",
+        "notesTab": "摘录与笔记",
+        "openSpread": "打开",
+        "paceForecast": "按当前进度约剩 {{days}} 天",
+        "pageNum": "第 {{page}} 页",
+        "pageOf": "第 {{current}} / {{total}} 页",
+        "pagePlaceholder": "页码",
+        "progressTab": "进度",
+        "quotePlaceholder": "写下摘录或笔记…",
+        "readingNow": "正在阅读",
+        "saveBtn": "保存",
+        "savedCount": "已保存 {{count}} 条",
+        "shelfTitle": "书架",
+        "title": "正在阅读",
+        "totalPagesPlaceholder": "总页数",
+        "whatStayed": "有什么打动了你？",
+        "whereYouAre": "阅读进度",
+        "unknownAuthor": "未知作者"
+      },
+      "goals": {
+        "activeGoals": "进行中的目标",
+        "addBtn": "添加目标",
+        "addPlaceholder": "添加一个目标，例如：读完 12 本书",
+        "completedDays": "完成天数",
+        "currentStreak": "当前连续天数",
+        "streakTag": "连续 {{days}} 天",
+        "tabs": {
+          "goals": "目标",
+          "habits": "习惯",
+          "orgOkrs": "组织 OKR",
+          "streaks": "连续记录"
+        },
+        "title": "2027 年你想达成什么",
+        "defaultStep1": "定义里程碑 1",
+        "defaultStep2": "追踪每周进度"
+      },
+      "people": {
+        "addBtn": "添加联系人",
+        "addTitle": "添加联系人",
+        "cadenceMeta": "每 {{days}} 天联系一次",
+        "cadencePlaceholder": "联系周期（天）",
+        "called": "已通话",
+        "contactedToday": "今日已联系",
+        "namePlaceholder": "姓名",
+        "saw": "已见面",
+        "subtitle": "一键记录联系，保持亲密关系常暖",
+        "texted": "已发消息",
+        "title": "人脉",
+        "relations": {
+          "family": "家人",
+          "friend": "朋友",
+          "mentor": "导师",
+          "colleague": "同事",
+          "client": "客户"
+        }
+      }
+    }
   }
 }

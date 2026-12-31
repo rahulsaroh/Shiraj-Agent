@@ -2,6 +2,7 @@ import { reconcileRuntime, reconcileTeamRuntimes } from '../admin/runtimeHealth'
 import { revalidateAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import { getLastAssistantText } from '@renderer/utils/chat/getLastAssistantText';
 import { isShortRetry, isTeamConfigRetry, isTeamProposal, parseTeamAdmin } from '@/common/team/teamAdmin';
+import { buildTeamCliHandoffBlock } from '@/common/team/teamCliHandoff';
 import { stripTaskBreakdownPrompt } from '@/common/chat/slash/antigravityCommands';
 import { showAdmin } from '@renderer/pages/team/admin/showAdmin';
 import { ipcBridge } from '@/common';
@@ -48,7 +49,11 @@ type TeamConversationCapabilitySnapshot = {
   skills?: string[];
   mcp_servers?: string[];
   mcp_statuses?: IConversationMcpStatus[];
+  cli_handoff_from?: string;
+  cli_handoff_at?: number;
 };
+/** Tracks `(conversation_id:cli_handoff_at)` pairs whose one-shot CLI handoff transcript has already been sent. */
+const consumedTeamCliHandoffs = new Set<string>();
 const EMPTY_TEAM_RUN_VIEW: TeamRunViewState = {
   activeRun: undefined,
   childTurnsBySlot: {},
@@ -246,28 +251,58 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
         isLeader && !knowledge.includes('update_team_config') && isTeamConfigPrompt(input)
           ? buildTeamLeaderConfigHint(team_id)
           : '';
+      const effectiveBackend =
+        resolveConversationBackend(conversation, assistant_backend || presetAssistantInfo?.backend) || 'claude';
+      const handoffAt =
+        typeof capabilitySnapshot?.cli_handoff_at === 'number' ? capabilitySnapshot.cli_handoff_at : undefined;
+      const handoffKey = handoffAt !== undefined ? `${conversation.id}:${handoffAt}` : undefined;
+      let cliHandoffBlock = '';
+      if (handoffKey && effectiveBackend !== 'aionrs' && !consumedTeamCliHandoffs.has(handoffKey)) {
+        const priorMessages = await ipcBridge.database.getConversationMessages
+          .invoke({ conversation_id: conversation.id, limit: 40, content_mode: 'full' })
+          .then((page) => page.items)
+          .catch((): [] => []);
+        const built = buildTeamCliHandoffBlock(priorMessages, {
+          fromCli: capabilitySnapshot?.cli_handoff_from,
+          toCli: effectiveBackend,
+          cliHandoffAt: handoffAt,
+          assistantName: assistant_name,
+        });
+        if (built) {
+          cliHandoffBlock = built;
+        } else {
+          consumedTeamCliHandoffs.add(handoffKey);
+        }
+      }
       const context = [knowledge, leaderRule, leaderConfigHint].filter(Boolean).join('\n\n');
-      const nativeInput = context ? `${input}\n\n---\n${context}` : input;
+      const promptWithHandoff = cliHandoffBlock ? `${cliHandoffBlock}\n\n${input}` : input;
+      const nativeInput = context ? `${promptWithHandoff}\n\n---\n${context}` : promptWithHandoff;
       if (isLeader) {
         const ack = await ipcBridge.team.sendMessage.invoke({ team_id, input: nativeInput, files });
+        if (handoffKey) consumedTeamCliHandoffs.add(handoffKey);
         onTeamRunAck?.(ack);
         if (organizationTeam) onPromptSent?.({ input, files });
         return;
       }
       if (!slot_id) throw new Error('Missing slot id for team agent send');
       const ack = await ipcBridge.team.sendMessageToAgent.invoke({ team_id, slot_id, input: nativeInput, files });
+      if (handoffKey) consumedTeamCliHandoffs.add(handoffKey);
       onTeamRunAck?.(ack);
       if (organizationTeam) onPromptSent?.({ input, files, slot_id });
     },
     [
       assignedModel,
       assistant_backend,
-      conversation.id,
+      assistant_name,
+      capabilitySnapshot?.cli_handoff_at,
+      capabilitySnapshot?.cli_handoff_from,
+      conversation,
       isLeader,
       organizationTeam,
       onPromptSent,
       onTeamEditor,
       onTeamRunAck,
+      presetAssistantInfo?.backend,
       slot_id,
       team_id,
       t,
@@ -346,7 +381,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
           onInterruptSend: interruptAndSend,
           assignedModel: assignedModel && assignedModel !== 'default' ? assignedModel : undefined,
           modelWarmup,
-          leaderControl: isLeader ? leaderControl : undefined,
+          leaderControl,
           // Focus coordination: the active tab owns its column's sendbox focus,
           // and focusing that sendbox syncs the active tab back.
           isActive: slot_id === activeSlotId,
@@ -382,7 +417,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
       case 'antigravity':
         return (
           <AcpChat
-            key={conversation.id}
+            key={`${conversation.id}:${resolvedAssistantBackend}`}
             conversation_id={conversation.id}
             workspace={conversation.extra?.workspace}
             backend={resolvedAssistantBackend}
@@ -400,7 +435,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
       case 'aionrs':
         return (
           <AionrsTeamChat
-            key={conversation.id}
+            key={`${conversation.id}:aionrs`}
             conversation={conversation as AionrsConversation}
             emptySlot={emptySlot}
             assistant_name={resolvedAssistantName}

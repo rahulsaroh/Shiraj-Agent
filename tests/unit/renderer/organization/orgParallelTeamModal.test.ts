@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildAgentRuntimeModelInfo, buildAgentRuntimeModeState } from '@/renderer/utils/model/agentRuntimeCatalog';
 import { applyLaunchModels } from '@/renderer/pages/team/hooks/teamConfigOptions';
 import {
+  applyOrgTeamCliChanges,
   applyOrgTeamModels,
   createProjectBackendTeam,
   syncProjectRoster,
@@ -334,5 +335,80 @@ describe('Antigravity CLI runtime catalog & parallel team overrides', () => {
         model: 'gemini-neon-low',
       },
     });
+  });
+
+  it('switches leader and teammate CLIs in place via changeMemberClis without creating a new team', async () => {
+    const team = {
+      id: 'team-current',
+      assistants: [
+        {
+          slot_id: 'slot-lead',
+          role: 'leader',
+          assistant_name: 'Gym Mentor',
+          assistant_id: 'bare:claude',
+          assistant_backend: 'claude',
+          conversation_id: 'conv-lead',
+          model: 'claude-sonnet-4-5',
+        },
+        {
+          slot_id: 'slot-arch',
+          role: 'teammate',
+          assistant_name: 'Architect',
+          assistant_id: 'bare:claude',
+          assistant_backend: 'claude',
+          conversation_id: 'conv-arch',
+          model: 'claude-sonnet-4-5',
+        },
+      ],
+    } as unknown as TTeam;
+
+    const changeSpy = vi.spyOn(ipcBridge.team.changeMemberClis, 'invoke').mockResolvedValue(undefined);
+    const ensureSpy = vi.spyOn(ipcBridge.team.ensureSession, 'invoke').mockResolvedValue(undefined);
+    const createTeamSpy = vi.spyOn(ipcBridge.team.create, 'invoke');
+    createTeamSpy.mockClear();
+    const convGetSpy = vi.spyOn(ipcBridge.conversation.get, 'invoke').mockResolvedValue(null as never);
+    try {
+      const changed = await applyOrgTeamCliChanges(team, {
+        leaderAssistantId: 'bare:codex',
+        leaderBackend: 'codex',
+        leaderModel: 'gpt-5-codex',
+        byMemberId: {
+          'slot-arch': {
+            assistantId: 'bare:antigravity',
+            backend: 'antigravity',
+            model: 'gemini-neon-high',
+          },
+        },
+      });
+      expect(changed).toBe(true);
+      expect(createTeamSpy).not.toHaveBeenCalled();
+      expect(changeSpy).toHaveBeenCalledExactlyOnceWith({
+        id: 'team-current',
+        changes: [
+          {
+            slotId: 'slot-lead',
+            from: 'claude',
+            cli: 'codex',
+            model: 'gpt-5-codex',
+            assistantId: 'bare:codex',
+            providerId: undefined,
+          },
+          {
+            slotId: 'slot-arch',
+            from: 'claude',
+            cli: 'antigravity',
+            model: 'gemini-neon-high',
+            assistantId: 'bare:antigravity',
+            providerId: undefined,
+          },
+        ],
+      });
+      expect(ensureSpy).toHaveBeenCalledExactlyOnceWith({ team_id: 'team-current' });
+    } finally {
+      changeSpy.mockRestore();
+      ensureSpy.mockRestore();
+      createTeamSpy.mockRestore();
+      convGetSpy.mockRestore();
+    }
   });
 });

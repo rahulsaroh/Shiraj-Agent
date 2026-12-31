@@ -23,6 +23,8 @@ import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import { ipcBridge } from '@/common';
 import type { ITeamSlotWork, TeamAssistant, TeamContextResetAvailability, TTeam } from '@/common/types/team/teamTypes';
 import type { TChatConversation } from '@/common/config/storage';
+import { getBaseAssistantId, isBareAssistant } from '@/common/team/assistantRuntimeResolver';
+import { resolveDefaultTeamAgentModel } from './components/teamCreateModelResolver';
 import { revalidateAcpConfigOptions } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import ChatLayout from '@/renderer/pages/conversation/components/ChatLayout';
 import ChatSlider from '@renderer/pages/conversation/components/ChatSlider.tsx';
@@ -43,6 +45,11 @@ import { OrgEmptyState } from '@/renderer/components/org-states';
 import { HeaderTools } from './components/UnifiedTeamHeader';
 import TeamTabs, { TeamActiveMembers } from './components/TeamTabs';
 import orgChatStyles from '@/renderer/pages/organization/components/teamChat/TeamChat.module.css';
+import {
+  ChatHistoryButton,
+  nativeTeamsToHistoryItems,
+  type ChatHistoryItem,
+} from '@/renderer/pages/organization/components/teamChat/history';
 import TeamChatView from './components/TeamChatView';
 import TeamAgentIdentity from './components/TeamAgentIdentity';
 import TeamViewToggle from './components/TeamViewToggle';
@@ -55,11 +62,18 @@ import type { ChatFileRef } from '@/common/types/chatFile';
 import { TeamWatchdogToggle, useTeamWatchdog } from './watchdog';
 import { useTeamWarmup, type TeamWarmupMemberState, type TeamWarmupPhase } from './hooks/useTeamWarmup';
 import { TeamTabsProvider, useTeamTabs } from './hooks/TeamTabsContext';
+import {
+  getWorkplaceTeamChatGroups,
+  renameWorkplaceTeamGroup,
+  setGroupActiveChat,
+  TeamChatSwitcher,
+  useWorkplaceTeamChatGroups,
+} from './chats';
 import { TeamIdentityProvider } from './identity/TeamIdentityContext';
 import { TeamPermissionProvider, useTeamPermission } from './hooks/TeamPermissionContext';
 import { useTeamSession } from './hooks/useTeamSession';
 import { useTeamRunView, type TeamRunViewState } from './hooks/useTeamRunView';
-import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
+import { getConversationOrNull, refreshConversationCache } from '@/renderer/pages/conversation/utils/conversationCache';
 import { useActiveLease } from '@/renderer/pages/conversation/hooks/useActiveLease';
 import { resolveTeamWorkspaceView } from './utils/teamWorkspaceView';
 import { usePreviewContext } from '@/renderer/pages/conversation/Preview';
@@ -70,16 +84,14 @@ import { getSnapshotConversationProjectId } from '@/renderer/pages/conversation/
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import {
   getOrganizationBackendTeamIds,
-  getOrgStoreSnapshot,
   moveOrganizationTeamToWorkplace,
   useOrgStore,
 } from '@/renderer/pages/organization/store/useOrgStore';
 import { getDescendantTeamIds } from './utils/teamStorage';
 import { TeamPageConfigModal } from '@/renderer/components/TeamConfigModal';
-import { TeamLeaderControl } from './components/TeamLeaderControl';
+import { TeamLeaderControl, TeamMemberCliControl } from './components/TeamLeaderControl';
 import {
   clearTeamCliSwitch,
-  cloneTeamWithNewLeader,
   failTeamCliSwitch,
   getTeamCliSwitchState,
   isQuotaExhaustedError,
@@ -353,6 +365,8 @@ const TeamAgentControls: React.FC<{
   warmupDisabled?: boolean;
   conversation?: TChatConversation | null;
   onRuntimeChanged?: () => Promise<void>;
+  historyItems?: ChatHistoryItem[];
+  onSelectHistory?: (teamId: string) => void;
 }> = ({
   assistant,
   team_id,
@@ -366,6 +380,8 @@ const TeamAgentControls: React.FC<{
   warmupDisabled,
   conversation: propConversation,
   onRuntimeChanged: propOnRuntimeChanged,
+  historyItems,
+  onSelectHistory,
 }) => {
   const { t } = useTranslation();
 
@@ -429,6 +445,19 @@ const TeamAgentControls: React.FC<{
           />
         </div>
       )}
+      {historyItems && onSelectHistory && (
+        <ChatHistoryButton
+          items={historyItems}
+          activeId={team_id}
+          onSelect={onSelectHistory}
+          size='mini'
+          title={t('team.history.entityTitle', {
+            defaultValue: '{{name}} history',
+            name: assistant.assistant_name,
+          })}
+          testId={`team-slot-history-btn-${assistant.slot_id}`}
+        />
+      )}
       {onToggleFullscreen && (
         <Tooltip content={isFullscreen ? t('team.view.parallel') : t('team.view.single')} position='bottom'>
           <Button
@@ -470,6 +499,8 @@ const AssistantChatSlot: React.FC<{
   showHeader?: boolean;
   leaderControl?: React.ReactNode;
   onPromptSent?: (payload: { input: string; files?: ChatFileRef[]; slot_id?: string }) => void;
+  historyItems?: ChatHistoryItem[];
+  onSelectHistory?: (teamId: string) => void;
 }> = React.memo(
   ({
     assistant,
@@ -489,6 +520,8 @@ const AssistantChatSlot: React.FC<{
     showHeader = true,
     leaderControl,
     onPromptSent,
+    historyItems,
+    onSelectHistory,
   }) => {
     const { data: conversation, mutate: mutateConversation } = useSWR(
       assistant.conversation_id ? ['team-conversation', assistant.conversation_id] : null,
@@ -535,6 +568,8 @@ const AssistantChatSlot: React.FC<{
               warmupDisabled={warmupDisabled}
               conversation={conversation}
               onRuntimeChanged={handleRuntimeChanged}
+              historyItems={historyItems}
+              onSelectHistory={onSelectHistory}
             />
           </div>
         )}
@@ -637,13 +672,13 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   const navigate = useNavigate();
   const { mutate: globalMutate } = useSWRConfig();
   const { teams: allTeams, mutate: mutateTeams } = useTeamList();
+  const { teams: workplaceTeams, mutate: mutateWorkplaceTeams } = useTeamList('workplace');
+  const { groups: workplaceChatGroups } = useWorkplaceTeamChatGroups();
   const {
     activeScope: orgActiveScope,
     hierarchy: orgHierarchy,
     projects: orgStoreProjects,
     selectedProjectId,
-    addOrgConversation,
-    setSelectedConversationId: setOrgSelectedConversationId,
   } = useOrgStore();
   const [isMoveToOrgVisible, setIsMoveToOrgVisible] = useState(false);
   const [teamProposal, setTeamProposal] = useState<string>();
@@ -652,6 +687,33 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     if (orgActiveScope === 'organization') return false;
     return !getOrganizationBackendTeamIds().has(team.id);
   }, [orgActiveScope, team.id, team.mode, orgHierarchy, orgStoreProjects]);
+  const historySourceTeams = isWorkplaceTeam ? workplaceTeams : allTeams;
+  const teamHistoryItems = useMemo(
+    () =>
+      nativeTeamsToHistoryItems(historySourceTeams ?? [], {
+        currentTeamId: team.id,
+        untitledLabel: t('team.history.untitled', { defaultValue: 'Untitled chat' }),
+      }),
+    [historySourceTeams, team.id, t]
+  );
+  const handleSelectTeamHistory = useCallback(
+    (targetTeamId: string) => {
+      if (targetTeamId !== team.id) {
+        void navigate(`/team/${targetTeamId}`);
+      }
+    },
+    [navigate, team.id]
+  );
+
+  useEffect(() => {
+    if (!isWorkplaceTeam || !team.id) return;
+    const owningGroup = workplaceChatGroups.find(
+      (g) => g.groupId === team.id || g.chats.some((c) => c.chatId === team.id)
+    );
+    if (owningGroup && owningGroup.activeChatId !== team.id) {
+      setGroupActiveChat(owningGroup.groupId, team.id);
+    }
+  }, [isWorkplaceTeam, team.id, workplaceChatGroups]);
   const descendantSubTeams = useMemo(() => {
     if (!allTeams?.length) return [];
     const ids = new Set(getDescendantTeamIds(allTeams, team.id));
@@ -690,58 +752,160 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   const [showRightArrow, setShowRightArrow] = useState(false);
   const { backupLeader, setBackupLeader } = useTeamBackupLeader(team.id);
   const failoverInProgressRef = useRef(false);
-  const activeTeamIdRef = useRef(team.id);
-  useEffect(() => {
-    activeTeamIdRef.current = team.id;
-  }, [team.id]);
+  const teamRunRef = useRef<ReturnType<typeof useTeamRunView> | null>(null);
 
-  const handleSwitchLeader = useCallback(
-    async (nextLeader: TeamLeaderProfile, options?: { failoverFromError?: string }) => {
+  const switchSlotCliInPlace = useCallback(
+    async (
+      targetAssistant: TeamAssistant,
+      nextProfile: TeamLeaderProfile,
+      options?: { isLeader?: boolean; failoverFromError?: string }
+    ) => {
       const sourceTeamId = team.id;
-      if (getTeamCliSwitchState(sourceTeamId)?.status === 'switching') return;
-      const nextBackup = options?.failoverFromError ? null : backupLeader;
+      const switchSlotKey = options?.isLeader ? undefined : targetAssistant.slot_id;
+      if (getTeamCliSwitchState(sourceTeamId, switchSlotKey)?.status === 'switching') return;
       startTeamCliSwitch({
         teamId: sourceTeamId,
-        target: 'leader',
-        targetLabel: nextLeader.label,
+        slotId: switchSlotKey,
+        target: options?.isLeader ? 'leader' : 'teammate',
+        targetLabel: nextProfile.label,
       });
       try {
-        const newTeamId = await cloneTeamWithNewLeader(team, nextLeader, nextBackup);
-        clearTeamCliSwitch(sourceTeamId);
-        const orgState = getOrgStoreSnapshot();
-        const sourceOrgChat = orgState.conversations.find((chat) => chat.backendTeamId === sourceTeamId);
-        if (sourceOrgChat) {
-          const nextChatId = `project-team-chat-${newTeamId}`;
-          addOrgConversation({
-            ...sourceOrgChat,
-            id: nextChatId,
-            title: sourceOrgChat.title || team.name,
-            backendTeamId: newTeamId,
-            timestamp: Date.now(),
-            messages: [],
-          });
-          if (orgState.selectedConversationId === sourceOrgChat.id && activeTeamIdRef.current === sourceTeamId) {
-            setOrgSelectedConversationId(nextChatId);
+        let effectiveAssistantId = nextProfile.assistantId;
+        const baseAssistantId = targetAssistant.assistant_id
+          ? getBaseAssistantId({ id: targetAssistant.assistant_id })
+          : undefined;
+        const shouldBindSpecialistRuntime =
+          Boolean(baseAssistantId && !isBareAssistant({ id: baseAssistantId })) &&
+          nextProfile.isGeneratedCli === true &&
+          Boolean(nextProfile.agentId);
+        if (shouldBindSpecialistRuntime && baseAssistantId && nextProfile.agentId) {
+          const resolveFn = typeof window !== 'undefined' ? window.electronAPI?.assistantResolveForRuntime : undefined;
+          if (typeof resolveFn === 'function') {
+            const resolved = await resolveFn({
+              assistantId: baseAssistantId,
+              targetAgentId: nextProfile.agentId,
+            }).catch((): null => null);
+            if (resolved?.success && resolved.data?.assistantId) {
+              effectiveAssistantId = resolved.data.assistantId;
+            }
           }
-        } else if (activeTeamIdRef.current === sourceTeamId) {
-          void navigate(`/team/${encodeURIComponent(newTeamId)}`);
         }
-        Message.success(`Switched team leader for ${team.name} to ${nextLeader.label}.`);
-        if (options?.failoverFromError) {
-          await ipcBridge.team.sendMessage
-            .invoke({
-              team_id: newTeamId,
-              input: `[Leader Failover] The previous team leader hit a quota/rate limit (${options.failoverFromError}). You are now the active team leader (${nextLeader.label}). Review the current team state and continue the work without losing context.`,
+
+        const effectiveBackend = nextProfile.backend || targetAssistant.assistant_backend;
+        const resolvedModel =
+          nextProfile.model ||
+          (await resolveDefaultTeamAgentModel({
+            assistant_id: effectiveAssistantId,
+            assistant_backend: effectiveBackend,
+          }));
+
+        await ipcBridge.team.changeMemberClis.invoke({
+          id: sourceTeamId,
+          changes: [
+            {
+              slotId: targetAssistant.slot_id,
+              from: targetAssistant.assistant_backend,
+              cli: effectiveBackend,
+              model: resolvedModel,
+              assistantId: effectiveAssistantId,
+              providerId: nextProfile.providerId,
+            },
+          ],
+        });
+
+        if (options?.isLeader && options.failoverFromError) {
+          setBackupLeader(null);
+        }
+
+        if (!isWorkplaceTeam) {
+          const { syncTeamDefaults } = await import('@renderer/pages/organization/store/useOrgStore');
+          await syncTeamDefaults(sourceTeamId, [
+            {
+              ...targetAssistant,
+              assistant_id: effectiveAssistantId,
+              assistant_backend: effectiveBackend,
+              model: resolvedModel,
+            },
+          ]).catch(() => {});
+        }
+
+        await Promise.all([
+          globalMutate(`team/${sourceTeamId}`),
+          mutateTeams(),
+          targetAssistant.conversation_id
+            ? globalMutate(['team-conversation', targetAssistant.conversation_id])
+            : Promise.resolve(),
+          targetAssistant.conversation_id
+            ? refreshConversationCache(targetAssistant.conversation_id).catch(() => {})
+            : Promise.resolve(),
+        ]);
+
+        await ipcBridge.team.ensureSession.invoke({ team_id: sourceTeamId }).catch(() => {});
+        await teamRunRef.current?.reconcile('cli-switch').catch(() => {});
+        if (targetAssistant.conversation_id) {
+          await revalidateAcpConfigOptions(targetAssistant.conversation_id).catch(() => {});
+        }
+
+        clearTeamCliSwitch(sourceTeamId, switchSlotKey);
+        if (options?.isLeader) {
+          Message.success(`Switched team leader for ${team.name} to ${nextProfile.label}.`);
+          if (options.failoverFromError) {
+            await ipcBridge.team.sendMessage
+              .invoke({
+                team_id: sourceTeamId,
+                input: `[Leader Failover] The previous team leader hit a quota/rate limit (${options.failoverFromError}). You are now the active team leader (${nextProfile.label}). Review the current team state and continue the work without losing context.`,
+              })
+              .catch(() => {});
+          }
+        } else {
+          Message.success(
+            t('team.organization.switchTeammateCliSuccess', {
+              name: targetAssistant.assistant_name,
+              target: nextProfile.label,
+              defaultValue: 'Switched {{name}} CLI to {{target}}.',
             })
-            .catch(() => {});
+          );
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        failTeamCliSwitch({ teamId: sourceTeamId, error: message });
-        Message.error(`Failed to switch team leader: ${message}`);
+        failTeamCliSwitch({ teamId: sourceTeamId, slotId: switchSlotKey, error: message });
+        if (options?.isLeader) {
+          Message.error(`Failed to switch team leader: ${message}`);
+        } else {
+          Message.error(
+            t('team.organization.switchTeammateCliFailed', {
+              name: targetAssistant.assistant_name,
+              error: message,
+              defaultValue: 'Failed to switch {{name}} CLI: {{error}}',
+            })
+          );
+        }
       }
     },
-    [addOrgConversation, backupLeader, navigate, setOrgSelectedConversationId, team]
+    [globalMutate, isWorkplaceTeam, mutateTeams, setBackupLeader, t, team.id, team.name]
+  );
+
+  const handleSwitchLeader = useCallback(
+    async (nextLeader: TeamLeaderProfile, options?: { failoverFromError?: string }) => {
+      const primaryLeader =
+        assistants.find((a) => a.role === 'leader') ?? team.assistants.find((a) => a.role === 'leader');
+      if (!primaryLeader) {
+        Message.error('Team leader is unavailable.');
+        return;
+      }
+      await switchSlotCliInPlace(primaryLeader, nextLeader, {
+        isLeader: true,
+        failoverFromError: options?.failoverFromError,
+      });
+    },
+    [assistants, switchSlotCliInPlace, team.assistants]
+  );
+
+  const handleSwitchTeammate = useCallback(
+    async (assistant: TeamAssistant, nextProfile: TeamLeaderProfile) => {
+      await switchSlotCliInPlace(assistant, nextProfile, { isLeader: false });
+    },
+    [switchSlotCliInPlace]
   );
 
   // 视图模式（并行/活跃/单聊/看板），按团队记忆。单聊 = 全屏当前选中成员。
@@ -771,6 +935,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     };
   }, [backupLeader, handleSwitchLeader, leadAssistant?.slot_id, team.id]);
   const teamRun = useTeamRunView(team.id);
+  teamRunRef.current = teamRun;
   const watchdog = useTeamWatchdog({ team_id: team.id, teamRun, statusMap, assistants, enabled: !isWorkplaceTeam });
 
   // 进团队 warmup：以团队会话整体就绪为闸门（ensureSession resolve = 全员成功）。遮罩覆盖对话区。
@@ -1199,6 +1364,17 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                       />
                     )}
                     {assistants.length > 1 ? <TeamViewToggle value={viewMode} onChange={setViewMode} /> : undefined}
+                    <ChatHistoryButton
+                      items={teamHistoryItems}
+                      activeId={team.id}
+                      onSelect={handleSelectTeamHistory}
+                      onNewChat={onNewChat}
+                      title={t('team.history.entityTitle', {
+                        defaultValue: '{{name}} history',
+                        name: team.name,
+                      })}
+                      testId='team-header-history-btn'
+                    />
                   </>
                 }
               >
@@ -1229,6 +1405,11 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                   backupLeader={backupLeader}
                   onSetBackupLeader={setBackupLeader}
                   onSwitchLeader={(nextLeader) => handleSwitchLeader(nextLeader)}
+                  disabled={
+                    isWarmingUp ||
+                    Boolean(teamRun.state.activeRun) ||
+                    (leadAssistant ? statusMap.get(leadAssistant.slot_id)?.status === 'active' : false)
+                  }
                 />
                 {headerExtra}
                 <Tooltip content={t('conversation.browser.title', 'Browser')} position='bottom'>
@@ -1280,6 +1461,15 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                       }
                     />
                   </Tooltip>
+                )}
+                {isWorkplaceTeam && (
+                  <TeamChatSwitcher
+                    team={team}
+                    allTeams={workplaceTeams}
+                    onRefreshTeams={async () => {
+                      await Promise.all([mutateTeams(), mutateWorkplaceTeams()]);
+                    }}
+                  />
                 )}
                 {onNewChat ? (
                   <TeamNewChatButton onNewChat={onNewChat} onNewChatSideBySide={onNewChatSideBySide} />
@@ -1429,7 +1619,19 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                                     statusMap.get(assistant.slot_id)?.status === 'active'
                                   }
                                 />
-                              ) : undefined
+                              ) : (
+                                <TeamMemberCliControl
+                                  team={team}
+                                  assistant={assistant}
+                                  onSwitchTeammate={handleSwitchTeammate}
+                                  disabled={
+                                    isWarmingUp ||
+                                    statusMap.get(assistant.slot_id)?.status === 'active' ||
+                                    teamRun.state.slotWorkBySlot[assistant.slot_id]?.state === 'starting' ||
+                                    teamRun.state.slotWorkBySlot[assistant.slot_id]?.state === 'running'
+                                  }
+                                />
+                              )
                             }
                             color={colorOf(assistant.slot_id)}
                             onToggleFullscreen={() => {
@@ -1449,6 +1651,13 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                             }
                             warmupDisabled={isWarmingUp}
                             showHeader={!isSingleView && assistants.length > 1}
+                            historyItems={nativeTeamsToHistoryItems(historySourceTeams ?? [], {
+                              currentTeamId: team.id,
+                              matchAssistantId:
+                                assistant.assistant_id || assistant.assistant_backend || assistant.assistant_name,
+                              untitledLabel: t('team.history.untitled', { defaultValue: 'Untitled chat' }),
+                            })}
+                            onSelectHistory={handleSelectTeamHistory}
                             onPromptSent={(payload) => {
                               watchdog.recordSentPrompt(payload);
                               onChatPromptSent?.(payload.input);
@@ -1580,7 +1789,20 @@ const TeamPage: React.FC<Props> = ({ team, onNewChat, onNewChatSideBySide, onCha
   const handleRenameTeam = useCallback(
     async (new_name: string): Promise<boolean> => {
       try {
-        await ipcBridge.team.renameTeam.invoke({ id: team.id, name: new_name });
+        const isWorkplace = team.mode !== 'organization';
+        const owningGroup = isWorkplace
+          ? getWorkplaceTeamChatGroups().find((g) => g.groupId === team.id || g.chats.some((c) => c.chatId === team.id))
+          : undefined;
+        if (owningGroup && owningGroup.chats.length > 1) {
+          await renameWorkplaceTeamGroup({
+            groupId: owningGroup.groupId,
+            newName: new_name,
+            chatIds: owningGroup.chats.map((c) => c.chatId),
+          });
+          await Promise.all(owningGroup.chats.map((c) => globalMutate(`team/${c.chatId}`)));
+        } else {
+          await ipcBridge.team.renameTeam.invoke({ id: team.id, name: new_name });
+        }
         await mutateTeam();
         await globalMutate(`teams/${user?.id ?? 'system_default_user'}`);
         return true;

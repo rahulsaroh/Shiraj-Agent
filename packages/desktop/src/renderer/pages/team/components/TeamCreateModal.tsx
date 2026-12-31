@@ -13,6 +13,16 @@ import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import AionModal from '@renderer/components/base/AionModal';
 import { WorkspaceFolderSelect } from '@renderer/components/workspace';
 import { getConversationCreateErrorMessage } from '@renderer/pages/conversation/utils/conversationCreateError';
+import { refreshConversationCache } from '@renderer/pages/conversation/utils/conversationCache';
+import { mutate as globalMutate } from 'swr';
+import type { TeamCliChange } from '@/common/team/teamAdmin';
+import {
+  getBaseAssistantId,
+  isBuiltinAssistant,
+  isRuntimeVariantAssistant,
+  isSupportedAssistantCli,
+} from '@/common/team/assistantRuntimeResolver';
+import { useManagedAgentRuntimeCatalog } from '@/renderer/hooks/agent/useManagedAgents';
 import { useTeamList } from '../hooks/useTeamList';
 import { wouldCreateCycle, resolveChildWorkspace } from '../utils/teamStorage';
 import { useTeamAssistantOptions } from '../hooks/useTeamAssistantOptions';
@@ -20,7 +30,10 @@ import type { TeamAssistantOption } from './assistantSelectUtils';
 import { resolveDefaultTeamAgentModel } from './teamCreateModelResolver';
 import TeamAssistantPicker from './memberPicker/TeamAssistantPicker';
 import TeamAssistantPickerDropdown from './memberPicker/TeamAssistantPickerDropdown';
-import TeamMemberDraftList, { type TeamMemberDraft } from './memberPicker/TeamMemberDraftList';
+import TeamMemberDraftList, {
+  type TeamCliOverrideOption,
+  type TeamMemberDraft,
+} from './memberPicker/TeamMemberDraftList';
 
 // [E2E SYNC] 修改此组件的 DOM 结构（class、标题、关闭按钮等）时，
 // 必须同步更新 tests/e2e/cases/teams/team-create.e2e.ts、team-whitelist.e2e.ts、
@@ -45,8 +58,20 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
   const layout = useLayoutContext();
   const isMobile = layout?.isMobile ?? false;
   const { assistants: allAssistants } = useTeamAssistantOptions(i18n?.language ?? 'en-US');
+  const runtimeCatalog = useManagedAgentRuntimeCatalog();
   const { teams: allTeams } = useTeamList();
   const { activeScope } = useOrgStore();
+  const cliOptions = useMemo<TeamCliOverrideOption[]>(
+    () =>
+      runtimeCatalog
+        .filter((agent) => isSupportedAssistantCli(agent) && agent.status !== 'offline')
+        .map((agent) => ({
+          id: agent.id,
+          label: agent.name_i18n?.[i18n?.language ?? 'en-US'] || agent.name || agent.backend || agent.id,
+          backend: (agent.backend || agent.agent_type || agent.id).trim(),
+        })),
+    [runtimeCatalog, i18n?.language]
+  );
   const [name, setName] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<TeamMemberDraft[]>([]);
   const [leaderSelectionId, setLeaderSelectionId] = useState<string | undefined>(undefined);
@@ -62,6 +87,39 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
   const isEdit = Boolean(team);
   const prevVisibleRef = useRef(false);
 
+  const buildEditDrafts = (targetTeam: TTeam): TeamMemberDraft[] =>
+    (targetTeam.assistants || []).map((ast) => {
+      const baseId = ast.assistant_id ? getBaseAssistantId({ id: ast.assistant_id }) : '';
+      const isVariant = Boolean(ast.assistant_id && isRuntimeVariantAssistant({ id: ast.assistant_id }));
+      const matching = allAssistants.find((a) => a.id === ast.assistant_id || (baseId && a.id === baseId));
+      const assistantOption: TeamAssistantOption = matching ?? {
+        id: baseId || ast.assistant_id || ast.slot_id,
+        name: ast.assistant_name || '',
+        backend: ast.assistant_backend || '',
+        icon: ast.icon,
+      };
+      const backendDiffers = Boolean(
+        ast.assistant_backend && matching?.backend && ast.assistant_backend !== matching.backend
+      );
+      const matchedCli =
+        isVariant || backendDiffers
+          ? cliOptions.find((opt) => opt.backend === ast.assistant_backend || opt.id === ast.assistant_backend)
+          : undefined;
+      const variantAgentSuffix = isVariant && ast.assistant_id ? ast.assistant_id.split('--').pop() : undefined;
+      const resolvedOverrideAgent =
+        matchedCli?.id ??
+        (isVariant && variantAgentSuffix
+          ? (cliOptions.find((opt) => opt.id.toLowerCase() === variantAgentSuffix.toLowerCase())?.id ??
+            variantAgentSuffix)
+          : undefined);
+      return {
+        selectionId: ast.slot_id,
+        assistant: assistantOption,
+        overrideAgentId: resolvedOverrideAgent,
+        overrideBackend: matchedCli?.backend ?? (isVariant || backendDiffers ? ast.assistant_backend : undefined),
+      };
+    });
+
   useEffect(() => {
     if (visible && !prevVisibleRef.current) {
       if (team) {
@@ -71,19 +129,7 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
         setDepartmentRole(team.departmentRole ?? '');
         setDescription(team.description ?? '');
         if (team.assistants && team.assistants.length > 0) {
-          const drafts: TeamMemberDraft[] = team.assistants.map((ast) => {
-            const matching = allAssistants.find((a) => a.id === ast.assistant_id);
-            const assistantOption: TeamAssistantOption = matching ?? {
-              id: ast.assistant_id || ast.slot_id,
-              name: ast.assistant_name || '',
-              backend: ast.assistant_backend || '',
-              icon: ast.icon,
-            };
-            return {
-              selectionId: ast.slot_id,
-              assistant: assistantOption,
-            };
-          });
+          const drafts = buildEditDrafts(team);
           setSelectedMembers(drafts);
           const leaderSlot = team.leader_assistant_id || team.assistants.find((a) => a.role === 'leader')?.slot_id;
           const leaderDraft = drafts.find((d) => d.selectionId === leaderSlot);
@@ -113,7 +159,55 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
       }
     }
     prevVisibleRef.current = visible;
-  }, [visible, team, allAssistants, defaultParentId, allTeams]);
+  }, [visible, team, allAssistants, cliOptions, defaultParentId, allTeams]);
+
+  // Late catalog hydration in edit mode: enrich existing slots once assistants/CLIs load
+  useEffect(() => {
+    if (!visible || !team?.assistants?.length) return;
+    if (allAssistants.length === 0 && cliOptions.length === 0) return;
+    setSelectedMembers((prev) => {
+      let changed = false;
+      const next = prev.map((draft) => {
+        const existing = team.assistants.find((ast) => ast.slot_id === draft.selectionId);
+        if (!existing) return draft;
+        const baseId = existing.assistant_id ? getBaseAssistantId({ id: existing.assistant_id }) : '';
+        const isVariant = Boolean(existing.assistant_id && isRuntimeVariantAssistant({ id: existing.assistant_id }));
+        const matching = allAssistants.find((a) => a.id === existing.assistant_id || (baseId && a.id === baseId));
+        const backendDiffers = Boolean(
+          existing.assistant_backend && matching?.backend && existing.assistant_backend !== matching.backend
+        );
+        const matchedCli =
+          isVariant || backendDiffers
+            ? cliOptions.find(
+                (opt) => opt.backend === existing.assistant_backend || opt.id === existing.assistant_backend
+              )
+            : undefined;
+        const nextAssistant = matching ?? draft.assistant;
+        const nextOverrideAgent = draft.overrideAgentId ?? matchedCli?.id;
+        const nextOverrideBackend = draft.overrideBackend ?? matchedCli?.backend;
+        const assistantUnchanged =
+          nextAssistant.id === draft.assistant.id &&
+          nextAssistant.name === draft.assistant.name &&
+          nextAssistant.backend === draft.assistant.backend &&
+          nextAssistant.agent_id === draft.assistant.agent_id;
+        if (
+          assistantUnchanged &&
+          nextOverrideAgent === draft.overrideAgentId &&
+          nextOverrideBackend === draft.overrideBackend
+        ) {
+          return draft;
+        }
+        changed = true;
+        return {
+          ...draft,
+          assistant: nextAssistant,
+          overrideAgentId: nextOverrideAgent,
+          overrideBackend: nextOverrideBackend,
+        };
+      });
+      return changed ? next : prev;
+    });
+  }, [visible, team, allAssistants, cliOptions]);
 
   const hasOneLeader = useMemo(
     () => Boolean(leaderSelectionId && selectedMembers.some((member) => member.selectionId === leaderSelectionId)),
@@ -142,9 +236,15 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
   };
 
   const handleSelectAssistant = (assistant: TeamAssistantOption) => {
-    const draft = {
+    const needsBuiltinOverride =
+      assistant.team_selectable === false &&
+      isBuiltinAssistant({ source: assistant.source as 'builtin' | 'user' | 'generated' });
+    const defaultCli = needsBuiltinOverride ? cliOptions[0] : undefined;
+    const draft: TeamMemberDraft = {
       selectionId: `${assistant.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       assistant,
+      overrideAgentId: defaultCli?.id,
+      overrideBackend: defaultCli?.backend,
     };
     setSelectedMembers((members) => [...members, draft]);
     setLeaderSelectionId((current) => current ?? draft.selectionId);
@@ -156,6 +256,63 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
     if (leaderSelectionId === selectionId) {
       setLeaderSelectionId(nextMembers[0]?.selectionId);
     }
+  };
+
+  const handleCliOverrideChange = (selectionId: string, agentId: string | undefined, backend: string | undefined) => {
+    setSelectedMembers((members) =>
+      members.map((member) =>
+        member.selectionId === selectionId ? { ...member, overrideAgentId: agentId, overrideBackend: backend } : member
+      )
+    );
+  };
+
+  const resolveMemberRuntime = async (member: TeamMemberDraft): Promise<{ assistantId: string; backend?: string }> => {
+    let targetAgentId = member.overrideAgentId;
+    let targetBackend = member.overrideBackend;
+    const needsBuiltinOverride =
+      member.assistant.team_selectable === false &&
+      isBuiltinAssistant({ source: member.assistant.source as 'builtin' | 'user' | 'generated' });
+    if (needsBuiltinOverride && !targetAgentId) {
+      const firstOnline = cliOptions[0];
+      if (!firstOnline) {
+        throw new Error(
+          t('team.create.noOnlineCliForBuiltin', {
+            defaultValue: 'No online coding agent CLI is available to run this built-in assistant.',
+          })
+        );
+      }
+      targetAgentId = firstOnline.id;
+      targetBackend = firstOnline.backend;
+    }
+
+    if (!targetAgentId || targetAgentId === member.assistant.agent_id) {
+      return { assistantId: member.assistant.id, backend: targetBackend ?? member.assistant.backend };
+    }
+    const resolveFn = typeof window !== 'undefined' ? window.electronAPI?.assistantResolveForRuntime : undefined;
+    if (typeof resolveFn !== 'function') {
+      throw new Error(
+        t('team.create.runtimeResolveFailed', {
+          defaultValue: 'Failed to bind assistant runtime.',
+        })
+      );
+    }
+    const res = await resolveFn({
+      assistantId: member.assistant.id,
+      targetAgentId,
+    });
+    if (!res || !res.success || !res.data?.assistantId) {
+      const errMsg = res && 'error' in res ? res.error : undefined;
+      throw new Error(
+        errMsg ||
+          t('team.create.runtimeResolveFailed', {
+            defaultValue: 'Failed to bind assistant runtime.',
+          })
+      );
+    }
+    return {
+      assistantId: res.data.assistantId,
+      backend: targetBackend ?? member.assistant.backend,
+    };
   };
 
   const handleSubmit = async () => {
@@ -191,21 +348,65 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
         const newMembers = selectedMembers.filter(
           (m) => !existingAssistants.some((ast) => ast.slot_id === m.selectionId)
         );
+        const existingMemberDrafts = selectedMembers.filter((m) =>
+          existingAssistants.some((ast) => ast.slot_id === m.selectionId)
+        );
+
+        // Apply CLI changes to existing leader/teammate slots in place so their chats continue seamlessly.
+        const cliChanges: TeamCliChange[] = [];
+        const changedConversationIds: string[] = [];
+        for (const draft of existingMemberDrafts) {
+          const existing = existingAssistants.find((ast) => ast.slot_id === draft.selectionId);
+          if (!existing) continue;
+          const { assistantId: resolvedAssistantId, backend: effectiveBackend } = await resolveMemberRuntime(draft);
+          const nextBackend = (effectiveBackend || existing.assistant_backend || '').trim().toLowerCase();
+          const prevBackend = (existing.assistant_backend || '').trim().toLowerCase();
+          const assistantChanged = Boolean(resolvedAssistantId && resolvedAssistantId !== existing.assistant_id);
+          const backendChanged = Boolean(nextBackend && prevBackend && nextBackend !== prevBackend);
+          if (!assistantChanged && !backendChanged) continue;
+          const targetCli = nextBackend || prevBackend;
+          if (!targetCli) continue;
+          const resolvedModel = await resolveDefaultTeamAgentModel({
+            assistant_id: resolvedAssistantId,
+            assistant_backend: targetCli,
+          });
+          cliChanges.push({
+            slotId: existing.slot_id,
+            from: existing.assistant_backend,
+            cli: targetCli,
+            model: resolvedModel,
+            assistantId: resolvedAssistantId,
+          });
+          if (existing.conversation_id) {
+            changedConversationIds.push(existing.conversation_id);
+          }
+        }
+        if (cliChanges.length > 0) {
+          await ipcBridge.team.changeMemberClis.invoke({ id: team.id, changes: cliChanges });
+          await Promise.all(
+            changedConversationIds.flatMap((cid) => [
+              globalMutate(['team-conversation', cid]),
+              refreshConversationCache(cid).catch(() => {}),
+            ])
+          );
+          await ipcBridge.team.ensureSession.invoke({ team_id: team.id }).catch(() => {});
+        }
 
         let finalLeaderSlotId = leaderSelectionId;
 
         for (const member of newMembers) {
           const isLeader = member.selectionId === leaderSelectionId;
+          const { assistantId: resolvedAssistantId, backend: effectiveBackend } = await resolveMemberRuntime(member);
           const model = await resolveDefaultTeamAgentModel({
-            assistant_id: member.assistant.id,
-            assistant_backend: member.assistant.backend,
+            assistant_id: resolvedAssistantId,
+            assistant_backend: effectiveBackend,
           });
           const added = await ipcBridge.team.addAgent.invoke({
             team_id: team.id,
             assistant: {
               role: isLeader ? 'leader' : 'teammate',
               assistant_name: member.assistant.name,
-              assistant_id: member.assistant.id,
+              assistant_id: resolvedAssistantId,
               model,
             },
           });
@@ -284,14 +485,15 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
     const user_id = user?.id ?? 'system_default_user';
     setLoading(true);
     try {
-      const resolvedModels = await Promise.all(
+      const resolvedEntries = await Promise.all(
         selectedMembers.map(async (member) => {
           try {
+            const { assistantId: resolvedAssistantId, backend: effectiveBackend } = await resolveMemberRuntime(member);
             const model = await resolveDefaultTeamAgentModel({
-              assistant_id: member.assistant.id,
-              assistant_backend: member.assistant.backend,
+              assistant_id: resolvedAssistantId,
+              assistant_backend: effectiveBackend,
             });
-            return [member.selectionId, model] as const;
+            return [member.selectionId, { assistantId: resolvedAssistantId, model }] as const;
           } catch (error) {
             throw new Error(`${member.assistant.name}: ${getConversationCreateErrorMessage(error, t)}`, {
               cause: error,
@@ -299,13 +501,16 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
           }
         })
       );
-      const modelBySelectionId = new Map(resolvedModels);
-      const agents: TeamAssistantInput[] = selectedMembers.map((member) => ({
-        role: member.selectionId === leaderSelectionId ? 'leader' : 'teammate',
-        assistant_name: member.assistant.name,
-        assistant_id: member.assistant.id,
-        model: modelBySelectionId.get(member.selectionId),
-      }));
+      const entryBySelectionId = new Map(resolvedEntries);
+      const agents: TeamAssistantInput[] = selectedMembers.map((member) => {
+        const entry = entryBySelectionId.get(member.selectionId);
+        return {
+          role: member.selectionId === leaderSelectionId ? 'leader' : 'teammate',
+          assistant_name: member.assistant.name,
+          assistant_id: entry?.assistantId ?? member.assistant.id,
+          model: entry?.model,
+        };
+      });
 
       const createPayload: ICreateTeamParams = {
         user_id,
@@ -501,6 +706,8 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
         <TeamMemberDraftList
           members={selectedMembers}
           leaderSelectionId={leaderSelectionId}
+          cliOptions={cliOptions}
+          onCliOverrideChange={handleCliOverrideChange}
           onLeaderChange={setLeaderSelectionId}
           onRemove={handleRemoveDraft}
         />
@@ -544,6 +751,8 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated, team, o
         <TeamMemberDraftList
           members={selectedMembers}
           leaderSelectionId={leaderSelectionId}
+          cliOptions={cliOptions}
+          onCliOverrideChange={handleCliOverrideChange}
           onLeaderChange={setLeaderSelectionId}
           onRemove={handleRemoveDraft}
           headerAction={addMemberDropdown}

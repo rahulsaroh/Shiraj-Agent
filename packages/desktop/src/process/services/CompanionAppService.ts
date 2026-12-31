@@ -9,6 +9,8 @@ import { COMPANION_APPS, type CompanionAppId, type CompanionAppStatus } from '@/
 
 const execute = promisify(execFile);
 const MAILCRAFT_PACKAGE = 'mailcraft-0.19.0-windows-x64-portable';
+const HANDY_INSTALLER_FILE = 'Handy_0.10.3_x64-setup.exe';
+const HANDY_INSTALLER_SHA256 = 'aefe94ed92b2caa89813827fbc08e230b2809edda9c381a0f7e576353d7d437a';
 
 type Package = { file: string; sha256: string };
 type App = {
@@ -99,6 +101,15 @@ export class CompanionAppService {
     this.windows = process.env.SystemRoot || 'C:\\Windows';
     const programFiles = process.env.ProgramW6432 || process.env.ProgramFiles || 'C:\\Program Files';
     this.apps = {
+      handy: {
+        // Official MIT upstream: https://github.com/cjpais/Handy @ cbde284ecdd9c157a9fea81ee7459b4967f9d840 (v0.10.3)
+        // Release: https://github.com/cjpais/Handy/releases/download/v0.10.3/Handy_0.10.3_x64-setup.exe
+        executable: path.join(localAppData, 'Handy', 'handy.exe'),
+        package: {
+          file: HANDY_INSTALLER_FILE,
+          sha256: HANDY_INSTALLER_SHA256,
+        },
+      },
       voicestudio: {
         executable: path.join(programFiles, 'VoiceStudio', 'VoiceStudio.exe'),
         package: {
@@ -164,7 +175,7 @@ export class CompanionAppService {
       if (!(await isFile(source))) throw new Error('The installer package is missing.');
       if (app.package) await verifyPackage(source, app.package.sha256);
 
-      if (id === 'voicestudio' || id === 'hyperframes') {
+      if (id === 'voicestudio' || id === 'hyperframes' || id === 'handy') {
         await this.powershell(
           '$ErrorActionPreference = "Stop"; $setup = Start-Process -FilePath $env:SHIRAJ_COMPANION_INSTALLER -Wait -PassThru; exit $setup.ExitCode',
           { SHIRAJ_COMPANION_INSTALLER: source }

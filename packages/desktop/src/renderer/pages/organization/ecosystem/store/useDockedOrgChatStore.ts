@@ -118,6 +118,8 @@ let state: DockedOrgChatState = {
 };
 
 let hydrationStarted = false;
+let unsubscribeDockedPrefsEvent: (() => void) | null = null;
+let activeDockedStoreConsumers = 0;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -131,6 +133,46 @@ function subscribe(listener: () => void): () => void {
 
 function getSnapshot(): DockedOrgChatState {
   return state;
+}
+
+/**
+ * Synchronously returns all conversation IDs currently bound to docked card
+ * chat targets so `useOrgStore` never prunes or drops them during refreshes.
+ */
+export function getDockedConversationIds(): string[] {
+  return Object.values(state.prefs.lastConversationByTarget).filter(
+    (id): id is string => typeof id === 'string' && id.trim().length > 0
+  );
+}
+
+function applyRemoteDockedPrefs(rawValue: string): void {
+  try {
+    const parsed = JSON.parse(rawValue) as Partial<DockedOrgChatPrefs>;
+    if (!parsed || typeof parsed !== 'object') return;
+    const remoteMap =
+      parsed.lastConversationByTarget && typeof parsed.lastConversationByTarget === 'object'
+        ? parsed.lastConversationByTarget
+        : {};
+    const mergedMap = { ...state.prefs.lastConversationByTarget, ...remoteMap };
+    const nextTargetKey =
+      typeof parsed.lastTargetKey === 'string' && parsed.lastTargetKey.trim()
+        ? parsed.lastTargetKey
+        : state.prefs.lastTargetKey;
+    const mapChanged = JSON.stringify(mergedMap) !== JSON.stringify(state.prefs.lastConversationByTarget);
+    const targetChanged = nextTargetKey !== state.prefs.lastTargetKey;
+    if (!mapChanged && !targetChanged) return;
+    state = {
+      ...state,
+      prefs: {
+        ...state.prefs,
+        lastTargetKey: nextTargetKey,
+        lastConversationByTarget: mergedMap,
+      },
+    };
+    notify();
+  } catch {
+    // Ignore malformed remote docked prefs payload
+  }
 }
 
 async function hydratePrefs(): Promise<void> {
@@ -180,6 +222,11 @@ export function openDockedOrgChat(opts?: { widgetId?: LifeWidgetId | null; targe
 /** Reset docked chat store for tests. */
 export function resetDockedOrgChatStoreForTest(initialPrefs?: Partial<DockedOrgChatPrefs>): void {
   hydrationStarted = false;
+  if (unsubscribeDockedPrefsEvent) {
+    unsubscribeDockedPrefsEvent();
+    unsubscribeDockedPrefsEvent = null;
+  }
+  activeDockedStoreConsumers = 0;
   const base = createDefaultPrefs();
   state = {
     prefs: normalizePrefs(initialPrefs, { ...base, collapsed: false }),
@@ -197,6 +244,34 @@ export function useDockedOrgChatStore() {
 
   useEffect(() => {
     void hydratePrefs();
+    activeDockedStoreConsumers += 1;
+    if (!unsubscribeDockedPrefsEvent) {
+      const orgApi = getOrgIpc() as {
+        onOrgEvent?: (callback: (event: unknown) => void) => () => void;
+      } | null;
+      unsubscribeDockedPrefsEvent =
+        orgApi?.onOrgEvent?.((rawEvent) => {
+          const event = rawEvent as { type?: string; payload?: { value?: unknown } } | undefined;
+          if (event?.type !== 'org.dockedPrefsChanged') return;
+          if (typeof event.payload?.value === 'string') {
+            applyRemoteDockedPrefs(event.payload.value);
+          } else {
+            void getOrgIpc()
+              ?.loadData?.(DOCKED_CHAT_PREFS_STORAGE_KEY)
+              ?.then((raw) => {
+                if (raw) applyRemoteDockedPrefs(raw);
+              })
+              .catch(() => {});
+          }
+        }) ?? null;
+    }
+    return () => {
+      activeDockedStoreConsumers = Math.max(0, activeDockedStoreConsumers - 1);
+      if (activeDockedStoreConsumers === 0 && unsubscribeDockedPrefsEvent) {
+        unsubscribeDockedPrefsEvent();
+        unsubscribeDockedPrefsEvent = null;
+      }
+    };
   }, []);
 
   const setSide = useCallback((side: DockSide) => updatePrefs({ side }), []);

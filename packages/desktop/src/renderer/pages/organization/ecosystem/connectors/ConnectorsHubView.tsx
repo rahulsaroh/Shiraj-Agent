@@ -19,7 +19,8 @@ import {
   Watch,
 } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
-import { ecosystem as ecosystemIpc } from '@/common/adapter/ipcBridge';
+import { ecosystem as ecosystemIpc, webui as webuiIpc } from '@/common/adapter/ipcBridge';
+import { WEBUI_DEFAULT_PORT } from '@/common/config/constants';
 import type { ConnectorHealthStatus } from '@/common/ecosystem/types';
 import { OPEN_ONBOARDING_EVENT } from '@/renderer/components/onboarding';
 import { MetricCardShell } from '../charts/MetricCardShell';
@@ -201,8 +202,19 @@ export const ConnectorsHubView: React.FC = () => {
     setTsBusy(true);
     setStatusFeedback(null);
     try {
+      let localPort = WEBUI_DEFAULT_PORT;
+      if (nextChecked) {
+        try {
+          const webuiStatus = await webuiIpc.getStatus.invoke();
+          if (typeof webuiStatus?.port === 'number' && webuiStatus.port > 0) {
+            localPort = webuiStatus.port;
+          }
+        } catch {
+          // Fall back to default port when WebUI status is unavailable
+        }
+      }
       const res = nextChecked
-        ? await ecosystemIpc.enableTailscaleHttps(25808)
+        ? await ecosystemIpc.enableTailscaleHttps(localPort)
         : await ecosystemIpc.disableTailscaleHttps();
       if (res.success) {
         const d = res.data;

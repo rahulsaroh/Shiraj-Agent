@@ -10,9 +10,11 @@
  * Design: Node native http + serve-handler. No Express. No business routes.
  */
 
+import fs from 'node:fs/promises';
 import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import net, { type Socket } from 'node:net';
+import path from 'node:path';
 import serveHandler from 'serve-handler';
 
 export type StaticServerOptions = {
@@ -48,6 +50,43 @@ export type CompanionPwaManifest = {
   icons: Array<{ src: string; sizes: string; type: string; purpose: string }>;
 };
 
+export type WebUiPwaManifest = CompanionPwaManifest;
+
+/** Build installable Android/Chrome Web App Manifest for the full Shiraj Agent WebUI (`/`). */
+export function buildWebUiPwaManifest(): WebUiPwaManifest {
+  return {
+    name: 'Shiraj Agent',
+    short_name: 'Shiraj Agent',
+    description: 'Shiraj Agent WebUI for mobile and desktop browsers.',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    orientation: 'portrait',
+    theme_color: '#4E5969',
+    background_color: '#0F172A',
+    icons: [
+      {
+        src: '/pwa/icon-192.png',
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'any maskable',
+      },
+      {
+        src: '/pwa/icon-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'any maskable',
+      },
+      {
+        src: '/m/icon.svg',
+        sizes: 'any',
+        type: 'image/svg+xml',
+        purpose: 'any',
+      },
+    ],
+  };
+}
+
 /** Build installable Android/Chrome Web App Manifest for the `/m` Mobile Companion PWA. */
 export function buildPwaManifest(): CompanionPwaManifest {
   return {
@@ -74,8 +113,8 @@ export function buildPwaManifest(): CompanionPwaManifest {
 /** Build offline app-shell Service Worker for `/m/sw.js` (network-first for `/api/*`, never caches auth). */
 export function buildPwaServiceWorkerScript(): string {
   return [
-    "const CACHE_NAME = 'aionui-2027-companion-shell-v1';",
-    "const SHELL_ASSETS = ['/m', '/manifest.webmanifest', '/m/icon.svg'];",
+    "const CACHE_NAME = 'aionui-2027-companion-shell-v2';",
+    "const SHELL_ASSETS = ['/m', '/m/manifest.webmanifest', '/m/icon.svg'];",
     '',
     "self.addEventListener('install', (event) => {",
     '  event.waitUntil(',
@@ -95,8 +134,8 @@ export function buildPwaServiceWorkerScript(): string {
     '  const req = event.request;',
     "  if (req.method !== 'GET') return;",
     '  const url = new URL(req.url);',
-    '  // Never cache API calls, auth endpoints, or requests bearing credentials/tokens.',
-    "  if (url.pathname.startsWith('/api/') || url.pathname === '/login' || url.pathname === '/logout' || req.headers.has('authorization')) {",
+    '  // Never cache API calls, auth endpoints, QR login links, or requests bearing credentials/tokens.',
+    "  if (url.pathname.startsWith('/api/') || url.pathname === '/login' || url.pathname === '/logout' || url.pathname === '/qr-login' || url.pathname === '/qr-login/' || req.headers.has('authorization')) {",
     '    event.respondWith(fetch(req));',
     '    return;',
     '  }',
@@ -175,12 +214,17 @@ function isRemoteClient(req: IncomingMessage): boolean {
 }
 
 function forwardToBackend(req: IncomingMessage, res: ServerResponse, backendPort: number, bufferedBody?: Buffer): void {
+  const headers: http.IncomingHttpHeaders = { ...req.headers, host: `127.0.0.1:${backendPort}` };
+  if (bufferedBody !== undefined) {
+    headers['content-length'] = String(bufferedBody.length);
+    delete headers['transfer-encoding'];
+  }
   const options: http.RequestOptions = {
     hostname: '127.0.0.1',
     port: backendPort,
     path: req.url,
     method: req.method,
-    headers: { ...req.headers, host: `127.0.0.1:${backendPort}` },
+    headers,
   };
   const proxy = http.request(options, (proxyRes) => {
     res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers);
@@ -285,8 +329,24 @@ export async function startStaticServer(opts: StaticServerOptions): Promise<Stat
 
       const urlPath = req.url.split('?')[0];
 
-      // Mobile Companion PWA manifest, Service Worker & vector icon
+      // Full Shiraj Agent WebUI PWA manifest (uses staticDir/manifest.webmanifest when present)
       if (req.method === 'GET' && urlPath === '/manifest.webmanifest') {
+        let body: string;
+        try {
+          body = await fs.readFile(path.join(opts.staticDir, 'manifest.webmanifest'), 'utf-8');
+        } catch {
+          body = JSON.stringify(buildWebUiPwaManifest(), null, 2);
+        }
+        res.writeHead(200, {
+          'content-type': 'application/manifest+json; charset=utf-8',
+          'cache-control': 'no-cache',
+        });
+        res.end(body);
+        return;
+      }
+
+      // 2027 Companion PWA manifest (/m)
+      if (req.method === 'GET' && urlPath === '/m/manifest.webmanifest') {
         res.writeHead(200, {
           'content-type': 'application/manifest+json; charset=utf-8',
           'cache-control': 'no-cache',
@@ -328,9 +388,65 @@ export async function startStaticServer(opts: StaticServerOptions): Promise<Stat
       }
 
       // /api/* — reverse proxy to backend (includes /api/auth/*).
-      // /login and /logout are aionui-auth's top-level auth endpoints: proxy them too
+      // /login, /logout, and /qr-login are aionui-auth's top-level auth endpoints: proxy them too
       // so WebUI browser clients reach the backend without a path-rewrite.
-      if (req.url.startsWith('/api/') || req.url.startsWith('/api?') || req.url === '/login' || req.url === '/logout') {
+      if (
+        req.url.startsWith('/api/') ||
+        req.url.startsWith('/api?') ||
+        urlPath === '/login' ||
+        urlPath === '/logout' ||
+        urlPath === '/qr-login' ||
+        urlPath === '/qr-login/'
+      ) {
+        // Normalize POST /api/auth/qr-login body: aioncore's QrLoginRequest expects
+        // snake_case `qr_token`, whereas aioncore's own /qr-login HTML page and legacy
+        // clients send `qrToken` (or `token`). Rewrite cleanly up to 16 KB.
+        if (req.method === 'POST' && urlPath === '/api/auth/qr-login') {
+          const MAX_QR_BODY_BYTES = 16 * 1024;
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+          let oversized = false;
+          for await (const chunk of req) {
+            const buf = typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer);
+            totalBytes += buf.length;
+            if (totalBytes > MAX_QR_BODY_BYTES) {
+              oversized = true;
+              break;
+            }
+            chunks.push(buf);
+          }
+          if (oversized) {
+            req.resume();
+            res.writeHead(413, {
+              'content-type': 'application/json',
+              connection: 'close',
+            });
+            res.end(JSON.stringify({ success: false, error: 'Payload too large', code: 'PAYLOAD_TOO_LARGE' }), () => {
+              req.destroy();
+            });
+            return;
+          }
+          let bodyBuffer = Buffer.concat(chunks);
+          try {
+            const parsed = JSON.parse(bodyBuffer.toString('utf-8')) as Record<string, unknown> | null;
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.qr_token !== 'string') {
+              const alias =
+                typeof parsed.qrToken === 'string'
+                  ? parsed.qrToken
+                  : typeof parsed.token === 'string'
+                    ? parsed.token
+                    : null;
+              if (alias !== null) {
+                bodyBuffer = Buffer.from(JSON.stringify({ qr_token: alias }), 'utf-8');
+              }
+            }
+          } catch {
+            // Forward malformed JSON untouched so backend returns its standard 400.
+          }
+          forwardToBackend(req, res, opts.backendPort, bodyBuffer);
+          return;
+        }
+
         if (req.url.includes('/confirmations/') && req.url.endsWith('/confirm') && isRemoteClient(req)) {
           // Inspect body and headers for remote approval permissions
           const chunks: Buffer[] = [];

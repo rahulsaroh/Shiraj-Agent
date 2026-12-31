@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Button, Empty, Spin, Tooltip } from '@arco-design/web-react';
 import { Plus } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
+import { isBuiltinAssistant, isSupportedAssistantCli } from '@/common/team/assistantRuntimeResolver';
+import { useManagedAgentRuntimeCatalog } from '@/renderer/hooks/agent/useManagedAgents';
 import { AionSearchInput, AionInlineSearchInput } from '@renderer/components/base';
 import { AssistantOptionLabel, assistantKey, type TeamAssistantOption } from '../assistantSelectUtils';
 
@@ -34,6 +36,11 @@ const TeamAssistantPicker: React.FC<Props> = ({
   searchVariant = 'default',
 }) => {
   const { t } = useTranslation();
+  const runtimeCatalog = useManagedAgentRuntimeCatalog();
+  const hasOnlineCli = useMemo(
+    () => runtimeCatalog.some((agent) => isSupportedAssistantCli(agent) && agent.status !== 'offline'),
+    [runtimeCatalog]
+  );
   const isModalDensity = density === 'modal';
   const isInlineSearch = searchVariant === 'inline';
   const [query, setQuery] = useState('');
@@ -82,7 +89,9 @@ const TeamAssistantPicker: React.FC<Props> = ({
           <div className={isModalDensity ? 'flex flex-col gap-6px' : 'flex flex-col gap-6px'}>
             {filteredAssistants.map((assistant, index) => {
               const rowKey = `${assistantKey(assistant)}-${index}`;
-              const rowBlocked = assistant.team_selectable === false;
+              const canOverrideBuiltin =
+                hasOnlineCli && isBuiltinAssistant({ source: assistant.source as 'builtin' | 'user' | 'generated' });
+              const rowBlocked = assistant.team_selectable === false && !canOverrideBuiltin;
               const rowDisabled = disabled || rowBlocked;
               const isPending = pendingAssistantId === assistant.id;
               const blockReason = rowBlocked

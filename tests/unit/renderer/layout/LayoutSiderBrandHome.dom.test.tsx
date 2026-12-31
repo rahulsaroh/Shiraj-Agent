@@ -89,7 +89,18 @@ vi.mock('@renderer/pages/conversation/Preview/context/PreviewContext', () => ({
 }));
 
 import Layout from '@renderer/components/layout/Layout';
-import { getSplitSiderScopeOverride, resetSplitPanesForTest } from '@renderer/pages/conversation/splitViewStore';
+import {
+  ConversationHistoryContext,
+  type ConversationHistoryContextValue,
+} from '@/renderer/hooks/context/ConversationHistoryContext';
+import {
+  getPinnedPrimaryPane,
+  getSplitPanes,
+  getSplitSiderScopeOverride,
+  openSplitPane,
+  resetSplitPanesForTest,
+  setPinnedPrimaryPane,
+} from '@renderer/pages/conversation/splitViewStore';
 
 const renderLayout = () => render(<Layout sider={<div>sider</div>} />);
 
@@ -130,6 +141,31 @@ describe('Layout and Titlebar brand navigation', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Shiraj Agent' }));
     expect(navigate).toHaveBeenCalledWith('/guid');
+  });
+
+  it('keeps right-side split panes open and clears pinnedPrimary when navigating to /guid in side-by-side mode', () => {
+    currentPathname = '/conversation/wp-left';
+    setPinnedPrimaryPane({ scope: 'workplace', conversationId: 'wp-left', name: 'Left Chat' });
+    openSplitPane({ scope: 'workplace', conversationId: 'wp-right', name: 'Right Chat' });
+    const historyValue = {
+      conversations: [],
+      isConversationGenerating: () => false,
+    } as unknown as ConversationHistoryContextValue;
+    render(
+      <ConversationHistoryContext.Provider value={historyValue}>
+        <Layout sider={<div>sider</div>} />
+      </ConversationHistoryContext.Provider>
+    );
+
+    expect(screen.getByTestId('split-view-layout')).toBeInTheDocument();
+    expect(screen.getByTestId('split-pinned-primary')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shiraj Agent' }));
+    expect(navigate).toHaveBeenCalledWith('/guid');
+    expect(getPinnedPrimaryPane()).toBeNull();
+    expect(getSplitPanes().map((pane) => pane.conversationId)).toEqual(['wp-right']);
+    expect(screen.queryByTestId('split-pinned-primary')).toBeNull();
+    expect(screen.getByTestId('split-pane-workplace')).toBeInTheDocument();
   });
 
   it('switches to Organization using the labeled icon', () => {

@@ -21,6 +21,7 @@ import type { OrgAgentModelConfig } from '@/types/organization';
 import type { AcpDerivedOption } from '@/renderer/hooks/agent/useAcpConfigOptions';
 import type { AcpModelInfo } from '@/common/types/platform/acpTypes';
 import { assistantRuntimeKey, type Assistant } from '@/common/types/agent/assistantTypes';
+import { isRuntimeVariantAssistant } from '@/common/team/assistantRuntimeResolver';
 import { AgentLogoIcon } from '@/renderer/components/agent/AgentBadge';
 import { resolveAssistantAvatar } from '@/renderer/utils/model/assistantAvatar';
 import { resolveAssistantName } from '@/renderer/utils/model/assistantDisplay';
@@ -379,11 +380,19 @@ export const OrgCliSelector: React.FC<OrgCliSelectorProps> = ({
   const { presetAssistants } = useConversationAssistants();
   const [pickerOpen, setPickerOpen] = useState(false);
   const cliAssistants = useMemo(() => {
-    const cliOnly = presetAssistants.filter(
-      (assistant) => assistant.source === 'generated' || assistant.id === currentAssistantId
+    return presetAssistants.filter(
+      (assistant) =>
+        (assistant.enabled !== false && !isRuntimeVariantAssistant(assistant)) || assistant.id === currentAssistantId
     );
-    return cliOnly.length > 0 ? cliOnly : presetAssistants;
   }, [presetAssistants, currentAssistantId]);
+  const generatedCliAssistants = useMemo(
+    () => cliAssistants.filter((assistant) => assistant.source === 'generated'),
+    [cliAssistants]
+  );
+  const specialistAssistants = useMemo(
+    () => cliAssistants.filter((assistant) => assistant.source !== 'generated'),
+    [cliAssistants]
+  );
   const activeAssistant = useMemo(
     () => cliAssistants.find((assistant) => assistant.id === currentAssistantId),
     [cliAssistants, currentAssistantId]
@@ -452,7 +461,16 @@ export const OrgCliSelector: React.FC<OrgCliSelectorProps> = ({
         selectedKeys={[currentAssistantId ?? ORG_CLI_DEFAULT_KEY]}
       >
         {allowDefault && renderAssistantRow()}
-        {cliAssistants.map((assistant) => renderAssistantRow(assistant))}
+        {generatedCliAssistants.length > 0 && (
+          <Menu.ItemGroup title={t('team.selector.groupCliAgents', { defaultValue: 'CLI / Coding Agents' })}>
+            {generatedCliAssistants.map((assistant) => renderAssistantRow(assistant))}
+          </Menu.ItemGroup>
+        )}
+        {specialistAssistants.length > 0 && (
+          <Menu.ItemGroup title={t('team.selector.groupAssistants', { defaultValue: 'Built-in & Custom Assistants' })}>
+            {specialistAssistants.map((assistant) => renderAssistantRow(assistant))}
+          </Menu.ItemGroup>
+        )}
       </Menu>
       {presetAssistants.length === 0 && (
         <div className='px-9px py-8px text-xs text-t-tertiary'>{t('team.organization.cliNoneAvailable')}</div>

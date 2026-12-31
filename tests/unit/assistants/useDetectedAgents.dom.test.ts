@@ -52,6 +52,24 @@ describe('buildAssistantEditorBackends', () => {
         runtimeKey: 'claude',
         modelOptions: [],
       },
+      {
+        id: 'agent-nanobot',
+        name: 'Nanobot',
+        runtimeKey: 'nanobot',
+        modelOptions: [],
+      },
+      {
+        id: 'agent-openclaw',
+        name: 'OpenClaw Gateway',
+        runtimeKey: 'openclaw-gateway',
+        modelOptions: [],
+      },
+      {
+        id: 'agent-remote',
+        name: 'Remote',
+        runtimeKey: 'remote',
+        modelOptions: [],
+      },
     ]);
   });
 

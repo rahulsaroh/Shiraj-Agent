@@ -1,0 +1,1082 @@
+/* Futuristic Life OS Cockpit — Volcanic Ember-Glass HUD (Dark + Light Theme) */
+
+.cockpitSurface {
+  --cockpit-bg: #0b0a09;
+  --cockpit-bg-elevated: rgba(24, 20, 17, 0.78);
+  --cockpit-card-bg: rgba(22, 18, 16, 0.72);
+  --cockpit-card-border: rgba(255, 255, 255, 0.1);
+  --cockpit-card-hover-border: rgba(255, 118, 38, 0.42);
+  --cockpit-card-subtle: rgba(255, 255, 255, 0.03);
+  --cockpit-hover: rgba(255, 255, 255, 0.04);
+  --cockpit-track: rgba(255, 255, 255, 0.12);
+  --cockpit-wireframe-fill: rgba(255, 255, 255, 0.15);
+  --cockpit-wireframe-stroke: rgba(255, 255, 255, 0.3);
+  --cockpit-glass-stroke: rgba(255, 255, 255, 0.34);
+  --cockpit-glass-highlight: rgba(255, 255, 255, 0.22);
+  --cockpit-avatar-bg: rgba(255, 255, 255, 0.08);
+  --cockpit-rail-bg: rgba(14, 12, 11, 0.88);
+  --cockpit-ember: #ff6b1a;
+  --cockpit-ember-bright: #ff944d;
+  --cockpit-ember-soft: rgba(255, 107, 26, 0.16);
+  --cockpit-ember-glow: rgba(255, 107, 26, 0.38);
+  --cockpit-water: #38a8ff;
+  --cockpit-water-deep: #0e6fd8;
+  --cockpit-water-soft: rgba(56, 168, 255, 0.16);
+  --cockpit-text-primary: #f7f3ee;
+  --cockpit-text-secondary: rgba(247, 243, 238, 0.72);
+  --cockpit-text-muted: rgba(247, 243, 238, 0.48);
+  --cockpit-paper-bg: #f5f0e6;
+  --cockpit-paper-ink: #241f1a;
+  --cockpit-paper-muted: #6e6357;
+  --cockpit-paper-accent: #d9531e;
+  --cockpit-volcano-opacity: 0.92;
+  --cockpit-star-opacity: 0.65;
+
+  display: flex;
+  flex-direction: row;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: var(--cockpit-bg);
+  color: var(--cockpit-text-primary);
+  container-type: inline-size;
+}
+
+:global(html[data-theme='light']) .cockpitSurface {
+  --cockpit-bg: #f4efe8;
+  --cockpit-bg-elevated: rgba(255, 252, 247, 0.88);
+  --cockpit-card-bg: rgba(255, 252, 247, 0.82);
+  --cockpit-card-border: rgba(36, 28, 22, 0.11);
+  --cockpit-card-hover-border: rgba(224, 90, 24, 0.45);
+  --cockpit-card-subtle: rgba(36, 28, 22, 0.035);
+  --cockpit-hover: rgba(36, 28, 22, 0.05);
+  --cockpit-track: rgba(36, 28, 22, 0.14);
+  --cockpit-wireframe-fill: rgba(36, 28, 22, 0.14);
+  --cockpit-wireframe-stroke: rgba(36, 28, 22, 0.28);
+  --cockpit-glass-stroke: rgba(22, 118, 198, 0.38);
+  --cockpit-glass-highlight: rgba(255, 255, 255, 0.65);
+  --cockpit-avatar-bg: rgba(36, 28, 22, 0.09);
+  --cockpit-rail-bg: rgba(250, 246, 240, 0.94);
+  --cockpit-ember: #e05a18;
+  --cockpit-ember-bright: #ff7b2e;
+  --cockpit-ember-soft: rgba(224, 90, 24, 0.12);
+  --cockpit-ember-glow: rgba(224, 90, 24, 0.24);
+  --cockpit-water: #1685e5;
+  --cockpit-water-deep: #0b5aa8;
+  --cockpit-water-soft: rgba(22, 133, 229, 0.12);
+  --cockpit-text-primary: #1e1814;
+  --cockpit-text-secondary: rgba(30, 24, 20, 0.72);
+  --cockpit-text-muted: rgba(30, 24, 20, 0.5);
+  --cockpit-volcano-opacity: 0.22;
+  --cockpit-star-opacity: 0.08;
+}
+
+/* Starry Volcanic Backdrop */
+.skyBackdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 68% 48% at 52% 46%, rgba(255, 107, 26, 0.14), transparent 68%),
+    radial-gradient(ellipse 52% 38% at 52% 100%, rgba(255, 85, 20, 0.22), transparent 65%), var(--cockpit-bg);
+}
+
+.skyStars {
+  position: absolute;
+  inset: 0;
+  opacity: var(--cockpit-star-opacity);
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, #fff 60%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 26% 8%, #ffdfb8 60%, transparent 100%),
+    radial-gradient(1px 1px at 42% 24%, #fff 60%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 61% 14%, #ffe5c4 60%, transparent 100%),
+    radial-gradient(1px 1px at 78% 22%, #fff 60%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 88% 12%, #ffdfb8 60%, transparent 100%),
+    radial-gradient(1px 1px at 18% 46%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 72% 42%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 94% 38%, #ffe0bd 50%, transparent 100%);
+}
+
+/* Left Persistent Icon + Label Rail */
+.rail {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 72px;
+  flex-shrink: 0;
+  padding: 14px 6px;
+  gap: 6px;
+  background: var(--cockpit-rail-bg);
+  border-right: 1px solid var(--cockpit-card-border);
+  backdrop-filter: blur(14px);
+  overflow-y: auto;
+}
+
+.railBrand {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--cockpit-ember), var(--cockpit-ember-bright));
+  color: #fff;
+  box-shadow: 0 0 18px var(--cockpit-ember-glow);
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.railNavList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  align-items: center;
+  flex: 1 1 auto;
+}
+
+.railItemBtn {
+  width: 100% !important;
+  height: auto !important;
+  padding: 8px 4px !important;
+  border-radius: 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  color: var(--cockpit-text-muted) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease !important;
+}
+
+.railItemBtn:hover {
+  color: var(--cockpit-text-primary) !important;
+  background: var(--cockpit-ember-soft) !important;
+}
+
+.railItemBtn:focus-visible,
+.pillarBadge:focus-visible,
+.supCard:focus-visible {
+  outline: 2px solid var(--cockpit-ember-bright) !important;
+  outline-offset: 2px;
+}
+
+.railItemActive {
+  color: var(--cockpit-ember-bright) !important;
+  background: var(--cockpit-ember-soft) !important;
+  border-color: rgba(255, 107, 26, 0.4) !important;
+  box-shadow: 0 0 16px var(--cockpit-ember-glow) !important;
+}
+
+.railLabel {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+/* Main Content Region next to Rail */
+.mainRegion {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cockpitScroll {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px 22px 30px;
+  box-sizing: border-box;
+}
+
+.orgWrapper {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+/* Glass Card Base */
+.glassCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--cockpit-card-bg);
+  border: 1px solid var(--cockpit-card-border);
+  backdrop-filter: blur(16px);
+  min-width: 0;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.glassCard:hover {
+  border-color: var(--cockpit-card-hover-border);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--cockpit-text-primary);
+  letter-spacing: 0.01em;
+}
+
+.cardMeta {
+  font-size: 11.5px;
+  color: var(--cockpit-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Today Bento Grid */
+.todayContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1320px;
+  margin: 0 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.summaryBento {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  container-type: inline-size;
+  border: 1px solid var(--cockpit-card-border);
+  border-radius: 16px;
+  padding: 14px;
+  overflow: hidden;
+}
+
+.summaryBento > .skyBackdrop {
+  z-index: -1;
+}
+
+.todayTopGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr) minmax(0, 0.85fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.todayLeftCol {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.todayBottomGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr) minmax(0, 0.78fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* Greeting & Smart Capture */
+.greetingBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dateLabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cockpit-ember-bright);
+}
+
+.greetingHeading {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: var(--cockpit-text-primary);
+}
+
+.captureShell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.captureBarRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 999px;
+  background: var(--cockpit-bg-elevated);
+  border: 1px solid var(--cockpit-card-border);
+  backdrop-filter: blur(12px);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.captureBarRow:focus-within {
+  border-color: var(--cockpit-ember);
+  box-shadow:
+    0 0 0 2px var(--cockpit-ember-soft),
+    0 0 20px var(--cockpit-ember-glow);
+}
+
+.captureInput {
+  flex: 1 1 0;
+  min-width: 0;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--cockpit-text-primary) !important;
+}
+
+.capturePreviewRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.captureChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--cockpit-ember-soft);
+  color: var(--cockpit-ember-bright);
+  border: 1px solid rgba(255, 107, 26, 0.34);
+}
+
+/* Central Radial Hero Ring + Volcano Glow */
+.heroRingCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 290px;
+  padding: 16px 12px 12px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 107, 26, 0.12), transparent 62%);
+  overflow: hidden;
+}
+
+.volcanoPeak {
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 110%;
+  max-width: 440px;
+  height: 120px;
+  pointer-events: none;
+  opacity: var(--cockpit-volcano-opacity);
+}
+
+.heroRingSvgWrap {
+  position: relative;
+  z-index: 2;
+  width: 224px;
+  height: 224px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.heroRingCenter {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.heroPercent {
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--cockpit-text-primary);
+}
+
+.heroSubtext {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cockpit-text-secondary);
+}
+
+.heroRingCelebration {
+  filter: drop-shadow(0 0 22px rgba(255, 122, 36, 0.72));
+  animation: emberPulse 2.4s ease-in-out infinite;
+}
+
+.pillarBadge {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px !important;
+  height: auto !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  color: var(--cockpit-text-secondary) !important;
+  background: var(--cockpit-bg-elevated) !important;
+  border: 1px solid var(--cockpit-card-border) !important;
+  backdrop-filter: blur(8px);
+}
+
+.pillarBadgeDone {
+  color: var(--cockpit-ember-bright) !important;
+  border-color: rgba(255, 107, 26, 0.55) !important;
+  box-shadow: 0 0 12px var(--cockpit-ember-glow) !important;
+}
+
+.pillarTop {
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.pillarRight {
+  right: -28px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.pillarBottom {
+  bottom: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.pillarLeft {
+  left: -30px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+@keyframes emberPulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 16px rgba(255, 107, 26, 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 30px rgba(255, 148, 77, 0.9));
+  }
+}
+
+/* Today Timeline */
+.taskRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  transition: background-color 0.14s ease;
+}
+
+.taskRow:hover {
+  background: var(--cockpit-hover);
+}
+
+.taskDoneText {
+  text-decoration: line-through;
+  color: var(--cockpit-text-muted);
+}
+
+.nowDivider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  color: var(--cockpit-ember-bright);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.nowLine {
+  flex: 1 1 0;
+  height: 1.5px;
+  background: linear-gradient(90deg, var(--cockpit-ember), rgba(255, 107, 26, 0.25));
+  box-shadow: 0 0 8px var(--cockpit-ember-glow);
+}
+
+/* Supplements 3D Strip */
+.supGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 10px;
+}
+
+.supCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 8px 10px !important;
+  height: auto !important;
+  border-radius: 14px !important;
+  text-align: center;
+  background: var(--cockpit-card-subtle) !important;
+  border: 1px solid var(--cockpit-card-border) !important;
+  color: var(--cockpit-text-primary) !important;
+  white-space: normal !important;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease !important;
+}
+
+.supCardTaken {
+  border-color: rgba(255, 128, 42, 0.65) !important;
+  background: linear-gradient(180deg, rgba(255, 107, 26, 0.2), rgba(255, 107, 26, 0.06)) !important;
+  box-shadow: 0 0 18px rgba(255, 107, 26, 0.26) !important;
+}
+
+.supCheckBadge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cockpit-ember);
+  color: #fff;
+}
+
+/* Water Glass & Pour Animation */
+.waterWrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.waterGlassSvg {
+  width: 82px;
+  height: 112px;
+  flex-shrink: 0;
+}
+
+.pourStream {
+  stroke-dasharray: 12 6;
+  animation: pourFlow 0.55s linear infinite;
+}
+
+.waterLiquidRect {
+  transition:
+    y 0.35s ease,
+    height 0.35s ease;
+}
+
+.waterLiquidEllipse {
+  transition: cy 0.35s ease;
+}
+
+@keyframes pourFlow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.waterAmountBig {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--cockpit-text-primary);
+}
+
+/* 3D Reading Card & Ivory Book Spread Modal */
+.bookCover3d {
+  width: 74px;
+  height: 102px;
+  border-radius: 4px 10px 10px 4px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 8px;
+  background: linear-gradient(145deg, #2b2520, #161310);
+  border: 1px solid rgba(255, 180, 110, 0.35);
+  box-shadow:
+    -4px 6px 14px rgba(0, 0, 0, 0.45),
+    inset 4px 0 8px rgba(255, 255, 255, 0.08);
+  transform: perspective(360px) rotateY(-12deg);
+  transition: transform 0.25s ease;
+}
+
+.glassCard:hover .bookCover3d {
+  transform: perspective(360px) rotateY(-4deg) translateY(-2px);
+}
+
+.bookSpread {
+  --book-paper: #f5f0e6;
+  --book-paper-alt: #ede5d6;
+  --book-ink: #241913;
+  --book-ink-muted: #6c5749;
+  --book-accent: #c94e0c;
+  --book-border: rgba(36, 25, 19, 0.14);
+  --book-input-bg: #fffdf8;
+  --book-placeholder: #8a7464;
+
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--book-paper);
+  color: var(--book-ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
+}
+
+.bookModal {
+  --book-paper: #f5f0e6;
+  --book-paper-alt: #ede5d6;
+  --book-ink: #241913;
+  --book-ink-muted: #6c5749;
+  --book-accent: #c94e0c;
+  --book-border: rgba(36, 25, 19, 0.14);
+  --book-input-bg: #fffdf8;
+  --book-placeholder: #8a7464;
+
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+.bookModal :global(.arco-modal-content) {
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+.bookModal :global(.arco-modal-close-icon) {
+  top: 12px !important;
+  right: 12px !important;
+  width: 28px !important;
+  height: 28px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 999px !important;
+  color: var(--book-ink) !important;
+  background: rgba(36, 25, 19, 0.08) !important;
+}
+
+.bookModal :global(.arco-modal-close-icon:hover) {
+  background: rgba(36, 25, 19, 0.16) !important;
+}
+
+.bookSpread :global(.arco-tabs-header-nav::before) {
+  background-color: var(--book-border) !important;
+}
+
+.bookSpread :global(.arco-tabs-header-title) {
+  color: var(--book-ink-muted) !important;
+}
+
+.bookSpread :global(.arco-tabs-header-title-active),
+.bookSpread :global(.arco-tabs-header-title:hover) {
+  color: var(--book-accent) !important;
+}
+
+.bookSpread :global(.arco-tabs-header-ink) {
+  background-color: var(--book-accent) !important;
+}
+
+.bookSpread :global(.arco-textarea),
+.bookSpread :global(.arco-input),
+.bookSpread :global(.arco-input-inner-wrapper) {
+  background: var(--book-input-bg) !important;
+  color: var(--book-ink) !important;
+  border-color: var(--book-border) !important;
+}
+
+.bookSpread :global(.arco-textarea::placeholder),
+.bookSpread :global(.arco-input::placeholder) {
+  color: var(--book-placeholder) !important;
+}
+
+.bookSpread :global(.arco-input-number-step) {
+  background: var(--book-paper-alt) !important;
+  color: var(--book-ink) !important;
+  border-color: var(--book-border) !important;
+}
+
+.bookSpread :global(.arco-btn-outline) {
+  color: var(--book-ink) !important;
+  border-color: rgba(36, 25, 19, 0.28) !important;
+  background: transparent !important;
+}
+
+.bookSpread :global(.arco-btn-outline:hover) {
+  color: var(--book-accent) !important;
+  border-color: var(--book-accent) !important;
+  background: rgba(201, 78, 12, 0.08) !important;
+}
+
+.bookSpread :global(.arco-tag) {
+  color: var(--book-accent) !important;
+  background: rgba(201, 78, 12, 0.12) !important;
+  border-color: rgba(201, 78, 12, 0.24) !important;
+}
+
+.emberPrimaryBtn {
+  background: linear-gradient(135deg, #e85c12, #ff7a2b) !important;
+  border-color: #ff7a2b !important;
+  color: #fff !important;
+  box-shadow: 0 4px 16px rgba(255, 107, 26, 0.34) !important;
+}
+
+.emberPrimaryBtn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f2681a, #ff8f47) !important;
+  border-color: #ff8f47 !important;
+}
+
+.emberPrimaryBtn:disabled {
+  opacity: 0.5 !important;
+  box-shadow: none !important;
+}
+
+.workoutExBtn {
+  color: var(--cockpit-text-primary) !important;
+}
+
+.workoutExBtn:hover {
+  background: var(--cockpit-hover) !important;
+  color: var(--cockpit-text-primary) !important;
+}
+
+.readingMetaBtn {
+  color: var(--cockpit-text-primary) !important;
+  text-align: left !important;
+  padding: 0 !important;
+  height: auto !important;
+  width: 100% !important;
+  justify-content: flex-start !important;
+}
+
+.readingMetaBtn:hover {
+  background: transparent !important;
+  color: var(--cockpit-ember-bright) !important;
+}
+
+.bookPageLeft,
+.bookPageRight {
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.bookPageLeft {
+  border-right: 1px solid var(--book-border);
+  background: linear-gradient(90deg, #f5f0e6 88%, #e6ded0 100%);
+}
+
+.bookPageRight {
+  background: linear-gradient(270deg, #f5f0e6 88%, #eae2d5 100%);
+}
+
+.bookSerif {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.bookBarChart {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 76px;
+  padding-top: 8px;
+  border-bottom: 1px solid rgba(36, 31, 26, 0.16);
+}
+
+.bookBar {
+  flex: 1 1 0;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, #f07234, #d9531e);
+  min-height: 6px;
+}
+
+/* Sub-views */
+.viewStack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1280px;
+  margin: 0 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.twoColGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.threeColGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.personAvatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 800;
+  flex-shrink: 0;
+  background: var(--cockpit-avatar-bg);
+  color: var(--cockpit-text-secondary);
+}
+
+.personAvatarRecent {
+  background: linear-gradient(135deg, var(--cockpit-ember), var(--cockpit-ember-bright));
+  color: #fff;
+  box-shadow: 0 0 14px var(--cockpit-ember-glow);
+}
+
+/* Responsive Collapse */
+@container (max-width: 1020px) {
+  .todayTopGrid,
+  .todayBottomGrid,
+  .twoColGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 680px) {
+  .cockpitSurface {
+    flex-direction: column;
+  }
+
+  .rail {
+    box-sizing: border-box;
+    flex-direction: row;
+    width: 100%;
+    height: auto;
+    padding: 6px 8px;
+    border-right: none;
+    border-bottom: 1px solid var(--cockpit-card-border);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .railBrand {
+    display: none;
+  }
+
+  .railNavList {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .railItemBtn {
+    width: auto !important;
+    min-width: 52px !important;
+    padding: 6px 8px !important;
+  }
+
+  .bookSpread {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bookPageLeft {
+    border-right: none;
+    border-bottom: 1px solid rgba(36, 31, 26, 0.14);
+  }
+}
+
+/* Accessibility: honor reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .heroRingCelebration,
+  .pourStream {
+    animation: none !important;
+  }
+
+  .glassCard,
+  .railItemBtn,
+  .captureBarRow,
+  .supCard,
+  .bookCover3d,
+  .taskRow,
+  .waterLiquidRect,
+  .waterLiquidEllipse {
+    transition: none !important;
+  }
+}
+
+.taskRow.topTask {
+  background: var(--cockpit-ember-soft);
+  border-inline-start: 3px solid var(--cockpit-ember);
+}
+.taskRow :global(.arco-checkbox-text),
+.achievementRow {
+  overflow-wrap: anywhere;
+}
+.achievementRow {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding-block: 4px;
+}
+.achievementRow > span:first-child {
+  flex-shrink: 0;
+  color: rgb(var(--green-6));
+}
+.summaryBento .glassCard .disclosure {
+  background: transparent !important;
+  align-self: flex-start;
+  padding-inline: 4px;
+
+  color: var(--cockpit-text-secondary) !important;
+  flex-shrink: 0;
+}
+.ringExplanation {
+  position: relative;
+  max-width: 32ch;
+  margin: 30px 0 0;
+  padding: 7px 10px;
+  background: var(--cockpit-bg-elevated);
+  border-radius: 10px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--cockpit-text-secondary);
+}
+
+.summaryBento .glassCard .disclosure:hover {
+  background: var(--cockpit-hover) !important;
+}
+
+.summaryBento .glassCard :global(.arco-input) {
+  background: var(--cockpit-card-subtle) !important;
+  color: var(--cockpit-text-primary) !important;
+  border-color: var(--cockpit-card-border);
+  min-width: 0;
+}
+
+.summaryBento .glassCard :global(.arco-input)::placeholder {
+  color: var(--cockpit-text-secondary);
+}
+
+.summaryBento .glassCard :global(.arco-input):focus {
+  border-color: var(--cockpit-ember);
+}
+
+.summaryBento .glassCard :global(.arco-btn-outline:not(.arco-btn-disabled)) {
+  color: var(--cockpit-ember-bright);
+  border-color: var(--cockpit-ember-glow);
+}
+.summaryBento .glassCard :global(.arco-btn-outline:not(.arco-btn-disabled)):hover {
+  background: var(--cockpit-ember-soft);
+}
+
+.sourceGrid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sourceScroll,
+.sourceList {
+  max-height: 230px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sourceList {
+  margin: 4px 0;
+  padding-inline-start: 18px;
+}
+.sourceList li {
+  padding-block: 3px;
+}
+.sourceList li::marker,
+.sourceLabel {
+  color: var(--cockpit-ember-bright);
+}
+.sourceLabel {
+  font-size: 12px;
+  font-weight: 600;
+}
+.channelRow {
+  display: grid;
+  gap: 2px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--cockpit-card-border);
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 900px) {
+  .sourceGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

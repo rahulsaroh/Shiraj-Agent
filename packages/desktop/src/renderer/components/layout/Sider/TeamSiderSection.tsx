@@ -4,7 +4,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Delete, Down, Edit, EditOne, FolderClose, NetworkTree, Peoples, Plus, Pushpin, Right } from '@icon-park/react';
+import {
+  Delete,
+  Down,
+  Edit,
+  EditOne,
+  FolderClose,
+  MessageOne,
+  NetworkTree,
+  Peoples,
+  Plus,
+  Pushpin,
+  Right,
+} from '@icon-park/react';
 import { Button, Dropdown, Input, Menu, Message, Modal, Spin, Tooltip } from '@arco-design/web-react';
 import classNames from 'classnames';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,9 +29,23 @@ import { blurActiveElement } from '@renderer/utils/ui/focus';
 import { useTeamList } from '@renderer/pages/team/hooks/useTeamList';
 import { useSiderTeamBadges } from '@renderer/pages/team/hooks/useSiderTeamBadges';
 import TeamCreateModal from '@renderer/pages/team/components/TeamCreateModal';
+import {
+  createWorkplaceTeamChat,
+  deleteWorkplaceTeamChat,
+  deleteWorkplaceTeamGroup,
+  hydrateWorkplaceTeamChatGroups,
+  pruneGroupsAgainstLiveTeams,
+  renameChatInGroup,
+  renameWorkplaceTeamGroup,
+  setGroupActiveChat,
+  useWorkplaceTeamChatGroups,
+  WorkplaceTeamChatRow,
+} from '@renderer/pages/team/chats';
+import { projectWorkplaceTeamGroups, type ProjectedWorkplaceTeamGroup } from '@/common/team/workplaceTeamChatTypes';
 import { buildTeamTree, getDescendantTeamIds, type TeamTreeNode } from '@renderer/pages/team/utils/teamStorage';
 import type { MoveToOrgTarget } from '@renderer/pages/organization/move';
 import { getOrganizationBackendTeamIds, useOrgStore } from '@renderer/pages/organization/store/useOrgStore';
+import { prepareSplitViewForLeftNavigation } from '@/renderer/pages/conversation/splitViewStore';
 
 const MoveToOrgModal = React.lazy(() => import('@/renderer/pages/organization/move/MoveToOrgModal'));
 import { ipcBridge } from '@/common';
@@ -46,6 +72,8 @@ type TeamSiderRowProps = {
   isCollapsed?: boolean;
   onToggleCollapse?: (team_id: string) => void;
   onAddSubTeam?: (team_id: string) => void;
+  onNewChat?: (team: TTeam) => void;
+  displayName?: string;
   onMenuAction: (key: string, team: TTeam) => void;
   onTeamClick: (team_id: string) => void;
   onTeamHover: (team_id: string) => void;
@@ -65,6 +93,8 @@ const TeamSiderRow: React.FC<TeamSiderRowProps> = React.memo(
     isCollapsed = false,
     onToggleCollapse,
     onAddSubTeam,
+    onNewChat,
+    displayName,
     onMenuAction,
     onTeamClick,
     onTeamHover,
@@ -130,7 +160,7 @@ const TeamSiderRow: React.FC<TeamSiderRowProps> = React.memo(
       <div className='relative group' style={{ paddingLeft: `${level * 12}px` }}>
         <SiderItem
           icon={icon}
-          name={team.name}
+          name={displayName ?? team.name}
           selected={selected}
           pinned={isPinned && !isRunning}
           menuItems={menuItems}
@@ -139,6 +169,22 @@ const TeamSiderRow: React.FC<TeamSiderRowProps> = React.memo(
           onMouseEnter={handleHover}
           onMouseLeave={handleHoverLeave}
         />
+        {onNewChat && (
+          <Tooltip content={t('team.chats.newChat', { defaultValue: 'New Chat' })} position='top'>
+            <Button
+              type='text'
+              size='mini'
+              aria-label={t('team.chats.newChat', { defaultValue: 'New Chat' })}
+              data-testid={`team-new-chat-btn-${team.id}`}
+              icon={<MessageOne theme='outline' size={12} fill='currentColor' />}
+              className='!absolute !end-52px !top-1/2 !-translate-y-1/2 !h-18px !w-18px !min-w-18px !p-0 !rounded !opacity-0 group-hover:!opacity-100 focus-visible:!opacity-100 transition-opacity !text-t-secondary hover:!text-t-primary hover:!bg-fill-3 z-2'
+              onClick={(e) => {
+                e.stopPropagation();
+                onNewChat(team);
+              }}
+            />
+          </Tooltip>
+        )}
         <Tooltip content={t('team.sider.addSubTeam', { defaultValue: 'Add Sub-Team' })} position='top'>
           <div
             role='button'
@@ -189,7 +235,18 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
   } = useTeamList('workplace');
   const teamBadgeCounts = useSiderTeamBadges(teams);
   const isTeamRunning = useSiderTeamRunning(teams);
+  const { groups: chatGroups } = useWorkplaceTeamChatGroups();
   const { mutate: globalMutate } = useSWRConfig();
+  const creatingChatGroupRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    void hydrateWorkplaceTeamChatGroups();
+  }, []);
+
+  useEffect(() => {
+    if (teamsLoading || teams.length === 0) return;
+    pruneGroupsAgainstLiveTeams(teams.map((item) => item.id));
+  }, [teams, teamsLoading]);
 
   const [createTeamVisible, setCreateTeamVisible] = useState(false);
   const [createSubTeamParentId, setCreateSubTeamParentId] = useState<string | null>(null);
@@ -240,9 +297,22 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
     if (!renameId || !renameName.trim()) return;
     setRenameLoading(true);
     try {
-      await ipcBridge.team.renameTeam.invoke({ id: renameId, name: renameName.trim() });
+      const nextName = renameName.trim();
+      const targetGroup = chatGroups.find((g) => g.groupId === renameId || g.chats.some((c) => c.chatId === renameId));
+      if (targetGroup && targetGroup.chats.length > 1) {
+        await renameWorkplaceTeamGroup({
+          groupId: targetGroup.groupId,
+          newName: nextName,
+          chatIds: targetGroup.chats.map((c) => c.chatId),
+        });
+        for (const chat of targetGroup.chats) {
+          await globalMutate(`team/${chat.chatId}`);
+        }
+      } else {
+        await ipcBridge.team.renameTeam.invoke({ id: renameId, name: nextName });
+        await globalMutate(`team/${renameId}`);
+      }
       await refreshTeams();
-      await globalMutate(`team/${renameId}`);
       Message.success(t('team.sider.renameSuccess'));
       setRenameVisible(false);
       setRenameId(null);
@@ -253,7 +323,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
     } finally {
       setRenameLoading(false);
     }
-  }, [globalMutate, refreshTeams, renameId, renameName, t]);
+  }, [chatGroups, globalMutate, refreshTeams, renameId, renameName, t]);
 
   const sortedTeams = useMemo(() => {
     // Workplace scope isolation: exclude teams belonging to the Organization namespace
@@ -266,14 +336,107 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
     return [...pinned, ...unpinned];
   }, [teams, pinnedIds, orgBackendTeamIds]);
 
+  const projectedGroups = useMemo(() => {
+    const defaultTitle = t('team.chats.defaultTitle', { defaultValue: 'Main Chat' });
+    return projectWorkplaceTeamGroups(sortedTeams, chatGroups, defaultTitle);
+  }, [sortedTeams, chatGroups, t]);
+
+  const groupByPrimaryId = useMemo(() => {
+    const map = new Map<string, ProjectedWorkplaceTeamGroup>();
+    for (const group of projectedGroups) {
+      map.set(group.primaryTeam.id, group);
+      map.set(group.groupId, group);
+      for (const chat of group.chats) {
+        map.set(chat.chatId, group);
+      }
+    }
+    return map;
+  }, [projectedGroups]);
+
+  const handleNewChat = useCallback(
+    async (sourceTeam: TTeam) => {
+      const group = groupByPrimaryId.get(sourceTeam.id);
+      const lockKey = group?.groupId ?? sourceTeam.id;
+      if (creatingChatGroupRef.current.has(lockKey)) return;
+      creatingChatGroupRef.current.add(lockKey);
+      try {
+        const result = await createWorkplaceTeamChat({
+          sourceTeam,
+        });
+        setCollapsedMap((prev) => ({ ...prev, [result.groupId]: false, [sourceTeam.id]: false }));
+        setExpanded(true);
+        await refreshTeams();
+        prepareSplitViewForLeftNavigation(pathname);
+        Promise.resolve(navigate(`/team/${result.chatId}`)).catch(console.error);
+        Message.success(t('team.chats.createdToast', { defaultValue: 'Started a new team chat.' }));
+      } catch (err) {
+        console.error('Failed to create workplace team chat:', err);
+        Message.error(
+          err instanceof Error
+            ? err.message
+            : t('team.chats.createFailed', { defaultValue: 'Failed to create a new chat.' })
+        );
+      } finally {
+        creatingChatGroupRef.current.delete(lockKey);
+      }
+    },
+    [groupByPrimaryId, navigate, pathname, refreshTeams, t]
+  );
+
+  const handleRenameChat = useCallback(
+    (groupId: string, chatId: string, nextTitle: string) => {
+      renameChatInGroup(groupId, chatId, nextTitle);
+      Message.success(t('team.chats.renamedToast', { defaultValue: 'Chat renamed.' }));
+    },
+    [t]
+  );
+
+  const handleDeleteChat = useCallback(
+    async (groupId: string, chatId: string) => {
+      try {
+        const res = await deleteWorkplaceTeamChat({ groupId, chatId });
+        await refreshTeams();
+        if (pathname.startsWith(`/team/${chatId}`)) {
+          Promise.resolve(navigate(res.nextChatId ? `/team/${res.nextChatId}` : '/guid')).catch(console.error);
+        }
+        Message.success(t('team.chats.deletedToast', { defaultValue: 'Chat deleted.' }));
+      } catch (err) {
+        console.error('Failed to delete workplace team chat:', err);
+        Message.error(
+          err instanceof Error ? err.message : t('team.chats.deleteFailed', { defaultValue: 'Failed to delete chat.' })
+        );
+      }
+    },
+    [navigate, pathname, refreshTeams, t]
+  );
+
   const handleTeamClick = useCallback(
     (team_id: string) => {
       cleanupSiderTooltips();
       blurActiveElement();
-      Promise.resolve(navigate(`/team/${team_id}`)).catch(console.error);
+      const group = groupByPrimaryId.get(team_id);
+      const targetId = group && team_id === group.primaryTeam.id ? group.activeChatId || team_id : team_id;
+      if (group) {
+        setGroupActiveChat(group.groupId, targetId);
+      }
+      Promise.resolve(navigate(`/team/${targetId}`)).catch(console.error);
       if (onSessionClick) onSessionClick();
     },
-    [navigate, onSessionClick]
+    [groupByPrimaryId, navigate, onSessionClick]
+  );
+
+  const handleChatSelect = useCallback(
+    (chatId: string) => {
+      cleanupSiderTooltips();
+      blurActiveElement();
+      const group = groupByPrimaryId.get(chatId);
+      if (group) {
+        setGroupActiveChat(group.groupId, chatId);
+      }
+      Promise.resolve(navigate(`/team/${chatId}`)).catch(console.error);
+      if (onSessionClick) onSessionClick();
+    },
+    [groupByPrimaryId, navigate, onSessionClick]
   );
 
   const prefetchTimerRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -315,10 +478,16 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
   const handleArchiveTeam = useCallback(
     async (team_id: string) => {
       try {
-        await ipcBridge.sidebar.archive.invoke({ item_type: 'team', item_id: team_id });
+        const targetGroup = groupByPrimaryId.get(team_id);
+        const idsToArchive = targetGroup ? targetGroup.chats.map((c) => c.chatId) : [team_id];
+        await Promise.all(
+          idsToArchive.map((id) => ipcBridge.sidebar.archive.invoke({ item_type: 'team', item_id: id }))
+        );
         await refreshTeams();
         Message.success(t('team.sider.archiveSuccess'));
-        if (window.location.hash.includes(`/team/${team_id}`)) {
+        if (
+          idsToArchive.some((id) => window.location.hash.includes(`/team/${id}`) || pathname.startsWith(`/team/${id}`))
+        ) {
           window.location.hash = '#/';
         }
       } catch (err) {
@@ -326,12 +495,20 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
         Message.error(t('team.sider.archiveFailed'));
       }
     },
-    [refreshTeams, t]
+    [groupByPrimaryId, pathname, refreshTeams, t]
   );
 
   const handleDeleteTeam = useCallback(
     (team: TTeam) => {
-      const descendants = getDescendantTeamIds(teams, team.id);
+      const targetGroup = groupByPrimaryId.get(team.id);
+      const groupChatIds = targetGroup ? targetGroup.chats.map((c) => c.chatId) : [team.id];
+      const descendantSet = new Set<string>();
+      for (const chatId of groupChatIds) {
+        for (const descId of getDescendantTeamIds(teams, chatId)) {
+          if (!groupChatIds.includes(descId)) descendantSet.add(descId);
+        }
+      }
+      const descendants = Array.from(descendantSet);
       const hasSubTeams = descendants.length > 0;
 
       Modal.confirm({
@@ -348,13 +525,33 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
         okButtonProps: { status: 'danger' },
         onOk: async () => {
           try {
-            if (hasSubTeams) {
+            if (hasSubTeams && targetGroup && targetGroup.chats.length > 1) {
+              for (const descId of descendants) {
+                await removeTeamCascade(descId);
+              }
+              await deleteWorkplaceTeamGroup({
+                groupId: targetGroup.groupId,
+                chatIds: groupChatIds,
+              });
+              await refreshTeams();
+            } else if (targetGroup && targetGroup.chats.length > 1) {
+              await deleteWorkplaceTeamGroup({
+                groupId: targetGroup.groupId,
+                chatIds: groupChatIds,
+              });
+              await refreshTeams();
+            } else if (hasSubTeams) {
               await removeTeamCascade(team.id);
             } else {
               await removeTeam(team.id);
             }
             Message.success(t('team.sider.deleteSuccess'));
-            if (window.location.hash.includes(`/team/${team.id}`)) {
+            const removedIds = [...groupChatIds, ...descendants];
+            if (
+              removedIds.some(
+                (id) => window.location.hash.includes(`/team/${id}`) || pathname.startsWith(`/team/${id}`)
+              )
+            ) {
               window.location.hash = '#/';
             }
           } catch (err) {
@@ -367,13 +564,18 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
         getPopupContainer: () => document.body,
       });
     },
-    [getDescendantTeamIds, removeTeam, removeTeamCascade, t, teams]
+    [groupByPrimaryId, pathname, refreshTeams, removeTeam, removeTeamCascade, t, teams]
   );
 
   const getMenuItems = useCallback(
     (team: TTeam): SiderMenuItem[] => {
       const isPinned = pinnedIds.includes(team.id);
       return [
+        {
+          key: 'newChat',
+          icon: <MessageOne theme='outline' size='14' />,
+          label: t('team.chats.newChat', { defaultValue: 'New Chat' }),
+        },
         {
           key: 'addSubTeam',
           icon: <Plus theme='outline' size='14' />,
@@ -416,7 +618,9 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
 
   const handleMenuAction = useCallback(
     (key: string, team: TTeam) => {
-      if (key === 'addSubTeam') {
+      if (key === 'newChat') {
+        void handleNewChat(team);
+      } else if (key === 'addSubTeam') {
         handleAddSubTeam(team.id);
       } else if (key === 'edit') {
         setEditTeamTarget(team);
@@ -436,37 +640,76 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
         handleDeleteTeam(team);
       }
     },
-    [handleArchiveTeam, handleDeleteTeam, handleAddSubTeam, togglePin, teams]
+    [handleArchiveTeam, handleDeleteTeam, handleAddSubTeam, handleNewChat, togglePin, teams]
   );
 
   const teamTree = useMemo(() => {
-    return buildTeamTree(sortedTeams);
-  }, [sortedTeams]);
+    const primaryTeams = projectedGroups.map((group) => {
+      const parentId = group.primaryTeam.parentId;
+      if (!parentId) return group.primaryTeam;
+      const parentGroup = groupByPrimaryId.get(parentId);
+      if (!parentGroup || parentGroup.groupId === group.groupId) return group.primaryTeam;
+      return { ...group.primaryTeam, parentId: parentGroup.primaryTeam.id };
+    });
+    return buildTeamTree(primaryTeams);
+  }, [projectedGroups, groupByPrimaryId]);
 
   const renderTreeNodes = (nodes: TeamTreeNode[]): React.ReactNode => {
     return nodes.map((node) => {
-      const isCollapsed = Boolean(collapsedMap[node.team.id]);
-      const hasChildren = node.children.length > 0;
+      const group = groupByPrimaryId.get(node.team.id);
+      const groupKey = group?.groupId ?? node.team.id;
+      const isCollapsed = Boolean(collapsedMap[groupKey] || collapsedMap[node.team.id]);
+      const hasMultiChats = (group?.chats.length ?? 0) > 1;
+      const hasChildren = node.children.length > 0 || hasMultiChats;
+      const aggregatedRunning = group ? group.chats.some((c) => isTeamRunning(c.chatId)) : isTeamRunning(node.team.id);
+      const aggregatedBadge = group
+        ? group.chats.reduce((sum, c) => sum + (teamBadgeCounts.get(c.chatId) ?? 0), 0)
+        : (teamBadgeCounts.get(node.team.id) ?? 0);
+      const groupSelected = group
+        ? group.chats.some((c) => pathname.startsWith(`/team/${c.chatId}`))
+        : pathname.startsWith(`/team/${node.team.id}`);
+
       return (
-        <React.Fragment key={node.team.id}>
+        <React.Fragment key={groupKey}>
           <TeamSiderRow
             team={node.team}
+            displayName={group?.name ?? node.team.name}
             level={node.level}
             hasChildren={hasChildren}
             isCollapsed={isCollapsed}
             onToggleCollapse={handleToggleCollapse}
             onAddSubTeam={handleAddSubTeam}
+            onNewChat={handleNewChat}
             isPinned={pinnedIds.includes(node.team.id)}
-            selected={pathname.startsWith(`/team/${node.team.id}`)}
-            isRunning={isTeamRunning(node.team.id)}
+            selected={groupSelected}
+            isRunning={aggregatedRunning}
             menuItems={getMenuItems(node.team)}
-            teamBadge={teamBadgeCounts.get(node.team.id) ?? 0}
+            teamBadge={aggregatedBadge}
             onMenuAction={handleMenuAction}
             onTeamClick={handleTeamClick}
             onTeamHover={handleTeamHover}
             onTeamHoverLeave={handleTeamHoverLeave}
           />
-          {!isCollapsed && hasChildren && renderTreeNodes(node.children)}
+          {!isCollapsed && hasMultiChats && group && (
+            <div className='flex flex-col gap-1px py-2px' data-testid={`workplace-team-chats-${group.groupId}`}>
+              {group.chats.map((chat) => (
+                <WorkplaceTeamChatRow
+                  key={chat.chatId}
+                  chat={chat}
+                  groupId={group.groupId}
+                  active={pathname.startsWith(`/team/${chat.chatId}`)}
+                  isRunning={isTeamRunning(chat.chatId)}
+                  unreadCount={teamBadgeCounts.get(chat.chatId) ?? 0}
+                  canDelete={group.chats.length > 1}
+                  indentLevel={node.level + 1}
+                  onSelect={handleChatSelect}
+                  onRename={handleRenameChat}
+                  onDelete={handleDeleteChat}
+                />
+              ))}
+            </div>
+          )}
+          {!isCollapsed && node.children.length > 0 && renderTreeNodes(node.children)}
         </React.Fragment>
       );
     });
@@ -475,15 +718,17 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
   return (
     <>
       {collapsed ? (
-        sortedTeams.length > 0 && (
+        projectedGroups.length > 0 && (
           <div className='shrink-0 flex flex-col gap-2px'>
-            {sortedTeams.map((team) => {
-              const isActive = pathname.startsWith(`/team/${team.id}`);
-              const isRunning = isTeamRunning(team.id);
+            {projectedGroups.map((group) => {
+              const team = group.primaryTeam;
+              const isActive = group.chats.some((c) => pathname.startsWith(`/team/${c.chatId}`));
+              const isRunning = group.chats.some((c) => isTeamRunning(c.chatId));
+              const totalBadge = group.chats.reduce((sum, c) => sum + (teamBadgeCounts.get(c.chatId) ?? 0), 0);
               const items = getMenuItems(team);
               return (
                 <Dropdown
-                  key={team.id}
+                  key={group.groupId}
                   trigger='contextMenu'
                   position='bl'
                   droplist={
@@ -500,7 +745,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                   }
                   getPopupContainer={() => document.body}
                 >
-                  <Tooltip {...siderTooltipProps} content={team.name} position='right'>
+                  <Tooltip {...siderTooltipProps} content={group.name} position='right'>
                     <div
                       data-testid={`collapsed-team-item-${team.id}`}
                       className={classNames(
@@ -530,12 +775,12 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                           style={{ lineHeight: 0 }}
                         />
                       )}
-                      {(teamBadgeCounts.get(team.id) ?? 0) > 0 && (
+                      {totalBadge > 0 && (
                         <span
                           className='absolute top-4px end-4px w-18px h-18px rounded-full text-xs font-bold flex items-center justify-center leading-none bg-danger-6 text-white'
                           style={{ lineHeight: 1 }}
                         >
-                          {(teamBadgeCounts.get(team.id) ?? 0) > 99 ? '99+' : teamBadgeCounts.get(team.id)}
+                          {totalBadge > 99 ? '99+' : totalBadge}
                         </span>
                       )}
                     </div>

@@ -624,6 +624,7 @@ describe('OrgChatView unified agent turn', () => {
       await waitFor(() =>
         expect(onConfirm).toHaveBeenCalledWith(
           expect.objectContaining({
+            startFresh: false,
             cliOverrides: expect.objectContaining({
               ...cliDefaults,
               byMemberName: expect.objectContaining({
@@ -1678,5 +1679,51 @@ describe('OrgChatView unified agent turn', () => {
       assistantThoughtLevel: 'high',
     });
     expect(onConversationCreated).toHaveBeenCalledWith(created?.id);
+  });
+
+  it('shows entity-scoped ChatHistoryButton for Root CEO and switches to selected previous chat', async () => {
+    const oldCeo = { ...makeCeoConversation([]), id: 'conv-ceo-prev', title: 'Previous CEO Briefing', timestamp: 100 };
+    const curCeo = { ...makeCeoConversation([]), id: 'conv-ceo-curr', title: 'Current CEO Briefing', timestamp: 200 };
+    const unrelatedProject: OrgConversation = {
+      ...makeConversation(),
+      id: 'conv-proj-unrelated',
+      title: 'Unrelated Project Chat',
+      projectId: 'proj-1',
+    };
+    const setSelectedConversationId = vi.fn();
+    storeState = {
+      ...storeState,
+      projects: [],
+      conversations: [curCeo, oldCeo, unrelatedProject],
+      selectedConversationId: curCeo.id,
+      setSelectedConversationId,
+    };
+
+    renderView();
+    fireEvent.click(screen.getByTestId('org-chat-history-btn'));
+    expect(await screen.findByText('Previous CEO Briefing')).toBeInTheDocument();
+    expect(screen.queryByText('Unrelated Project Chat')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('org-chat-history-btn-item-conv-ceo-prev'));
+    expect(setSelectedConversationId).toHaveBeenCalledWith('conv-ceo-prev');
+  });
+
+  it('shows entity-scoped ChatHistoryButton for Project chat header and switches conversations', async () => {
+    const oldProj = { ...makeConversation(), id: 'conv-proj-old', title: 'Old Project Chat', timestamp: 100 };
+    const curProj = { ...makeConversation(), id: 'conv-proj-cur', title: 'Current Project Chat', timestamp: 200 };
+    const ceoChat = { ...makeCeoConversation([]), id: 'conv-ceo-other', title: 'Other CEO Chat', timestamp: 300 };
+    const setSelectedConversationId = vi.fn();
+    storeState = {
+      ...storeState,
+      conversations: [curProj, oldProj, ceoChat],
+      selectedConversationId: curProj.id,
+      setSelectedConversationId,
+    };
+
+    renderView();
+    fireEvent.click(screen.getByTestId('org-chat-history-btn'));
+    expect(await screen.findByText('Old Project Chat')).toBeInTheDocument();
+    expect(screen.queryByText('Other CEO Chat')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('org-chat-history-btn-item-conv-proj-old'));
+    expect(setSelectedConversationId).toHaveBeenCalledWith('conv-proj-old');
   });
 });

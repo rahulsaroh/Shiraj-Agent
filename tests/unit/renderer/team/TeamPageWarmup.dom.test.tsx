@@ -312,6 +312,25 @@ describe('TeamPage teammate warmup wiring', () => {
     for (const key of Object.keys(teamEventHandlers)) delete teamEventHandlers[key];
     getConversationOrNullMock.mockImplementation(async (id: string) => conversation({ id, name: id }));
     localStorage.clear();
+    // Existing warmup & action tests inspect the idle member pane directly.
+    localStorage.setItem('team-view-mode-team-1', 'parallel');
+  });
+
+  it('starts a new team chat in active-only view hiding idle teammates by default', async () => {
+    localStorage.removeItem('team-view-mode-team-1');
+    ensureSessionMock.mockResolvedValue(undefined);
+
+    render(
+      <MemoryRouter>
+        <TeamPage team={team()} />
+      </MemoryRouter>
+    );
+
+    const columns = await screen.findByTestId('team-columns-scroll');
+    const leaderPane = columns.querySelector('[data-slot-id="leader-slot"]') as HTMLElement;
+    const memberPane = columns.querySelector('[data-slot-id="member-slot"]') as HTMLElement;
+    expect(leaderPane.style.display).not.toBe('none');
+    expect(memberPane.style.display).toBe('none');
   });
 
   it('keeps teammate chats mounted when focusing a member with the sidebar collapsed', async () => {

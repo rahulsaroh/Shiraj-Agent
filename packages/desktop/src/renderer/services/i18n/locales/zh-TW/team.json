@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "覆蓋 CLI 執行環境",
+    "cliDefault": "預設 CLI"
   },
   "removeAgent": {
     "confirmTitle": "ç§»é™¤åœ˜éšŠæˆå“¡",
@@ -130,7 +132,9 @@
     "noSearchResults": "æœªæ‰¾åˆ°çµæžœ",
     "tellLeaderHint": "æ²’æœ‰åˆé©çš„ï¼Ÿä¹Ÿå¯ä»¥ç›´æŽ¥è®“ Leader å¹«ä½ å®‰æŽ’ã€‚",
     "tellLeaderCta": "å‘Šè¨´ Leader â†’",
-    "tellLeaderPrefill": "å¹«æˆ‘åœ¨åœ˜éšŠè£¡åŠ ä¸€å€‹æ“…é•· ___ çš„æˆå“¡"
+    "tellLeaderPrefill": "å¹«æˆ‘åœ¨åœ˜éšŠè£¡åŠ ä¸€å€‹æ“…é•· ___ çš„æˆå“¡",
+    "runWithCli": "使用 CLI 執行",
+    "cliDefault": "助理預設"
   },
   "view": {
     "label": "æª¢è¦–",
@@ -1366,5 +1370,41 @@
     "reset": "重設",
     "leaderRole": "負責人",
     "teammateRole": "成員"
+  },
+  "leader": {
+    "selectCliPlaceholder": "選擇 CLI 或助理"
+  },
+  "selector": {
+    "groupCliAgents": "CLI / 程式設計代理",
+    "groupAssistants": "內建與自訂助理"
+  },
+  "chats": {
+    "defaultTitle": "主對話",
+    "newChat": "新增對話",
+    "renameChat": "重新命名對話",
+    "deleteChat": "刪除對話",
+    "renameTitle": "重新命名對話",
+    "renamePlaceholder": "對話標題",
+    "deleteTitle": "刪除對話？",
+    "deleteContent": "刪除「{{title}}」及其對話記錄？",
+    "chatActions": "對話操作",
+    "switcherAria": "切換團隊對話",
+    "createdToast": "已開始新的團隊對話。",
+    "createFailed": "建立新對話失敗。",
+    "renamedToast": "對話已重新命名。",
+    "deletedToast": "對話已刪除。",
+    "deleteFailed": "刪除對話失敗。"
+  },
+  "history": {
+    "tooltip": "聊天記錄",
+    "title": "聊天記錄",
+    "empty": "尚無歷史聊天",
+    "searchPlaceholder": "搜尋歷史聊天...",
+    "current": "目前",
+    "working": "執行中",
+    "untitled": "未命名聊天",
+    "newChat": "新增聊天",
+    "messageCount": "{{count}} 則訊息",
+    "entityTitle": "{{name}} 歷史記錄"
   }
 }

@@ -27,6 +27,8 @@ type AssistantHomeTabsProps = {
   onToggleEnabled: (assistant: AssistantListItem, checked: boolean) => void;
   onReorderEnabled: (activeId: string, overId: string) => void | Promise<void>;
   onStartChat: (assistant: AssistantListItem) => void;
+  /** Refresh callback invoked after bulk actions like applying a default CLI. */
+  onRefreshAssistants?: () => void | Promise<void>;
   /** Tab to show on mount (e.g. return to Official after editing a builtin). */
   initialTab?: 'enabled' | 'mine' | 'official';
   /** Notified whenever the active tab changes, so the parent can remember it. */
@@ -47,6 +49,7 @@ const AssistantHomeTabs: React.FC<AssistantHomeTabsProps> = ({
   onToggleEnabled,
   onReorderEnabled,
   onStartChat,
+  onRefreshAssistants,
   initialTab = 'enabled',
   onTabChange,
 }) => {
@@ -189,6 +192,7 @@ const AssistantHomeTabs: React.FC<AssistantHomeTabsProps> = ({
               onDuplicate={onDuplicate}
               onToggleEnabled={onToggleEnabled}
               onStartChat={onStartChat}
+              onRefreshAssistants={onRefreshAssistants}
               searchActive={Boolean(normalizedSearchQuery)}
             />
           )}

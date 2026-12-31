@@ -34,7 +34,7 @@ const deobfuscate = (text: string): string => {
 const LoginPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { status, login } = useAuth();
+  const { status, login, qrLoginError, clearQrLoginError } = useAuth();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -87,6 +87,28 @@ const LoginPage: React.FC = () => {
     }
   }, [navigate, status]);
 
+  useEffect(() => {
+    if (!qrLoginError) return;
+    const errorText = (() => {
+      switch (qrLoginError.code) {
+        case 'qrInvalid':
+          return t('login.errors.qrInvalid');
+        case 'qrExpired':
+          return t('login.errors.qrExpired');
+        case 'qrAlreadyUsed':
+          return t('login.errors.qrAlreadyUsed');
+        case 'tooManyAttempts':
+          return t('login.errors.tooManyAttempts');
+        case 'networkError':
+          return t('login.errors.networkError');
+        case 'qrFailed':
+        default:
+          return qrLoginError.message || t('login.errors.qrFailed');
+      }
+    })();
+    setMessage({ type: 'error', text: errorText });
+  }, [qrLoginError, t]);
+
   const clearMessageLater = useCallback(() => {
     if (messageTimer.current) {
       window.clearTimeout(messageTimer.current);
@@ -118,6 +140,7 @@ const LoginPage: React.FC = () => {
 
       setLoading(true);
       setMessage(null);
+      clearQrLoginError();
 
       const result = await login({ username: trimmedUsername, password, remember: rememberMe });
 
@@ -160,7 +183,7 @@ const LoginPage: React.FC = () => {
 
       setLoading(false);
     },
-    [login, navigate, password, rememberMe, showMessage, t, username]
+    [clearQrLoginError, login, navigate, password, rememberMe, showMessage, t, username]
   );
 
   if (status === 'checking') {

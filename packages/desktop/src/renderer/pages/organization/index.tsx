@@ -33,7 +33,7 @@ import { OrgParallelTeamModal, type ParallelTeamRosterMember } from './component
 import { OrgErrorState, OrgLoadingState } from '@/renderer/components/org-states';
 import { useOrgStore } from './store/useOrgStore';
 import { initTelemetryBridge } from './store/useOrgTelemetryStore';
-import { applyOrgTeamModels, deduplicateTeamAgents } from './store/orgBackendTeam';
+import { applyOrgTeamCliChanges, applyOrgTeamModels, deduplicateTeamAgents } from './store/orgBackendTeam';
 import {
   clearTeamCliSwitch,
   failTeamCliSwitch,
@@ -630,6 +630,7 @@ export const OrganizationPage: React.FC = () => {
                           }
                           items.push({
                             id: matchedMember?.id || slot.slot_id,
+                            slotId: slot.slot_id,
                             name: slot.assistant_name,
                             roleLabel:
                               slot.role === 'leader'
@@ -712,11 +713,9 @@ export const OrganizationPage: React.FC = () => {
                           }
                           void (async () => {
                             try {
-                              if (project) {
-                                await openProjectTeamChat(project.id, 'switchCli', settings);
-                              } else if (department) {
-                                await openDepartmentTeamChat(department.id, true, settings);
-                              }
+                              await applyOrgTeamCliChanges(backendTeam, settings);
+                              const refreshed = (await ipcBridge.team.get.invoke({ id: sourceTeamId })) ?? backendTeam;
+                              await applyOrgTeamModels(refreshed, settings).catch(() => {});
                               for (const slot of changedCliSlots) {
                                 clearTeamCliSwitch(sourceTeamId, slot.role === 'leader' ? undefined : slot.slot_id);
                               }
@@ -776,14 +775,21 @@ export const OrganizationPage: React.FC = () => {
                               });
                             }
                           }
-                          if (activeProject) {
-                            await openProjectTeamChat(activeProject.id, startFresh, cliOverrides);
-                          } else if (orgDepartment) {
-                            await openDepartmentTeamChat(orgDepartment.id, startFresh, cliOverrides);
-                          }
-                          setAssignClisVisible(false);
-                          if (!startFresh) {
-                            await applyOrgTeamModels(backendTeam, cliOverrides);
+                          if (startFresh) {
+                            if (activeProject) {
+                              await openProjectTeamChat(activeProject.id, true, cliOverrides);
+                            } else if (orgDepartment) {
+                              await openDepartmentTeamChat(orgDepartment.id, true, cliOverrides);
+                            }
+                            setAssignClisVisible(false);
+                          } else {
+                            if (activeProject) await saveTeamCliDefaults('project', activeProject.id, cliOverrides);
+                            else if (orgDepartment)
+                              await saveTeamCliDefaults('department', orgDepartment.id, cliOverrides);
+                            setAssignClisVisible(false);
+                            await applyOrgTeamCliChanges(backendTeam, cliOverrides);
+                            const refreshed = (await ipcBridge.team.get.invoke({ id: backendTeam.id })) ?? backendTeam;
+                            await applyOrgTeamModels(refreshed, cliOverrides).catch(() => {});
                             await retryTeam();
                           }
                         } catch (err: unknown) {

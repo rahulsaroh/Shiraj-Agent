@@ -12,13 +12,37 @@
   container-type: inline-size;
 }
 
+/* Scope the shared dashboard tokens to Life, including embedded widget content. */
+.stickyHeader,
+.scrollBody {
+  --text-primary: var(--cockpit-text-primary);
+  --text-secondary: var(--cockpit-text-secondary);
+  --text-tertiary: color-mix(in srgb, var(--cockpit-text-primary) 64%, transparent);
+  --color-text-1: var(--text-primary);
+  --color-text-2: var(--text-secondary);
+  --color-text-3: var(--text-tertiary);
+  --bg-1: var(--cockpit-card-subtle);
+  --bg-2: var(--cockpit-hover);
+  --bg-3: var(--cockpit-track);
+  --color-bg-1: var(--cockpit-card-bg);
+  --color-bg-2: var(--cockpit-bg-elevated);
+  --border-light: var(--cockpit-card-border);
+  --color-border-1: var(--cockpit-card-border);
+  --color-border-2: var(--cockpit-card-border);
+  --primary: var(--cockpit-ember);
+  --primary-6: 210, 79, 12;
+  --primary-5: 226, 93, 22;
+  --primary-7: 182, 69, 12;
+}
+
 .stickyHeader {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px 20px;
   border-bottom: 1px solid var(--color-border-2);
-  background: var(--color-bg-1);
+  background: var(--cockpit-rail-bg);
+  backdrop-filter: blur(14px);
   flex-shrink: 0;
   z-index: 4;
 }
@@ -32,6 +56,14 @@
   min-width: 0;
 }
 
+.headerTopRow > :first-child {
+  flex-basis: 200px;
+}
+
+.headerTopRow > :last-child {
+  max-width: 100%;
+}
+
 .headerControlsRow {
   display: flex;
   flex-wrap: wrap;
@@ -39,6 +71,35 @@
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+}
+
+.headerControlsRow :global(.arco-radio-group-button) {
+  display: flex;
+  flex-wrap: wrap;
+  height: auto;
+  gap: 3px;
+  background: var(--cockpit-card-subtle);
+  padding: 3px;
+  border-radius: 12px;
+  max-width: 100%;
+}
+
+.headerControlsRow :global(.arco-radio-button) {
+  background: transparent;
+  color: var(--cockpit-text-secondary);
+  border-radius: 9px;
+}
+
+.headerControlsRow :global(.arco-radio-button)::after,
+.headerControlsRow :global(.arco-radio-button)::before {
+  display: none;
+}
+
+.headerControlsRow :global(.arco-radio-button:hover),
+.headerControlsRow :global(.arco-radio-button.arco-radio-checked) {
+  background: var(--cockpit-ember-soft);
+  color: var(--cockpit-text-primary);
+  box-shadow: inset 0 0 0 1px var(--cockpit-card-hover-border);
 }
 
 .scrollBody {
@@ -60,33 +121,123 @@
 }
 
 .summaryStrip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
-  gap: 10px;
-  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .summaryPill {
+  box-sizing: border-box;
+  flex: 1 1 170px;
+  container-type: inline-size;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--color-bg-2);
-  border: 1px solid var(--color-border-2);
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  gap: 8px;
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at right bottom, var(--cockpit-ember-soft), transparent 78%), var(--cockpit-card-bg);
+  border: 1px solid var(--cockpit-card-border);
+  backdrop-filter: blur(16px);
   cursor: pointer;
-  text-align: left;
   min-width: 0;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 
 .summaryPill:hover,
+.summaryPill:focus-visible,
+.widgetCard:hover {
+  border-color: var(--cockpit-card-hover-border);
+}
+
 .summaryPill:focus-visible {
-  border-color: rgb(var(--primary-6));
-  background: var(--color-fill-1);
-  outline: none;
+  outline: 2px solid var(--cockpit-ember);
+  outline-offset: 2px;
+}
+
+.metricCopy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.metricLabel {
+  color: var(--cockpit-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.metricValue {
+  font-size: clamp(21px, 9cqi, 30px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.metricSubtext {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+.metricIcon,
+.widgetIcon {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: var(--cockpit-ember);
+  background: var(--cockpit-ember-soft);
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+}
+
+.metricIcon > svg {
+  position: absolute;
+  width: 52px;
+  height: 52px;
+  transform: rotate(-90deg);
+}
+
+@container (max-width: 210px) {
+  .metricIcon {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 28px;
+    height: 28px;
+  }
+
+  .metricIcon > svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .metricLabel {
+    padding-right: 32px;
+    min-height: 28px;
+    line-height: 14px;
+  }
+}
+
+.widgetIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+
+.widgetTitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--cockpit-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .widgetGrid {
@@ -126,9 +277,10 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
-  background: var(--color-bg-1);
-  border: 1px solid var(--color-border-2);
+  border-radius: 16px;
+  background: var(--cockpit-card-bg);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--cockpit-card-border);
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease;
@@ -136,14 +288,12 @@
 }
 
 .widgetResizing {
-  border-color: rgb(var(--primary-6));
-  box-shadow: 0 0 0 2px rgba(var(--primary-6), 0.22);
   user-select: none;
 }
 
-.widgetHighlighted {
-  border-color: rgb(var(--primary-6));
-  box-shadow: 0 0 0 2px rgba(var(--primary-6), 0.28);
+.widgetCard:is(.widgetHighlighted, .widgetResizing) {
+  border-color: var(--cockpit-ember);
+  box-shadow: 0 0 0 2px var(--cockpit-ember-soft);
 }
 
 .widgetDragging {
@@ -153,13 +303,54 @@
 
 .widgetHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--color-border-1);
-  background: var(--color-bg-2);
+  background: var(--cockpit-card-subtle);
   min-width: 0;
+}
+
+.widgetHeader > :first-child {
+  flex-basis: 180px;
+}
+
+.widgetHeader :global(.arco-btn-text) {
+  color: var(--cockpit-text-secondary);
+}
+
+.widgetHeader :global(.arco-btn-text:hover) {
+  background: var(--cockpit-ember-soft);
+  color: var(--cockpit-ember);
+}
+
+.widgetBodyInner
+  :global(
+    .arco-btn-primary:not(
+      .arco-btn-disabled,
+      .arco-btn-status-danger,
+      .arco-btn-status-success,
+      .arco-btn-status-warning
+    )
+  ),
+.stickyHeader :global(.arco-btn-primary) {
+  background: linear-gradient(110deg, #b73c08, #d34e09);
+  color: white;
+  border-color: var(--cockpit-card-hover-border);
+  border-radius: 999px;
+}
+
+.widgetBodyInner :global(.arco-btn-primary:hover:not(.arco-btn-disabled)),
+.stickyHeader :global(.arco-btn-primary:hover) {
+  box-shadow: 0 0 12px var(--cockpit-ember-glow);
+}
+
+.widgetBodyInner :global(.arco-card) {
+  background: var(--cockpit-card-subtle);
+  border-color: var(--cockpit-card-border);
+  border-radius: 14px;
 }
 
 .widgetBodyCompact {
@@ -511,6 +702,8 @@
 @container (max-width: 640px) {
   .stickyHeader {
     padding: 10px 12px;
+    max-height: 46%;
+    overflow-y: auto;
   }
 
   .scrollBody {

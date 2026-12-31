@@ -9,6 +9,7 @@ import { Button, Progress, Skeleton, Tag, Tooltip } from '@arco-design/web-react
 import {
   ApplicationOne,
   Calendar,
+  Down,
   Heart,
   LinkCloud,
   Mail,
@@ -30,7 +31,7 @@ import type {
   EcoSocialChannel,
   EcoSocialMetricSnapshot,
 } from '@/common/ecosystem/types';
-import type { MountainClimbHabitStatus } from '@/common/ecosystem/habitHealthRules';
+import type { DailyCompanions } from '@/common/ecosystem/types';
 import type { LifeDrilldownTarget } from '@/common/lifeos/cardCommandProtocol';
 import type { LifeFocusFilter, LifeTimeframe, LifeWidgetId } from '@/common/lifeos/lifeLayoutRules';
 import { computeGoalProgress } from '@/common/org/orgTaskRules';
@@ -264,11 +265,13 @@ function normalizeDigestForSummary(raw: DailyPersonalDigestRow | null): {
 }
 
 export type LifeDailySummaryViewProps = {
+  todayDashboard: React.ReactNode;
+  taskDateKey: string;
   timeframe: LifeTimeframe;
   verdictHeadline: string;
   loading: boolean;
   healthData: Record<string, unknown> | null;
-  habits: MountainClimbHabitStatus[];
+  habits: DailyCompanions['habits'];
   socialData: Record<string, unknown> | null;
   briefingData: Record<string, unknown> | null;
   goals: OrgGoal[];
@@ -289,6 +292,8 @@ export type LifeDailySummaryViewProps = {
 };
 
 export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
+  todayDashboard,
+  taskDateKey,
   timeframe,
   verdictHeadline,
   loading,
@@ -298,9 +303,9 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
   briefingData,
   goals,
   allTasks,
-  departments,
-  projects,
-  nodeStatuses,
+  departments = [],
+  projects = [],
+  nodeStatuses = {},
   appCronJobs,
   orgCronJobs,
   connectors,
@@ -385,7 +390,7 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
 
     const habitsDone = habits.filter((item) => item.completedToday).length;
     const habitsTotal = habits.length;
-    const remainingHabits = habits.filter((item) => !item.completedToday).map((item) => item.name);
+    const remainingHabits = habits.filter((item) => item.completedToday === false).map((item) => item.name);
 
     return {
       dateKey: h.dateKey ?? new Date().toISOString().slice(0, 10),
@@ -401,6 +406,7 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
       workouts7d,
       avgRecoveryPct,
       latestWeightKg,
+      habitsKnown: habits.length > 0 && habits.every((item) => item.completedToday !== null),
       habitsDone,
       habitsTotal,
       habitsPct: habitsTotal > 0 ? Math.round((habitsDone / habitsTotal) * 100) : 0,
@@ -540,7 +546,7 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
 
   // ── 4. Org, Projects, Apps & Freelance Summary ───────────────────────────
   const orgSummary = useMemo(() => {
-    const workingCount = Object.values(nodeStatuses).filter((s) => s === 'working').length;
+    const workingCount = Object.values(nodeStatuses ?? {}).filter((s) => s === 'working').length;
     const featuredApp = appSummaries.find((a) => a.product?.isFeaturedActive) ?? appSummaries[0] ?? null;
     const totalDownloads = appSummaries.reduce((sum, a) => sum + Number(a.latestMetrics?.downloadsTotal ?? 0), 0);
     const openBugs = appSummaries.reduce((sum, a) => sum + Number(a.latestMetrics?.bugsOpenCount ?? 0), 0);
@@ -608,21 +614,24 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
     }
   };
 
+  const [reportsOpen, setReportsOpen] = useState(true);
   const todayFormatted = useMemo(() => {
     try {
       return new Intl.DateTimeFormat(undefined, {
         weekday: 'short',
         month: 'short',
         day: 'numeric',
-      }).format(new Date());
+      }).format(new Date(`${taskDateKey}T12:00:00`));
     } catch {
-      return healthSummary.dateKey;
+      return taskDateKey;
     }
-  }, [healthSummary.dateKey]);
+  }, [taskDateKey]);
 
   return (
     <div className={styles.dailySummaryRoot} data-testid='life-daily-summary-view'>
-      {/* Top Daily Pulse Banner */}
+      {todayDashboard}
+
+      {/* Daily Pulse Banner */}
       <section className={styles.dailyPulseCard} data-testid='daily-summary-pulse'>
         <div className='flex flex-wrap items-center justify-between gap-10px'>
           <div className='flex items-center gap-10px min-w-0 flex-1'>
@@ -691,7 +700,7 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
               {t('ecosystem.lifeCard.kpiHabitsSub', { defaultValue: 'Habits today' })}
             </span>
             <span className='text-15px font-bold text-t-primary tabular-nums'>
-              {healthSummary.habitsDone}/{healthSummary.habitsTotal}
+              {healthSummary.habitsKnown ? `${healthSummary.habitsDone}/${healthSummary.habitsTotal}` : '—'}
             </span>
           </button>
 
@@ -769,8 +778,21 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
         </div>
       </section>
 
-      {/* Main Single-Page Multi-Tab Summary Grid */}
-      <div className={styles.dailySummaryGrid}>
+      <Button
+        type='secondary'
+        aria-expanded={reportsOpen}
+        aria-controls='life-daily-reports'
+        data-testid='daily-reports-toggle'
+        icon={reportsOpen ? <Down size={14} /> : <Right size={14} />}
+        onClick={() => setReportsOpen((open) => !open)}
+      >
+        {t('ecosystem.lifeCard.dailyReports')}
+      </Button>
+      <div
+        id='life-daily-reports'
+        className={styles.dailySummaryGrid}
+        style={reportsOpen ? undefined : { display: 'none' }}
+      >
         {/* 1. Health & Habits Summary */}
         <article className={styles.dailySummaryCard} data-testid='daily-summary-health'>
           <div className={styles.dailySummaryCardHeader}>
@@ -854,10 +876,16 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
                       {t('ecosystem.lifeCard.summaryHabitsProgress', { defaultValue: "Today's Habits" })}
                     </span>
                     <span className='text-t-primary font-semibold tabular-nums'>
-                      {healthSummary.habitsDone} / {healthSummary.habitsTotal} ({healthSummary.habitsPct}%)
+                      {healthSummary.habitsKnown
+                        ? `${healthSummary.habitsDone} / ${healthSummary.habitsTotal} (${healthSummary.habitsPct}%)`
+                        : '—'}
                     </span>
                   </div>
-                  <Progress percent={healthSummary.habitsPct} size='small' showText={false} />
+                  {healthSummary.habitsKnown ? (
+                    <Progress percent={healthSummary.habitsPct} size='small' showText={false} />
+                  ) : (
+                    <span className='text-xs text-t-secondary'>{t('ecosystem.lifeCard.noDailySync')}</span>
+                  )}
                   {healthSummary.remainingHabits.length > 0 ? (
                     <div className='flex flex-wrap items-center gap-4px'>
                       <span className='text-[11px] text-t-tertiary'>
@@ -872,7 +900,7 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
                         <span className='text-[11px] text-t-tertiary'>+{healthSummary.remainingHabits.length - 4}</span>
                       )}
                     </div>
-                  ) : healthSummary.habitsTotal > 0 ? (
+                  ) : healthSummary.habitsKnown ? (
                     <span className='text-[11px] text-success'>
                       {t('ecosystem.lifeCard.summaryAllHabitsDone', { defaultValue: 'All daily habits completed.' })}
                     </span>
@@ -1003,7 +1031,7 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
 
             {socialSummary.channels.length > 0 ? (
               <div className={styles.dailyCompactList}>
-                {socialSummary.channels.slice(0, 5).map((item) => {
+                {socialSummary.channels.map((item) => {
                   const snap = item.latestSnapshot;
                   const chDelta = item.dailyDelta;
                   const platformLabel =
@@ -1027,11 +1055,13 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
                       </div>
                       <div className='flex items-center gap-10px shrink-0 text-[11px] text-t-secondary tabular-nums'>
                         <span className='inline-flex items-center gap-4px'>
-                          <span>{formatCompactNumber(snap?.views ?? 0)} views</span>
+                          <span>{snap?.views != null ? formatCompactNumber(snap.views) : '—'} views</span>
                           {renderDeltaPill(chDelta?.viewsDelta, { compact: true })}
                         </span>
                         <span className='inline-flex items-center gap-4px'>
-                          <span>{formatCompactNumber(snap?.subscribersTotal ?? 0)} subs</span>
+                          <span>
+                            {snap?.subscribersTotal != null ? formatCompactNumber(snap.subscribersTotal) : '—'} subs
+                          </span>
                           {renderDeltaPill(subsDelta, { compact: true })}
                         </span>
                         {unreplied != null ? (
@@ -1043,7 +1073,7 @@ export const LifeDailySummaryView: React.FC<LifeDailySummaryViewProps> = ({
                           </span>
                         ) : (
                           <span className='inline-flex items-center gap-4px'>
-                            <span>{snap?.comments ?? 0} cmt</span>
+                            <span>{snap?.comments ?? '—'} cmt</span>
                             {renderDeltaPill(chDelta?.commentsDelta)}
                           </span>
                         )}

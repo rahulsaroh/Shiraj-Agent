@@ -1,8 +1,19 @@
 import type { WebHostOptions, WebHostHandle } from './types.js';
 
 export type { AppMetadata, BackendBinaryResolver, WebHostOptions, WebHostHandle } from './types.js';
-export { buildPwaManifest, buildPwaServiceWorkerScript, startStaticServer, stopStaticServer } from './static-server.js';
-export type { CompanionPwaManifest, StaticServerOptions, StaticServerHandle } from './static-server.js';
+export {
+  buildPwaManifest,
+  buildPwaServiceWorkerScript,
+  buildWebUiPwaManifest,
+  startStaticServer,
+  stopStaticServer,
+} from './static-server.js';
+export type {
+  CompanionPwaManifest,
+  StaticServerOptions,
+  StaticServerHandle,
+  WebUiPwaManifest,
+} from './static-server.js';
 
 // Backend launcher exports (M4)
 export {

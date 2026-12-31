@@ -72,10 +72,6 @@ vi.mock('@/renderer/services/voice/KokoroTtsService', () => ({
   },
 }));
 
-vi.mock('@/renderer/services/voice/WebAudioVad', () => ({
-  getLiveMicAudioLevel: () => 0.4,
-}));
-
 function buildElectronApi(overrides: Partial<Record<string, unknown>> = {}) {
   let skyDiveListener: ((event: SkyDiveStreamEvent) => void) | null = null;
   let openModeListener: ((payload: PetOpenModePayload) => void) | null = null;

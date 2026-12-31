@@ -5,27 +5,26 @@
  */
 
 import { EdgeTtsService } from './EdgeTtsService';
-import { HandyBridgeService } from './HandyBridgeService';
-import { LocalWhisperService } from './LocalWhisperService';
+import { HandyStreamingService } from './HandyStreamingService';
 import { VoiceMemoryService } from './VoiceMemoryService';
-import { VoiceStreamSessionManager } from './VoiceStreamSessionManager';
 
 export { EdgeTtsService } from './EdgeTtsService';
-export { HandyBridgeService } from './HandyBridgeService';
-export { LocalWhisperRollingAdapter } from './LocalWhisperRollingAdapter';
-export { LocalWhisperService } from './LocalWhisperService';
-export { SidecarSttService } from './SidecarSttService';
-export { probeSidecarWsReachable, resolveSidecarWsEndpoint, SidecarWsAdapter } from './SidecarWsAdapter';
-export type { StreamingAsrAdapter, StreamingAsrStartOptions, VoiceStreamEventEmitter } from './StreamingAsrAdapter';
+export {
+  HandyStreamingService,
+  resolveHandySelectedModel,
+  type HandyAccelerator,
+  type HandySelectedModelConfig,
+  type HandyStreamChunkRequest,
+  type HandyStreamEvent,
+  type HandyStreamFinalizeResult,
+  type HandyStreamStartRequest,
+  type HandyStreamStartResult,
+} from './HandyStreamingService';
 export { extractMemoriesFromText, VoiceMemoryService } from './VoiceMemoryService';
-export { TranscribeCppStreamingAdapter } from './TranscribeCppStreamingAdapter';
-export { VoiceStreamSessionManager } from './VoiceStreamSessionManager';
 
 let sharedEdgeTts: EdgeTtsService | null = null;
-let sharedHandy: HandyBridgeService | null = null;
-let sharedWhisper: LocalWhisperService | null = null;
+let sharedHandyStream: HandyStreamingService | null = null;
 let sharedMemory: VoiceMemoryService | null = null;
-let sharedStreamManager: VoiceStreamSessionManager | null = null;
 
 export function getEdgeTtsService(): EdgeTtsService {
   if (!sharedEdgeTts) {
@@ -34,18 +33,11 @@ export function getEdgeTtsService(): EdgeTtsService {
   return sharedEdgeTts;
 }
 
-export function getHandyBridgeService(): HandyBridgeService {
-  if (!sharedHandy) {
-    sharedHandy = new HandyBridgeService();
+export function getHandyStreamingService(): HandyStreamingService {
+  if (!sharedHandyStream) {
+    sharedHandyStream = new HandyStreamingService();
   }
-  return sharedHandy;
-}
-
-export function getLocalWhisperService(): LocalWhisperService {
-  if (!sharedWhisper) {
-    sharedWhisper = new LocalWhisperService();
-  }
-  return sharedWhisper;
+  return sharedHandyStream;
 }
 
 export function getVoiceMemoryService(): VoiceMemoryService {
@@ -53,21 +45,4 @@ export function getVoiceMemoryService(): VoiceMemoryService {
     sharedMemory = new VoiceMemoryService();
   }
   return sharedMemory;
-}
-
-export function getVoiceStreamSessionManager(): VoiceStreamSessionManager {
-  if (!sharedStreamManager) {
-    sharedStreamManager = new VoiceStreamSessionManager(
-      getLocalWhisperService(),
-      () => getVoiceMemoryService().getSettings(),
-      {
-        resolveHandyModelPath: () => {
-          const models = getHandyBridgeService().getSuggestedModels();
-          const installed = models.find((m) => m.engine === 'handy' && m.localPath?.toLowerCase().endsWith('.gguf'));
-          return installed?.localPath ?? null;
-        },
-      }
-    );
-  }
-  return sharedStreamManager;
 }

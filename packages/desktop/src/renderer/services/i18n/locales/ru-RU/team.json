@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "Переопределение среды CLI",
+    "cliDefault": "CLI по умолчанию"
   },
   "removeAgent": {
     "confirmTitle": "Ð£Ð´Ð°Ð»Ð¸Ñ‚ÑŒ ÑƒÑ‡Ð°ÑÑ‚Ð½Ð¸ÐºÐ° ÐºÐ¾Ð¼Ð°Ð½Ð´Ñ‹",
@@ -130,7 +132,9 @@
     "noSearchResults": "No results found",
     "tellLeaderHint": "Not a good fit? You can also ask the Leader to arrange it.",
     "tellLeaderCta": "Tell the Leader â†’",
-    "tellLeaderPrefill": "Help me add a member good at ___ to the team"
+    "tellLeaderPrefill": "Help me add a member good at ___ to the team",
+    "runWithCli": "Запускать через CLI",
+    "cliDefault": "По умолчанию для ассистента"
   },
   "view": {
     "label": "View",
@@ -1368,5 +1372,41 @@
     "reset": "Reset",
     "leaderRole": "Leader",
     "teammateRole": "Teammate"
+  },
+  "leader": {
+    "selectCliPlaceholder": "Выберите CLI или ассистента"
+  },
+  "selector": {
+    "groupCliAgents": "CLI / Агенты программирования",
+    "groupAssistants": "Встроенные и пользовательские ассистенты"
+  },
+  "chats": {
+    "defaultTitle": "Основной чат",
+    "newChat": "Новый чат",
+    "renameChat": "Переименовать чат",
+    "deleteChat": "Удалить чат",
+    "renameTitle": "Переименовать чат",
+    "renamePlaceholder": "Название чата",
+    "deleteTitle": "Удалить чат?",
+    "deleteContent": "Удалить «{{title}}» и историю переписки?",
+    "chatActions": "Действия с чатом",
+    "switcherAria": "Переключить чат команды",
+    "createdToast": "Начат новый командный чат.",
+    "createFailed": "Не удалось создать новый чат.",
+    "renamedToast": "Чат переименован.",
+    "deletedToast": "Чат удалён.",
+    "deleteFailed": "Не удалось удалить чат."
+  },
+  "history": {
+    "tooltip": "История чатов",
+    "title": "История чатов",
+    "empty": "Предыдущих чатов пока нет",
+    "searchPlaceholder": "Поиск по предыдущим чатам...",
+    "current": "Текущий",
+    "working": "В работе",
+    "untitled": "Чат без названия",
+    "newChat": "Новый чат",
+    "messageCount": "{{count}} сообщ.",
+    "entityTitle": "История: {{name}}"
   }
 }

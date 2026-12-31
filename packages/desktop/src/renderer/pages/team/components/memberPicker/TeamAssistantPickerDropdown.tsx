@@ -30,6 +30,8 @@ type Props = {
   title?: React.ReactNode;
   /** 标题下的副标题（如“同一助手可被反复添加”）。仅在有 title 时渲染。 */
   subtitle?: React.ReactNode;
+  /** 可选：插在标题与助手搜索列表之间的控件（如 CLI 覆盖选择器）。 */
+  headerSlot?: React.ReactNode;
   /** 列表底部的辅助说明（如“同一助手可重复添加”）。 */
   footer?: React.ReactNode;
   /** 列表下方常驻的引导区（带上分隔线），如「找 Leader 拉人」。 */
@@ -52,6 +54,7 @@ const TeamAssistantPickerDropdown: React.FC<Props> = ({
   panelTestId,
   title,
   subtitle,
+  headerSlot,
   footer,
   guidanceFooter,
   emptyText,
@@ -83,6 +86,7 @@ const TeamAssistantPickerDropdown: React.FC<Props> = ({
               {subtitle ? <div className='mt-2px text-12px leading-18px text-t-tertiary'>{subtitle}</div> : null}
             </div>
           ) : null}
+          {headerSlot ? <div className='shrink-0 px-4px pb-8px'>{headerSlot}</div> : null}
           {showEmpty ? (
             <div className='flex items-center justify-center px-12px py-12px text-center text-13px text-t-tertiary'>
               {emptyText}

@@ -651,6 +651,28 @@
     "planner": "Plan 2027"
   },
   "lifeCard": {
+    "summaryTodayTasks": "Tâches du jour",
+    "openPlannerTasks": "Tâches du planning en attente",
+    "todayTraining": "Entraînement du jour",
+    "savedPlan": "Plan hebdomadaire enregistré",
+    "loggedToday": "Enregistré aujourd’hui",
+    "noLogsToday": "Aucun exercice synchronisé aujourd’hui",
+    "noDailySync": "Aucune donnée synchronisée pour aujourd’hui",
+    "dailyAutomation": "Automatisations",
+    "configured": "Configurées",
+    "doneToday": "Terminées aujourd’hui",
+    "pendingToday": "En attente aujourd’hui",
+    "failedToday": "En échec ou manquées aujourd’hui",
+    "windowDays": "{{days}} jours",
+    "channelStats": "{{views}} vues · {{subs}} abonnés · {{comments}} commentaires",
+    "pagesToday": "Aujourd’hui · {{pages}} / {{goal}} pages",
+    "dailyReports": "Rapports quotidiens",
+    "highPriority": "Priorité haute",
+    "supplementName": "Nom du complément",
+    "startWorkoutTemplate": "Utiliser un exemple de programme sportif",
+    "ringExplanation": "Corps, esprit, travail et relations comptent chacun pour 25 %. L’eau et la lecture comptent au prorata des progrès.",
+    "summaryYesterdayAchievements": "Réalisations d’hier",
+    "summaryYesterdayEmpty": "Aucune tâche terminée hier n’a été enregistrée.",
     "title": "Life",
     "sidebarTooltip": "Life — Health, Planners, Goals, YouTube, Departments & Projects in one screen",
     "sidebarSubtitle": "Health · Plans · Goals · Org",
@@ -724,6 +746,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "Daily notification triage (useful vs noise counts and pending reply approvals across Mail, WhatsApp, Instagram & Facebook) will appear here once accounts sync to the personal digest.",
     "connectSources": "Connect accounts",
-    "openSocialBrowser": "Open Social Browser"
+    "openSocialBrowser": "Open Social Browser",
+    "cockpit": {
+      "allDoneToday": "Tout est fait",
+      "ofTodayDone": "d'aujourd'hui accompli",
+      "heroRingAria": "Progression du jour",
+      "greeting": {
+        "morning": "Bonjour",
+        "afternoon": "Bon après-midi",
+        "evening": "Bonsoir"
+      },
+      "rail": {
+        "ariaLabel": "Navigation Life OS",
+        "today": "Aujourd'hui",
+        "week": "Semaine",
+        "body": "Corps",
+        "reading": "Lecture",
+        "goals": "Objectifs",
+        "people": "Proches",
+        "org": "Org"
+      },
+      "pillars": {
+        "body": "Corps",
+        "mind": "Esprit",
+        "work": "Travail",
+        "people": "Proches"
+      },
+      "capture": {
+        "addBtn": "Ajouter",
+        "appliedToast": "{{count}} élément(s) ajouté(s)",
+        "placeholder": "Résumez votre journée en une phrase… ex. pris du zinc, lu 20 pages, appeler Maman",
+        "undoBtn": "Annuler",
+        "undoneToast": "Dernière saisie annulée.",
+        "voiceComingSoon": "Tapez une phrase pour trier automatiquement tâches, compléments, eau et lecture.",
+        "voiceHint": "Indice saisie vocale"
+      },
+      "timeline": {
+        "addBtn": "Ajouter",
+        "addPlaceholder": "Ajouter une tâche pour aujourd'hui…",
+        "deleteTask": "Supprimer la tâche",
+        "doneCount": "{{done}} sur {{total}} terminées",
+        "now": "Maintenant",
+        "title": "Aujourd'hui"
+      },
+      "supplements": {
+        "streakBadge": "Série {{days}}j",
+        "takenCount": "{{taken}} sur {{total}} pris",
+        "title": "Compléments"
+      },
+      "water": {
+        "ofGoalOz": "sur {{goal}} oz",
+        "title": "Eau",
+        "undo": "Annuler la dernière entrée d’eau"
+      },
+      "workout": {
+        "continue": "Continuer",
+        "seeIt": "Voir la séance",
+        "setsProgress": "{{done}} sur {{total}} séries"
+      },
+      "week": {
+        "completedDays": "{{count}} jours complets enregistrés",
+        "hydrationSupps": "Eau & Compléments",
+        "momentumTitle": "Rythme sur 7 jours",
+        "readingToday": "Lecture aujourd'hui",
+        "subtitle": "Série de {{streak}} jours",
+        "title": "Cette semaine",
+        "workouts": "Séances",
+        "days": {
+          "mon": "Lun",
+          "tue": "Mar",
+          "wed": "Mer",
+          "thu": "Jeu",
+          "fri": "Ven",
+          "sat": "Sam",
+          "sun": "Dim"
+        }
+      },
+      "body": {
+        "completedBtn": "Terminé",
+        "logAllBtn": "Enregistrer la séance",
+        "muscleMapTitle": "Muscles actifs",
+        "subtitle": "Journal d'entraînement, carte musculaire et récupération",
+        "title": "Corps & Entraînement",
+        "todayScope": "Aujourd'hui",
+        "weekScope": "7 derniers jours",
+        "durationShort": "{{min}}m",
+        "durationMin": "{{min}} min",
+        "sevenDayTag": "7j"
+      },
+      "reading": {
+        "addBookBtn": "Ajouter un livre",
+        "addBookTitle": "Ajouter un livre",
+        "bookAuthorPlaceholder": "Auteur",
+        "bookTitlePlaceholder": "Titre du livre",
+        "empty": "Ajoutez un livre pour commencer le suivi.",
+        "favoriteLine": "Passage favori",
+        "finishedBtn": "Terminé",
+        "finishedMsg": "Livre terminé !",
+        "goalMeta": "Objectif quotidien : {{goal}} pages",
+        "noQuotes": "Enregistrez une citation favorite de ce chapitre sur la page de droite.",
+        "notesTab": "Citations & Notes",
+        "openSpread": "Ouvrir",
+        "paceForecast": "Environ {{days}} jour(s) restant(s) à votre rythme",
+        "pageNum": "page {{page}}",
+        "pageOf": "Page {{current}} sur {{total}}",
+        "pagePlaceholder": "Page",
+        "progressTab": "Progression",
+        "quotePlaceholder": "Écrivez une citation ou une note…",
+        "readingNow": "Lecture en cours",
+        "saveBtn": "Enregistrer",
+        "savedCount": "{{count}} enregistré(s)",
+        "shelfTitle": "Bibliothèque",
+        "title": "Lecture en cours",
+        "totalPagesPlaceholder": "Nombre total de pages",
+        "whatStayed": "Qu’est-ce qui vous a marqué ?",
+        "whereYouAre": "Où vous en êtes",
+        "unknownAuthor": "Inconnu"
+      },
+      "goals": {
+        "activeGoals": "Objectifs actifs",
+        "addBtn": "Ajouter un objectif",
+        "addPlaceholder": "Ajoutez un objectif, ex. : lire 12 livres",
+        "completedDays": "Jours accomplis",
+        "currentStreak": "Série actuelle",
+        "streakTag": "Série {{days}}j",
+        "tabs": {
+          "goals": "Objectifs",
+          "habits": "Habitudes",
+          "orgOkrs": "OKR Org",
+          "streaks": "Séries"
+        },
+        "title": "Ce que vous voulez pour 2027",
+        "defaultStep1": "Définir le jalon 1",
+        "defaultStep2": "Suivre les progrès hebdomadaires"
+      },
+      "people": {
+        "addBtn": "Ajouter un proche",
+        "addTitle": "Ajouter un proche",
+        "cadenceMeta": "Prendre des nouvelles tous les {{days}}j",
+        "cadencePlaceholder": "Fréquence (jours)",
+        "called": "Appelé",
+        "contactedToday": "Contacté aujourd'hui",
+        "namePlaceholder": "Nom",
+        "saw": "Vu",
+        "subtitle": "Entretenez vos relations proches en un tap",
+        "texted": "Message envoyé",
+        "title": "Proches",
+        "relations": {
+          "family": "Famille",
+          "friend": "Ami",
+          "mentor": "Mentor",
+          "colleague": "Collègue",
+          "client": "Client"
+        }
+      }
+    }
   }
 }

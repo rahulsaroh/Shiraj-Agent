@@ -7,7 +7,11 @@
 import type { TChatConversation } from '@/common/config/storage';
 import AionModal from '@/renderer/components/base/AionModal';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
-import { canOpenSplitPane, openSplitPane } from '@/renderer/pages/conversation/splitViewStore';
+import {
+  canOpenSplitPane,
+  openSplitPane,
+  prepareSplitViewForLeftNavigation,
+} from '@/renderer/pages/conversation/splitViewStore';
 import { useCronJobsMap } from '@/renderer/pages/cron';
 import { restrictToVerticalAxis } from '@/renderer/utils/ui/dndModifiers';
 import { DndContext, closestCenter } from '@dnd-kit/core';
@@ -17,7 +21,7 @@ import { Delete, FolderClose, ViewGridList, MoreOne, NetworkTree, Plus, Right } 
 import classNames from 'classnames';
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { SkeletonRows } from '@/renderer/components/org-states';
 import WorkspaceCollapse from '../components/WorkspaceCollapse';
@@ -43,6 +47,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
 }) => {
   const { id } = useParams();
   const { t } = useTranslation();
+  const location = useLocation();
   const navigate = useNavigate();
   const layout = useLayoutContext();
   const isMobile = layout?.isMobile ?? false;
@@ -306,7 +311,15 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
         {afterPinnedContent}
         <div className='py-48px flex-center'>
           <Empty description={t('conversation.history.noHistory')} />
-          <Button type='primary' size='small' onClick={() => navigate('/guid')} className='m-t-12px'>
+          <Button
+            type='primary'
+            size='small'
+            onClick={() => {
+              prepareSplitViewForLeftNavigation(location.pathname);
+              void navigate('/guid');
+            }}
+            className='m-t-12px'
+          >
             {t('conversation.welcome.newConversation')}
           </Button>
         </div>
@@ -647,12 +660,14 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                               )}
                               onClick={(e) => {
                                 e.stopPropagation();
+                                prepareSplitViewForLeftNavigation(location.pathname);
                                 void navigate('/guid', { state: { workspace: group.workspace } });
                               }}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
                                   e.preventDefault();
                                   e.stopPropagation();
+                                  prepareSplitViewForLeftNavigation(location.pathname);
                                   void navigate('/guid', { state: { workspace: group.workspace } });
                                 }
                               }}

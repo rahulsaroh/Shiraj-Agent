@@ -4,63 +4,44 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ipcMain, session } from 'electron';
+import { app, ipcMain } from 'electron';
 import type {
   VoiceLearnRequest,
   VoiceMemoryCategory,
   VoiceSettings,
-  VoiceStreamChunkRequest,
-  VoiceStreamControlRequest,
-  VoiceStreamEvent,
-  VoiceStreamStartRequest,
   VoiceSynthesizeRequest,
-  VoiceTranscribeRequest,
 } from '@/common/voice/types';
-import {
-  getEdgeTtsService,
-  getHandyBridgeService,
-  getLocalWhisperService,
-  getVoiceMemoryService,
-  getVoiceStreamSessionManager,
-} from '../services/voice';
-import { getOrLoadTranscribeModel } from '../services/voice/TranscribeCppStreamingAdapter';
-import { normalizeAudioSamples } from '../services/voice/LocalWhisperService';
+import { getEdgeTtsService, getHandyStreamingService, getVoiceMemoryService } from '../services/voice';
+import type { HandyStreamChunkRequest, HandyStreamEvent } from '../services/voice';
 
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * Register voice IPC handlers.
+ *
+ * Speech input uses live incremental streaming via `HandyStreamingService`
+ * (`transcribe-cpp` over Handy's selected local GGUF model). TTS playback
+ * (`voice:synthesizeEdge`), settings, and voice memory endpoints remain
+ * completely separate.
+ */
 export function registerVoiceBridge(): void {
   const edgeTts = getEdgeTtsService();
-  const handy = getHandyBridgeService();
-  const whisper = getLocalWhisperService();
+  const handyStream = getHandyStreamingService();
   const memory = getVoiceMemoryService();
-  const streamManager = getVoiceStreamSessionManager();
 
-  // Ensure Electron renderer is allowed to access the microphone for local VAD
-  try {
-    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-      if (permission === 'media') {
-        callback(true);
-        return;
-      }
-      callback(false);
-    });
-  } catch {
-    // Ignore in headless/test environments
-  }
+  // Warm Handy's selected streaming GGUF asynchronously without blocking startup.
+  void handyStream.warmup().catch(() => {});
 
-  // Sync initial whisper model from persisted settings
+  // Ensure active streaming sessions and cached native models are released on quit.
+  app?.once?.('before-quit', () => {
+    handyStream.disposeAll();
+  });
+
   const initialSettings = memory.getSettings();
-  whisper.setModel(initialSettings.whisperModel);
   if (initialSettings.enabled && initialSettings.autoSpeak && initialSettings.ttsEngine === 'edge') {
     edgeTts.warmup();
-  }
-  if (initialSettings.sttEngine === 'handy' || initialSettings.sttEngine === 'sidecar') {
-    streamManager.probeSidecarWsInBackground();
-  }
-  if (initialSettings.sttEngine === 'handy') {
-    whisper.probeSidecarInBackground(initialSettings.sidecarEndpoint);
   }
 
   const channels = [
@@ -74,10 +55,17 @@ export function registerVoiceBridge(): void {
     'voice:streamStop',
     'voice:streamAbort',
     'voice:synthesizeEdge',
+    'voice:handyCliTranscribe',
+    'voice:handyCliCancel',
+    'voice:handyStreamStart',
+    'voice:handyStreamChunk',
+    'voice:handyStreamFinalize',
+    'voice:handyStreamCancel',
     'voice:listMemories',
     'voice:addMemory',
     'voice:deleteMemory',
-    'voice:learnFromCorrection',
+    'voice:clearMemories',
+    'voice:learnFromTurn',
     'voice:buildPromptContext',
     'voice:getHandyStatus',
     'voice:getSuggestedModels',
@@ -96,7 +84,6 @@ export function registerVoiceBridge(): void {
       return {
         success: true,
         data: {
-          whisper: whisper.getStatus(),
           settings: memory.getSettings(),
         },
       };
@@ -116,9 +103,6 @@ export function registerVoiceBridge(): void {
   ipcMain.handle('voice:updateSettings', async (_event, patch: Partial<VoiceSettings>) => {
     try {
       const updated = memory.updateSettings(patch || {});
-      if (patch?.whisperModel) {
-        whisper.setModel(updated.whisperModel);
-      }
       if (
         updated.enabled &&
         updated.autoSpeak &&
@@ -127,105 +111,25 @@ export function registerVoiceBridge(): void {
       ) {
         edgeTts.warmup();
       }
-      if (
-        (updated.sttEngine === 'handy' || updated.sttEngine === 'sidecar') &&
-        (patch?.sttEngine !== undefined ||
-          patch?.sidecarEndpoint !== undefined ||
-          patch?.sidecarWsEndpoint !== undefined)
-      ) {
-        streamManager.probeSidecarWsInBackground();
-      }
-      if (updated.sttEngine === 'handy' && (patch?.sttEngine === 'handy' || patch?.sidecarEndpoint !== undefined)) {
-        whisper.probeSidecarInBackground(updated.sidecarEndpoint);
-      }
       return { success: true, data: updated };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
     }
   });
 
-  ipcMain.handle('voice:warmup', async (_event, model?: string) => {
+  ipcMain.handle('voice:warmup', async () => {
     try {
       const currentSettings = memory.getSettings();
       if (currentSettings.ttsEngine === 'edge') {
         edgeTts.warmup();
       }
-      if (currentSettings.sttEngine === 'handy') {
-        const installed = handy
-          .getSuggestedModels()
-          .find((m) => m.engine === 'handy' && m.localPath?.toLowerCase().endsWith('.gguf'));
-        if (installed?.localPath) {
-          void getOrLoadTranscribeModel(installed.localPath).catch(() => {
-            // Fall back cleanly if native model warmup fails
-          });
-        }
-      }
-      if (currentSettings.sttEngine === 'handy' || currentSettings.sttEngine === 'sidecar') {
-        streamManager.probeSidecarWsInBackground();
-      }
-      const status = await whisper.warmup(model, currentSettings);
-      return { success: true, data: status };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:transcribe', async (_event, request: VoiceTranscribeRequest) => {
-    try {
-      const normalizedRequest: VoiceTranscribeRequest = {
-        ...request,
-        audio: request?.audio ? normalizeAudioSamples(request.audio) : new Float32Array(0),
+      return {
+        success: true,
+        data: {
+          state: 'ready',
+          model: currentSettings.ttsEngine === 'edge' ? currentSettings.edgeVoice : currentSettings.kokoroVoice,
+        },
       };
-      const result = await whisper.transcribe(normalizedRequest, memory.getSettings());
-      return { success: true, data: result };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:streamStart', async (event, request?: VoiceStreamStartRequest) => {
-    try {
-      const sender = event.sender;
-      const emit = (payload: VoiceStreamEvent) => {
-        if (!sender.isDestroyed?.()) {
-          sender.send('voice:streamEvent', payload);
-        }
-      };
-      const result = streamManager.startSession(request, emit);
-      return { success: true, data: result };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:streamChunk', async (_event, request: VoiceStreamChunkRequest) => {
-    try {
-      const accepted = streamManager.pushChunk(request);
-      return { success: true, data: accepted };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:streamStop', async (_event, request: VoiceStreamControlRequest) => {
-    try {
-      if (!request?.sessionId) {
-        return { success: false, error: 'Missing sessionId' };
-      }
-      void streamManager.stopSession(request.sessionId);
-      return { success: true, data: true };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:streamAbort', async (_event, request: VoiceStreamControlRequest) => {
-    try {
-      if (!request?.sessionId) {
-        return { success: false, error: 'Missing sessionId' };
-      }
-      const aborted = streamManager.abortSession(request.sessionId);
-      return { success: true, data: aborted };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
     }
@@ -235,6 +139,63 @@ export function registerVoiceBridge(): void {
     try {
       const result = await edgeTts.synthesize(request);
       return { success: true, data: result };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:handyStreamStart', async (event, request: { sessionId?: string }) => {
+    try {
+      if (event.senderFrame && event.senderFrame !== event.sender.mainFrame) {
+        return { success: false, error: 'Handy streaming is only allowed from the main app frame.' };
+      }
+      const sender = event.sender;
+      const emit = (payload: HandyStreamEvent) => {
+        if (!sender.isDestroyed?.()) {
+          sender.send('voice:handyStreamEvent', payload);
+        }
+      };
+      const result = await handyStream.start({ sessionId: request?.sessionId ?? '', ownerId: sender.id }, emit);
+      return { success: true, data: result };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:handyStreamChunk', async (event, request: HandyStreamChunkRequest) => {
+    try {
+      if (event.senderFrame && event.senderFrame !== event.sender.mainFrame) {
+        return { success: false, error: 'Handy streaming is only allowed from the main app frame.' };
+      }
+      const accepted = handyStream.pushChunk({ ...request, ownerId: event.sender.id });
+      return { success: true, data: accepted };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:handyStreamFinalize', async (event, request: { sessionId?: string }) => {
+    try {
+      if (event.senderFrame && event.senderFrame !== event.sender.mainFrame) {
+        return { success: false, error: 'Handy streaming is only allowed from the main app frame.' };
+      }
+      if (!request?.sessionId) {
+        return { success: false, error: 'Missing streaming sessionId.' };
+      }
+      const result = await handyStream.finalize(request.sessionId, event.sender.id);
+      return { success: true, data: result };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('voice:handyStreamCancel', async (event, request: { sessionId?: string }) => {
+    try {
+      if (event.senderFrame && event.senderFrame !== event.sender.mainFrame) {
+        return { success: false, error: 'Handy streaming cancel is only allowed from the main app frame.' };
+      }
+      const cancelled = request?.sessionId ? handyStream.cancel(request.sessionId, event.sender.id) : false;
+      return { success: true, data: cancelled };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
     }
@@ -289,72 +250,6 @@ export function registerVoiceBridge(): void {
     try {
       const context = memory.buildPromptContext(query || '');
       return { success: true, data: context };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:getHandyStatus', async () => {
-    try {
-      return { success: true, data: handy.getStatus() };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:getSuggestedModels', async () => {
-    try {
-      return { success: true, data: handy.getSuggestedModels() };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:downloadModel', async (event, modelId: string) => {
-    try {
-      const sender = event.sender;
-      const result = await handy.downloadModel(String(modelId || ''), (progress) => {
-        if (!sender.isDestroyed?.()) {
-          sender.send('voice:modelDownloadProgress', progress);
-        }
-      });
-      return result.status === 'completed'
-        ? { success: true, data: result }
-        : { success: false, data: result, error: result.error };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:cancelModelDownload', async (_event, modelId: string) => {
-    try {
-      return { success: true, data: handy.cancelModelDownload(String(modelId || '')) };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:handyToggleTranscription', async () => {
-    try {
-      const res = handy.toggleTranscription();
-      return res.launched ? { success: true, data: res } : { success: false, error: res.error };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:handyCancelTranscription', async () => {
-    try {
-      const res = handy.cancelTranscription();
-      return res.launched ? { success: true, data: res } : { success: false, error: res.error };
-    } catch (error) {
-      return { success: false, error: toErrorMessage(error) };
-    }
-  });
-
-  ipcMain.handle('voice:handyReadTranscripts', async (_event, sinceId?: number) => {
-    try {
-      return { success: true, data: handy.readTranscriptsSince(typeof sinceId === 'number' ? sinceId : 0) };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
     }

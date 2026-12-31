@@ -651,6 +651,28 @@
     "planner": "План 2027"
   },
   "lifeCard": {
+    "summaryTodayTasks": "Задачи на сегодня",
+    "openPlannerTasks": "Открытые задачи планировщика",
+    "todayTraining": "Тренировка сегодня",
+    "savedPlan": "Сохранённый план недели",
+    "loggedToday": "Записано сегодня",
+    "noLogsToday": "Нет упражнений за сегодня",
+    "noDailySync": "Нет данных синхронизации за сегодня",
+    "dailyAutomation": "Автоматизации",
+    "configured": "Настроено",
+    "doneToday": "Завершено сегодня",
+    "pendingToday": "Ожидается сегодня",
+    "failedToday": "Ошибки и пропуски сегодня",
+    "windowDays": "{{days}} дн.",
+    "channelStats": "{{views}} просмотров · {{subs}} подписчиков · {{comments}} комментариев",
+    "pagesToday": "Сегодня · {{pages}} / {{goal}} стр.",
+    "dailyReports": "Ежедневные отчёты",
+    "highPriority": "Высокий приоритет",
+    "supplementName": "Название добавки",
+    "startWorkoutTemplate": "Использовать пример плана тренировок",
+    "ringExplanation": "Тело, ум, работа и общение дают по 25%. Вода и чтение учитываются пропорционально прогрессу.",
+    "summaryYesterdayAchievements": "Достижения за вчера",
+    "summaryYesterdayEmpty": "Нет записей о задачах, выполненных вчера.",
     "title": "Life",
     "sidebarTooltip": "Life — Health, Planners, Goals, YouTube, Departments & Projects in one screen",
     "sidebarSubtitle": "Health · Plans · Goals · Org",
@@ -724,6 +746,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "Daily notification triage (useful vs noise counts and pending reply approvals across Mail, WhatsApp, Instagram & Facebook) will appear here once accounts sync to the personal digest.",
     "connectSources": "Connect accounts",
-    "openSocialBrowser": "Open Social Browser"
+    "openSocialBrowser": "Open Social Browser",
+    "cockpit": {
+      "allDoneToday": "Всё выполнено",
+      "ofTodayDone": "выполнено сегодня",
+      "heroRingAria": "Прогресс выполнения за сегодня",
+      "greeting": {
+        "morning": "Доброе утро",
+        "afternoon": "Добрый день",
+        "evening": "Добрый вечер"
+      },
+      "rail": {
+        "ariaLabel": "Навигация Life OS",
+        "today": "Сегодня",
+        "week": "Неделя",
+        "body": "Тело",
+        "reading": "Чтение",
+        "goals": "Цели",
+        "people": "Люди",
+        "org": "Орг"
+      },
+      "pillars": {
+        "body": "Тело",
+        "mind": "Разум",
+        "work": "Работа",
+        "people": "Люди"
+      },
+      "capture": {
+        "addBtn": "Добавить",
+        "appliedToast": "Добавлено элементов: {{count}}",
+        "placeholder": "Опишите день одной фразой… напр., принял цинк, прочёл 20 стр., позвонить маме",
+        "undoBtn": "Отменить",
+        "undoneToast": "Последняя запись отменена.",
+        "voiceComingSoon": "Введите фразу, чтобы автоматически рассортировать задачи, добавки, воду и чтение.",
+        "voiceHint": "Подсказка голосового ввода"
+      },
+      "timeline": {
+        "addBtn": "Добавить",
+        "addPlaceholder": "Добавить задачу на сегодня…",
+        "deleteTask": "Удалить задачу",
+        "doneCount": "Выполнено {{done}} из {{total}}",
+        "now": "Сейчас",
+        "title": "Сегодня"
+      },
+      "supplements": {
+        "streakBadge": "Серия {{days}} дн.",
+        "takenCount": "Принято {{taken}} из {{total}}",
+        "title": "Добавки"
+      },
+      "water": {
+        "ofGoalOz": "из {{goal}} oz",
+        "title": "Вода",
+        "undo": "Отменить последнюю запись воды"
+      },
+      "workout": {
+        "continue": "Продолжить",
+        "seeIt": "Открыть тренировку",
+        "setsProgress": "{{done}} из {{total}} подходов"
+      },
+      "week": {
+        "completedDays": "Полных дней записано: {{count}}",
+        "hydrationSupps": "Вода и добавки",
+        "momentumTitle": "Ритм за 7 дней",
+        "readingToday": "Чтение сегодня",
+        "subtitle": "Серия выполнения: {{streak}} дн.",
+        "title": "Эта неделя",
+        "workouts": "Тренировки",
+        "days": {
+          "mon": "Пн",
+          "tue": "Вт",
+          "wed": "Ср",
+          "thu": "Чт",
+          "fri": "Пт",
+          "sat": "Сб",
+          "sun": "Вс"
+        }
+      },
+      "body": {
+        "completedBtn": "Завершено",
+        "logAllBtn": "Записать сессию",
+        "muscleMapTitle": "Активные мышцы",
+        "subtitle": "Журнал тренировок, карта мышц и готовность",
+        "title": "Тело и тренировки",
+        "todayScope": "Сегодня",
+        "weekScope": "Последние 7 дней",
+        "durationShort": "{{min}}м",
+        "durationMin": "{{min}} мин",
+        "sevenDayTag": "7д"
+      },
+      "reading": {
+        "addBookBtn": "Добавить книгу",
+        "addBookTitle": "Добавить книгу",
+        "bookAuthorPlaceholder": "Автор",
+        "bookTitlePlaceholder": "Название книги",
+        "empty": "Добавьте книгу, чтобы начать отслеживание.",
+        "favoriteLine": "Любимая строка",
+        "finishedBtn": "Прочитано",
+        "finishedMsg": "Книга прочитана!",
+        "goalMeta": "Цель на день: {{goal}} стр.",
+        "noQuotes": "Сохраните любимую цитату из этой главы на правой странице.",
+        "notesTab": "Цитаты и заметки",
+        "openSpread": "Открыть",
+        "paceForecast": "Осталось примерно {{days}} дн. при вашем темпе",
+        "pageNum": "стр. {{page}}",
+        "pageOf": "Стр. {{current}} из {{total}}",
+        "pagePlaceholder": "Стр.",
+        "progressTab": "Прогресс",
+        "quotePlaceholder": "Запишите цитату или заметку…",
+        "readingNow": "Читаю сейчас",
+        "saveBtn": "Сохранить",
+        "savedCount": "Сохранено: {{count}}",
+        "shelfTitle": "Книжная полка",
+        "title": "Читаю сейчас",
+        "totalPagesPlaceholder": "Всего страниц",
+        "whatStayed": "Что запомнилось?",
+        "whereYouAre": "Где вы остановились",
+        "unknownAuthor": "Неизвестен"
+      },
+      "goals": {
+        "activeGoals": "Активные цели",
+        "addBtn": "Добавить цель",
+        "addPlaceholder": "Добавьте цель, напр.: прочитать 12 книг",
+        "completedDays": "Завершённые дни",
+        "currentStreak": "Текущая серия",
+        "streakTag": "Серия {{days}} дн.",
+        "tabs": {
+          "goals": "Цели",
+          "habits": "Привычки",
+          "orgOkrs": "OKR орг.",
+          "streaks": "Серии"
+        },
+        "title": "Чего вы хотите от 2027 года",
+        "defaultStep1": "Определить этап 1",
+        "defaultStep2": "Отслеживать недельный прогресс"
+      },
+      "people": {
+        "addBtn": "Добавить человека",
+        "addTitle": "Добавить человека",
+        "cadenceMeta": "Связываться каждые {{days}} дн.",
+        "cadencePlaceholder": "Периодичность (дни)",
+        "called": "Позвонил",
+        "contactedToday": "Связались сегодня",
+        "namePlaceholder": "Имя",
+        "saw": "Виделся",
+        "subtitle": "Поддерживайте тёплые отношения отметками в 1 нажатие",
+        "texted": "Написал",
+        "title": "Люди",
+        "relations": {
+          "family": "Семья",
+          "friend": "Друг",
+          "mentor": "Наставник",
+          "colleague": "Коллега",
+          "client": "Клиент"
+        }
+      }
+    }
   }
 }

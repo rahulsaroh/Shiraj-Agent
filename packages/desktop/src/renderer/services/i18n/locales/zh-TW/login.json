@@ -21,6 +21,10 @@
     "tooManyAttempts": "登入嘗試過多，請稍後再試",
     "networkError": "連線失敗，請稍後再試",
     "serverError": "伺服器發生錯誤，請稍後再試",
-    "unknown": "登入失敗，請稍後再試"
+    "unknown": "登入失敗，請稍後再試",
+    "qrInvalid": "無效的 QR 碼登入連結，請重新掃描。",
+    "qrExpired": "QR 碼登入連結已過期，請掃描新 QR 碼。",
+    "qrAlreadyUsed": "此 QR 碼登入連結已被使用，請重新整理後再試。",
+    "qrFailed": "QR 碼登入失敗，請重試。"
   }
 }

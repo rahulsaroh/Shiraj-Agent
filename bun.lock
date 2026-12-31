@@ -109,7 +109,7 @@
         "strip-json-comments": "^3.1.1",
         "swr": "^2.3.6",
         "tiny-csrf": "^1.1.6",
-        "transcribe-cpp": "^0.6.0",
+        "transcribe-cpp": "0.6.0",
         "turndown": "^7.2.2",
         "turndown-plugin-gfm": "^1.0.2",
         "wavedrom": "^3.6.2",
@@ -186,6 +186,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@aionui/web-host": "workspace:*",
+        "transcribe-cpp": "0.6.0",
       },
     },
     "packages/shared-scripts": {

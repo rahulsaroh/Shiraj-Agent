@@ -5,6 +5,11 @@
  */
 
 import { ipcMain } from 'electron';
+import {
+  isValidLifeCockpitState,
+  LIFE_COCKPIT_MAX_PAYLOAD_BYTES,
+  type LifeCockpitState,
+} from '@/common/lifeos/lifeCockpitTypes';
 import type {
   LifeOsAppEntry,
   LifeOsAppLaunchRequest,
@@ -733,6 +738,51 @@ export function registerLifeOsBridge(): void {
       await ensureMigrated();
       const entries = await listSqliteRoiEntries();
       return { success: true, data: summarizeRoiEntries(entries) };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('lifeos:getCockpitState', async () => {
+    try {
+      await ensureMigrated();
+      return { success: true, data: store.getCockpitState() };
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('lifeos:saveCockpitState', async (_event, cockpitState: unknown) => {
+    try {
+      await ensureMigrated();
+      if (!isValidLifeCockpitState(cockpitState)) {
+        return { success: false, error: 'Invalid cockpit state payload' };
+      }
+      const serializedBytes = Buffer.byteLength(JSON.stringify(cockpitState), 'utf-8');
+      if (serializedBytes > LIFE_COCKPIT_MAX_PAYLOAD_BYTES) {
+        return { success: false, error: 'Invalid cockpit state payload' };
+      }
+      const saved = store.setCockpitState(cockpitState as LifeCockpitState);
+      // Best-effort mirror of water & supplements to SQLite connector snapshot for cross-view queries
+      try {
+        await ecosystemRepository.upsertConnectorSnapshot({
+          connectorId: 'lifeos:cockpit',
+          entityKey: `daily:${saved.dateKey}`,
+          payload: {
+            dateKey: saved.dateKey,
+            waterOz: saved.water.consumedOz,
+            waterGoalOz: saved.water.goalOz,
+            supplementsTaken: saved.supplements.filter((s) => s.takenToday).map((s) => s.name),
+            pagesReadToday: saved.books.reduce((sum, b) => sum + b.pagesReadToday, 0),
+            contactedToday: saved.people.filter((p) => p.contactedToday).map((p) => p.name),
+            streakDays: saved.streakDays,
+            updatedAt: saved.updatedAt,
+          },
+        });
+      } catch {
+        // Non-fatal mirroring error; primary cockpit snapshot is already persisted
+      }
+      return { success: true, data: saved };
     } catch (error) {
       return { success: false, error: toErrorMessage(error) };
     }

@@ -21,6 +21,10 @@
     "tooManyAttempts": "Çok fazla deneme, lütfen daha sonra tekrar deneyin",
     "networkError": "Bağlantı başarısız, lütfen tekrar deneyin",
     "serverError": "Sunucu hatası, lütfen daha sonra tekrar deneyin",
-    "unknown": "Giriş başarısız, lütfen tekrar deneyin"
+    "unknown": "Giriş başarısız, lütfen tekrar deneyin",
+    "qrInvalid": "Geçersiz QR giriş bağlantısı. Lütfen yeni bir kod tarayın.",
+    "qrExpired": "QR giriş bağlantısının süresi doldu. Lütfen yeni bir kod tarayın.",
+    "qrAlreadyUsed": "Bu QR giriş bağlantısı zaten kullanıldı. Lütfen yenileyip tekrar tarayın.",
+    "qrFailed": "QR kod ile giriş başarısız oldu. Lütfen tekrar deneyin."
   }
 }

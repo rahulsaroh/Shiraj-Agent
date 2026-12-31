@@ -651,6 +651,28 @@
     "planner": "2027 Planlayıcı"
   },
   "lifeCard": {
+    "summaryTodayTasks": "Bugünün Görevleri",
+    "openPlannerTasks": "Açık planlayıcı görevleri",
+    "todayTraining": "Bugünkü antrenman",
+    "savedPlan": "Kayıtlı haftalık plan",
+    "loggedToday": "Bugün kaydedilenler",
+    "noLogsToday": "Bugün eşitlenen egzersiz yok",
+    "noDailySync": "Bugün için eşitlenen veri yok",
+    "dailyAutomation": "Otomasyonlar",
+    "configured": "Ayarlanan",
+    "doneToday": "Bugün tamamlanan",
+    "pendingToday": "Bugün bekleyen",
+    "failedToday": "Bugün başarısız veya kaçırılan",
+    "windowDays": "{{days}} gün",
+    "channelStats": "{{views}} izlenme · {{subs}} abone · {{comments}} yorum",
+    "pagesToday": "Bugün · {{pages}} / {{goal}} sayfa",
+    "dailyReports": "Günlük raporlar",
+    "highPriority": "Yüksek öncelik",
+    "supplementName": "Takviye adı",
+    "startWorkoutTemplate": "Örnek antrenman planını kullan",
+    "ringExplanation": "Beden, zihin, iş ve ilişkiler ayrı ayrı %25 değerindedir. Su ve okuma ilerlemeye göre puanlanır.",
+    "summaryYesterdayAchievements": "Dünün Başarıları",
+    "summaryYesterdayEmpty": "Dün tamamlandığı kaydedilen görev yok.",
     "title": "Life",
     "sidebarTooltip": "Life — Health, Planners, Goals, YouTube, Departments & Projects in one screen",
     "sidebarSubtitle": "Health · Plans · Goals · Org",
@@ -724,6 +746,160 @@
     "channelFacebook": "Facebook",
     "digestEmpty": "Daily notification triage (useful vs noise counts and pending reply approvals across Mail, WhatsApp, Instagram & Facebook) will appear here once accounts sync to the personal digest.",
     "connectSources": "Connect accounts",
-    "openSocialBrowser": "Open Social Browser"
+    "openSocialBrowser": "Open Social Browser",
+    "cockpit": {
+      "allDoneToday": "Her şey tamamlandı",
+      "ofTodayDone": "bugün tamamlandı",
+      "heroRingAria": "Bugünkü tamamlanma ilerlemesi",
+      "greeting": {
+        "morning": "Günaydın",
+        "afternoon": "İyi öğleden sonralar",
+        "evening": "İyi akşamlar"
+      },
+      "rail": {
+        "ariaLabel": "Life OS gezinme",
+        "today": "Bugün",
+        "week": "Hafta",
+        "body": "Vücut",
+        "reading": "Okuma",
+        "goals": "Hedefler",
+        "people": "Kişiler",
+        "org": "Org"
+      },
+      "pillars": {
+        "body": "Vücut",
+        "mind": "Zihin",
+        "work": "İş",
+        "people": "Kişiler"
+      },
+      "capture": {
+        "addBtn": "Ekle",
+        "appliedToast": "{{count}} öğe eklendi",
+        "placeholder": "Gününü tek cümleyle yaz… örn. çinko aldım, 20 sayfa okudum, annemi ara",
+        "undoBtn": "Geri al",
+        "undoneToast": "Son kayıt geri alındı.",
+        "voiceComingSoon": "Görevleri, takviyeleri, suyu ve okumayı otomatik sıralamak için bir cümle yazın.",
+        "voiceHint": "Sesli giriş ipucu"
+      },
+      "timeline": {
+        "addBtn": "Ekle",
+        "addPlaceholder": "Bugün için bir görev ekle…",
+        "deleteTask": "Görevi sil",
+        "doneCount": "{{done}} / {{total}} tamamlandı",
+        "now": "Şimdi",
+        "title": "Bugün"
+      },
+      "supplements": {
+        "streakBadge": "{{days}}g seri",
+        "takenCount": "{{taken}} / {{total}} alındı",
+        "title": "Takviyeler"
+      },
+      "water": {
+        "ofGoalOz": "{{goal}} oz hedef",
+        "title": "Su",
+        "undo": "Son su kaydını geri al"
+      },
+      "workout": {
+        "continue": "Devam et",
+        "seeIt": "Antrenmanı gör",
+        "setsProgress": "{{done}} / {{total}} set"
+      },
+      "week": {
+        "completedDays": "{{count}} tam gün kaydedildi",
+        "hydrationSupps": "Su ve Takviyeler",
+        "momentumTitle": "7 günlük ritim",
+        "readingToday": "Bugün okuma",
+        "subtitle": "{{streak}} günlük tamamlanma serisi",
+        "title": "Bu Hafta",
+        "workouts": "Antrenmanlar",
+        "days": {
+          "mon": "Pzt",
+          "tue": "Sal",
+          "wed": "Çar",
+          "thu": "Per",
+          "fri": "Cum",
+          "sat": "Cmt",
+          "sun": "Paz"
+        }
+      },
+      "body": {
+        "completedBtn": "Tamamlandı",
+        "logAllBtn": "Seansı kaydet",
+        "muscleMapTitle": "Aktif kaslar",
+        "subtitle": "Antrenman kaydı, aktif kas haritası ve hazırlık telemetrisi",
+        "title": "Vücut ve Antrenman",
+        "todayScope": "Bugün",
+        "weekScope": "Son 7 gün",
+        "durationShort": "{{min}}dk",
+        "durationMin": "{{min}} dk",
+        "sevenDayTag": "7g"
+      },
+      "reading": {
+        "addBookBtn": "Kitap ekle",
+        "addBookTitle": "Kitap ekle",
+        "bookAuthorPlaceholder": "Yazar",
+        "bookTitlePlaceholder": "Kitap adı",
+        "empty": "Takibe başlamak için bir kitap ekleyin.",
+        "favoriteLine": "Favori satır",
+        "finishedBtn": "Bitti",
+        "finishedMsg": "Kitap bitti!",
+        "goalMeta": "Günlük hedef: {{goal}} sayfa",
+        "noQuotes": "Bu bölümden favori bir satırı sağ sayfaya kaydedin.",
+        "notesTab": "Alıntılar ve Notlar",
+        "openSpread": "Aç",
+        "paceForecast": "Hızınıza göre yaklaşık {{days}} gün kaldı",
+        "pageNum": "sayfa {{page}}",
+        "pageOf": "Sayfa {{current}} / {{total}}",
+        "pagePlaceholder": "Sayfa",
+        "progressTab": "İlerleme",
+        "quotePlaceholder": "Bir alıntı veya not yazın…",
+        "readingNow": "Şu an okunuyor",
+        "saveBtn": "Kaydet",
+        "savedCount": "{{count}} kayıtlı",
+        "shelfTitle": "Okuma Rafı",
+        "title": "Şu an okunuyor",
+        "totalPagesPlaceholder": "Toplam sayfa",
+        "whatStayed": "Aklınızda ne kaldı?",
+        "whereYouAre": "Kaldığınız yer",
+        "unknownAuthor": "Bilinmeyen"
+      },
+      "goals": {
+        "activeGoals": "Aktif hedefler",
+        "addBtn": "Hedef ekle",
+        "addPlaceholder": "Bir hedef ekle, örn: 12 kitap oku",
+        "completedDays": "Tamamlanan günler",
+        "currentStreak": "Mevcut seri",
+        "streakTag": "{{days}}g seri",
+        "tabs": {
+          "goals": "Hedefler",
+          "habits": "Alışkanlıklar",
+          "orgOkrs": "Org OKR",
+          "streaks": "Seriler"
+        },
+        "title": "2027’den ne istiyorsun",
+        "defaultStep1": "1. kilometre taşını belirle",
+        "defaultStep2": "Haftalık ilerlemeyi takip et"
+      },
+      "people": {
+        "addBtn": "Kişi ekle",
+        "addTitle": "Kişi ekle",
+        "cadenceMeta": "Her {{days}}g’de bir ulaş",
+        "cadencePlaceholder": "Sıklık (gün)",
+        "called": "Arandı",
+        "contactedToday": "Bugün ulaşıldı",
+        "namePlaceholder": "İsim",
+        "saw": "Görüşüldü",
+        "subtitle": "Tek dokunuşlu check-in’lerle yakın ilişkileri sıcak tutun",
+        "texted": "Mesaj atıldı",
+        "title": "Kişiler",
+        "relations": {
+          "family": "Aile",
+          "friend": "Arkadaş",
+          "mentor": "Mentor",
+          "colleague": "İş arkadaşı",
+          "client": "Müşteri"
+        }
+      }
+    }
   }
 }

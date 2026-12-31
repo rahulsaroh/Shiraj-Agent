@@ -48,6 +48,10 @@ export type SplitSession = {
 };
 
 type Listener = () => void;
+type OrgRightPaneDetacher = (
+  pathname: string,
+  acceptPane: (pane: { scope: SplitPaneScope; conversationId: string; name?: string }) => boolean
+) => void;
 
 export const PRIMARY_SPLIT_PANE = 'primary';
 let panes: SplitPane[] = [];
@@ -56,6 +60,7 @@ let siderScopeOverride: SplitPaneScope | null = null;
 let blankSlotCounter = 0;
 let focusedPane: string | null = null;
 let pendingPaneFocus: string | null = null;
+let orgRightPaneDetacher: OrgRightPaneDetacher | null = null;
 const listeners = new Set<Listener>();
 
 const notify = (): void => {
@@ -200,6 +205,44 @@ export const openSplitPane = (pane: SplitPane): boolean => {
 export const setPinnedPrimaryPane = (pane: PinnedPrimaryPane | null): void => {
   pinnedPrimary = pane;
   notify();
+};
+
+/**
+ * Register the Organization store detacher so navigating away from `/organization`
+ * for a new chat promotes any right-side Organization panes into `SplitViewLayout`
+ * without introducing a circular module dependency.
+ */
+export const registerOrgRightPaneDetacher = (handler: OrgRightPaneDetacher | null): void => {
+  orgRightPaneDetacher = handler;
+};
+
+/**
+ * Prepare split view so a newly started chat opens in the left (primary) pane
+ * while keeping any open right-side panes mounted.
+ *
+ * Clears any `pinnedPrimary` overlay that would otherwise mask the left route
+ * and, when `pathname` is supplied, promotes any right-side Organization
+ * multi-chat panes into `SplitViewLayout` before leaving `/organization`.
+ */
+export const prepareSplitViewForLeftNavigation = (pathname?: string): void => {
+  let changed = false;
+  if (pinnedPrimary) {
+    pinnedPrimary = null;
+    changed = true;
+  }
+  let openedAny = false;
+  if (pathname && orgRightPaneDetacher) {
+    orgRightPaneDetacher(pathname, (pane) => {
+      const opened = openSplitPane({
+        scope: pane.scope,
+        conversationId: pane.conversationId,
+        name: pane.name,
+      });
+      if (opened) openedAny = true;
+      return opened || hasSplitPane(pane.conversationId);
+    });
+  }
+  if (changed && !openedAny) notify();
 };
 
 /** Temporarily override the sidebar board (Workplace / Organization) while picking a chat for a blank pane. */

@@ -7,7 +7,15 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { SWRConfig } from 'swr';
+import { ipcBridge } from '@/common';
+import {
+  ConversationHistoryContext,
+  type ConversationHistoryContextValue,
+} from '@/renderer/hooks/context/ConversationHistoryContext';
+import type { TChatConversation } from '@/common/config/storage';
+import type { TTeam } from '@/common/types/team/teamTypes';
 import type { OrgHierarchy, OrgProject } from '@/types/organization';
 import { resetLifeLayoutStoreForTest } from '@/renderer/pages/organization/ecosystem/store';
 import { resetOrgCardPopoutStoreForTest } from '@/renderer/pages/organization/popout';
@@ -60,9 +68,13 @@ import OrganizationSiderContent from '@/renderer/components/layout/Sider/Organiz
 import siderStyles from '@/renderer/components/layout/Sider/Sider.module.css';
 import { OrgChatErrorPanel } from '@/renderer/pages/organization/components/OrgChatView';
 import {
+  getPinnedPrimaryPane,
+  getSplitPanes,
   getSplitSiderScopeOverride,
+  openBlankSplitPane,
   openSplitPane,
   resetSplitPanesForTest,
+  setPinnedPrimaryPane,
   setSplitSiderScopeOverride,
 } from '@/renderer/pages/conversation/splitViewStore';
 
@@ -1229,6 +1241,321 @@ describe('OrganizationSiderContent openChat wiring', () => {
     // Verify split panes were not cleared
     const { getSplitPanes } = await import('@/renderer/pages/conversation/splitViewStore');
     expect(getSplitPanes().map((p) => p.conversationId)).toEqual(['wp-side-chat-1']);
+  });
+
+  it('unifies Org, Native Team, and Normal chats in Recent Chats with live Working tags, never clips working chats, and routes clicks properly', async () => {
+    localStorage.setItem('aionui:org-ui', JSON.stringify({ showRecentChats: true }));
+
+    const nativeTeams: TTeam[] = [
+      {
+        id: 'team-wp-active',
+        user_id: 'system_default_user',
+        name: 'Launch Squad',
+        workspace: '/ws/launch',
+        workspace_mode: 'shared',
+        leader_assistant_id: 'slot-lead',
+        assistants: [
+          {
+            slot_id: 'slot-lead',
+            conversation_id: 'team-internal-conv',
+            role: 'leader',
+            assistant_backend: 'claude',
+            assistant_name: 'Lead',
+            status: 'active',
+            context_reset: { supported: true, availability: 'ready' },
+          },
+        ],
+        created_at: 3000,
+        updated_at: 3000,
+      },
+      {
+        id: 'team-org-wrapped',
+        user_id: 'system_default_user',
+        name: 'Duplicate Wrapped Org Team',
+        workspace: '/ws/org',
+        workspace_mode: 'shared',
+        leader_assistant_id: 'slot-org',
+        assistants: [],
+        created_at: 9000,
+        updated_at: 9000,
+      },
+    ];
+
+    const listSpy = vi.spyOn(ipcBridge.team.list, 'invoke').mockResolvedValue(nativeTeams);
+    const runStateSpy = vi.spyOn(ipcBridge.team.getRunState, 'invoke').mockImplementation(async ({ team_id }) => ({
+      team_id,
+      active_run:
+        team_id === 'team-wp-active' ? { team_id, team_run_id: 'tr-1', status: 'running', slot_work: [] } : null,
+      slot_work: [],
+    }));
+
+    // 5 working Org chats + 1 working Native Team + 1 working Normal chat = 7 working chats (> limit 6!)
+    const workingOrgChats = Array.from({ length: 5 }, (_, idx) => ({
+      id: `conv-org-work-${idx}`,
+      title: `Org Working Chat ${idx}`,
+      type: idx === 0 ? 'ceo_directive' : idx === 1 ? 'team_execution' : 'agent_direct',
+      backendTeamId: idx === 1 ? 'team-org-wrapped' : undefined,
+      backendConversationId: idx === 0 ? 'core-ceo-backing' : undefined,
+      departmentId: idx === 2 ? 'dept-1' : undefined,
+      timestamp: 5000 + idx,
+      messages: [{ id: `m-${idx}`, role: 'user', content: 'working', timestamp: 5000 + idx }],
+    }));
+    const idleOrgChat = {
+      id: 'conv-org-idle',
+      title: 'Older Idle Org Chat',
+      type: 'ceo_directive',
+      timestamp: 1000,
+      messages: [{ id: 'm-idle', role: 'user', content: 'old', timestamp: 1000 }],
+    };
+
+    storeState.conversations = [...workingOrgChats, idleOrgChat];
+    storeState.workingConversationIds = workingOrgChats.map((c) => c.id);
+    const setActiveScopeMock = vi.fn();
+    storeState.setActiveScope = setActiveScopeMock;
+
+    const normalConvs = [
+      { id: 'core-ceo-backing', name: 'Hidden Backing CEO Conv', type: 'acp', modifyTime: 9999, createTime: 9999 },
+      { id: 'team-internal-conv', name: 'Hidden Team Member Conv', type: 'acp', modifyTime: 9998, createTime: 9998 },
+      { id: 'normal-chat-working', name: 'Normal Working Chat', type: 'acp', modifyTime: 6000, createTime: 6000 },
+    ] as unknown as TChatConversation[];
+
+    const historyValue: ConversationHistoryContextValue = {
+      conversations: normalConvs,
+      conversationsLoaded: true,
+      isConversationGenerating: (id) => id === 'normal-chat-working',
+      isConversationWaitingConfirmation: () => false,
+      hasCompletionUnread: () => false,
+      clearCompletionUnread: vi.fn(),
+      isManualUnread: () => false,
+      markManualUnread: vi.fn(),
+      clearManualUnread: vi.fn(),
+      setActiveConversation: vi.fn(),
+      groupedHistory: { pinnedConversations: [], timelineSections: [] },
+    };
+
+    const LocationProbe: React.FC = () => {
+      const loc = useLocation();
+      return <div data-testid='location-probe'>{loc.pathname}</div>;
+    };
+
+    try {
+      render(
+        <SWRConfig value={{ provider: () => new Map() }}>
+          <MemoryRouter initialEntries={['/organization']}>
+            <ConversationHistoryContext.Provider value={historyValue}>
+              <OrganizationSiderContent collapsed={false} siderTooltipProps={{}} />
+              <LocationProbe />
+            </ConversationHistoryContext.Provider>
+          </MemoryRouter>
+        </SWRConfig>
+      );
+
+      const recentSection = screen.getByTestId('org-sider-recent-chats');
+
+      // Wait for SWR native team list + running snapshot to settle
+      await waitFor(() => {
+        expect(within(recentSection).getByText('Launch Squad')).toBeVisible();
+        expect(within(recentSection).getByTestId('chat-working-dot-team-wp-active')).toBeInTheDocument();
+      });
+
+      // All 7 concurrent working chats (5 org + 1 native team + 1 normal) are visible without clipping!
+      for (const conv of workingOrgChats) {
+        expect(within(recentSection).getByText(conv.title)).toBeVisible();
+        expect(within(recentSection).getByTestId(`chat-working-dot-${conv.id}`)).toBeInTheDocument();
+      }
+      expect(within(recentSection).getByText('Normal Working Chat')).toBeVisible();
+      expect(within(recentSection).getByTestId('chat-working-dot-normal-chat-working')).toBeInTheDocument();
+
+      // Working badge in section header shows 7
+      expect(screen.getByTestId('org-sider-recent-chats-working-badge').textContent).toContain('7');
+
+      // Deduplicated backing & team-internal chats never appear
+      expect(within(recentSection).queryByText('Duplicate Wrapped Org Team')).toBeNull();
+      expect(within(recentSection).queryByText('Hidden Backing CEO Conv')).toBeNull();
+      expect(within(recentSection).queryByText('Hidden Team Member Conv')).toBeNull();
+
+      // Clicking native team navigates to /team/:id
+      fireEvent.click(within(recentSection).getByText('Launch Squad'));
+      expect(screen.getByTestId('location-probe').textContent).toBe('/team/team-wp-active');
+
+      // Clicking normal chat navigates to /conversation/:id
+      fireEvent.click(within(recentSection).getByText('Normal Working Chat'));
+      expect(screen.getByTestId('location-probe').textContent).toBe('/conversation/normal-chat-working');
+    } finally {
+      listSpy.mockRestore();
+      runStateSpy.mockRestore();
+    }
+  });
+
+  it('shows live working dot indicator on collapsed Sider Recent Chats icon and popover items', async () => {
+    storeState.conversations = [
+      {
+        id: 'conv-ceo-live',
+        title: 'Root CEO Live Card',
+        type: 'ceo_directive',
+        timestamp: 5000,
+        messages: [{ id: 'm1', role: 'user', content: 'check sleep', timestamp: 5000 }],
+      },
+    ];
+    storeState.workingConversationIds = ['conv-ceo-live'];
+
+    render(
+      <MemoryRouter>
+        <OrganizationSiderContent collapsed={true} siderTooltipProps={{}} />
+      </MemoryRouter>
+    );
+
+    const historyWorkingDot = screen.getByTestId('collapsed-recent-history-working-dot');
+    expect(historyWorkingDot).toBeInTheDocument();
+
+    // Open collapsed Recent Chats popover and verify Working indicator on the item
+    fireEvent.click(historyWorkingDot.closest('div[role="button"], button') ?? historyWorkingDot);
+    await waitFor(() => {
+      expect(screen.getByTestId('collapsed-recent-working-dot-conv-ceo-live')).toBeInTheDocument();
+    });
+  });
+
+  it('shows clickable live Working count badge on collapsed Recent Chats header and expands to show active chats', () => {
+    storeState.conversations = [
+      {
+        id: 'conv-ceo-card-working',
+        title: 'Root CEO Card Live',
+        type: 'ceo_directive',
+        timestamp: 5000,
+        messages: [{ id: 'm1', role: 'user', content: 'check sleep', timestamp: 5000 }],
+      },
+      {
+        id: 'conv-ceo-idle',
+        title: 'Older Idle Chat',
+        type: 'ceo_directive',
+        timestamp: 1000,
+        messages: [{ id: 'm2', role: 'user', content: 'old', timestamp: 1000 }],
+      },
+    ];
+    storeState.workingConversationIds = ['conv-ceo-card-working'];
+
+    // Default localStorage has Recent Chats collapsed
+    renderSider();
+
+    const badge = screen.getByTestId('org-sider-recent-chats-working-badge');
+    expect(badge.textContent).toContain('1');
+    expect(badge.textContent).toContain('Working');
+
+    fireEvent.click(badge);
+    const recentScroll = screen.getByTestId('org-sider-recent-chats-scroll');
+    expect(within(recentScroll).getByText('Root CEO Card Live')).toBeVisible();
+    expect(within(recentScroll).getByTestId('chat-working-dot-conv-ceo-card-working')).toBeInTheDocument();
+  });
+  it('opens new chats from the sidebar in the left pane while keeping the right side-by-side chat open', async () => {
+    const openTeamChatMock = vi.fn(async () => 'team-chat-new');
+    const setSelectedConversationIdMock = vi.fn();
+    storeState.openTeamChat = openTeamChatMock;
+    storeState.setSelectedConversationId = setSelectedConversationIdMock;
+    storeState.orgViewMode = 'chat';
+    storeState.openConversationIds = ['left-chat', 'right-chat'];
+    storeState.selectedConversationId = 'right-chat';
+    storeState.projects = [{ ...makeProject(), backendTeamId: 'proj-team-1' }];
+    storeState.conversations = [
+      {
+        id: 'left-chat',
+        title: 'Left Chat',
+        type: 'ceo_directive',
+        timestamp: 1000,
+        messages: [{ id: 'm1', role: 'user', content: 'left', timestamp: 1000 }],
+      },
+      {
+        id: 'right-chat',
+        title: 'Right Chat',
+        type: 'dept_head',
+        departmentId: 'dept-1',
+        timestamp: 2000,
+        messages: [{ id: 'm2', role: 'user', content: 'right', timestamp: 2000 }],
+      },
+    ];
+    setPinnedPrimaryPane({ scope: 'workplace', conversationId: 'pinned-wp', name: 'Pinned' });
+
+    render(
+      <MemoryRouter initialEntries={['/organization']}>
+        <OrganizationSiderContent collapsed={false} siderTooltipProps={{}} />
+      </MemoryRouter>
+    );
+
+    // 1. Root CEO "+ New CEO chat" replaces left-chat, keeping right-chat open
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.newCeoChat' }));
+    expect(getPinnedPrimaryPane()).toBeNull();
+    expect(setSelectedConversationIdMock).toHaveBeenCalledWith(expect.stringMatching(/^conv-ceo-/), 'left-chat');
+
+    // 2. Department "+ New Chat with Department Head" targets left-chat
+    fireEvent.click(screen.getByRole('button', { name: 'New Chat with Department Head' }));
+    expect(openChatMock).toHaveBeenCalledWith(
+      { type: 'department_head', id: 'dept-1', createNew: true },
+      { paneConversationId: 'left-chat' }
+    );
+
+    // 3. Switch to Projects tab and click Project "+ New chat" -> targets left-chat
+    fireEvent.click(screen.getByLabelText('Projects'));
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(openChatMock).toHaveBeenCalledWith(
+      { type: 'project_head', id: 'proj-1', createNew: true },
+      { paneConversationId: 'left-chat' }
+    );
+
+    // 4. Switch to Teams tab and click Team "+ New Chat" -> targets left-chat
+    fireEvent.click(screen.getByLabelText('team.organization.teammates'));
+    fireEvent.click(screen.getByRole('button', { name: 'New Chat' }));
+    await waitFor(() => {
+      expect(openTeamChatMock).toHaveBeenCalledWith('team-1', true, 'left-chat');
+    });
+  });
+
+  it('fills an open blank split canvas when clicking Root CEO new chat', () => {
+    const setSelectedConversationIdMock = vi.fn();
+    storeState.setSelectedConversationId = setSelectedConversationIdMock;
+    openBlankSplitPane();
+
+    render(
+      <MemoryRouter initialEntries={['/conversation/wp-1']}>
+        <OrganizationSiderContent collapsed={false} siderTooltipProps={{}} />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.newCeoChat' }));
+    expect(getSplitPanes()).toHaveLength(1);
+    expect(getSplitPanes()[0]).toMatchObject({
+      status: 'filled',
+      scope: 'organization',
+    });
+    expect(getSplitPanes()[0].conversationId).toMatch(/^conv-ceo-/);
+    expect(setSelectedConversationIdMock).not.toHaveBeenCalled();
+  });
+
+  it('preserves full-width new chat behavior when side-by-side is not open', () => {
+    const setSelectedConversationIdMock = vi.fn();
+    storeState.setSelectedConversationId = setSelectedConversationIdMock;
+    storeState.orgViewMode = 'chat';
+    storeState.openConversationIds = ['only-chat'];
+    storeState.selectedConversationId = 'only-chat';
+    storeState.conversations = [
+      {
+        id: 'only-chat',
+        title: 'Only Chat',
+        type: 'ceo_directive',
+        timestamp: 1000,
+        messages: [{ id: 'm1', role: 'user', content: 'only', timestamp: 1000 }],
+      },
+    ];
+
+    render(
+      <MemoryRouter initialEntries={['/organization']}>
+        <OrganizationSiderContent collapsed={false} siderTooltipProps={{}} />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'team.organization.newCeoChat' }));
+    expect(setSelectedConversationIdMock).toHaveBeenCalledWith(expect.stringMatching(/^conv-ceo-/));
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Chat with Department Head' }));
+    expect(openChatMock).toHaveBeenCalledWith({ type: 'department_head', id: 'dept-1', createNew: true });
   });
 });
 

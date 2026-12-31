@@ -1716,8 +1716,24 @@ export interface ITailscaleStatus {
   authenticated: boolean;
   tailscaleIP?: string;
   machineName?: string;
+  dnsName?: string;
   exitNode?: string;
   error?: string;
+}
+
+export interface ITailscaleHttpsServeStatus {
+  installed: boolean;
+  running: boolean;
+  authenticated: boolean;
+  serving: boolean;
+  dnsName?: string;
+  localPort?: number;
+  httpsBaseUrl?: string;
+  mobilePwaUrl?: string;
+  companionApiBaseUrl?: string;
+  sttStreamUrl?: string;
+  error?: string;
+  actionHint?: string;
 }
 
 export interface ITailscalePeer {
@@ -1735,6 +1751,11 @@ export const tailscale = {
   runInstaller: bridge.buildProvider<boolean, { path?: string } | void>('tailscale.run-installer'),
   checkInstalled: bridge.buildProvider<boolean, void>('tailscale.check-installed'),
   getPeers: bridge.buildProvider<ITailscalePeer[], void>('tailscale.get-peers'),
+  getHttpsServeStatus: bridge.buildProvider<ITailscaleHttpsServeStatus, void>('tailscale.get-https-serve-status'),
+  enableHttpsServe: bridge.buildProvider<ITailscaleHttpsServeStatus, { localPort: number }>(
+    'tailscale.enable-https-serve'
+  ),
+  disableHttpsServe: bridge.buildProvider<ITailscaleHttpsServeStatus, void>('tailscale.disable-https-serve'),
 };
 
 // ---------------------------------------------------------------------------
@@ -2393,6 +2414,10 @@ type UpdateTeamBridgeParams = {
   sub_team_ids?: string[];
   mode?: 'workplace' | 'organization';
 };
+const changeMemberClisBridge = bridge.buildProvider<
+  void,
+  { id: string; changes: import('@/common/team/teamAdmin').TeamCliChange[] }
+>('team.change-member-clis');
 const getTeamMetadataBridge = bridge.buildProvider<Record<string, TeamMetadata>, { ids: string[] }>(
   'team.get-metadata'
 );
@@ -2408,10 +2433,22 @@ async function mergeTeamMetadata(teams: TTeam[]): Promise<TTeam[]> {
 }
 
 export const team = {
-  changeMemberClis: bridge.buildProvider<
-    void,
-    { id: string; changes: import('@/common/team/teamAdmin').TeamCliChange[] }
-  >('team.change-member-clis'),
+  changeMemberClis: {
+    ...changeMemberClisBridge,
+    invoke: async (params: {
+      id: string;
+      changes: import('@/common/team/teamAdmin').TeamCliChange[];
+    }): Promise<void> => {
+      if (typeof window !== 'undefined' && !window.electronAPI) {
+        await orgWebUiRequest<{ success: boolean }>('/team-change-member-clis', {
+          method: 'POST',
+          body: JSON.stringify(params),
+        });
+        return;
+      }
+      return changeMemberClisBridge.invoke(params);
+    },
+  },
   getMetadata: {
     ...getTeamMetadataBridge,
     invoke: async ({ ids }: { ids: string[] }): Promise<Record<string, TeamMetadata>> => {
@@ -3074,6 +3111,8 @@ type OrgDirectiveResult = {
 
 type OrgElectronApi = {
   orgReadTurn?: (runId: string) => Promise<import('@/types/organization').OrgTurnSnapshot | null>;
+  orgSetWorkingState?: (params: { conversationId: string; working: boolean }) => Promise<boolean>;
+  orgGetActiveWorking?: () => Promise<{ conversationIds: string[]; runIds: string[] }>;
   orgRunDirective?: (params: {
     fromNodeId: string;
     toNodeId: string;
@@ -3258,15 +3297,25 @@ export const org = {
     }
     return [];
   },
-  saveData: async (key: string, value: string): Promise<boolean> => {
+  saveData: async (
+    key: string,
+    value: string,
+    options?: { deletedIds?: string[]; replaceAll?: boolean }
+  ): Promise<boolean> => {
+    const payload = {
+      key,
+      value,
+      ...(options?.deletedIds?.length ? { deletedIds: options.deletedIds } : {}),
+      ...(options?.replaceAll ? { replaceAll: true } : {}),
+    };
     if (typeof window !== 'undefined' && window.electronAPI?.orgSaveData) {
-      return window.electronAPI.orgSaveData({ key, value });
+      return window.electronAPI.orgSaveData(payload);
     }
     if (isWebUiOrgBrowserMode()) {
       try {
         const res = await orgWebUiRequest<{ success: boolean }>('/data', {
           method: 'POST',
-          body: JSON.stringify({ key, value }),
+          body: JSON.stringify(payload),
         });
         return Boolean(res.success);
       } catch {
@@ -3678,6 +3727,14 @@ export const org = {
     return () => {};
   },
   readTurn: async (runId: string) => getOrgElectronApi()?.orgReadTurn?.(runId) ?? null,
+
+  /** Broadcast an Org conversation's live working status across all open Electron windows. */
+  setWorkingState: async (conversationId: string, working: boolean): Promise<boolean> =>
+    (await getOrgElectronApi()?.orgSetWorkingState?.({ conversationId, working })) ?? false,
+
+  /** Query currently working Org conversation IDs and active directive run IDs from main process. */
+  getActiveWorking: async (): Promise<{ conversationIds: string[]; runIds: string[] }> =>
+    (await getOrgElectronApi()?.orgGetActiveWorking?.()) ?? { conversationIds: [], runIds: [] },
 
   /** Typed main-process org events (run progress, ask_user, approvals, proposals). */
   onOrgEvent: (

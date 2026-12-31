@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "CLI-Laufzeit überschreiben",
+    "cliDefault": "Standard-CLI"
   },
   "removeAgent": {
     "confirmTitle": "Teammitglied entfernen",
@@ -130,7 +132,9 @@
     "noSearchResults": "No results found",
     "tellLeaderHint": "Not a good fit? You can also ask the Leader to arrange it.",
     "tellLeaderCta": "Tell the Leader â†’",
-    "tellLeaderPrefill": "Help me add a member good at ___ to the team"
+    "tellLeaderPrefill": "Help me add a member good at ___ to the team",
+    "runWithCli": "Mit CLI ausführen",
+    "cliDefault": "Assistenten-Standard"
   },
   "view": {
     "label": "View",
@@ -1366,5 +1370,41 @@
     "reset": "Reset",
     "leaderRole": "Leader",
     "teammateRole": "Teammate"
+  },
+  "leader": {
+    "selectCliPlaceholder": "CLI oder Assistent wählen"
+  },
+  "selector": {
+    "groupCliAgents": "CLI- / Coding-Agenten",
+    "groupAssistants": "Integrierte & benutzerdefinierte Assistenten"
+  },
+  "chats": {
+    "defaultTitle": "Hauptchat",
+    "newChat": "Neuer Chat",
+    "renameChat": "Chat umbenennen",
+    "deleteChat": "Chat löschen",
+    "renameTitle": "Chat umbenennen",
+    "renamePlaceholder": "Chat-Titel",
+    "deleteTitle": "Chat löschen?",
+    "deleteContent": "„{{title}}“ und den zugehörigen Verlauf löschen?",
+    "chatActions": "Chat-Aktionen",
+    "switcherAria": "Team-Chat wechseln",
+    "createdToast": "Neuer Team-Chat gestartet.",
+    "createFailed": "Neuer Chat konnte nicht erstellt werden.",
+    "renamedToast": "Chat umbenannt.",
+    "deletedToast": "Chat gelöscht.",
+    "deleteFailed": "Chat konnte nicht gelöscht werden."
+  },
+  "history": {
+    "tooltip": "Chat-Verlauf",
+    "title": "Chat-Verlauf",
+    "empty": "Noch keine früheren Chats",
+    "searchPlaceholder": "Frühere Chats durchsuchen...",
+    "current": "Aktuell",
+    "working": "Aktiv",
+    "untitled": "Unbenannter Chat",
+    "newChat": "Neuer Chat",
+    "messageCount": "{{count}} Nachrichten",
+    "entityTitle": "{{name}}-Verlauf"
   }
 }

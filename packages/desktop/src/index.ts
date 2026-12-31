@@ -782,14 +782,51 @@ const handleAppReady = async (): Promise<void> => {
 
   setSentryDeviceId();
 
-  // Allow the renderer's Local Font Access queries (window.queryLocalFonts),
-  // used by the appearance font picker to enumerate installed fonts. Electron 37
-  // surfaces the 'local-fonts' permission as 'unknown' and denies it when no
-  // request handler is installed. Grant it here; other permissions are granted
-  // too so installing this handler preserves Electron's default-grant behaviour
-  // and regresses no capability the app already relies on. Runs once, before any
-  // window is created.
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
+  // Allow the renderer's Local Font Access queries (window.queryLocalFonts) and
+  // audio-only microphone capture from owned app main frames (for the in-app
+  // Handy mic button). Video capture, subframes, and external origins are denied.
+  const isAllowedAppAudioOrigin = (rawUrl: string | undefined): boolean => {
+    if (!rawUrl) return false;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === 'file:' || parsed.protocol === 'app:') return true;
+      if (
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '::1')
+      ) {
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  };
+  const isAudioOnlyMediaRequest = (mediaTypes?: string[]): boolean => {
+    if (!mediaTypes || mediaTypes.length === 0) return true;
+    return mediaTypes.every((kind) => kind === 'audio');
+  };
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+    if (permission === 'media') {
+      if (!webContents || webContents.isDestroyed()) return false;
+      const isMainFrame = details?.isMainFrame !== false;
+      const origin = requestingOrigin || details?.requestingUrl || webContents.getURL();
+      const mediaTypeOk = !details?.mediaType || details.mediaType === 'audio';
+      return isMainFrame && mediaTypeOk && isAllowedAppAudioOrigin(origin);
+    }
+    return true;
+  });
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    if (permission === 'media') {
+      if (!webContents || webContents.isDestroyed()) {
+        callback(false);
+        return;
+      }
+      const mediaDetails = details as { isMainFrame?: boolean; mediaTypes?: string[]; requestingUrl?: string };
+      const isMainFrame = mediaDetails?.isMainFrame !== false;
+      const origin = mediaDetails?.requestingUrl || webContents.getURL();
+      callback(isMainFrame && isAudioOnlyMediaRequest(mediaDetails?.mediaTypes) && isAllowedAppAudioOrigin(origin));
+      return;
+    }
     callback(true);
   });
 

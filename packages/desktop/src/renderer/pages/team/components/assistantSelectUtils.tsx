@@ -4,6 +4,7 @@ import { resolveAssistantAvatar } from '@renderer/utils/model/assistantAvatar';
 import ThemedLogo from '@/renderer/components/agent/ThemedLogo';
 import { resolveAssistantName } from '@renderer/utils/model/assistantDisplay';
 import { assistantRuntimeKey, type Assistant } from '@/common/types/agent/assistantTypes';
+import { isRuntimeVariantAssistant } from '@/common/team/assistantRuntimeResolver';
 
 /** Team leader selector entry derived from the unified assistant catalog. */
 export type TeamAssistantOption = {
@@ -11,6 +12,10 @@ export type TeamAssistantOption = {
   name: string;
   /** Execution backend (claude, gemini, qwen, …). */
   backend?: string;
+  /** Source kind (`builtin` | `user` | `generated`). */
+  source?: string;
+  /** Bound managed agent ID (for CLI runtime override comparisons). */
+  agent_id?: string;
   /** Avatar token — a backend-resolved URL or an emoji. */
   icon?: string;
   /** Whether this assistant can currently be used in team mode. */
@@ -24,6 +29,8 @@ export function assistantToOption(assistant: Assistant, localeKey = 'en-US'): Te
     id: assistant.id,
     name: resolveAssistantName(assistant, localeKey, assistant.name),
     backend: assistantRuntimeKey(assistant),
+    source: assistant.source,
+    agent_id: assistant.agent_id,
     icon: assistant.avatar,
     team_selectable: assistant.team_selectable,
     team_block_reason: assistant.team_block_reason,
@@ -41,9 +48,9 @@ export function assistantFromId(
   return allAssistants.find((assistant) => assistantKey(assistant) === assistantId);
 }
 
-/** Filter assistants to only those supported in team mode. */
+/** Filter assistants to only those supported in team mode (hiding internal `rtv--*` runtime variants). */
 export function filterTeamSupportedAssistants(assistants: TeamAssistantOption[]): TeamAssistantOption[] {
-  return assistants;
+  return assistants.filter((assistant) => !isRuntimeVariantAssistant(assistant));
 }
 
 type AssistantOptionLabelProps = {

@@ -142,7 +142,7 @@ export type WearOsTilesPayload = {
       title: string;
       pausedAll: boolean;
       offWristPublishLocked: true;
-      sttEndpoint: '/api/stt/stream';
+      sttEndpoint: '/api/stt/stream' | null;
       quickActions: Array<{
         id: string;
         label: string;
@@ -505,7 +505,7 @@ export class HealthSyncConnector {
           title: 'Quick Exercise / Jarvis Voice',
           pausedAll,
           offWristPublishLocked: true,
-          sttEndpoint: '/api/stt/stream',
+          sttEndpoint: null,
           quickActions: [
             {
               id: 'log_workout_30',

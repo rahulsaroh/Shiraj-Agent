@@ -5,6 +5,7 @@
  */
 
 import type { Assistant } from '@/common/types/agent/assistantTypes';
+import { isRuntimeVariantAssistant } from '@/common/team/assistantRuntimeResolver';
 
 /**
  * Single source of truth for which assistants appear in a *selection* list
@@ -50,7 +51,7 @@ const compareLegacyAssistantOrder = (left: Assistant, right: Assistant): number 
  */
 export const selectableAssistants = (assistants: Assistant[], preferredOrder?: readonly string[]): Assistant[] => {
   const legacyOrdered = assistants
-    .filter((assistant) => assistant.enabled !== false)
+    .filter((assistant) => assistant.enabled !== false && !isRuntimeVariantAssistant(assistant))
     .toSorted(compareLegacyAssistantOrder);
 
   if (!preferredOrder || preferredOrder.length === 0) {

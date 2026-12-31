@@ -21,6 +21,10 @@
     "tooManyAttempts": "Trop de tentatives, veuillez réessayer plus tard",
     "networkError": "Connexion échouée, veuillez réessayer",
     "serverError": "Erreur serveur, veuillez réessayer plus tard",
-    "unknown": "Échec de connexion, veuillez réessayer"
+    "unknown": "Échec de connexion, veuillez réessayer",
+    "qrInvalid": "Lien de connexion QR invalide. Veuillez scanner un nouveau code.",
+    "qrExpired": "Le lien de connexion QR a expiré. Veuillez scanner un nouveau code.",
+    "qrAlreadyUsed": "Ce lien QR a déjà été utilisé. Veuillez actualiser et scanner à nouveau.",
+    "qrFailed": "Échec de la connexion par QR code. Veuillez réessayer."
   }
 }

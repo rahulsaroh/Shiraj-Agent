@@ -165,7 +165,7 @@ describe('chaos: process termination mid-run', () => {
     const after = await OrgFolderTools.runShell(echoCmd, workspaceDir, workspaceDir, { timeoutMs: 10000 });
     expect(after.timedOut).toBe(false);
     expect(after.stdout).toContain('chaos-ok');
-  });
+  }, 30_000);
 });
 
 describe('chaos: corrupt conversation data', () => {

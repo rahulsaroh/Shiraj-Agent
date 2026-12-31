@@ -30,12 +30,10 @@ import { useGuidSend } from './hooks/useGuidSend';
 import { useTypewriterPlaceholder } from './hooks/useTypewriterPlaceholder';
 import { ensureBackendMcpCatalog } from '@/renderer/hooks/mcp/catalog';
 import { resolveGuidAssistantDefaults } from './utils/assistantDefaults';
-import SpeechInputButton from '@/renderer/components/chat/SpeechInputButton';
+import HandyMicButton from '@/renderer/components/chat/HandyMicButton';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
 import { chatFileRefPath, uploadFileRef } from '@/common/types/chatFile';
 import { useOpenFileSelector } from '@/renderer/hooks/file/useOpenFileSelector';
-import { appendSpeechTranscript } from '@/renderer/hooks/system/useSpeechInput';
-import { useLiveTranscriptInsertion } from '@/renderer/hooks/system/useLiveTranscriptInsertion';
 import { ArrowRightUp } from '@icon-park/react';
 import { Button, ConfigProvider } from '@arco-design/web-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -291,10 +289,8 @@ const GuidPage: React.FC = () => {
   });
 
   // --- Coordinated handlers (depend on multiple hooks) ---
-  const [jarvisCancelSignal, setJarvisCancelSignal] = useState(0);
   const handleInputChange = useCallback(
     (value: string) => {
-      setJarvisCancelSignal((prev) => prev + 1);
       guidInput.setInput(value);
     },
     [guidInput.setInput]
@@ -312,7 +308,6 @@ const GuidPage: React.FC = () => {
         // chat"). Mirror the send button's gate so Enter and click behave
         // identically (blocked only while loading or with no assistant).
         if (send.isButtonDisabled) return;
-        setJarvisCancelSignal((prev) => prev + 1);
         send.sendMessageHandler();
       }
     },
@@ -612,33 +607,35 @@ const GuidPage: React.FC = () => {
     />
   );
 
-  const handleSpeechTranscript = useCallback(
-    (transcript: string) => {
-      guidInput.setInput((prev) => appendSpeechTranscript(prev, transcript));
-    },
-    [guidInput.setInput]
-  );
-  const { handleLiveTranscript } = useLiveTranscriptInsertion(guidInput.setInput);
-
-  const pendingJarvisPromptRef = useRef<string | null>(null);
+  const pendingJarvisPromptRef = useRef<{ prompt: string; savedDraft: string } | null>(null);
   const handleJarvisVoicePrompt = useCallback(
     (prompt: string) => {
-      pendingJarvisPromptRef.current = prompt;
+      if (pendingJarvisPromptRef.current !== null) {
+        return;
+      }
+      pendingJarvisPromptRef.current = { prompt, savedDraft: guidInput.input };
       guidInput.setInput(prompt);
     },
-    [guidInput.setInput]
+    [guidInput.input, guidInput.setInput]
   );
 
   useEffect(() => {
-    if (
-      pendingJarvisPromptRef.current !== null &&
-      guidInput.input === pendingJarvisPromptRef.current &&
-      !send.isButtonDisabled
-    ) {
+    const pending = pendingJarvisPromptRef.current;
+    if (pending === null) {
+      return;
+    }
+    if (guidInput.input !== pending.prompt) {
+      pendingJarvisPromptRef.current = null;
+      return;
+    }
+    if (!send.isButtonDisabled) {
       pendingJarvisPromptRef.current = null;
       send.sendMessageHandler();
+      if (pending.savedDraft) {
+        guidInput.setInput((current) => (current === pending.prompt ? pending.savedDraft : current));
+      }
     }
-  }, [guidInput.input, send.isButtonDisabled, send.sendMessageHandler]);
+  }, [guidInput.input, guidInput.setInput, send.isButtonDisabled, send.sendMessageHandler]);
 
   // Build the action row
   const actionRowNode = (
@@ -669,19 +666,17 @@ const GuidPage: React.FC = () => {
       onToggleMcpServer={handleToggleMcpServer}
       speechInputNode={
         <div className='flex items-center gap-1'>
-          <JarvisVoiceButton
-            onSendPrompt={handleJarvisVoicePrompt}
-            onLiveTranscript={handleLiveTranscript}
-            onCommitTranscript={handleSpeechTranscript}
-            cancelAutoSendSignal={jarvisCancelSignal}
+          <HandyMicButton
+            getDraft={() => guidInput.input}
+            onDraftChange={(value) => guidInput.setInput(value)}
+            onSend={handleJarvisVoicePrompt}
           />
-          <SpeechInputButton onLiveTranscript={handleLiveTranscript} onTranscript={handleSpeechTranscript} />
+          <JarvisVoiceButton onSendPrompt={handleJarvisVoicePrompt} />
         </div>
       }
       loading={guidInput.loading}
       isButtonDisabled={send.isButtonDisabled}
       onSend={() => {
-        setJarvisCancelSignal((prev) => prev + 1);
         send.sendMessageHandler();
       }}
     />

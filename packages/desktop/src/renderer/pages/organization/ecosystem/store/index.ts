@@ -25,6 +25,7 @@ export {
   useLifeLayoutStore,
 } from './useLifeLayoutStore';
 export {
+  getDockedConversationIds,
   openDockedOrgChat,
   resetDockedOrgChatStoreForTest,
   useDockedOrgChatStore,
@@ -32,3 +33,30 @@ export {
   type DockSide,
 } from './useDockedOrgChatStore';
 export { resetOrgCardContextForTest, setActiveOrgCardContext, useActiveOrgCardContext } from './useOrgCardContextStore';
+export {
+  addCockpitBook,
+  addCockpitBookPages,
+  addCockpitBookQuote,
+  addCockpitGoal,
+  addCockpitPerson,
+  addCockpitSupplement,
+  addCockpitTask,
+  addCockpitWater,
+  applyCockpitSmartCapture,
+  createStarterLifeCockpitState,
+  deleteCockpitTask,
+  getTodayDateKey,
+  logCockpitPersonContact,
+  resetLifeCockpitStoreForTest,
+  rolloverLifeCockpitIfNewDay,
+  setCockpitSection,
+  setCockpitWaterGoal,
+  toggleCockpitGoalStep,
+  toggleCockpitSupplement,
+  toggleCockpitTask,
+  toggleCockpitWorkoutDay,
+  toggleCockpitWorkoutExercise,
+  undoLastCockpitSnapshot,
+  undoLastCockpitWater,
+  useLifeCockpitStore,
+} from './useLifeCockpitStore';

@@ -19,6 +19,7 @@ import {
 } from '../utils/openOrgChat';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { Button, Input, Message, Modal, Dropdown, Menu, Popover, Radio, Select, Tooltip } from '@arco-design/web-react';
+import HandyMicButton from '@/renderer/components/chat/HandyMicButton';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
 import {
   Send,
@@ -105,7 +106,12 @@ import { OrgTeamChatHeader } from './teamChat/OrgTeamChatHeader';
 import { OrgTeamConfigModal, TeamPageConfigModal } from '@/renderer/components/TeamConfigModal';
 import { OrgMemberBoard } from './teamChat/OrgMemberBoard';
 import { OrgTeamChatSlot } from './teamChat/OrgTeamChatSlot';
-import { OrgChatHistoryPopover } from './teamChat/OrgChatHistoryPopover';
+import {
+  ChatHistoryButton,
+  filterOrgConversationsForEntity,
+  toChatHistoryItems,
+  type EntityHistoryFilter,
+} from './teamChat/history';
 import { OrgParallelTeamModal, type ParallelTeamRosterMember } from './teamChat/OrgParallelTeamModal';
 import { flattenTeams } from '../utils/orgCoherence';
 import teamChatStyles from './teamChat/TeamChat.module.css';
@@ -350,6 +356,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     setAutoApprovePermissions = () => {},
     autoResumeOnError = false,
     setAutoResumeOnError = () => {},
+    workingConversationIds = [],
   } = useOrgStore();
   const projects = organizationProjects ?? scopedProjects;
   const conversations = organizationConversations ?? scopedConversations;
@@ -832,7 +839,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     return members;
   }, [activeTeam]);
 
-  const [teamViewMode, setTeamViewModeState] = useState<OrgTeamChatViewMode>('parallel');
+  const [teamViewMode, setTeamViewModeState] = useState<OrgTeamChatViewMode>('active');
   const [activeMemberId, setActiveMemberId] = useState<string>('');
   const [executingMemberIds, setExecutingMemberIds] = useState<Record<string, boolean>>({});
   const [memberLiveSteps, setMemberLiveSteps] = useState<Record<string, string | null>>({});
@@ -842,6 +849,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   const teamScrollContainerRef = useRef<HTMLDivElement>(null);
   const memberSlotRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
+  const orgTeamViewModeStorageKey = activeTeam
+    ? activeConversation?.id
+      ? `org-team-view-mode-${activeTeam.id}-${activeConversation.id}`
+      : `org-team-view-mode-${activeTeam.id}`
+    : null;
+
   useEffect(() => {
     if (!activeTeam) return;
     if (teamMembers.length <= 1) {
@@ -849,24 +862,27 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       return;
     }
     try {
-      const stored = localStorage.getItem(`org-team-view-mode-${activeTeam.id}`);
-      if (stored === 'single' || stored === 'board') setTeamViewModeState(stored);
-      else setTeamViewModeState('parallel');
+      const stored = orgTeamViewModeStorageKey ? localStorage.getItem(orgTeamViewModeStorageKey) : null;
+      if (stored === 'parallel' || stored === 'active' || stored === 'single' || stored === 'board') {
+        setTeamViewModeState(stored);
+      } else {
+        setTeamViewModeState('active');
+      }
     } catch {
-      setTeamViewModeState('parallel');
+      setTeamViewModeState('active');
     }
-  }, [activeTeam?.id, teamMembers.length]);
+  }, [activeTeam?.id, orgTeamViewModeStorageKey, teamMembers.length]);
 
   const setTeamViewMode = useCallback(
     (mode: OrgTeamChatViewMode) => {
       setTeamViewModeState(mode);
-      if (activeTeam) {
+      if (orgTeamViewModeStorageKey) {
         try {
-          localStorage.setItem(`org-team-view-mode-${activeTeam.id}`, mode);
+          localStorage.setItem(orgTeamViewModeStorageKey, mode);
         } catch {}
       }
     },
-    [activeTeam]
+    [orgTeamViewModeStorageKey]
   );
 
   const memberSelectionContextRef = useRef('');
@@ -925,7 +941,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
   }, []);
 
   useEffect(() => {
-    if (teamViewMode !== 'parallel') return;
+    if (teamViewMode !== 'parallel' && teamViewMode !== 'active') return;
     const el = teamScrollContainerRef.current;
     if (!el) return;
     checkParallelScroll();
@@ -964,7 +980,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     (memberId: string) => {
       setActiveMemberId(memberId);
       if (teamViewMode === 'board') setTeamViewMode('single');
-      if (teamViewMode === 'parallel') {
+      if (teamViewMode === 'parallel' || teamViewMode === 'active') {
         memberSlotRefs.current[memberId]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
       }
     },
@@ -1855,6 +1871,64 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
     [activeTeam?.backendTeamId, activeTeam?.teamLeadAgent.id, updateMember]
   );
 
+  const resolveMemberCliAssistantId = useCallback(
+    (member: OrgAgentMember): string | undefined => {
+      const explicitId = member.permanentCli?.assistantId ?? member.linkedAssistantId;
+      if (explicitId && presetAssistants.some((a) => a.id === explicitId)) {
+        return explicitId;
+      }
+      const backend = (member.permanentCli?.backend || member.assistant_backend || member.executionEngine || '')
+        .trim()
+        .toLowerCase();
+      if (backend && backend !== 'acp' && backend !== 'settings') {
+        const matched =
+          presetAssistants.find((a) => a.source === 'generated' && assistantRuntimeKey(a).toLowerCase() === backend) ??
+          presetAssistants.find((a) => assistantRuntimeKey(a).toLowerCase() === backend);
+        if (matched) return matched.id;
+      }
+      return explicitId;
+    },
+    [presetAssistants]
+  );
+
+  const handleSelectMemberCli = useCallback(
+    (member: OrgAgentMember, assistantId: string | undefined) => {
+      if (!assistantId || executingMemberIds[member.id]) return;
+      const selected = presetAssistants.find((a) => a.id === assistantId);
+      if (!selected) return;
+      const backendKey = assistantRuntimeKey(selected).trim().toLowerCase();
+      const isProviderBacked = backendKey === 'settings' || backendKey === 'aionrs';
+      updateMember(member.id, {
+        assistant_backend: backendKey,
+        executionEngine: isProviderBacked ? 'settings' : (backendKey as OrgAgentMember['executionEngine']),
+        permanentCli: {
+          ...member.permanentCli,
+          assistantId: selected.id,
+          backend: backendKey,
+        },
+      });
+      const conv = getMemberConversation(member);
+      const previousAssistantId = conv.assistantId || resolveMemberCliAssistantId(member);
+      const updatedConv = applyCliSwitch(conv, {
+        assistantId: selected.id,
+        from: getCliLabel(previousAssistantId),
+        to: getCliLabel(selected.id),
+      });
+      if (updatedConv !== conv) {
+        addOrgConversation(updatedConv);
+      }
+    },
+    [
+      addOrgConversation,
+      executingMemberIds,
+      getCliLabel,
+      getMemberConversation,
+      presetAssistants,
+      resolveMemberCliAssistantId,
+      updateMember,
+    ]
+  );
+
   const updatePinnedRuntime = (patch: Pick<OrgConversation, 'assistantModel' | 'assistantThoughtLevel'>) => {
     if (showWorking) return;
     const persistPermanentRuntime = () => {
@@ -2207,6 +2281,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
         setDraftThoughtLevel(undefined);
         setDraftClearedCli(false);
       }
+      if (isDocked && !turnConversation) {
+        onConversationCreated?.(targetConvId);
+      }
       if (!effectiveSideBySide && !isAutoResume && selectedConversationId !== targetConvId) {
         setSelectedConversationId(targetConvId);
       }
@@ -2558,7 +2635,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       effectiveDraftModel,
       effectiveDraftThoughtLevel,
       effectiveSideBySide,
+      isDocked,
       isSideBySidePane,
+      onConversationCreated,
       selectedConversationId,
       activeConversation,
       activeChatTarget,
@@ -3129,6 +3208,82 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
       pane.classList.remove(teamChatStyles.expandedPane);
     };
   }, [expanded, isTeamChat, activeConversation?.id]);
+  const workingConversationIdSet = useMemo(() => new Set(workingConversationIds), [workingConversationIds]);
+
+  const activeEntityHistoryFilter = useMemo<EntityHistoryFilter | null>(() => {
+    if (isCeoChat) {
+      return { kind: 'ceo', agentId: hierarchy.rootCeo.ceoAgent?.id };
+    }
+    if (activeProject) {
+      return { kind: 'project', projectId: activeProject.id };
+    }
+    if (activeTeam) {
+      return {
+        kind: 'team',
+        teamId: activeTeam.id,
+        projectId: activeProject?.id,
+        departmentId: activeDept?.id,
+      };
+    }
+    if (
+      activeDept &&
+      (!activeTargetAgent ||
+        activeTargetAgent.id === activeDept.departmentCeoAgent?.id ||
+        activeTargetAgent.role === 'department_head')
+    ) {
+      return {
+        kind: 'department',
+        departmentId: activeDept.id,
+        headAgentId: activeDept.departmentCeoAgent?.id,
+      };
+    }
+    if (activeTargetAgent) {
+      return {
+        kind: 'member',
+        agentId: activeTargetAgent.id,
+        canonicalAgentId: activeTargetAgent.canonicalAgentId,
+      };
+    }
+    return null;
+  }, [isCeoChat, hierarchy.rootCeo.ceoAgent?.id, activeProject, activeTeam, activeDept, activeTargetAgent]);
+
+  const activeEntityHistoryItems = useMemo(() => {
+    const filtered = activeEntityHistoryFilter
+      ? filterOrgConversationsForEntity(conversations, activeEntityHistoryFilter)
+      : conversations;
+    return toChatHistoryItems(filtered, {
+      activeConversationId: activeConversation?.id,
+      workingConversationIds: workingConversationIdSet,
+      untitledLabel: t('team.history.untitled', { defaultValue: 'Untitled chat' }),
+    });
+  }, [activeEntityHistoryFilter, conversations, activeConversation?.id, workingConversationIdSet, t]);
+
+  const getMemberHistoryItems = useCallback(
+    (member: OrgAgentMember) => {
+      const filtered = filterOrgConversationsForEntity(conversations, {
+        kind: 'member',
+        agentId: member.id,
+        canonicalAgentId: member.canonicalAgentId,
+        teamId: activeTeam?.id,
+        slotId: member.backendSlotId,
+      });
+      return toChatHistoryItems(filtered, {
+        activeConversationId: activeConversation?.id,
+        workingConversationIds: workingConversationIdSet,
+        untitledLabel: t('team.history.untitled', { defaultValue: 'Untitled chat' }),
+      });
+    },
+    [conversations, activeTeam?.id, activeConversation?.id, workingConversationIdSet, t]
+  );
+
+  const handleSelectHistoryConversation = useCallback(
+    (convId: string) => {
+      selectConversationInView(convId);
+      if (!effectiveSideBySide && orgViewMode !== 'split') setOrgViewMode('chat');
+    },
+    [selectConversationInView, effectiveSideBySide, orgViewMode, setOrgViewMode]
+  );
+
   if (isTeamChat && activeTeam) {
     return (
       <div className={teamChatStyles.workspaceShell}>
@@ -3149,6 +3304,9 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
           isCanvasOpen={orgViewMode === 'split'}
           onEditMember={(m) => setEditingMember(m)}
           onOpenConfigModal={() => setTeamProposal('')}
+          historyItems={activeEntityHistoryItems}
+          activeHistoryId={activeConversation?.id}
+          onSelectHistory={handleSelectHistoryConversation}
         />
 
         <div className='relative flex flex-1 h-full w-full overflow-hidden min-h-0'>
@@ -3211,10 +3369,15 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                       streamingContent={memberStreaming[member.id]}
                       onToggleFullscreen={() => setTeamViewMode('parallel')}
                       onSendMessage={(text, files) => handleSendMemberMessage(member, text, files)}
+                      currentAssistantId={resolveMemberCliAssistantId(member)}
+                      onSelectCli={(assistantId) => handleSelectMemberCli(member, assistantId)}
                       onSelectModel={(model) => void handleSelectChatModel(member, conv, model)}
                       onSelectCreatedEntity={handleSelectCreatedEntity}
                       onEditTeammate={(m) => setEditingMember(m)}
                       onOpenKnowledge={(m) => setKnowledgeMember(m)}
+                      historyItems={getMemberHistoryItems(member)}
+                      activeHistoryId={conv.id}
+                      onSelectHistory={handleSelectHistoryConversation}
                     />
                   </div>
                 );
@@ -3256,6 +3419,8 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
 
               <div
                 ref={teamScrollContainerRef}
+                data-testid='org-team-columns-scroll'
+                data-view={teamViewMode}
                 className={classNames(
                   teamChatStyles.columns,
                   teamChatStyles.scrollSurface,
@@ -3263,58 +3428,91 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 )}
                 style={{ scrollSnapType: 'x proximity' }}
               >
-                {teamMembers.map((member, index) => {
-                  const isLeader = member.id === activeTeam.teamLeadAgent.id;
-                  const isHr = member.id === activeTeam.hrCoordinatorAgent?.id;
-                  const isLast = index === teamMembers.length - 1;
-                  const conv = getMemberConversation(member);
+                {(() => {
+                  const isActiveOnlyTeamView = teamViewMode === 'active';
+                  const visibleMemberIds = isActiveOnlyTeamView
+                    ? new Set(
+                        teamMembers
+                          .filter(
+                            (m) =>
+                              m.id === activeTeam.teamLeadAgent.id ||
+                              m.id === currentMember?.id ||
+                              Boolean(executingMemberIds[m.id]) ||
+                              m.status === 'working'
+                          )
+                          .map((m) => m.id)
+                      )
+                    : null;
+                  const visibleCount = visibleMemberIds ? visibleMemberIds.size : teamMembers.length;
+                  const lastVisibleMemberId = visibleMemberIds
+                    ? [...teamMembers].toReversed().find((m) => visibleMemberIds.has(m.id))?.id
+                    : teamMembers[teamMembers.length - 1]?.id;
 
-                  return (
-                    <ResizableChatPane
-                      key={member.id}
-                      initialWidth={380}
-                      minWidth={teamMembers.length <= 2 ? 300 : 380}
-                      resizable={!isLast}
-                      paneRef={(el) => {
-                        memberSlotRefs.current[member.id] = el;
-                      }}
-                      data-slot-id={member.id}
-                      className={classNames(teamChatStyles.column, 'relative h-full flex flex-col', {
-                        'border-r border-[var(--color-border-2)]': !isLast,
-                      })}
-                      style={{
-                        scrollSnapAlign: 'start',
-                      }}
-                    >
-                      <OrgTeamChatSlot
-                        member={member}
-                        team={activeTeam}
-                        workspacePath={activeWorkspacePath}
-                        departmentName={activeDept?.name}
-                        conversation={conv}
-                        isLeader={isLeader}
-                        isHr={isHr}
-                        isActive={member.id === currentMember?.id}
-                        onActivateVoice={() => setActiveMemberId(member.id)}
-                        isFullscreen={false}
-                        isExecuting={Boolean(executingMemberIds[member.id])}
-                        isChangingModel={changingModelIds.includes(member.id)}
-                        liveStepText={memberLiveSteps[member.id]}
-                        liveToolMessages={memberLiveTools[member.id]}
-                        streamingContent={memberStreaming[member.id]}
-                        onToggleFullscreen={() => {
-                          setActiveMemberId(member.id);
-                          setTeamViewMode('single');
+                  return teamMembers.map((member) => {
+                    const isLeader = member.id === activeTeam.teamLeadAgent.id;
+                    const isHr = member.id === activeTeam.hrCoordinatorAgent?.id;
+                    const isVisibleInActive = !visibleMemberIds || visibleMemberIds.has(member.id);
+                    const isLast = member.id === lastVisibleMemberId;
+                    const conv = getMemberConversation(member);
+
+                    return (
+                      <ResizableChatPane
+                        key={member.id}
+                        initialWidth={380}
+                        minWidth={isActiveOnlyTeamView && visibleCount === 1 ? 0 : visibleCount <= 2 ? 300 : 380}
+                        resizable={!isLast && isVisibleInActive}
+                        paneRef={(el) => {
+                          memberSlotRefs.current[member.id] = el;
                         }}
-                        onSendMessage={(text, files) => handleSendMemberMessage(member, text, files)}
-                        onSelectModel={(model) => void handleSelectChatModel(member, conv, model)}
-                        onSelectCreatedEntity={handleSelectCreatedEntity}
-                        onEditTeammate={(m) => setEditingMember(m)}
-                        onOpenKnowledge={(m) => setKnowledgeMember(m)}
-                      />
-                    </ResizableChatPane>
-                  );
-                })}
+                        data-slot-id={member.id}
+                        className={classNames(teamChatStyles.column, 'relative h-full flex flex-col', {
+                          'border-r border-[var(--color-border-2)]': !isLast && isVisibleInActive,
+                        })}
+                        style={
+                          isActiveOnlyTeamView
+                            ? isVisibleInActive
+                              ? visibleCount === 1
+                                ? { flex: '1 1 0' }
+                                : { scrollSnapAlign: 'start' }
+                              : { display: 'none' }
+                            : { scrollSnapAlign: 'start' }
+                        }
+                      >
+                        <OrgTeamChatSlot
+                          member={member}
+                          team={activeTeam}
+                          workspacePath={activeWorkspacePath}
+                          departmentName={activeDept?.name}
+                          conversation={conv}
+                          isLeader={isLeader}
+                          isHr={isHr}
+                          isActive={member.id === currentMember?.id}
+                          onActivateVoice={() => setActiveMemberId(member.id)}
+                          isFullscreen={false}
+                          isExecuting={Boolean(executingMemberIds[member.id])}
+                          isChangingModel={changingModelIds.includes(member.id)}
+                          liveStepText={memberLiveSteps[member.id]}
+                          liveToolMessages={memberLiveTools[member.id]}
+                          streamingContent={memberStreaming[member.id]}
+                          onToggleFullscreen={() => {
+                            setActiveMemberId(member.id);
+                            setTeamViewMode('single');
+                          }}
+                          onSendMessage={(text, files) => handleSendMemberMessage(member, text, files)}
+                          currentAssistantId={resolveMemberCliAssistantId(member)}
+                          onSelectCli={(assistantId) => handleSelectMemberCli(member, assistantId)}
+                          onSelectModel={(model) => void handleSelectChatModel(member, conv, model)}
+                          onSelectCreatedEntity={handleSelectCreatedEntity}
+                          onEditTeammate={(m) => setEditingMember(m)}
+                          onOpenKnowledge={(m) => setKnowledgeMember(m)}
+                          historyItems={getMemberHistoryItems(member)}
+                          activeHistoryId={conv.id}
+                          onSelectHistory={handleSelectHistoryConversation}
+                        />
+                      </ResizableChatPane>
+                    );
+                  });
+                })()}
               </div>
 
               {canScrollParallelRight && (
@@ -3361,16 +3559,40 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
             getMemberConversation={getMemberConversation}
             onApplyModel={handleSelectChatModel}
             onApplySessionMode={handleApplyMemberSessionMode}
-            onApplyCli={async (member, _conv, nextCli) => {
+            onApplyCli={async (member, conv, nextCli) => {
               const isProviderBacked = nextCli.backendKey === 'settings' || nextCli.backendKey === 'aionrs';
               updateMember(member.id, {
                 assistant_backend: nextCli.backendKey,
                 executionEngine: isProviderBacked
                   ? 'settings'
                   : (nextCli.backendKey as OrgAgentMember['executionEngine']),
+                ...(nextCli.assistantId
+                  ? {
+                      permanentCli: {
+                        ...member.permanentCli,
+                        assistantId: nextCli.assistantId,
+                        backend: nextCli.backendKey,
+                        ...(nextCli.model?.modelId ? { model: nextCli.model.modelId } : {}),
+                        ...(nextCli.model?.providerId ? { providerId: nextCli.model.providerId } : {}),
+                      },
+                    }
+                  : {}),
                 ...(nextCli.model ? { model: nextCli.model } : {}),
                 ...(nextCli.mode ? { sessionMode: nextCli.mode } : {}),
               });
+              const targetConv = conv ?? getMemberConversation(member);
+              if (nextCli.assistantId) {
+                const previousAssistantId = targetConv.assistantId || resolveMemberCliAssistantId(member);
+                const switched = applyCliSwitch(targetConv, {
+                  assistantId: nextCli.assistantId,
+                  from: getCliLabel(previousAssistantId),
+                  to: nextCli.label || getCliLabel(nextCli.assistantId),
+                });
+                const finalConv = nextCli.model ? { ...switched, assistantModel: nextCli.model } : switched;
+                if (finalConv !== targetConv) {
+                  addOrgConversation(finalConv);
+                }
+              }
             }}
             onClose={() => setTeamProposal(undefined)}
           />
@@ -3649,23 +3871,18 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     onClick={() => setEditingDepartment(activeDept)}
                   />
                 )}
-                <OrgChatHistoryPopover
-                  conversations={
-                    isCeoChat
-                      ? conversations.filter((c) => isRootCeoConversation(c, hierarchy.rootCeo.ceoAgent?.id))
-                      : activeProject
-                        ? conversations.filter((c) => c.projectId === activeProject.id)
-                        : activeTeam
-                          ? conversations.filter((c) => c.teamId === activeTeam.id)
-                          : activeTargetAgent
-                            ? conversations.filter((c) => c.targetAgentId === activeTargetAgent.id && !c.projectId)
-                            : conversations
-                  }
-                  activeConversationId={activeConversation?.id}
-                  onSelectConversation={(convId) => {
-                    selectConversationInView(convId);
-                    if (!effectiveSideBySide && orgViewMode !== 'split') setOrgViewMode('chat');
-                  }}
+                <ChatHistoryButton
+                  items={activeEntityHistoryItems}
+                  activeId={activeConversation?.id}
+                  onSelect={handleSelectHistoryConversation}
+                  onNewChat={handleNewConversation}
+                  tooltip={t('team.organization.chatHistory', { defaultValue: 'History' })}
+                  title={t('team.history.entityTitle', {
+                    defaultValue: '{{name}} history',
+                    name: headerTitle,
+                  })}
+                  testId='org-chat-history-btn'
+                  buttonType='secondary'
                 />
                 {!isCeoChat && (
                   <>
@@ -4832,6 +5049,12 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                           {t('team.organization.resume', { defaultValue: 'Resume' })}
                         </Button>
                       )}
+                      <HandyMicButton
+                        conversationId={activeConversation?.backendConversationId ?? activeConversation?.id}
+                        getDraft={() => inputPrompt}
+                        onDraftChange={setInputPrompt}
+                        onSend={(transcript) => handleSendMessage(transcript)}
+                      />
                       <JarvisVoiceButton
                         active={!reports.some((r) => r.agent.id === focusedId)}
                         onActivateVoice={() => changeDirectView(directMode, currentTargetAgent.id)}
@@ -4937,10 +5160,15 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                     changeDirectView(directMode === 'single' ? 'parallel' : 'single', member.id)
                   }
                   onSendMessage={(text, files) => handleSendMemberMessage(member, text, files)}
+                  currentAssistantId={resolveMemberCliAssistantId(member)}
+                  onSelectCli={(assistantId) => handleSelectMemberCli(member, assistantId)}
                   onSelectModel={(model) => void handleSelectChatModel(member, conv, model)}
                   onSelectCreatedEntity={handleSelectCreatedEntity}
                   onEditTeammate={setEditingMember}
                   onOpenKnowledge={setKnowledgeMember}
+                  historyItems={getMemberHistoryItems(member)}
+                  activeHistoryId={conv.id}
+                  onSelectHistory={handleSelectHistoryConversation}
                 />
               </div>
             );
@@ -5177,7 +5405,7 @@ export const OrgChatView: React.FC<OrgChatViewProps> = ({
                 }
 
                 if (parallelLaunchTarget === 'project' && activeProject) {
-                  await openProjectTeamChat(activeProject.id, startFresh, cliOverrides);
+                  await openProjectTeamChat(activeProject.id, startFresh ? true : 'switchCli', cliOverrides);
                 } else if (parallelLaunchTarget === 'department' && activeDept) {
                   await openDepartmentTeamChat(activeDept.id, startFresh, cliOverrides);
                 }

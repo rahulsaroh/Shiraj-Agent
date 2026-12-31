@@ -103,7 +103,9 @@
     "descriptionPlaceholder": "Sub-team specialization directive",
     "noParentOption": "None (Top-Level Department / Root)",
     "parentLabel": "Parent Dept",
-    "parentPlaceholder": "None (Top-Level Department / Root)"
+    "parentPlaceholder": "None (Top-Level Department / Root)",
+    "cliOverrideAria": "Remplacement d'exécution CLI",
+    "cliDefault": "CLI par défaut"
   },
   "removeAgent": {
     "confirmTitle": "Retirer un membre de l'Ã©quipe",
@@ -130,7 +132,9 @@
     "noSearchResults": "Aucun rÃ©sultat trouvÃ©",
     "tellLeaderHint": "Pas de bon candidat ? Vous pouvez aussi demander au chef de s'en charger.",
     "tellLeaderCta": "Dire au chef â†’",
-    "tellLeaderPrefill": "Aide-moi Ã  ajouter Ã  l'Ã©quipe un membre douÃ© pour ___"
+    "tellLeaderPrefill": "Aide-moi Ã  ajouter Ã  l'Ã©quipe un membre douÃ© pour ___",
+    "runWithCli": "Exécuter avec CLI",
+    "cliDefault": "Par défaut de l'assistant"
   },
   "reorderMember": "Faites glisser pour rÃ©organiser le membre",
   "interruptAndSend": "Interrompre et envoyer",
@@ -1366,5 +1370,41 @@
     "reset": "Reset",
     "leaderRole": "Leader",
     "teammateRole": "Teammate"
+  },
+  "leader": {
+    "selectCliPlaceholder": "Sélectionner un CLI ou assistant"
+  },
+  "selector": {
+    "groupCliAgents": "Agents CLI / de code",
+    "groupAssistants": "Assistants intégrés et personnalisés"
+  },
+  "chats": {
+    "defaultTitle": "Discussion principale",
+    "newChat": "Nouvelle discussion",
+    "renameChat": "Renommer la discussion",
+    "deleteChat": "Supprimer la discussion",
+    "renameTitle": "Renommer la discussion",
+    "renamePlaceholder": "Titre de la discussion",
+    "deleteTitle": "Supprimer la discussion ?",
+    "deleteContent": "Supprimer « {{title}} » et son historique de conversation ?",
+    "chatActions": "Actions de discussion",
+    "switcherAria": "Changer de discussion d’équipe",
+    "createdToast": "Nouvelle discussion d’équipe démarrée.",
+    "createFailed": "Échec de la création de la discussion.",
+    "renamedToast": "Discussion renommée.",
+    "deletedToast": "Discussion supprimée.",
+    "deleteFailed": "Échec de la suppression de la discussion."
+  },
+  "history": {
+    "tooltip": "Historique du chat",
+    "title": "Historique du chat",
+    "empty": "Aucun chat précédent",
+    "searchPlaceholder": "Rechercher des chats précédents...",
+    "current": "Actuel",
+    "working": "En cours",
+    "untitled": "Chat sans titre",
+    "newChat": "Nouveau chat",
+    "messageCount": "{{count}} messages",
+    "entityTitle": "Historique de {{name}}"
   }
 }

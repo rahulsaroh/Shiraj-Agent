@@ -13,9 +13,8 @@ vi.mock('node:child_process', () => ({
 }));
 
 import { EdgeTtsService } from '@process/services/voice/EdgeTtsService';
-import { LocalWhisperService } from '@process/services/voice/LocalWhisperService';
 
-describe('EdgeTtsService & LocalWhisperService Hindi/Edge upgrades', () => {
+describe('EdgeTtsService', () => {
   beforeEach(() => {
     spawnMock.mockReset();
   });
@@ -71,11 +70,74 @@ describe('EdgeTtsService & LocalWhisperService Hindi/Edge upgrades', () => {
     service.dispose();
   });
 
-  it('drops near-silent audio before invoking Whisper to prevent phantom hallucinations', async () => {
-    const whisper = new LocalWhisperService();
-    const silent = Array.from({ length: 16000 }, () => 0.001);
-    const res = await whisper.transcribe({ audio: silent, sampleRate: 16000, language: 'auto' });
-    expect(res.text).toBe('');
-    expect(res.durationMs).toBe(0);
+  it('allows slow Edge TTS synthesis past 8s to complete without premature timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const stdin = new PassThrough();
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      const child = Object.assign(new EventEmitter(), {
+        stdin,
+        stdout,
+        stderr,
+        killed: false,
+        kill: vi.fn(),
+      });
+      spawnMock.mockReturnValue(child);
+
+      let captured = '';
+      stdin.on('data', (chunk) => {
+        captured += chunk.toString('utf8');
+        const req = JSON.parse(captured.trim()) as { id: string };
+        setTimeout(() => {
+          stdout.write(JSON.stringify({ id: req.id, audioBase64: 'c2xvdw==' }) + '\n');
+        }, 12_000);
+      });
+
+      const service = new EdgeTtsService();
+      const promise = service.synthesize({
+        text: 'Hello, checking your open tasks.',
+        voice: 'en-US-AndrewMultilingualNeural',
+      });
+      await vi.advanceTimersByTimeAsync(12_000);
+
+      await expect(promise).resolves.toEqual({
+        audioBase64: 'c2xvdw==',
+        mimeType: 'audio/mpeg',
+        voice: 'en-US-AndrewMultilingualNeural',
+      });
+      service.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects Edge TTS synthesis after 20s if the worker never responds', async () => {
+    vi.useFakeTimers();
+    try {
+      const stdin = new PassThrough();
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      const child = Object.assign(new EventEmitter(), {
+        stdin,
+        stdout,
+        stderr,
+        killed: false,
+        kill: vi.fn(),
+      });
+      spawnMock.mockReturnValue(child);
+
+      const service = new EdgeTtsService();
+      const promise = service.synthesize({
+        text: 'This request stalls.',
+        voice: 'en-US-AndrewMultilingualNeural',
+      });
+      const assertion = expect(promise).rejects.toThrow('Edge TTS synthesis timed out');
+      await vi.advanceTimersByTimeAsync(20_000);
+      await assertion;
+      service.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

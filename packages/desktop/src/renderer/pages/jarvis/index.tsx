@@ -1,5 +1,6 @@
 import { ProviderModelSelect } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderModelSelect';
 import type { VoiceModeState } from '@/common/voice/types';
+import HandyMicButton from '@/renderer/components/chat/HandyMicButton';
 import JarvisVoiceButton from '@/renderer/components/chat/JarvisVoiceButton';
 import { Button, Drawer, Input, Select, Tooltip } from '@arco-design/web-react';
 import {
@@ -196,6 +197,12 @@ export default function JarvisHome({ home, onClose }: { home: boolean; onClose: 
             )}
           </div>
 
+          <HandyMicButton
+            conversationId={agentConversationId || undefined}
+            getDraft={() => input}
+            onDraftChange={setInput}
+            onSend={submit}
+          />
           <JarvisVoiceButton
             sessionEnabled={voiceEnabled}
             onSessionEnabledChange={setVoiceEnabled}
@@ -288,6 +295,12 @@ export default function JarvisHome({ home, onClose }: { home: boolean; onClose: 
           {statusText}
         </span>
 
+        <HandyMicButton
+          conversationId={agentConversationId || undefined}
+          getDraft={() => input}
+          onDraftChange={setInput}
+          onSend={submit}
+        />
         <JarvisVoiceButton
           sessionEnabled={voiceEnabled}
           onSessionEnabledChange={setVoiceEnabled}

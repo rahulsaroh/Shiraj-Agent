@@ -17,6 +17,12 @@ const addAgentInvokeMock = vi.fn();
 const removeAgentInvokeMock = vi.fn();
 const resolveDefaultTeamAgentModelMock = vi.fn();
 const messageErrorMock = vi.fn();
+const assistantResolveForRuntimeMock = vi.fn();
+let mockRuntimeCatalog: Array<Record<string, unknown>> = [];
+
+vi.mock('@/renderer/hooks/agent/useManagedAgents', () => ({
+  useManagedAgentRuntimeCatalog: () => mockRuntimeCatalog,
+}));
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
@@ -139,6 +145,7 @@ const renderMobile = (ui: React.ReactElement) =>
 
 describe('TeamCreateModal', () => {
   beforeEach(() => {
+    mockRuntimeCatalog = [];
     createTeamInvokeMock.mockReset();
     createTeamInvokeMock.mockResolvedValue({ id: 'team-1', assistants: [], agents: [] });
     updateTeamInvokeMock.mockReset();
@@ -229,8 +236,8 @@ describe('TeamCreateModal', () => {
     expect(layout).toHaveStyle({ height: 'min(54vh, 470px)', minHeight: '390px' });
     expect(assistantPane).toHaveClass('px-20px', 'pt-12px', 'pb-18px');
     expect(detailsPane).toHaveClass('px-20px', 'pt-12px', 'pb-14px');
-    expect(within(assistantPane).getByText('All assistants (3)')).toBeInTheDocument();
-    expect(within(assistantPane).getByText('All assistants (3)')).toHaveClass('text-15px');
+    expect(within(assistantPane).getByText('All assistants (4)')).toBeInTheDocument();
+    expect(within(assistantPane).getByText('All assistants (4)')).toHaveClass('text-15px');
     expect(searchInput.tagName).toBe('INPUT');
     expect(searchInput).toHaveAttribute('placeholder', 'Search');
     expect(within(assistantPane).getByTestId('team-create-agent-picker-body')).not.toHaveClass('bg-fill-1');
@@ -399,6 +406,7 @@ describe('TeamCreateModal', () => {
 
 describe('TeamCreateModal · mobile (narrow screen)', () => {
   beforeEach(() => {
+    mockRuntimeCatalog = [];
     createTeamInvokeMock.mockReset();
     createTeamInvokeMock.mockResolvedValue({ id: 'team-1', assistants: [], agents: [] });
     resolveDefaultTeamAgentModelMock.mockReset();
@@ -503,10 +511,118 @@ describe('TeamCreateModal · mobile (narrow screen)', () => {
     });
     expect(onUpdated).toHaveBeenCalled();
   });
+
+  describe('multi-CLI runtime overrides and edit-mode hydration', () => {
+    beforeEach(() => {
+      mockRuntimeCatalog = [
+        {
+          id: 'agent-claude',
+          name: 'Claude Code',
+          backend: 'claude',
+          agent_type: 'acp',
+          enabled: true,
+          status: 'online',
+        },
+        { id: 'agent-codex', name: 'Codex CLI', backend: 'codex', agent_type: 'acp', enabled: true, status: 'online' },
+        {
+          id: 'agent-offline',
+          name: 'Offline CLI',
+          backend: 'qwen',
+          agent_type: 'acp',
+          enabled: true,
+          status: 'offline',
+        },
+      ];
+      assistantResolveForRuntimeMock.mockReset();
+      Object.defineProperty(window, 'electronAPI', {
+        writable: true,
+        configurable: true,
+        value: {
+          assistantResolveForRuntime: assistantResolveForRuntimeMock,
+        },
+      });
+    });
+
+    it('auto-assigns first online CLI for team_selectable=false builtin and resolves on submit', async () => {
+      assistantResolveForRuntimeMock.mockResolvedValue({
+        success: true,
+        data: {
+          assistantId: 'rtv--builtin-arch--agent-claude',
+          agentId: 'agent-claude',
+          sourceAssistantId: 'builtin-arch',
+          reused: false,
+        },
+      });
+
+      render(<TeamCreateModal visible onClose={vi.fn()} />);
+
+      fireEvent.change(screen.getByTestId('team-create-name-input'), { target: { value: 'Arch Team' } });
+      fireEvent.click(screen.getByTestId('team-create-agent-option-builtin-arch'));
+      // Offline CLI must not appear in draft selector
+      expect(screen.queryByText('Offline CLI')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Create' }));
+
+      await waitFor(() => expect(assistantResolveForRuntimeMock).toHaveBeenCalledTimes(1));
+      expect(assistantResolveForRuntimeMock).toHaveBeenCalledWith({
+        assistantId: 'builtin-arch',
+        targetAgentId: 'agent-claude',
+      });
+      await waitFor(() => expect(createTeamInvokeMock).toHaveBeenCalledTimes(1));
+      expect(createTeamInvokeMock.mock.calls[0][0].agents[0].assistant_id).toBe('rtv--builtin-arch--agent-claude');
+    });
+
+    it('surfaces Message.error and aborts team create when assistantResolveForRuntime fails', async () => {
+      assistantResolveForRuntimeMock.mockResolvedValue({
+        success: false,
+        error: 'CLI binding failed',
+      });
+
+      render(<TeamCreateModal visible onClose={vi.fn()} />);
+
+      fireEvent.change(screen.getByTestId('team-create-name-input'), { target: { value: 'Fail Team' } });
+      fireEvent.click(screen.getByTestId('team-create-agent-option-builtin-arch'));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Create' }));
+
+      await waitFor(() => expect(messageErrorMock).toHaveBeenCalled());
+      expect(createTeamInvokeMock).not.toHaveBeenCalled();
+    });
+
+    it('hydrates edit-mode rtv--* slots with base assistant and bound CLI override', async () => {
+      const existingTeam = {
+        id: 'team-edit-rtv',
+        name: 'Variant Team',
+        workspace: '/tmp/ws',
+        leader_assistant_id: 'slot-rtv-1',
+        assistants: [
+          {
+            slot_id: 'slot-rtv-1',
+            assistant_id: 'rtv--builtin-arch--agent-codex',
+            assistant_name: 'Architect',
+            assistant_backend: 'codex',
+            role: 'leader',
+          },
+        ],
+      } as unknown as TTeam;
+
+      render(<TeamCreateModal visible team={existingTeam} onClose={vi.fn()} />);
+
+      const cliSelect = await screen.findByTestId('team-create-member-cli-slot-rtv-1');
+      expect(cliSelect.textContent).toContain('Codex CLI');
+    });
+  });
 });
 
 function assistants(): Assistant[] {
   return [
+    assistant({
+      id: 'builtin-arch',
+      name: 'Architect',
+      source: 'builtin',
+      agent_id: 'agent-aionrs',
+      agent: { type: 'aionrs', source: 'internal' },
+      team_selectable: false,
+    }),
     assistant({
       id: 'bare-aionrs',
       name: 'Aion CLI',

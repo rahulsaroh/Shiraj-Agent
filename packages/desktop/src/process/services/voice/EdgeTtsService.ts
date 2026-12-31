@@ -29,7 +29,7 @@ const WORKER_SCRIPT = [
   '            out = {"id": req_id, "audioBase64": ""}',
   '        else:',
   '            buf = bytearray()',
-  '            for attempt in range(2):',
+  '            for attempt in range(3):',
   '                buf.clear()',
   '                try:',
   '                    async for chunk in edge_tts.Communicate(text, voice, rate=rate).stream():',
@@ -38,9 +38,9 @@ const WORKER_SCRIPT = [
   '                    if buf:',
   '                        break',
   '                except Exception:',
-  '                    if attempt == 1:',
+  '                    if attempt == 2:',
   '                        raise',
-  '                await asyncio.sleep(0.15)',
+  '                await asyncio.sleep(0.25 * (attempt + 1))',
   '            if not buf:',
   '                raise RuntimeError("Edge TTS returned empty audio.")',
   '            out = {"id": req_id, "audioBase64": base64.b64encode(bytes(buf)).decode("ascii")}',
@@ -66,7 +66,7 @@ const WORKER_SCRIPT = [
   'asyncio.run(main())',
 ].join('\n');
 
-const REQUEST_TIMEOUT_MS = 8_000;
+const REQUEST_TIMEOUT_MS = 20_000;
 
 /**
  * Free Microsoft Edge Neural TTS worker backed by Python `edge_tts` over stdin/stdout JSONL.

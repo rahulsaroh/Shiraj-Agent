@@ -25,6 +25,7 @@ export type ConfigKeyMap = {
   'webui.desktop.enabled': boolean | undefined;
   'webui.desktop.allowRemote': boolean | undefined;
   'webui.desktop.port': number | undefined;
+  'webui.desktop.vpnOnly': boolean | undefined;
   'theme.activeId': string;
   'theme.userThemes': Theme[];
   'workspace.pasteConfirm': boolean | undefined;

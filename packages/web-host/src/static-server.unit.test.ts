@@ -152,6 +152,128 @@ describe('static-server', () => {
     expect(r.headers.get('set-cookie')).toMatch(/Max-Age=0/);
   });
 
+  it('/qr-login reverse-proxies to backend with query params', async () => {
+    const backend = await startMockBackend((req, res) => {
+      if (req.url === '/qr-login?token=abc123' && req.method === 'GET') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        res.end('<!doctype html><title>QR Login - AionUI</title>');
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    stopBackend = backend.close;
+    handle = await startStaticServer({ staticDir, backendPort: backend.port, port: 0 });
+
+    const r = await fetch(`${handle.localUrl}/qr-login?token=abc123`);
+    expect(r.status).toBe(200);
+    expect(await r.text()).toContain('QR Login - AionUI');
+  });
+
+  it('POST /api/auth/qr-login normalizes qrToken / token aliases to qr_token for aioncore', async () => {
+    const receivedBodies: string[] = [];
+    const backend = await startMockBackend((req, res) => {
+      if (req.url === '/api/auth/qr-login' && req.method === 'POST') {
+        let raw = '';
+        req.setEncoding('utf8');
+        req.on('data', (c) => {
+          raw += c;
+        });
+        req.on('end', () => {
+          receivedBodies.push(raw);
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ success: true, received: JSON.parse(raw) }));
+        });
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    stopBackend = backend.close;
+    handle = await startStaticServer({ staticDir, backendPort: backend.port, port: 0 });
+
+    const r1 = await fetch(`${handle.localUrl}/api/auth/qr-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ qrToken: 'tok-camel' }),
+    });
+    expect(r1.status).toBe(200);
+    expect(await r1.json()).toEqual({ success: true, received: { qr_token: 'tok-camel' } });
+
+    const r2 = await fetch(`${handle.localUrl}/api/auth/qr-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ qr_token: 'tok-snake' }),
+    });
+    expect(r2.status).toBe(200);
+    expect(await r2.json()).toEqual({ success: true, received: { qr_token: 'tok-snake' } });
+    expect(receivedBodies).toEqual([
+      JSON.stringify({ qr_token: 'tok-camel' }),
+      JSON.stringify({ qr_token: 'tok-snake' }),
+    ]);
+
+    const oversizedRes = await fetch(`${handle.localUrl}/api/auth/qr-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ qr_token: 'x'.repeat(20 * 1024) }),
+    });
+    expect(oversizedRes.status).toBe(413);
+    expect(oversizedRes.headers.get('connection')).toBe('close');
+  });
+
+  it('serves full WebUI manifest at /manifest.webmanifest and companion manifest at /m/manifest.webmanifest', async () => {
+    const backend = await startMockBackend((_req, res) => res.end('ok'));
+    stopBackend = backend.close;
+    handle = await startStaticServer({ staticDir, backendPort: backend.port, port: 0 });
+
+    const rootRes = await fetch(`${handle.localUrl}/manifest.webmanifest`);
+    expect(rootRes.status).toBe(200);
+    expect(rootRes.headers.get('content-type')).toContain('application/manifest+json');
+    const rootManifest = (await rootRes.json()) as {
+      name: string;
+      start_url: string;
+      scope: string;
+      display: string;
+      icons: Array<{ src: string; sizes: string; type: string; purpose: string }>;
+    };
+    expect(rootManifest.name).toBe('Shiraj Agent');
+    expect(rootManifest.start_url).toBe('/');
+    expect(rootManifest.scope).toBe('/');
+    expect(rootManifest.display).toBe('standalone');
+    expect(rootManifest.icons).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          src: '/pwa/icon-192.png',
+          sizes: '192x192',
+          type: 'image/png',
+          purpose: 'any maskable',
+        }),
+        expect.objectContaining({
+          src: '/pwa/icon-512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'any maskable',
+        }),
+        expect.objectContaining({ src: '/m/icon.svg', sizes: 'any', type: 'image/svg+xml' }),
+      ])
+    );
+
+    const compRes = await fetch(`${handle.localUrl}/m/manifest.webmanifest`);
+    expect(compRes.status).toBe(200);
+    expect(compRes.headers.get('content-type')).toContain('application/manifest+json');
+    const compManifest = (await compRes.json()) as { name: string; start_url: string };
+    expect(compManifest.name).toBe('AionUi 2027 Companion');
+    expect(compManifest.start_url).toBe('/m');
+
+    // When staticDir ships its own manifest.webmanifest, /manifest.webmanifest serves it
+    await fs.writeFile(
+      path.join(staticDir, 'manifest.webmanifest'),
+      JSON.stringify({ name: 'Custom Disk Manifest', start_url: '/', display: 'standalone' })
+    );
+    const diskRes = await fetch(`${handle.localUrl}/manifest.webmanifest`);
+    expect(diskRes.status).toBe(200);
+    const diskManifest = (await diskRes.json()) as { name: string; start_url: string };
+    expect(diskManifest.name).toBe('Custom Disk Manifest');
+  });
+
   it('/api proxy returns 502 when backend unreachable', async () => {
     // allocate a port then free it
     const placeholder = await startMockBackend((_req, res) => res.end());

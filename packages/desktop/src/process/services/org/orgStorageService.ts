@@ -6,6 +6,7 @@
 
 import path from 'node:path';
 import fs from 'node:fs';
+import { isValidExecutionEngineId } from '@/common/team/assistantRuntimeResolver';
 import { getDataPath } from '@process/utils';
 import type { ISqliteDriver } from '@process/services/database/drivers/ISqliteDriver';
 import type {
@@ -32,6 +33,141 @@ export function isOrgStorageValueTooLarge(key: string, value: string): boolean {
 }
 
 const LEGACY_IMPORT_MARKER = 'org_local_storage_import_v1';
+const CONVERSATIONS_STORAGE_KEY = 'aionui:org-conversations';
+const DELETED_CONVERSATIONS_TOMBSTONE_KEY = 'aionui:org-deleted-conversations';
+const MAX_CONVERSATION_TOMBSTONES = 500;
+
+export type SaveOrgDataOptions = {
+  deletedIds?: string[];
+  replaceAll?: boolean;
+};
+
+type StoredConversationLike = Record<string, unknown> & {
+  id?: unknown;
+  updatedAt?: unknown;
+  timestamp?: unknown;
+  messages?: unknown;
+};
+
+function getConversationEffectiveTime(conv: StoredConversationLike): number {
+  const updatedAt = typeof conv.updatedAt === 'number' && Number.isFinite(conv.updatedAt) ? conv.updatedAt : 0;
+  const timestamp = typeof conv.timestamp === 'number' && Number.isFinite(conv.timestamp) ? conv.timestamp : 0;
+  let lastMsgTs = 0;
+  if (Array.isArray(conv.messages) && conv.messages.length > 0) {
+    const last = conv.messages[conv.messages.length - 1] as { timestamp?: unknown } | undefined;
+    if (typeof last?.timestamp === 'number' && Number.isFinite(last.timestamp)) {
+      lastMsgTs = last.timestamp;
+    }
+  }
+  return Math.max(updatedAt, timestamp, lastMsgTs);
+}
+
+function getConversationMessageCount(conv: StoredConversationLike): number {
+  return Array.isArray(conv.messages) ? conv.messages.length : 0;
+}
+
+/**
+ * Picks the fresher version of a single conversation when two windows persist
+ * overlapping snapshots of `aionui:org-conversations`.
+ */
+function pickFresherConversation(
+  existing: StoredConversationLike,
+  incoming: StoredConversationLike
+): StoredConversationLike {
+  const existingTime = getConversationEffectiveTime(existing);
+  const incomingTime = getConversationEffectiveTime(incoming);
+  const existingMsgs = getConversationMessageCount(existing);
+  const incomingMsgs = getConversationMessageCount(incoming);
+
+  if (incomingTime > existingTime) {
+    // Incoming was mutated more recently; however never drop messages unless incoming
+    // explicitly has an updatedAt newer than existing (e.g., error-retry cleanup).
+    const incomingExplicitUpdate =
+      typeof incoming.updatedAt === 'number' && Number.isFinite(incoming.updatedAt) ? incoming.updatedAt : 0;
+    if (incomingMsgs >= existingMsgs || incomingExplicitUpdate > existingTime) {
+      return { ...existing, ...incoming };
+    }
+    return existing;
+  }
+
+  if (existingTime > incomingTime) {
+    if (incomingMsgs > existingMsgs) {
+      return { ...existing, ...incoming };
+    }
+    return existing;
+  }
+
+  // Equal timestamps: prefer higher message count, otherwise incoming (e.g. metadata/title tweak).
+  if (existingMsgs > incomingMsgs) {
+    return existing;
+  }
+  return { ...existing, ...incoming };
+}
+
+function mergeConversationSnapshots(
+  existingRaw: string | null,
+  incomingList: unknown[],
+  tombstones: Record<string, number>
+): unknown[] {
+  let existingList: unknown[] = [];
+  if (existingRaw) {
+    try {
+      const parsed = JSON.parse(existingRaw) as unknown;
+      if (Array.isArray(parsed)) existingList = parsed;
+    } catch {
+      existingList = [];
+    }
+  }
+
+  const byId = new Map<string, StoredConversationLike>();
+  const keyless: unknown[] = [];
+
+  for (const item of existingList) {
+    if (!item || typeof item !== 'object') continue;
+    const conv = item as StoredConversationLike;
+    if (typeof conv.id !== 'string' || !conv.id) {
+      keyless.push(item);
+      continue;
+    }
+    const deletedAt = tombstones[conv.id];
+    if (deletedAt !== undefined && getConversationEffectiveTime(conv) <= deletedAt) {
+      continue;
+    }
+    byId.set(conv.id, conv);
+  }
+
+  for (const item of incomingList) {
+    if (!item || typeof item !== 'object') continue;
+    const conv = item as StoredConversationLike;
+    if (typeof conv.id !== 'string' || !conv.id) {
+      keyless.push(item);
+      continue;
+    }
+    const deletedAt = tombstones[conv.id];
+    if (deletedAt !== undefined && getConversationEffectiveTime(conv) <= deletedAt) {
+      continue;
+    }
+    const prev = byId.get(conv.id);
+    if (!prev) {
+      byId.set(conv.id, conv);
+    } else {
+      byId.set(conv.id, pickFresherConversation(prev, conv));
+    }
+  }
+
+  return [...byId.values(), ...keyless];
+}
+
+function trimTombstones(tombstones: Record<string, number>): Record<string, number> {
+  const entries = Object.entries(tombstones).filter(
+    ([id, ts]) => typeof id === 'string' && id.length > 0 && typeof ts === 'number' && Number.isFinite(ts)
+  );
+  if (entries.length <= MAX_CONVERSATION_TOMBSTONES) {
+    return Object.fromEntries(entries);
+  }
+  entries.sort((a, b) => b[1] - a[1]);
+  return Object.fromEntries(entries.slice(0, MAX_CONVERSATION_TOMBSTONES));
+}
 
 function mergeImportedRecords<T extends { id: string }>(stored: T[], incoming: T[]): T[] {
   const merged = new Map<string, T>();
@@ -91,22 +227,13 @@ export function validateMemberShape(raw: unknown): boolean {
   if (typeof m.role !== 'string' || !m.role || m.role.length > 256) return false;
   if (m.systemPrompt !== undefined && (typeof m.systemPrompt !== 'string' || m.systemPrompt.length > 50000))
     return false;
-  if (
-    m.executionEngine !== undefined &&
-    (typeof m.executionEngine !== 'string' || !['settings', 'codex', 'claude', 'aionrs'].includes(m.executionEngine))
-  )
-    return false;
+  if (m.executionEngine !== undefined && !isValidExecutionEngineId(m.executionEngine)) return false;
   if (m.model !== undefined && m.model !== null) {
     if (typeof m.model !== 'object') return false;
     const model = m.model as Record<string, unknown>;
     if (model.modelId !== undefined && typeof model.modelId !== 'string') return false;
     if (model.providerId !== undefined && typeof model.providerId !== 'string') return false;
-    if (
-      model.executionEngine !== undefined &&
-      (typeof model.executionEngine !== 'string' ||
-        !['settings', 'codex', 'claude', 'aionrs'].includes(model.executionEngine))
-    )
-      return false;
+    if (model.executionEngine !== undefined && !isValidExecutionEngineId(model.executionEngine)) return false;
   }
   return true;
 }
@@ -249,7 +376,12 @@ export class OrgStorageService {
     }
   }
 
-  public async saveData(key: string, value: string, allowInternal = false): Promise<boolean> {
+  public async saveData(
+    key: string,
+    value: string,
+    allowInternal = false,
+    options?: SaveOrgDataOptions
+  ): Promise<boolean> {
     if (!isValidOrgStorageKey(key, allowInternal)) {
       console.error(`[OrgStorageService] Rejected unwhitelisted storage key: "${key}"`);
       return false;
@@ -262,6 +394,94 @@ export class OrgStorageService {
     const db = await this.getDriver();
     const now = Date.now();
     try {
+      if (key === CONVERSATIONS_STORAGE_KEY) {
+        db.beginTransaction();
+        try {
+          if (options?.replaceAll) {
+            db.prepare(
+              `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
+               ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+            ).run(key, value, now);
+            db.prepare('DELETE FROM org_state WHERE key = ?').run(DELETED_CONVERSATIONS_TOMBSTONE_KEY);
+            db.commitTransaction();
+            return true;
+          }
+
+          const existingRow = db.prepare('SELECT value FROM org_state WHERE key = ?').get(key) as
+            | { value: string }
+            | undefined;
+          const deletedIds = Array.isArray(options?.deletedIds)
+            ? options.deletedIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+            : [];
+
+          if (!existingRow && deletedIds.length === 0) {
+            db.prepare(
+              `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
+               ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+            ).run(key, value, now);
+            db.commitTransaction();
+            return true;
+          }
+
+          let parsedIncoming: unknown;
+          try {
+            parsedIncoming = JSON.parse(value);
+          } catch {
+            parsedIncoming = null;
+          }
+
+          if (!Array.isArray(parsedIncoming)) {
+            db.prepare(
+              `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
+               ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+            ).run(key, value, now);
+            db.commitTransaction();
+            return true;
+          }
+
+          const tombstoneRow = db
+            .prepare('SELECT value FROM org_state WHERE key = ?')
+            .get(DELETED_CONVERSATIONS_TOMBSTONE_KEY) as { value: string } | undefined;
+          let tombstones: Record<string, number> = {};
+          if (tombstoneRow?.value) {
+            try {
+              const parsed = JSON.parse(tombstoneRow.value) as unknown;
+              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                tombstones = parsed as Record<string, number>;
+              }
+            } catch {
+              tombstones = {};
+            }
+          }
+
+          let tombstonesChanged = false;
+          for (const id of deletedIds) {
+            tombstones[id] = now;
+            tombstonesChanged = true;
+          }
+
+          const merged = mergeConversationSnapshots(existingRow?.value ?? null, parsedIncoming, tombstones);
+          db.prepare(
+            `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+          ).run(key, JSON.stringify(merged), now);
+
+          if (tombstonesChanged) {
+            const trimmed = trimTombstones(tombstones);
+            db.prepare(
+              `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
+               ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+            ).run(DELETED_CONVERSATIONS_TOMBSTONE_KEY, JSON.stringify(trimmed), now);
+          }
+
+          db.commitTransaction();
+          return true;
+        } catch (txErr) {
+          db.rollbackTransaction();
+          throw txErr;
+        }
+      }
+
       db.prepare(
         `INSERT INTO org_state (key, value, updated_at) VALUES (?, ?, ?)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`

@@ -292,18 +292,20 @@ describe('buildAssistantEditorBackends', () => {
     expect(backends.find((b) => b.id === 'a9f3c21e')).toBeDefined();
   });
 
-  /** Legacy read-only types stay out — they exist so old rows render, not to be driven. */
-  it('leaves legacy and non-editor types out', () => {
+  /** Multi-CLI support: all enabled managed coding agents with valid IDs are offered; disabled/invalid ones stay out. */
+  it('includes all supported coding CLIs and excludes disabled or invalid agent ids', () => {
     const backends = buildAssistantEditorBackends(
       [
         agent({ id: 'legacy-gemini', agent_type: 'gemini' }),
         agent({ id: 'legacy-codex', agent_type: 'codex' }),
         agent({ id: 'gateway', agent_type: 'openclaw-gateway' }),
+        agent({ id: 'disabled-cli', agent_type: 'acp', enabled: false }),
+        agent({ id: 'bad id with spaces', backend: 'bad id with spaces', agent_type: 'bad id with spaces' }),
       ],
       'zh-CN'
     );
 
-    expect(backends).toHaveLength(0);
+    expect(backends.map((b) => b.id)).toEqual(['legacy-gemini', 'legacy-codex', 'gateway']);
   });
 });
 

@@ -9,7 +9,8 @@ import { Button, Dropdown, Menu, Message, Modal, Select, Tag, Tooltip } from '@a
 import { Crown, Switch } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
 import { assistantRuntimeKey } from '@/common/types/agent/assistantTypes';
-import type { TTeam } from '@/common/types/team/teamTypes';
+import { getBaseAssistantId, isRuntimeVariantAssistant } from '@/common/team/assistantRuntimeResolver';
+import type { TeamAssistant, TTeam } from '@/common/types/team/teamTypes';
 import { ProviderModelSelect } from '@/renderer/components/agent/runtimeSelectorOptions/ProviderModelSelect';
 import { useManagedAgentRuntimeCatalog } from '@/renderer/hooks/agent/useManagedAgents';
 import { useModelProviderList } from '@/renderer/hooks/agent/useModelProviderList';
@@ -28,6 +29,13 @@ type Props = {
   disabled?: boolean;
 };
 
+type TeammateCliControlProps = {
+  team: TTeam;
+  assistant: TeamAssistant;
+  onSwitchTeammate: (assistant: TeamAssistant, nextProfile: TeamLeaderProfile) => Promise<void>;
+  disabled?: boolean;
+};
+
 type ModalMode = 'switch' | 'backup' | null;
 
 type LeaderModelOption = {
@@ -37,23 +45,20 @@ type LeaderModelOption = {
   providerId?: string;
 };
 
-export const TeamLeaderControl: React.FC<Props> = ({
-  team,
-  backupLeader,
-  onSetBackupLeader,
-  onSwitchLeader,
-  composer = false,
-  disabled = false,
-}) => {
+type TeamCliOption = {
+  id: string;
+  agentId?: string;
+  backend: string;
+  source?: string;
+  label: string;
+  models: LeaderModelOption[];
+};
+
+function useTeamCliOptions() {
   const { i18n } = useTranslation();
   const { presetAssistants } = useConversationAssistants();
   const runtimeCatalog = useManagedAgentRuntimeCatalog();
   const { providers: allProviders, getAvailableModels, formatModelLabel } = useModelProviderList();
-  const [modalMode, setModalMode] = useState<ModalMode>(null);
-  const [selectedAssistantId, setSelectedAssistantId] = useState<string | undefined>(undefined);
-  const [selectedModel, setSelectedModel] = useState<string | undefined>(undefined);
-  const leaderSwitchState = useTeamCliSwitchState(team.id);
-  const isSwitching = leaderSwitchState?.status === 'switching';
 
   const aionrsModels = useMemo<LeaderModelOption[]>(() => {
     const items: LeaderModelOption[] = [];
@@ -71,10 +76,9 @@ export const TeamLeaderControl: React.FC<Props> = ({
     return items;
   }, [allProviders, getAvailableModels, formatModelLabel]);
 
-  const cliOptions = useMemo(() => {
-    const cliOnly = presetAssistants.filter((a) => a.source === 'generated');
-    const source = cliOnly.length > 0 ? cliOnly : presetAssistants;
-    return source.map((a) => {
+  const cliOptions = useMemo<TeamCliOption[]>(() => {
+    const visible = presetAssistants.filter((a) => a.enabled !== false && !isRuntimeVariantAssistant(a));
+    return visible.map((a) => {
       const backend = assistantRuntimeKey(a);
       const runtime = runtimeCatalog.find(
         (agent) => (a.agent_id && agent.id === a.agent_id) || agent.backend === backend || agent.id === backend
@@ -87,12 +91,63 @@ export const TeamLeaderControl: React.FC<Props> = ({
             (a.models ?? []).map((id) => ({ value: id, label: id })));
       return {
         id: a.id,
+        agentId: a.agent_id || runtime?.id,
         backend,
+        source: a.source,
         label: resolveAssistantName(a, i18n.language) || a.name || a.id,
         models,
       };
     });
   }, [presetAssistants, runtimeCatalog, aionrsModels, i18n.language]);
+
+  const cliAgentOptions = useMemo(() => cliOptions.filter((opt) => opt.source === 'generated'), [cliOptions]);
+  const specialistOptions = useMemo(() => cliOptions.filter((opt) => opt.source !== 'generated'), [cliOptions]);
+
+  return { cliOptions, cliAgentOptions, specialistOptions };
+}
+
+function resolveCurrentCliAssistantId(
+  cliOptions: readonly TeamCliOption[],
+  assistantId?: string,
+  assistantBackend?: string
+): string | undefined {
+  if (assistantId && cliOptions.some((opt) => opt.id === assistantId)) {
+    return assistantId;
+  }
+  const normalizedBackend = assistantBackend?.trim().toLowerCase();
+  if (normalizedBackend) {
+    const generatedMatch = cliOptions.find(
+      (opt) => opt.source === 'generated' && opt.backend.trim().toLowerCase() === normalizedBackend
+    );
+    if (generatedMatch) return generatedMatch.id;
+    const anyBackendMatch = cliOptions.find((opt) => opt.backend.trim().toLowerCase() === normalizedBackend);
+    if (anyBackendMatch) return anyBackendMatch.id;
+  }
+  if (assistantId) {
+    const baseId = getBaseAssistantId({ id: assistantId });
+    if (cliOptions.some((opt) => opt.id === baseId)) {
+      return baseId;
+    }
+  }
+  return assistantId;
+}
+
+export const TeamLeaderControl: React.FC<Props> = ({
+  team,
+  backupLeader,
+  onSetBackupLeader,
+  onSwitchLeader,
+  composer = false,
+  disabled = false,
+}) => {
+  const { t } = useTranslation();
+  const { cliOptions, cliAgentOptions, specialistOptions } = useTeamCliOptions();
+  const [modalMode, setModalMode] = useState<ModalMode>(null);
+  const [selectedAssistantId, setSelectedAssistantId] = useState<string | undefined>(undefined);
+  const [selectedModel, setSelectedModel] = useState<string | undefined>(undefined);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | undefined>(undefined);
+  const leaderSwitchState = useTeamCliSwitchState(team.id);
+  const isSwitching = leaderSwitchState?.status === 'switching';
 
   const selectedOption = useMemo(
     () => cliOptions.find((opt) => opt.id === selectedAssistantId),
@@ -100,6 +155,15 @@ export const TeamLeaderControl: React.FC<Props> = ({
   );
 
   const primaryLeader = useMemo(() => team.assistants.find((a) => a.role === 'leader'), [team.assistants]);
+  const currentLeaderAssistantId = useMemo(
+    () =>
+      resolveCurrentCliAssistantId(
+        cliOptions,
+        primaryLeader?.assistant_id ?? team.leader_assistant_id,
+        primaryLeader?.assistant_backend
+      ),
+    [cliOptions, primaryLeader?.assistant_backend, primaryLeader?.assistant_id, team.leader_assistant_id]
+  );
 
   const openModal = (mode: Exclude<ModalMode, null>, assistantId?: string) => {
     if (assistantId && !cliOptions.some((option) => option.id === assistantId)) return;
@@ -107,13 +171,21 @@ export const TeamLeaderControl: React.FC<Props> = ({
     if (mode === 'backup' && backupLeader) {
       setSelectedAssistantId(backupLeader.assistantId);
       setSelectedModel(backupLeader.model);
+      setSelectedProviderId(backupLeader.providerId);
     } else {
+      const primaryBaseId = primaryLeader?.assistant_id
+        ? getBaseAssistantId({ id: primaryLeader.assistant_id })
+        : undefined;
       const fallback =
         cliOptions.find((opt) => opt.id === assistantId) ??
-        cliOptions.find((opt) => opt.id !== primaryLeader?.assistant_id) ??
+        cliOptions.find(
+          (opt) =>
+            opt.id !== primaryLeader?.assistant_id && opt.id !== primaryBaseId && opt.id !== currentLeaderAssistantId
+        ) ??
         cliOptions[0];
       setSelectedAssistantId(fallback?.id);
       setSelectedModel(undefined);
+      setSelectedProviderId(undefined);
     }
   };
 
@@ -125,8 +197,11 @@ export const TeamLeaderControl: React.FC<Props> = ({
     }
     const profile: TeamLeaderProfile = {
       assistantId: selectedOption.id,
+      agentId: selectedOption.agentId,
+      isGeneratedCli: selectedOption.source === 'generated',
       backend: selectedOption.backend,
       model: selectedModel || undefined,
+      providerId: selectedProviderId || undefined,
       label: selectedModel ? `${selectedOption.label} (${selectedModel})` : selectedOption.label,
     };
     if (modalMode === 'backup') {
@@ -189,15 +264,15 @@ export const TeamLeaderControl: React.FC<Props> = ({
       {composer ? (
         <OrgCliSelector
           allowDefault={false}
-          currentAssistantId={primaryLeader?.assistant_id ?? team.leader_assistant_id}
+          currentAssistantId={currentLeaderAssistantId}
           className='sendbox-model-btn'
           disabled={disabled || isSwitching}
           onSelectAssistant={(id) => {
-            if (id && id !== (primaryLeader?.assistant_id ?? team.leader_assistant_id)) openModal('switch', id);
+            if (id && id !== currentLeaderAssistantId) openModal('switch', id);
           }}
         />
       ) : (
-        <Dropdown droplist={menu} trigger='click' position='br'>
+        <Dropdown droplist={menu} trigger='click' position='br' disabled={disabled || isSwitching}>
           <Tooltip
             content={
               backupLeader
@@ -208,6 +283,7 @@ export const TeamLeaderControl: React.FC<Props> = ({
             <Button
               size='small'
               type='secondary'
+              disabled={disabled || isSwitching}
               icon={<Crown size={13} theme='outline' />}
               aria-label='Team leader options'
             >
@@ -235,21 +311,42 @@ export const TeamLeaderControl: React.FC<Props> = ({
         <div className='flex flex-col gap-12px'>
           <div className='text-13px text-t-secondary'>
             {modalMode === 'backup'
-              ? 'If the primary leader hits a quota or rate limit, this backup leader automatically takes over with all teammates preserved.'
-              : 'Creates a fresh leader session with the selected CLI/model while keeping every teammate in this team.'}
+              ? 'If the primary leader hits a quota or rate limit, this backup leader automatically takes over in the current chat with all teammates preserved.'
+              : 'Switches the team leader CLI/model in the current chat while preserving chat history and teammates.'}
           </div>
           <div className='flex flex-col gap-4px'>
             <span className='text-12px font-medium text-t-primary'>CLI / Assistant</span>
             <Select
               value={selectedAssistantId}
-              placeholder='Select CLI'
+              placeholder={t('team.leader.selectCliPlaceholder', { defaultValue: 'Select CLI or Assistant' })}
               onChange={(val) => {
                 const nextId = String(val);
                 setSelectedAssistantId(nextId);
                 setSelectedModel(undefined);
+                setSelectedProviderId(undefined);
               }}
-              options={cliOptions.map((opt) => ({ value: opt.id, label: opt.label }))}
-            />
+            >
+              {cliAgentOptions.length > 0 && (
+                <Select.OptGroup label={t('team.selector.groupCliAgents', { defaultValue: 'CLI / Coding Agents' })}>
+                  {cliAgentOptions.map((opt) => (
+                    <Select.Option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
+                </Select.OptGroup>
+              )}
+              {specialistOptions.length > 0 && (
+                <Select.OptGroup
+                  label={t('team.selector.groupAssistants', { defaultValue: 'Built-in & Custom Assistants' })}
+                >
+                  {specialistOptions.map((opt) => (
+                    <Select.Option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
+                </Select.OptGroup>
+              )}
+            </Select>
           </div>
           {selectedOption && selectedOption.models.length > 0 && (
             <div className='flex flex-col gap-4px'>
@@ -257,8 +354,159 @@ export const TeamLeaderControl: React.FC<Props> = ({
               <ProviderModelSelect
                 allowClear
                 value={selectedModel}
+                providerId={selectedProviderId}
                 placeholder='Default model'
-                onChange={(val) => setSelectedModel(val ? String(val) : undefined)}
+                onChange={(val, providerId) => {
+                  setSelectedModel(val ? String(val) : undefined);
+                  setSelectedProviderId(providerId);
+                }}
+                models={selectedOption.models}
+              />
+            </div>
+          )}
+        </div>
+      </Modal>
+    </>
+  );
+};
+
+export const TeamMemberCliControl: React.FC<TeammateCliControlProps> = ({
+  team,
+  assistant,
+  onSwitchTeammate,
+  disabled = false,
+}) => {
+  const { t } = useTranslation();
+  const { cliOptions, cliAgentOptions, specialistOptions } = useTeamCliOptions();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [selectedAssistantId, setSelectedAssistantId] = useState<string | undefined>(undefined);
+  const [selectedModel, setSelectedModel] = useState<string | undefined>(undefined);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | undefined>(undefined);
+  const memberSwitchState = useTeamCliSwitchState(team.id, assistant.slot_id);
+  const isSwitching = memberSwitchState?.status === 'switching';
+
+  const currentAssistantId = useMemo(
+    () => resolveCurrentCliAssistantId(cliOptions, assistant.assistant_id, assistant.assistant_backend),
+    [cliOptions, assistant.assistant_backend, assistant.assistant_id]
+  );
+
+  const selectedOption = useMemo(
+    () => cliOptions.find((opt) => opt.id === selectedAssistantId),
+    [cliOptions, selectedAssistantId]
+  );
+
+  const openModal = (assistantId?: string) => {
+    if (assistantId && !cliOptions.some((option) => option.id === assistantId)) return;
+    const baseId = assistant.assistant_id ? getBaseAssistantId({ id: assistant.assistant_id }) : undefined;
+    const fallback =
+      cliOptions.find((opt) => opt.id === assistantId) ??
+      cliOptions.find(
+        (opt) => opt.id !== assistant.assistant_id && opt.id !== baseId && opt.id !== currentAssistantId
+      ) ??
+      cliOptions[0];
+    setSelectedAssistantId(fallback?.id);
+    setSelectedModel(undefined);
+    setSelectedProviderId(undefined);
+    setModalOpen(true);
+  };
+
+  const handleConfirm = async () => {
+    if (disabled || isSwitching) return;
+    if (!selectedOption) {
+      Message.warning(t('team.teammate.selectCliWarning', { defaultValue: 'Select a CLI for this teammate.' }));
+      return;
+    }
+    const profile: TeamLeaderProfile = {
+      assistantId: selectedOption.id,
+      agentId: selectedOption.agentId,
+      isGeneratedCli: selectedOption.source === 'generated',
+      backend: selectedOption.backend,
+      model: selectedModel || undefined,
+      providerId: selectedProviderId || undefined,
+      label: selectedModel ? `${selectedOption.label} (${selectedModel})` : selectedOption.label,
+    };
+    setModalOpen(false);
+    void onSwitchTeammate(assistant, profile);
+  };
+
+  return (
+    <>
+      <OrgCliSelector
+        allowDefault={false}
+        currentAssistantId={currentAssistantId}
+        className='sendbox-model-btn'
+        disabled={disabled || isSwitching}
+        onSelectAssistant={(id) => {
+          if (id && id !== currentAssistantId) openModal(id);
+        }}
+      />
+
+      <Modal
+        visible={modalOpen}
+        title={t('team.teammate.switchCliTitle', {
+          name: assistant.assistant_name,
+          defaultValue: 'Switch CLI — {{name}}',
+        })}
+        okText={t('team.teammate.switchCliConfirm', { defaultValue: 'Switch CLI' })}
+        okButtonProps={{ disabled: disabled || isSwitching }}
+        onOk={() => void handleConfirm()}
+        onCancel={() => setModalOpen(false)}
+        unmountOnExit
+      >
+        <div className='flex flex-col gap-12px'>
+          <div className='text-13px text-t-secondary'>
+            {t('team.teammate.switchCliDescription', {
+              name: assistant.assistant_name,
+              defaultValue:
+                'Switches {{name}} to the selected CLI/model in the current chat while preserving chat history and the rest of the team.',
+            })}
+          </div>
+          <div className='flex flex-col gap-4px'>
+            <span className='text-12px font-medium text-t-primary'>CLI / Assistant</span>
+            <Select
+              value={selectedAssistantId}
+              placeholder={t('team.leader.selectCliPlaceholder', { defaultValue: 'Select CLI or Assistant' })}
+              onChange={(val) => {
+                const nextId = String(val);
+                setSelectedAssistantId(nextId);
+                setSelectedModel(undefined);
+                setSelectedProviderId(undefined);
+              }}
+            >
+              {cliAgentOptions.length > 0 && (
+                <Select.OptGroup label={t('team.selector.groupCliAgents', { defaultValue: 'CLI / Coding Agents' })}>
+                  {cliAgentOptions.map((opt) => (
+                    <Select.Option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
+                </Select.OptGroup>
+              )}
+              {specialistOptions.length > 0 && (
+                <Select.OptGroup
+                  label={t('team.selector.groupAssistants', { defaultValue: 'Built-in & Custom Assistants' })}
+                >
+                  {specialistOptions.map((opt) => (
+                    <Select.Option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </Select.Option>
+                  ))}
+                </Select.OptGroup>
+              )}
+            </Select>
+          </div>
+          {selectedOption && selectedOption.models.length > 0 && (
+            <div className='flex flex-col gap-4px'>
+              <span className='text-12px font-medium text-t-primary'>Model (optional)</span>
+              <ProviderModelSelect
+                allowClear
+                value={selectedModel}
+                providerId={selectedProviderId}
+                placeholder='Default model'
+                onChange={(val, providerId) => {
+                  setSelectedModel(val ? String(val) : undefined);
+                  setSelectedProviderId(providerId);
+                }}
                 models={selectedOption.models}
               />
             </div>

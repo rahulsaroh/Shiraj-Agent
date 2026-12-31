@@ -8,7 +8,13 @@ import { ipcBridge } from '@/common';
 import { mutate } from 'swr';
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import { onTeamModelsReady } from '@renderer/pages/team/hooks/teamConfigOptions';
-import { findConfigOption, publishTeamModelChange } from '@renderer/hooks/agent/useAcpConfigOptions';
+import {
+  findConfigOption,
+  publishTeamModelChange,
+  revalidateAcpConfigOptions,
+} from '@renderer/hooks/agent/useAcpConfigOptions';
+import { refreshConversationCache } from '@renderer/pages/conversation/utils/conversationCache';
+import type { TeamCliChange } from '@/common/team/teamAdmin';
 import type { TeamAssistant, TTeam } from '@/common/types/team/teamTypes';
 import type {
   OrgAgentMember,
@@ -73,6 +79,68 @@ async function resolveValidatedTeamModel(params: {
     assistant_id: params.assistantId,
     assistant_backend: params.backend,
   });
+}
+
+/** Switch models on existing slots without replacing a CLI, conversation or team. */
+export async function applyOrgTeamCliChanges(team: TTeam, settings: OrgTeamCliOverrides): Promise<boolean> {
+  const changes: TeamCliChange[] = [];
+  const changedConversationIds: string[] = [];
+
+  for (const slot of team.assistants) {
+    const choice =
+      slot.role === 'leader'
+        ? {
+            assistantId: settings.leaderAssistantId,
+            backend: settings.leaderBackend,
+            model: settings.leaderModel,
+            providerId: settings.leaderProviderId,
+          }
+        : (settings.byMemberId?.[slot.slot_id] ?? settings.byMemberName?.[slot.assistant_name.trim().toLowerCase()]);
+    if (!choice?.assistantId && !choice?.backend) continue;
+    const nextBackend = choice.backend?.trim().toLowerCase();
+    const currentBackend = slot.assistant_backend?.trim().toLowerCase();
+    const assistantChanged = Boolean(choice.assistantId && choice.assistantId !== slot.assistant_id);
+    const backendChanged = Boolean(nextBackend && nextBackend !== currentBackend);
+    if (!assistantChanged && !backendChanged) continue;
+
+    const effectiveCli = nextBackend || currentBackend;
+    if (!effectiveCli) continue;
+    const nextAssistantId = choice.assistantId || slot.assistant_id;
+    const candidateModel = choice.model?.trim() || undefined;
+    const resolvedModel =
+      candidateModel && candidateModel !== 'default'
+        ? candidateModel
+        : await resolveValidatedTeamModel({
+            assistantId: nextAssistantId,
+            backend: effectiveCli,
+          });
+
+    changes.push({
+      slotId: slot.slot_id,
+      from: slot.assistant_backend,
+      cli: effectiveCli,
+      model: resolvedModel,
+      assistantId: nextAssistantId,
+      providerId: choice.providerId,
+    });
+    if (slot.conversation_id) {
+      changedConversationIds.push(slot.conversation_id);
+    }
+  }
+
+  if (changes.length === 0) return false;
+
+  await ipcBridge.team.changeMemberClis.invoke({ id: team.id, changes });
+  await Promise.all([
+    mutate(`team/${team.id}`),
+    ...changedConversationIds.flatMap((cid) => [
+      mutate(['team-conversation', cid]),
+      refreshConversationCache(cid).catch(() => {}),
+    ]),
+  ]);
+  await ipcBridge.team.ensureSession.invoke({ team_id: team.id }).catch(() => {});
+  await Promise.all(changedConversationIds.map((cid) => revalidateAcpConfigOptions(cid).catch(() => {})));
+  return true;
 }
 
 /** Switch models on existing slots without replacing a CLI, conversation or team. */

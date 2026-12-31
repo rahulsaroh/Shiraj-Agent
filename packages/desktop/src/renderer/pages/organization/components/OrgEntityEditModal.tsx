@@ -25,6 +25,7 @@ import {
   isTeamDescendant,
 } from '../utils/orgCoherence';
 import { assistantRuntimeKey, type Assistant } from '@/common/types/agent/assistantTypes';
+import { getBaseAssistantId, isRuntimeVariantAssistant } from '@/common/team/assistantRuntimeResolver';
 import { ipcBridge } from '@/common';
 import { useOrgStore } from '../store/useOrgStore';
 import { WorkspaceFolderSelect } from '@renderer/components/workspace';
@@ -218,23 +219,25 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
   );
 
   const cliOptions = useMemo(() => {
-    const enabled = (assistants ?? []).filter((a) => a.enabled !== false && a.team_selectable !== false);
-    const cliOnly = enabled.filter((a) => a.source === 'generated');
-    const source = cliOnly.length > 0 ? cliOnly : enabled;
+    const enabled = (assistants ?? []).filter((a) => a.enabled !== false && !isRuntimeVariantAssistant(a));
     const seen = new Set<string>();
-    const options: Array<{ label: string; value: string; assistantId: string }> = [];
-    for (const assistant of source) {
+    const options: Array<{ label: string; value: string; assistantId: string; group: string }> = [];
+    for (const assistant of enabled) {
       const backend = assistantRuntimeKey(assistant);
-      if (seen.has(backend)) continue;
-      seen.add(backend);
+      if (seen.has(assistant.id)) continue;
+      seen.add(assistant.id);
       options.push({
         label: `${assistant.name} (${backend})`,
         value: backend,
         assistantId: assistant.id,
+        group:
+          assistant.source === 'generated'
+            ? t('team.selector.groupCliAgents', { defaultValue: 'CLI / Coding Agents' })
+            : t('team.selector.groupAssistants', { defaultValue: 'Built-in & Custom Assistants' }),
       });
     }
     return options;
-  }, [assistants]);
+  }, [assistants, t]);
 
   const resolveCliAssistantId = useCallback(
     (backend: string) => cliOptions.find((opt) => opt.value === backend)?.assistantId,
@@ -255,17 +258,26 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
 
   const projectCliOptions = useMemo(() => {
     const options = assistants
-      .filter((assistant) => assistant.enabled !== false && assistant.team_selectable !== false)
-      .filter((assistant) => assistantRuntimeKey(assistant) !== 'aionrs')
-      .map((assistant) => ({ label: `${assistant.name} (${assistantRuntimeKey(assistant)})`, value: assistant.id }));
+      .filter((assistant) => assistant.enabled !== false && !isRuntimeVariantAssistant(assistant))
+      .map((assistant) => ({
+        label: `${assistant.name} (${assistantRuntimeKey(assistant)})`,
+        value: assistant.id,
+        group:
+          assistant.source === 'generated'
+            ? t('team.selector.groupCliAgents', { defaultValue: 'CLI / Coding Agents' })
+            : t('team.selector.groupAssistants', { defaultValue: 'Built-in & Custom Assistants' }),
+      }));
     if (projectAssistantId && !options.some((option) => option.value === projectAssistantId)) {
+      const baseId = getBaseAssistantId({ id: projectAssistantId });
+      const matched = assistants.find((a) => a.id === projectAssistantId || a.id === baseId);
       options.unshift({
-        label: assistants.find((a) => a.id === projectAssistantId)?.name ?? projectAssistantId,
+        label: matched?.name ?? baseId,
         value: projectAssistantId,
+        group: t('team.selector.groupAssistants', { defaultValue: 'Built-in & Custom Assistants' }),
       });
     }
     return options;
-  }, [assistants, projectAssistantId]);
+  }, [assistants, projectAssistantId, t]);
 
   useEffect(() => {
     if (!visible) return;
@@ -670,10 +682,13 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     entity,
     data,
     context.teamId,
+    context.departmentId,
     name,
     description,
     headName,
     headPrompt,
+    headCliBackend,
+    headAssistantId,
     hrName,
     memberName,
     memberRole,
@@ -690,9 +705,14 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
     buildCmd,
     runCmd,
     projectDeptId,
+    teamDeptId,
+    teamParentId,
     projectMemberIds,
     reportsToMemberId,
     memberAssistantId,
+    resolveCliAssistantId,
+    transferTeam,
+    transferProject,
     upsertMember,
     projectStatus,
     projectRepoIds,
@@ -1391,7 +1411,7 @@ export const OrgEntityEditModal: React.FC<OrgEntityEditModalProps> = ({
                     ...projectCliOptions.map((opt) => ({
                       value: 'cli:' + opt.value,
                       label: opt.label,
-                      group: t('team.organization.switchCli'),
+                      group: opt.group,
                     })),
                     ...configuredModelOptions,
                   ]}

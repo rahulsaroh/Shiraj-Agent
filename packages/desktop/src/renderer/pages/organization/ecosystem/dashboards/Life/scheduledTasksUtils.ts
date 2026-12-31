@@ -756,3 +756,72 @@ export function buildUnifiedScheduledTasks(params: {
     byDepartment,
   };
 }
+
+/** Count distinct schedules, not attempts. A repeating job can finish and be due again today. */
+export function dailyAutomation(params: Parameters<typeof buildUnifiedScheduledTasks>[0], dateKey: string) {
+  const start = new Date(dateKey + 'T00:00:00');
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  const today = (ts?: number | null) => ts != null && ts >= start.getTime() && ts < end.getTime();
+  const items = buildUnifiedScheduledTasks(params).items;
+  const names = new Map(items.map((item) => [item.rawId, item.name]));
+  const done = new Set<string>();
+  const pending = new Set<string>();
+  const failed = new Set<string>();
+  const aliases = new Map(
+    params.orgCronJobs.map((j) => [j.id, j.backendJobId && names.has(j.backendJobId) ? j.backendJobId : j.id])
+  );
+  for (const job of params.appCronJobs) {
+    if (!today(job.state?.last_run_at_ms)) continue;
+    if (job.state.last_status === 'ok') done.add(job.id);
+    else if (job.state.last_status === 'missed' || job.state.last_status === 'error') failed.add(job.id);
+  }
+  for (const item of items) {
+    if (item.source === 'job_queue') continue;
+    if (
+      item.enabled &&
+      (today(item.nextRunAt) ||
+        item.status === 'running' ||
+        (item.status === 'queued' && (item.nextRunAt ?? Infinity) < start.getTime()))
+    )
+      pending.add(item.rawId);
+    if (
+      item.source !== 'app_cron' &&
+      item.source !== 'org_cron' &&
+      item.status === 'error' &&
+      today(item.lastRunAt ?? item.nextRunAt)
+    )
+      failed.add(item.rawId);
+  }
+  for (const task of params.orgTasks) {
+    if (
+      task.status === 'completed' &&
+      today(task.completedAt) &&
+      (task.scheduledStartAt || (task.recurrence && task.recurrence.type !== 'none'))
+    ) {
+      done.add(task.id);
+      names.set(task.id, task.title);
+    }
+  }
+  for (const job of params.queueJobs) {
+    const id = job.sourceId ? (aliases.get(job.sourceId) ?? job.sourceId) : job.id;
+    if (job.status === 'cancelled') continue;
+    if (job.status === 'completed' && today(job.finishedAt)) done.add(id);
+    if ((job.status === 'failed' || job.status === 'dead_letter') && today(job.finishedAt ?? job.startedAt))
+      failed.add(id);
+    if (
+      job.status === 'running' ||
+      (job.status === 'queued' && job.scheduledAt < end.getTime()) ||
+      (job.status === 'retry_wait' && job.nextAttemptAt < end.getTime())
+    )
+      pending.add(id);
+    if (!names.has(id)) names.set(id, job.name);
+  }
+  const titles = (ids: Set<string>) => [...ids].map((id) => names.get(id) ?? id);
+  return {
+    configured: items.filter((i) => i.source !== 'job_queue').map((i) => i.name),
+    done: titles(done),
+    pending: titles(pending),
+    failed: titles(failed),
+  };
+}

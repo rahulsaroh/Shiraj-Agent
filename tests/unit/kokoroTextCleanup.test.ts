@@ -174,10 +174,13 @@ it('prioritizes the first unprefetched Edge sentence before starting lookahead p
     },
   };
   vi.stubGlobal('atob', () => '\x00');
+  const audioCtxState = { state: 'running' };
   vi.stubGlobal(
     'AudioContext',
     class {
-      state = 'running';
+      get state() {
+        return audioCtxState.state;
+      }
       currentTime = 0;
       destination = {};
       resume = vi.fn();
@@ -215,4 +218,87 @@ it('prioritizes the first unprefetched Edge sentence before starting lookahead p
   resolvers[1]?.();
   resolvers[2]?.();
   triggerEnded?.();
+  await Promise.resolve();
+  kokoroTtsService.stop();
+  audioCtxState.state = 'closed';
+});
+
+it('caps concurrent Edge prefetch to 2 sentences while playing a full multi-sentence reply without bracketed text', async () => {
+  const resolvers: Array<() => void> = [];
+  const requestedTexts: string[] = [];
+  const voiceSynthesizeEdge = vi.fn().mockImplementation((req: { text: string }) => {
+    requestedTexts.push(req.text);
+    return new Promise((resolve) => {
+      resolvers.push(() => resolve({ success: true, data: { audioBase64: 'AA==' } }));
+    });
+  });
+  const start = vi.fn();
+  const fakeBuffer = {
+    length: 10,
+    duration: 0.1,
+    numberOfChannels: 1,
+    sampleRate: 24000,
+    getChannelData: () => new Float32Array(10),
+  };
+  let triggerEnded: (() => void) | undefined;
+  const fakeSource = {
+    buffer: null,
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    stop: vi.fn(),
+    start,
+    set onended(fn: () => void) {
+      triggerEnded = fn;
+    },
+  };
+  vi.stubGlobal('atob', () => '\x00');
+  const audioCtxState = { state: 'running' };
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      get state() {
+        return audioCtxState.state;
+      }
+      currentTime = 0;
+      destination = {};
+      resume = vi.fn();
+      decodeAudioData = vi.fn().mockResolvedValue(fakeBuffer);
+      createBufferSource = () => fakeSource;
+    }
+  );
+  vi.stubGlobal('window', {
+    electronAPI: { voiceSynthesizeEdge },
+  });
+
+  kokoroTtsService.enqueue(
+    'One (skip me). Two [hidden]. Three {debug}. Four done.',
+    'bm_george',
+    'q8',
+    'cpu',
+    'edge',
+    'en-US-AndrewMultilingualNeural'
+  );
+
+  // Sentence 1 resolves first; prefetch launches only sentences 2 and 3 (lookahead = 2).
+  await vi.waitFor(() => expect(voiceSynthesizeEdge).toHaveBeenCalledTimes(1));
+  resolvers[0]?.();
+  await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(voiceSynthesizeEdge).toHaveBeenCalledTimes(3));
+  expect(requestedTexts).toEqual(['One.', 'Two.', 'Three.']);
+
+  // Finishing sentence 1 shifts sentence 2 and prefetches sentence 4.
+  resolvers[1]?.();
+  resolvers[2]?.();
+  triggerEnded?.();
+  await vi.waitFor(() => expect(voiceSynthesizeEdge).toHaveBeenCalledTimes(4));
+  expect(requestedTexts[3]).toBe('Four done.');
+
+  resolvers[3]?.();
+  await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+  triggerEnded?.();
+  await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(3));
+  triggerEnded?.();
+  await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(4));
+  triggerEnded?.();
+  audioCtxState.state = 'closed';
 });

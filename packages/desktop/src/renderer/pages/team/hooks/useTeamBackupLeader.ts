@@ -10,8 +10,11 @@ import { createTeamChatBackend } from '@/renderer/pages/organization/store/orgBa
 
 export type TeamLeaderProfile = {
   assistantId: string;
+  agentId?: string;
+  isGeneratedCli?: boolean;
   backend?: string;
   model?: string;
+  providerId?: string;
   label: string;
 };
 

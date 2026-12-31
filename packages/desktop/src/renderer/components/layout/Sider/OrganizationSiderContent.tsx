@@ -8,10 +8,19 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import classNames from 'classnames';
 import { Tooltip, Modal, Input, Message, Button, Popover } from '@arco-design/web-react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import useSWR from 'swr';
 import { ipcBridge } from '@/common';
-import type { ITeamRunEvent } from '@/common/types/team/teamTypes';
+import {
+  buildUnifiedRecentChats,
+  computeVisibleRecentChatLimit,
+  normalizeTimestampMs,
+  type UnifiedRecentChatItem,
+} from '@/common/org/recentChats';
+import type { ITeamRunEvent, TTeam } from '@/common/types/team/teamTypes';
 import { removeStack } from '@/renderer/utils/common';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '@renderer/hooks/context/AuthContext';
+import { useOptionalConversationHistoryContext } from '@renderer/hooks/context/ConversationHistoryContext';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
 import { formatNumber } from '@/renderer/services/i18n/format';
 import { getOrgStoreSnapshot, useOrgStore } from '@/renderer/pages/organization/store/useOrgStore';
@@ -20,11 +29,12 @@ import {
   getPinnedPrimaryPane,
   hasBlankSplitPane,
   openSplitPane,
+  prepareSplitViewForLeftNavigation,
   setSplitSiderScopeOverride,
   usePinnedPrimaryPane,
   useSplitPanes,
 } from '@/renderer/pages/conversation/splitViewStore';
-import { computeLifecycleStatus } from '@/renderer/pages/organization/utils/orgTheme';
+import { computeLifecycleStatus, ORG_THEME_PALETTE } from '@/renderer/pages/organization/utils/orgTheme';
 import { computeOrgStatusPropagation } from '@/renderer/pages/organization/utils/orgStatusPropagation';
 import {
   createDepartmentShell,
@@ -62,6 +72,7 @@ import SiderProjectRow from './SiderProjectRow';
 import SiderMemberRow from './SiderMemberRow';
 import SiderChatRow from './SiderChatRow';
 import SiderEmptyState from './SiderEmptyState';
+import { useSiderTeamRunning } from './useSiderTeamRunning';
 import OrgCronJobManager from '@/renderer/pages/organization/components/OrgCronJobManager';
 import type { DepartmentRowAction } from './SiderDepartmentHeader';
 
@@ -146,14 +157,6 @@ type OrgConversationWithRuntimeMeta = OrgConversation & {
   status?: string;
 };
 
-const normalizeTimestampMs = (value?: number | string | null): number => {
-  if (value === null || value === undefined) return 0;
-  const numeric = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(numeric) || numeric <= 0) return 0;
-  // Normalize Unix-seconds timestamps (1e9..1e12-1) to milliseconds so second vs ms values never invert ordering.
-  return numeric >= 1e9 && numeric < 1e12 ? numeric * 1000 : numeric;
-};
-
 type OrganizationSiderContentProps = {
   collapsed: boolean;
   siderTooltipProps: SiderTooltipProps;
@@ -191,6 +194,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     setOrgViewMode,
     setCommandCenterTab,
     selectedConversationId,
+    openConversationIds = [],
     setSelectedConversationId,
     workingConversationIds = [],
     openConversationSideBySide,
@@ -288,6 +292,54 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   const prevActiveChatIdsRef = useRef<Set<string> | null>(null);
   const splitPanes = useSplitPanes();
   const pinnedPrimaryPane = usePinnedPrimaryPane();
+
+  // Normal / regular chats and their live generating state from ConversationHistoryContext (optional for isolated tests)
+  const conversationHistory = useOptionalConversationHistoryContext();
+  const normalConversations = conversationHistory?.conversations ?? [];
+  const isNormalConversationWorking = useCallback(
+    (convId: string): boolean => Boolean(conversationHistory?.isConversationGenerating(convId)),
+    [conversationHistory]
+  );
+
+  // Native / Workplace teams (shares SWR cache key with useTeamList; degrades cleanly if team IPC is unmocked)
+  let authUserId = 'system_default_user';
+  try {
+    const auth = useAuth();
+    if (auth?.user?.id) authUserId = auth.user.id;
+  } catch {
+    // Isolated tests rendered without AuthProvider
+  }
+  const hasTeamListIpc = typeof ipcBridge?.team?.list?.invoke === 'function';
+  const { data: rawNativeTeams, mutate: mutateNativeTeams } = useSWR<TTeam[]>(
+    hasTeamListIpc ? `teams/${authUserId}` : null,
+    async () => {
+      try {
+        const list = await ipcBridge.team.list.invoke({ user_id: authUserId });
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    },
+    { revalidateOnFocus: false }
+  );
+  const nativeTeams = useMemo(() => (Array.isArray(rawNativeTeams) ? rawNativeTeams : []), [rawNativeTeams]);
+
+  useEffect(() => {
+    const teamBridge = ipcBridge?.team;
+    if (!teamBridge) return;
+    return removeStack(
+      teamBridge.listChanged?.on?.(() => void mutateNativeTeams()) ?? (() => {}),
+      teamBridge.created?.on?.(() => void mutateNativeTeams()) ?? (() => {}),
+      teamBridge.removed?.on?.(() => void mutateNativeTeams()) ?? (() => {}),
+      teamBridge.renamed?.on?.(() => void mutateNativeTeams()) ?? (() => {})
+    );
+  }, [mutateNativeTeams]);
+
+  const isSiderTeamRunning = useSiderTeamRunning(nativeTeams);
+  const isNativeTeamWorking = useCallback(
+    (teamId: string): boolean => isSiderTeamRunning(teamId) || runningBackendTeamIds.has(teamId),
+    [isSiderTeamRunning, runningBackendTeamIds]
+  );
   const [targetDeptIdForTeam, setTargetDeptIdForTeam] = useState<string | null>(null);
   const [targetParentTeamIdForTeam, setTargetParentTeamIdForTeam] = useState<string | null>(null);
   const [newSubTeamName, setNewSubTeamName] = useState('');
@@ -564,6 +616,34 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     }
   }, [selectedConversationId, recordRecentChatOpen]);
 
+  // Sync recent-chat open timestamps across Electron windows (e.g. pop-out card -> main window)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== RECENT_CHATS_STORAGE_KEY || !event.newValue) return;
+      try {
+        const parsed = JSON.parse(event.newValue) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+        const incoming = parsed as Record<string, number>;
+        setRecentChatOpenedAt((prev) => {
+          let changed = false;
+          const next: Record<string, number> = { ...prev };
+          for (const [id, ts] of Object.entries(incoming)) {
+            if (typeof ts === 'number' && Number.isFinite(ts) && ts > (next[id] ?? 0)) {
+              next[id] = ts;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      } catch {
+        // Ignore malformed storage updates
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
   const workingConversationIdSet = useMemo(() => new Set(workingConversationIds), [workingConversationIds]);
 
   const openSplitPaneIds = useMemo(() => {
@@ -607,6 +687,16 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
         }
       }
     }
+    for (const team of nativeTeams) {
+      if (team?.id && isNativeTeamWorking(team.id)) {
+        currentActiveIds.add(team.id);
+      }
+    }
+    for (const conv of normalConversations) {
+      if (conv?.id && isNormalConversationWorking(conv.id)) {
+        currentActiveIds.add(conv.id);
+      }
+    }
     const prevActive = prevActiveChatIdsRef.current;
     prevActiveChatIdsRef.current = currentActiveIds;
     if (prevActive === null) return;
@@ -625,7 +715,17 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     if (transitionedIds.length > 0) {
       recordRecentChatOpenBatch(transitionedIds);
     }
-  }, [workingConversationIds, openSplitPaneIds, runningBackendTeamIds, conversations, recordRecentChatOpenBatch]);
+  }, [
+    workingConversationIds,
+    openSplitPaneIds,
+    runningBackendTeamIds,
+    conversations,
+    nativeTeams,
+    isNativeTeamWorking,
+    normalConversations,
+    isNormalConversationWorking,
+    recordRecentChatOpenBatch,
+  ]);
 
   const setDeptSubTab = (deptId: string, tab: 'chats' | 'teams' | 'projects') => {
     setDeptSubTabs((prev) => ({ ...prev, [deptId]: tab }));
@@ -670,17 +770,23 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     return membersList;
   }, [hierarchy, storeMembers]);
 
+  const getActiveOrgSideBySideLeftPaneId = (): string | undefined => {
+    if (location.pathname !== '/organization') return undefined;
+    if (orgViewMode !== 'chat' && orgViewMode !== 'split') return undefined;
+    const validOpenIds = openConversationIds.filter((id) => conversations.some((chat) => chat.id === id));
+    return validOpenIds.length > 1 ? validOpenIds[0] : undefined;
+  };
+
   const handleNewCeoChat = () => {
     onSessionClick?.();
-    activateOrganizationRoute();
-    clearOrgSelection();
     const rootCeoAgent = hierarchy.rootCeo.ceoAgent;
     const latestCeoConv = ceoConversations[0];
     const newConvId = `conv-ceo-${Date.now()}`;
+    const newConvTitle = t('team.organization.newChat', { defaultValue: 'New chat' });
     addOrgConversation({
       ...newChatRuntime(latestCeoConv, rootCeoAgent),
       id: newConvId,
-      title: t('team.organization.newChat', { defaultValue: 'New chat' }),
+      title: newConvTitle,
       type: 'ceo_directive',
       mode: 'organization',
       sourceNodeId: 'root-ceo',
@@ -693,8 +799,22 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       summary: '',
       messages: [],
     });
-    setSelectedConversationId(newConvId);
-    setOrgViewMode('chat');
+    if (hasBlankSplitPane()) {
+      fillBlankSplitPane({ scope: 'organization', conversationId: newConvId, name: newConvTitle });
+      return;
+    }
+    prepareSplitViewForLeftNavigation();
+    const leftPaneId = getActiveOrgSideBySideLeftPaneId();
+    activateOrganizationRoute();
+    clearOrgSelection();
+    if (leftPaneId) {
+      setSelectedConversationId(newConvId, leftPaneId);
+    } else {
+      setSelectedConversationId(newConvId);
+    }
+    if (!leftPaneId || orgViewMode !== 'split') {
+      setOrgViewMode('chat');
+    }
     void navigate('/organization');
   };
 
@@ -948,13 +1068,19 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       onSessionClick?.();
       return;
     }
+    prepareSplitViewForLeftNavigation();
+    const leftPaneId = createNew ? getActiveOrgSideBySideLeftPaneId() : undefined;
     activateOrganizationRoute();
     setSelectedDepartment(deptId);
     setSelectedTeam(null);
     setSelectedProject(null);
-    openChat(
-      createNew ? { type: 'department_head', id: deptId, createNew: true } : { type: 'department_head', id: deptId }
-    );
+    if (leftPaneId) {
+      openChat({ type: 'department_head', id: deptId, createNew: true }, { paneConversationId: leftPaneId });
+    } else {
+      openChat(
+        createNew ? { type: 'department_head', id: deptId, createNew: true } : { type: 'department_head', id: deptId }
+      );
+    }
     onSessionClick?.();
     void navigate('/organization');
   };
@@ -1026,8 +1152,14 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       onSessionClick?.();
       return;
     }
+    prepareSplitViewForLeftNavigation();
+    const leftPaneId = getActiveOrgSideBySideLeftPaneId();
     activateOrganizationRoute();
-    openChat({ type: 'member', id: memberId, createNew: true });
+    if (leftPaneId) {
+      openChat({ type: 'member', id: memberId, createNew: true }, { paneConversationId: leftPaneId });
+    } else {
+      openChat({ type: 'member', id: memberId, createNew: true });
+    }
     onSessionClick?.();
     void navigate('/organization');
   };
@@ -1181,12 +1313,16 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     onSessionClick?.();
     const fillBlank = hasBlankSplitPane();
     const prevId = selectedConversationId;
+    const leftPaneId = !fillBlank && createNew ? getActiveOrgSideBySideLeftPaneId() : undefined;
     if (!fillBlank) {
+      prepareSplitViewForLeftNavigation();
       activateOrganizationRoute();
       void navigate('/organization');
     }
     try {
-      const createdChatId = await openTeamChat(teamId, createNew);
+      const createdChatId = leftPaneId
+        ? await openTeamChat(teamId, createNew, leftPaneId)
+        : await openTeamChat(teamId, createNew);
       if (fillBlank) {
         const snap = getOrgStoreSnapshot();
         const orgChats = snap.organizationConversations ?? snap.conversations;
@@ -1237,24 +1373,35 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
   };
 
   const handleNewChat = (deptId: string, proj: OrgProject) => {
-    activateOrganizationRoute();
-    setSelectedDepartment(deptId);
-    setSelectedProject(proj.id);
     const hasConfiguredTeam =
       Boolean(proj.backendTeamId || proj.cliDefaults?.leaderAssistantId || proj.leadAssistantId) ||
       conversations.some((c) => c.projectId === proj.id && Boolean(c.backendTeamId));
     if (!hasConfiguredTeam) {
       // First chat for a new project: open the project view so it asks for the
-      // team leader CLI once before creating the backend team.
+      // team leader CLI once before creating the backend team. Keep any right-side
+      // pane open in SplitViewLayout rather than collapsing into a full-width view.
+      prepareSplitViewForLeftNavigation(location.pathname);
+      activateOrganizationRoute();
+      setSelectedDepartment(deptId);
+      setSelectedProject(proj.id);
       setSelectedConversationId(null);
       setOrgViewMode('chat');
       onSessionClick?.();
       void navigate('/organization');
       return;
     }
-    const result = openChat({ type: 'project_head', id: proj.id, createNew: true });
+    prepareSplitViewForLeftNavigation();
+    const leftPaneId = getActiveOrgSideBySideLeftPaneId();
+    activateOrganizationRoute();
+    setSelectedDepartment(deptId);
+    setSelectedProject(proj.id);
+    const result = leftPaneId
+      ? openChat({ type: 'project_head', id: proj.id, createNew: true }, { paneConversationId: leftPaneId })
+      : openChat({ type: 'project_head', id: proj.id, createNew: true });
     if (result.ok) {
-      setOrgViewMode('chat');
+      if (!leftPaneId || orgViewMode !== 'split') {
+        setOrgViewMode('chat');
+      }
       onSessionClick?.();
       void navigate('/organization');
     }
@@ -1430,16 +1577,6 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     [recentChatOpenedAt]
   );
 
-  const getRecentChatPriorityRank = useCallback(
-    (conv: OrgConversation): number => {
-      if (conv.id === selectedConversationId) return 0;
-      if (isConversationWorking(conv)) return 1;
-      if (openSplitPaneIds.has(conv.id)) return 2;
-      return 3;
-    },
-    [selectedConversationId, isConversationWorking, openSplitPaneIds]
-  );
-
   const getRecentChatContextBadge = useCallback(
     (conv: OrgConversation): string | undefined => {
       if (conv.projectId) {
@@ -1462,53 +1599,92 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
     [projects, allTeams, hierarchy.departments, t]
   );
 
-  const recentOrgChats = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    const deduped = new Map<string, OrgConversation>();
-    for (const conv of conversations) {
-      if (!conv.id) continue;
-      const hasActivity =
-        conv.messages.length > 0 ||
-        Boolean(conv.backendTeamId) ||
-        Boolean(conv.summary) ||
-        conv.type === 'team_execution' ||
-        conv.id === selectedConversationId ||
-        isConversationWorking(conv) ||
-        openSplitPaneIds.has(conv.id) ||
-        Boolean(recentChatOpenedAt[conv.id]);
-      if (!hasActivity) continue;
-      const existing = deduped.get(conv.id);
-      if (!existing || getConversationRecency(conv) > getConversationRecency(existing)) {
-        deduped.set(conv.id, conv);
+  const handleSelectUnifiedRecentChat = useCallback(
+    (item: UnifiedRecentChatItem) => {
+      if (item.kind === 'org' && item.orgConversation) {
+        handleSelectRecentChat(item.orgConversation);
+        return;
       }
-    }
+      recordRecentChatOpen(item.id);
+      setSplitSiderScopeOverride(null);
+      setActiveScope?.('workplace');
+      onSessionClick?.();
+      if (item.kind === 'team') {
+        void navigate(`/team/${item.id}`);
+        return;
+      }
+      void navigate(`/conversation/${item.id}`);
+    },
+    [handleSelectRecentChat, navigate, onSessionClick, recordRecentChatOpen, setActiveScope]
+  );
 
-    const sorted = Array.from(deduped.values()).toSorted((a, b) => {
-      const rankDiff = getRecentChatPriorityRank(a) - getRecentChatPriorityRank(b);
-      if (rankDiff !== 0) return rankDiff;
-      return getConversationRecency(b) - getConversationRecency(a);
-    });
+  const toRowConversation = useCallback((item: UnifiedRecentChatItem): OrgConversation => {
+    if (item.kind === 'org' && item.orgConversation) return item.orgConversation;
+    return {
+      id: item.id,
+      title: item.title,
+      type: item.kind === 'team' ? 'team_execution' : 'agent_direct',
+      sourceNodeId: item.id,
+      targetNodeId: item.id,
+      timestamp: item.recencyMs,
+      messages: [],
+    };
+  }, []);
 
-    if (!query) return sorted;
-    return sorted.filter((conv) => {
-      const badge = getRecentChatContextBadge(conv)?.toLowerCase() ?? '';
-      return (
-        conv.title.toLowerCase().includes(query) ||
-        (conv.summary?.toLowerCase().includes(query) ?? false) ||
-        badge.includes(query)
-      );
-    });
-  }, [
-    conversations,
-    selectedConversationId,
-    isConversationWorking,
-    openSplitPaneIds,
-    recentChatOpenedAt,
-    searchQuery,
-    getRecentChatPriorityRank,
-    getConversationRecency,
-    getRecentChatContextBadge,
-  ]);
+  const unifiedRecentChats = useMemo(
+    () =>
+      buildUnifiedRecentChats({
+        orgConversations: conversations,
+        nativeTeams,
+        normalConversations,
+        isOrgConversationWorking: isConversationWorking,
+        isTeamWorking: isNativeTeamWorking,
+        isNormalConversationWorking,
+        getOrgConversationRecency: getConversationRecency,
+        getOrgConversationBadge: getRecentChatContextBadge,
+        selectedOrgConversationId: selectedConversationId,
+        isOrgChatViewActive: orgViewMode === 'chat',
+        activeRoutePathname: location.pathname,
+        openSplitPaneIds,
+        recentChatOpenedAt,
+        searchQuery,
+        labels: {
+          teamBadge: t('team.organization.team', { defaultValue: 'Team' }),
+          chatBadge: t('org.dockedChat.openChatShort', { defaultValue: 'Chat' }),
+          untitledChat: t('team.organization.newChat', { defaultValue: 'New chat' }),
+        },
+      }),
+    [
+      conversations,
+      nativeTeams,
+      normalConversations,
+      isConversationWorking,
+      isNativeTeamWorking,
+      isNormalConversationWorking,
+      getConversationRecency,
+      getRecentChatContextBadge,
+      selectedConversationId,
+      orgViewMode,
+      location.pathname,
+      openSplitPaneIds,
+      recentChatOpenedAt,
+      searchQuery,
+      t,
+    ]
+  );
+
+  const workingRecentCount = useMemo(
+    () => unifiedRecentChats.reduce((count, item) => count + (item.isWorking ? 1 : 0), 0),
+    [unifiedRecentChats]
+  );
+  const visibleRecentLimit = useMemo(
+    () => computeVisibleRecentChatLimit(unifiedRecentChats, RECENT_ORG_CHAT_LIMIT),
+    [unifiedRecentChats]
+  );
+  const visibleRecentChats = useMemo(
+    () => (showAllRecentChats ? unifiedRecentChats : unifiedRecentChats.slice(0, visibleRecentLimit)),
+    [showAllRecentChats, unifiedRecentChats, visibleRecentLimit]
+  );
 
   const sortedQuickLinks = useMemo(() => {
     type QuickLinkConfig = {
@@ -1993,30 +2169,53 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           title={t('org.recentChats.title', { defaultValue: 'Recent Chats' })}
           content={
             <div className='w-240px max-h-300px overflow-y-auto flex flex-col gap-2px'>
-              {recentOrgChats.length === 0 ? (
+              {unifiedRecentChats.length === 0 ? (
                 <div className='px-6px py-8px text-xs text-t-tertiary'>
                   {t('org.recentChats.empty', { defaultValue: 'No recent chats yet.' })}
                 </div>
               ) : (
-                recentOrgChats.slice(0, RECENT_ORG_CHAT_LIMIT).map((conv) => {
-                  const badge = getRecentChatContextBadge(conv);
-                  const isActive = selectedConversationId === conv.id && orgViewMode === 'chat';
+                unifiedRecentChats.slice(0, visibleRecentLimit).map((item) => {
+                  const workingColor = ORG_THEME_PALETTE.working.borderColor;
                   return (
                     <Button
-                      key={conv.id}
+                      key={item.key}
                       type='text'
                       size='mini'
                       onClick={() => {
                         setCollapsedRecentPopoverOpen(false);
-                        handleSelectRecentChat(conv);
+                        handleSelectUnifiedRecentChat(item);
                       }}
                       className={classNames(
                         '!w-full !h-auto !px-8px !py-6px flex flex-col items-start gap-2px text-left rounded-6px',
-                        isActive ? 'bg-active text-t-primary' : 'text-t-primary hover:bg-hover'
+                        item.isSelected
+                          ? 'bg-active text-t-primary'
+                          : item.isWorking
+                            ? 'bg-[rgba(16,185,129,0.08)] text-t-primary hover:bg-[rgba(16,185,129,0.12)]'
+                            : 'text-t-primary hover:bg-hover'
                       )}
                     >
-                      <span className='w-full truncate text-xs font-medium'>{conv.title}</span>
-                      {badge && <span className='w-full truncate text-11px text-t-tertiary'>{badge}</span>}
+                      <span className='w-full flex items-center justify-between gap-6px'>
+                        <span className='flex items-center gap-6px min-w-0 flex-1'>
+                          {item.isWorking && (
+                            <span
+                              data-testid={`collapsed-recent-working-dot-${item.id}`}
+                              className='size-6px rounded-full shrink-0 animate-pulse'
+                              style={{
+                                backgroundColor: workingColor,
+                                boxShadow: `0 0 6px ${workingColor}`,
+                              }}
+                              title={t('team.organization.activity.working', { defaultValue: 'Working' })}
+                            />
+                          )}
+                          <span className='truncate text-xs font-medium'>{item.title}</span>
+                        </span>
+                        {item.isWorking && (
+                          <span className='text-11px font-medium shrink-0' style={{ color: workingColor }}>
+                            {t('team.organization.activity.working', { defaultValue: 'Working' })}
+                          </span>
+                        )}
+                      </span>
+                      {item.badge && <span className='w-full truncate text-11px text-t-tertiary'>{item.badge}</span>}
                     </Button>
                   );
                 })
@@ -2031,7 +2230,21 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
           >
             <div>
               <SiderNavRow
-                icon={<History size={16} theme='outline' fill='currentColor' />}
+                icon={
+                  <span className='relative inline-flex items-center justify-center'>
+                    <History size={16} theme='outline' fill='currentColor' />
+                    {workingRecentCount > 0 && (
+                      <span
+                        data-testid='collapsed-recent-history-working-dot'
+                        className='absolute -top-2px -right-2px size-6px rounded-full animate-pulse'
+                        style={{
+                          backgroundColor: ORG_THEME_PALETTE.working.borderColor,
+                          boxShadow: `0 0 6px ${ORG_THEME_PALETTE.working.borderColor}`,
+                        }}
+                      />
+                    )}
+                  </span>
+                }
                 label=''
                 selected={collapsedRecentPopoverOpen}
                 onClick={() => setCollapsedRecentPopoverOpen((open) => !open)}
@@ -3018,36 +3231,73 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
       >
         <SiderSectionLabel
           label={t('org.recentChats.title', { defaultValue: 'Recent Chats' })}
-          count={recentOrgChats.length}
+          count={unifiedRecentChats.length}
           collapsed={!showRecentChats}
           onToggle={() => toggleSection('recentChats')}
+          action={
+            workingRecentCount > 0 ? (
+              <Button
+                type='text'
+                size='mini'
+                data-testid='org-sider-recent-chats-working-badge'
+                onClick={() => {
+                  if (!showRecentChats) toggleSection('recentChats');
+                }}
+                className='!h-20px !px-5px !py-0 inline-flex items-center gap-4px rounded-full text-11px font-medium'
+                style={{
+                  color: ORG_THEME_PALETTE.working.borderColor,
+                  backgroundColor: 'rgba(16,185,129,0.12)',
+                }}
+                title={`${workingRecentCount} ${t('team.organization.activity.working', { defaultValue: 'Working' })}`}
+              >
+                <span
+                  className='size-6px rounded-full animate-pulse shrink-0'
+                  style={{
+                    backgroundColor: ORG_THEME_PALETTE.working.borderColor,
+                    boxShadow: `0 0 6px ${ORG_THEME_PALETTE.working.borderColor}`,
+                  }}
+                />
+                <span className='tabular-nums'>
+                  {workingRecentCount} {t('team.organization.activity.working', { defaultValue: 'Working' })}
+                </span>
+              </Button>
+            ) : undefined
+          }
         />
         {showRecentChats && (
           <div
             data-testid='org-sider-recent-chats-scroll'
             className='flex flex-col gap-1 px-10px mt-2px [&>div]:px-6px [&>div]:py-3px'
           >
-            {recentOrgChats.length === 0 ? (
+            {unifiedRecentChats.length === 0 ? (
               <div className='px-6px py-6px text-xs text-t-tertiary'>
                 {t('org.recentChats.empty', { defaultValue: 'No recent chats yet.' })}
               </div>
             ) : (
               <>
-                {(showAllRecentChats ? recentOrgChats : recentOrgChats.slice(0, RECENT_ORG_CHAT_LIMIT)).map((conv) => {
-                  const isChatSelected = selectedConversationId === conv.id && orgViewMode === 'chat';
+                {visibleRecentChats.map((item) => {
+                  const rowConv = toRowConversation(item);
+                  const rowExtraProps =
+                    item.kind === 'org' && item.orgConversation
+                      ? getChatRowProps(item.orgConversation)
+                      : {
+                          isWorking: item.isWorking,
+                          iconKind: item.kind === 'team' ? ('team' as const) : ('chat' as const),
+                          previewOverride: item.preview ?? '',
+                        };
                   return (
                     <SiderChatRow
-                      key={conv.id}
-                      conversation={conv}
-                      isSelected={isChatSelected}
-                      relativeTime={formatChatTime(getConversationRecency(conv))}
-                      badge={getRecentChatContextBadge(conv)}
-                      onSelect={() => handleSelectRecentChat(conv)}
-                      {...getChatRowProps(conv)}
+                      key={item.key}
+                      conversation={rowConv}
+                      isSelected={item.isSelected}
+                      relativeTime={formatChatTime(item.recencyMs)}
+                      badge={item.badge}
+                      onSelect={() => handleSelectUnifiedRecentChat(item)}
+                      {...rowExtraProps}
                     />
                   );
                 })}
-                {recentOrgChats.length > RECENT_ORG_CHAT_LIMIT && (
+                {unifiedRecentChats.length > visibleRecentLimit && (
                   <Button
                     type='text'
                     size='mini'
@@ -3063,7 +3313,7 @@ export const OrganizationSiderContent: React.FC<OrganizationSiderContentProps> =
                       ? t('org.recentChats.showLess', { defaultValue: 'Show less' })
                       : t('org.recentChats.showMore', {
                           defaultValue: 'Show more ({{count}})',
-                          count: recentOrgChats.length - RECENT_ORG_CHAT_LIMIT,
+                          count: unifiedRecentChats.length - visibleRecentLimit,
                         })}
                   </Button>
                 )}

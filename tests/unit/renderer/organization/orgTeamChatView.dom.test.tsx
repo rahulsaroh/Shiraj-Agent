@@ -249,6 +249,9 @@ describe('OrgTeamChatHeader', () => {
     const parallelButton = screen.getByText('Parallel');
     fireEvent.click(parallelButton);
     expect(onChangeViewMode).toHaveBeenCalledWith('parallel');
+    // Click active-only view mode button
+    fireEvent.click(screen.getByText('Active only'));
+    expect(onChangeViewMode).toHaveBeenCalledWith('active');
     fireEvent.click(screen.getByText('Board'));
     expect(onChangeViewMode).toHaveBeenCalledWith('board');
   });
